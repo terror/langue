@@ -10,27 +10,10 @@ pub(crate) struct Parser<'src> {
 impl<'src> Parser<'src> {
   fn at_item(&self) -> bool {
     self.peek().is_some_and(|token| {
-      token.is_keyword("token") || token.is_keyword("trivia")
+      token.is_keyword("kind")
+        || token.is_keyword("token")
+        || token.is_keyword("trivia")
     })
-  }
-
-  fn declaration(&mut self) -> Option<()> {
-    self.position += 1;
-
-    self.expect(TokenKind::Ident)?;
-    self.expect(TokenKind::Equals)?;
-
-    let regex = self.expect_with("regex", |token| {
-      matches!(token.kind, TokenKind::Regex { .. })
-    })?;
-
-    if regex.kind == (TokenKind::Regex { terminated: false }) {
-      return None;
-    }
-
-    self.expect(TokenKind::Semicolon)?;
-
-    Some(())
   }
 
   fn error(&mut self, expected: impl Display) {
@@ -72,14 +55,7 @@ impl<'src> Parser<'src> {
     }
 
     while self.peek().is_some() {
-      let declaration = if self.at_item() {
-        self.declaration()
-      } else {
-        self.error("item");
-        None
-      };
-
-      if declaration.is_none() {
+      if self.item().is_none() {
         self.recover();
       }
     }
@@ -89,6 +65,34 @@ impl<'src> Parser<'src> {
     self.expect_with("`grammar`", |token| token.is_keyword("grammar"))?;
     self.expect(TokenKind::Ident)?;
     self.expect(TokenKind::Semicolon)?;
+    Some(())
+  }
+
+  fn item(&mut self) -> Option<()> {
+    let token = self.peek()?;
+
+    if token.is_keyword("kind") {
+      self.kind_declaration()
+    } else if token.is_keyword("token") || token.is_keyword("trivia") {
+      self.token_declaration()
+    } else {
+      self.error("item");
+      None
+    }
+  }
+
+  fn kind_declaration(&mut self) -> Option<()> {
+    self.position += 1;
+
+    self.expect(TokenKind::Ident)?;
+    self.expect(TokenKind::Colon)?;
+
+    self.expect_with("`hoisted` or `sequential`", |token| {
+      token.is_keyword("hoisted") || token.is_keyword("sequential")
+    })?;
+
+    self.expect(TokenKind::Semicolon)?;
+
     Some(())
   }
 
@@ -136,6 +140,25 @@ impl<'src> Parser<'src> {
       }
     }
   }
+
+  fn token_declaration(&mut self) -> Option<()> {
+    self.position += 1;
+
+    self.expect(TokenKind::Ident)?;
+    self.expect(TokenKind::Equals)?;
+
+    let regex = self.expect_with("regex", |token| {
+      matches!(token.kind, TokenKind::Regex { .. })
+    })?;
+
+    if regex.kind == (TokenKind::Regex { terminated: false }) {
+      return None;
+    }
+
+    self.expect(TokenKind::Semicolon)?;
+
+    Some(())
+  }
 }
 
 #[cfg(test)]
@@ -162,8 +185,10 @@ mod tests {
       indoc! {"
         // foo
         grammar bar;
-        token baz = /qux/;
-        trivia quux = /corge/;
+        kind baz: hoisted;
+        kind qux: sequential;
+        token quux = /corge/;
+        trivia grault = /garply/;
       "},
       &[],
     );
@@ -194,6 +219,16 @@ mod tests {
     case(
       "grammar foo; token bar = baz;",
       &[("expected regex, found `baz`", 25..28)],
+    );
+
+    case(
+      "grammar foo; kind bar: baz;",
+      &[("expected `hoisted` or `sequential`, found `baz`", 23..26)],
+    );
+
+    case(
+      "grammar foo; bar kind baz: hoisted;",
+      &[("expected item, found `bar`", 13..16)],
     );
 
     case(
