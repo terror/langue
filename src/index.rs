@@ -279,6 +279,14 @@ mod tests {
       include_str!("../examples/just.just"),
     );
     case(
+      include_str!("../examples/langue.langue"),
+      include_str!("../examples/langue.langue"),
+    );
+    case(
+      include_str!("../examples/langue.langue"),
+      include_str!("../examples/lua.langue"),
+    );
+    case(
       include_str!("../examples/lua.langue"),
       include_str!("../examples/lua.lua"),
     );

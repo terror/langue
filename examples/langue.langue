@@ -1,0 +1,47 @@
+grammar langue;
+
+kind type: hoisted;
+kind variable: hoisted @builtin(eof);
+kind namespace: hoisted;
+
+token name = /[A-Za-z_][A-Za-z0-9_]*/ @contextual;
+token literal = /'([^'\\\n]|\\.)*'/ @highlight(string);
+token regex = /\/([^\/\\\n]|\\.)*\// @highlight(regexp);
+token number = /[0-9]+/ @highlight(number);
+trivia whitespace = /\s+/;
+trivia comment = /\/\/[^\n]*/ @highlight(comment);
+
+File = Header Item*;
+
+Header = 'grammar' name ';';
+
+Item @inline = Kind | Mode | Token | Rule;
+
+Kind =
+  'kind' name:name @def(namespace) ':' visibility:('hoisted' | 'sequential')
+  annotations:Annotation* ';';
+
+Mode = 'mode' name:name @def(namespace) ';';
+
+Token =
+  ('token' | 'trivia') name:name @def(variable) '=' regex:regex
+  annotations:Annotation* ';';
+
+Rule @scope =
+  name:name @def(type, outer) annotations:Annotation* '='
+  '|'? Alternative ('|' Alternative)* ';';
+
+Alternative = Element+;
+
+Element =
+  (name ':')* item:Primary operator:('*' | '+' | '?')?
+  annotations:Annotation*;
+
+Primary =
+  | Reference: name @ref(type | variable)
+  | Literal: literal
+  | Group: '(' '|'? Alternative ('|' Alternative)* ')';
+
+Annotation = '@' name:name ('(' Argument (',' Argument)* ')')? @greedy;
+
+Argument = (name | number) ('|' (name | number))*;
