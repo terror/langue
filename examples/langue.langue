@@ -6,7 +6,7 @@ kind namespace: hoisted;
 
 token name = /[A-Za-z_][A-Za-z0-9_]*/ @contextual;
 token literal = /'([^'\\\n]|\\.)*'/ @highlight(string);
-token regex = /\/([^\/\\\n]|\\.)*\// @highlight(regexp);
+token regex = /\/([^\/\\\n]|\\.)+\// @highlight(regexp);
 token number = /[0-9]+/ @highlight(number);
 trivia whitespace = /\s+/;
 trivia comment = /\/\/[^\n]*/ @highlight(comment);

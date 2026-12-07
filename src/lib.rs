@@ -32,6 +32,8 @@ use {
     kind_declaration::KindDeclaration,
     kind_map::KindMap,
     kind_pattern::KindPattern,
+    lark_expression::LarkExpression,
+    lark_grammar::LarkGrammar,
     lexer::Lexer,
     lint::Lint,
     lookahead::{EOF, Lookahead, Sequences},
@@ -92,6 +94,7 @@ pub use self::{
   hooks::Hooks,
   label::Label,
   language::Language,
+  lark::lark,
   lexeme::Lexeme,
   parse::Parse,
   server::Server,
@@ -144,6 +147,9 @@ mod kind_map;
 mod kind_pattern;
 mod label;
 mod language;
+mod lark;
+mod lark_expression;
+mod lark_grammar;
 mod lexeme;
 mod lexer;
 mod lint;
