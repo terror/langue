@@ -1093,6 +1093,39 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn exports_imports() {
+    let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
+
+    let baz = "file:///baz".parse::<lsp_types::Url>().unwrap();
+
+    Test::new(
+      &NAMES
+        .replace("hoisted", "hoisted @export")
+        .replace("(Def | Use)*", "(Def | Import | Use)*")
+        .replace("Use =", "Import = 'import' name @import; Use ="),
+    )
+    .initialize()
+    .open("def a")
+    .diagnostics(Some(1), Vec::new())
+    .open_at(bar.clone(), "use a")
+    .diagnostics_at(
+      bar,
+      Some(1),
+      vec![lsp_types::Diagnostic {
+        message: "undefined bar `a`".into(),
+        range: Test::range(4, 5),
+        severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+        source: Some("langue".into()),
+        ..lsp_types::Diagnostic::default()
+      }],
+    )
+    .open_at(baz.clone(), "import foo use a")
+    .diagnostics_at(baz, Some(1), Vec::new())
+    .run()
+    .await;
+  }
+
+  #[tokio::test]
   async fn exports_navigation() {
     let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
 

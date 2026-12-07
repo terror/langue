@@ -1,19 +1,29 @@
 use super::*;
 
 #[derive(Debug, Default)]
-pub(crate) struct Exports(HashMap<String, Vec<Symbol>>);
+pub(crate) struct Exports {
+  imports: Option<HashMap<lsp_types::Url, HashSet<lsp_types::Url>>>,
+  symbols: HashMap<String, Vec<Symbol>>,
+}
 
 impl Exports {
   pub(crate) fn new<'a>(
     language: &Language,
     documents: impl Iterator<Item = (&'a lsp_types::Url, &'a Document)>,
   ) -> Self {
-    let mut exports = Self::default();
+    let mut exports = Self {
+      imports: language.imports.then(HashMap::new),
+      symbols: HashMap::new(),
+    };
 
     for (uri, document) in documents {
+      if let Some(imports) = &mut exports.imports {
+        imports.insert(uri.clone(), document.imports(uri));
+      }
+
       for definition in document.index().exports(language) {
         exports
-          .0
+          .symbols
           .entry(definition.name.clone())
           .or_default()
           .push(document.symbol_of(definition, uri));
@@ -28,8 +38,14 @@ impl Exports {
     uri: &lsp_types::Url,
     reference: &Reference,
   ) -> Option<&Symbol> {
-    self.0.get(&reference.name)?.iter().find(|export| {
-      export.location.uri != *uri && reference.kinds.contains(&export.kind)
+    self.symbols.get(&reference.name)?.iter().find(|symbol| {
+      symbol.location.uri != *uri
+        && reference.kinds.contains(&symbol.kind)
+        && self.imports.as_ref().is_none_or(|imports| {
+          imports
+            .get(uri)
+            .is_some_and(|imports| imports.contains(&symbol.location.uri))
+        })
     })
   }
 }
@@ -41,17 +57,31 @@ mod tests {
   #[test]
   fn resolve() {
     #[track_caller]
-    fn case(uri: &str, kind: usize, expected: bool) {
+    fn case(uri: &str, kind: usize, imports: Option<&[&str]>, expected: bool) {
       let foo = "file:///foo".parse::<lsp_types::Url>().unwrap();
 
-      let exports = Exports(HashMap::from([(
-        "a".into(),
-        vec![Symbol {
-          kind: 0,
-          location: lsp_types::Location::new(foo, lsp_types::Range::default()),
-          token: SyntaxKind::ROOT,
-        }],
-      )]));
+      let exports = Exports {
+        imports: imports.map(|imports| {
+          HashMap::from([(
+            "file:///bar".parse().unwrap(),
+            imports
+              .iter()
+              .map(|import| import.parse().unwrap())
+              .collect(),
+          )])
+        }),
+        symbols: HashMap::from([(
+          "a".into(),
+          vec![Symbol {
+            kind: 0,
+            location: lsp_types::Location::new(
+              foo,
+              lsp_types::Range::default(),
+            ),
+            token: SyntaxKind::ROOT,
+          }],
+        )]),
+      };
 
       let reference = Reference {
         builtin: None,
@@ -68,8 +98,11 @@ mod tests {
       );
     }
 
-    case("file:///bar", 0, true);
-    case("file:///foo", 0, false);
-    case("file:///bar", 1, false);
+    case("file:///bar", 0, None, true);
+    case("file:///foo", 0, None, false);
+    case("file:///bar", 1, None, false);
+    case("file:///bar", 0, Some(&["file:///foo"]), true);
+    case("file:///bar", 0, Some(&["file:///baz"]), false);
+    case("file:///baz", 0, Some(&["file:///foo"]), false);
   }
 }

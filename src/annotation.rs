@@ -39,6 +39,7 @@ impl<'src> Annotation<'src> {
       (AnnotationKind::Highlight, [highlight]) => Some(Directive::Highlight {
         name: name(highlight)?,
       }),
+      (AnnotationKind::Import, []) => Some(Directive::Import),
       (AnnotationKind::Inline, []) => Some(Directive::Inline),
       (AnnotationKind::Mode, [modes]) => Some(Directive::Mode {
         modes: names(modes)?,

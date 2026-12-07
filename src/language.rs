@@ -5,6 +5,7 @@ pub struct Language {
   pub(crate) contextual: KindMap<SyntaxKind>,
   pub(crate) entry: Option<usize>,
   pub(crate) highlights: Highlights,
+  pub(crate) imports: bool,
   pub(crate) kinds: Vec<Kind>,
   pub(crate) modes: Modes,
   pub(crate) names: Vec<String>,

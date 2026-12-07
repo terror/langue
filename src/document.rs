@@ -194,6 +194,18 @@ impl Document {
     })
   }
 
+  pub(crate) fn imports(
+    &self,
+    uri: &lsp_types::Url,
+  ) -> HashSet<lsp_types::Url> {
+    self
+      .index
+      .imports
+      .iter()
+      .filter_map(|import| uri.join(import).ok())
+      .collect()
+  }
+
   pub(crate) fn index(&self) -> &Index {
     &self.index
   }

@@ -16,6 +16,7 @@ pub(crate) enum Directive<'src> {
   Highlight {
     name: Token<'src>,
   },
+  Import,
   Inline,
   Mode {
     modes: Vec<Token<'src>>,
