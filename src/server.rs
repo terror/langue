@@ -314,12 +314,15 @@ impl LanguageServer for Server {
       atomic::Ordering::Relaxed,
     );
 
+    let folders = params.workspace_folders.map_or_else(
+      || params.root_uri.into_iter().collect::<Vec<lsp_types::Url>>(),
+      |folders| folders.into_iter().map(|folder| folder.uri).collect(),
+    );
+
     self.workspace.write().unwrap().add_folders(
-      params
-        .workspace_folders
+      folders
         .into_iter()
-        .flatten()
-        .filter_map(|folder| folder.uri.to_file_path().ok()),
+        .filter_map(|uri| uri.to_file_path().ok()),
     );
 
     Ok(lsp_types::InitializeResult {
@@ -1314,6 +1317,28 @@ mod tests {
       )
       .close_at(foo.clone())
       .diagnostics_at(foo, None, Vec::new())
+      .diagnostics_at(bar, Some(1), Vec::new())
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
+  async fn exports_root_uri() {
+    let dir = tempfile::tempdir().unwrap();
+
+    fs::write(dir.path().join("foo.baz"), "def a").unwrap();
+
+    let bar =
+      lsp_types::Url::from_file_path(dir.path().join("bar.baz")).unwrap();
+
+    let params = lsp_types::InitializeParams {
+      root_uri: Some(lsp_types::Url::from_file_path(dir.path()).unwrap()),
+      ..lsp_types::InitializeParams::default()
+    };
+
+    Test::new(&NAMES.replace("hoisted", "hoisted @export"))
+      .initialize_with(params)
+      .open_at(bar.clone(), "use a")
       .diagnostics_at(bar, Some(1), Vec::new())
       .run()
       .await;
