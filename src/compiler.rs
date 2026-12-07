@@ -86,15 +86,17 @@ impl<'a, 'src> Compiler<'a, 'src> {
 
     let modes = compiler.modes();
 
-    let scanner = Scanner::new(&compiler.patterns).map_err(|error| {
-      vec![Diagnostic::new(
-        format!("failed to build literal matcher: {error}"),
-        0..0,
-      )]
-    })?;
+    let scanner =
+      Scanner::new(&compiler.patterns, &modes, grammar.modes.len() + 1)
+        .map_err(|error| {
+          vec![Diagnostic::new(
+            format!("failed to build literal matcher: {error}"),
+            0..0,
+          )]
+        })?;
 
     Ok(Language {
-      contextual,
+      contextual: contextual.into_iter().collect(),
       entry: grammar.entry().map(|rule| compiler.rules[rule.name.text]),
       highlights,
       kinds: grammar
@@ -120,7 +122,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
       productions,
       scanner,
       scopes,
-      trivia: compiler.trivia,
+      trivia: compiler.trivia.into_iter().map(|kind| (kind, ())).collect(),
     })
   }
 

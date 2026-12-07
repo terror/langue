@@ -21,6 +21,7 @@ use {
     interpreter::Interpreter,
     kind::Kind,
     kind_declaration::KindDeclaration,
+    kind_map::KindMap,
     lexer::Lexer,
     lint::Lint,
     lookahead::{EOF, Lookahead, Sequences},
@@ -105,6 +106,7 @@ mod index;
 mod interpreter;
 mod kind;
 mod kind_declaration;
+mod kind_map;
 mod label;
 mod language;
 mod lexeme;
