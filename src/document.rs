@@ -301,6 +301,17 @@ impl Document {
     &self,
     language: &Language,
   ) -> Vec<lsp_types::SemanticToken> {
+    let names = self
+      .index
+      .definitions
+      .iter()
+      .map(|definition| (definition.range.start, (definition.kind, true)))
+      .chain(self.index.references.iter().filter_map(|reference| {
+        let definition = &self.index.definitions[reference.resolved?];
+        Some((reference.range.start, (definition.kind, false)))
+      }))
+      .collect::<HashMap<usize, (usize, bool)>>();
+
     let mut tokens = Vec::new();
 
     let mut previous = lsp_types::Position::new(0, 0);
@@ -311,11 +322,19 @@ impl Document {
       .descendants_with_tokens()
       .filter_map(NodeOrToken::into_token)
     {
-      let Some(highlight) = language.highlights.get(token.kind()) else {
-        continue;
+      let mut start = usize::from(token.text_range().start());
+
+      let (highlight, modifiers) = match names.get(&start) {
+        Some((kind, declaration)) => (
+          language.highlights.index(&language.kinds[*kind].name),
+          u32::from(*declaration),
+        ),
+        None => (language.highlights.get(token.kind()), 0),
       };
 
-      let mut start = usize::from(token.text_range().start());
+      let Some(highlight) = highlight else {
+        continue;
+      };
 
       for line in token.text().split_inclusive('\n') {
         let text = line.trim_end_matches('\n');
@@ -337,7 +356,7 @@ impl Document {
           },
           length: u32::try_from(text.encode_utf16().count())
             .unwrap_or(u32::MAX),
-          token_modifiers_bitset: 0,
+          token_modifiers_bitset: modifiers,
           token_type: highlight,
         });
 

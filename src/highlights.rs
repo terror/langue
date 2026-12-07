@@ -11,31 +11,43 @@ impl Highlights {
     self.kinds.get(&kind).copied()
   }
 
+  pub(crate) fn index(&self, name: &str) -> Option<u32> {
+    Self::position(&self.legend, name)
+  }
+
   pub(crate) fn legend(&self) -> &[String] {
     &self.legend
   }
-}
 
-impl<'a> FromIterator<(SyntaxKind, &'a str)> for Highlights {
-  fn from_iter<I: IntoIterator<Item = (SyntaxKind, &'a str)>>(iter: I) -> Self {
-    let highlights = iter.into_iter().collect::<HashMap<SyntaxKind, &str>>();
+  pub(crate) fn new<'a>(
+    tokens: impl IntoIterator<Item = (SyntaxKind, &'a str)>,
+    names: impl IntoIterator<Item = &'a str>,
+  ) -> Self {
+    let tokens = tokens.into_iter().collect::<HashMap<SyntaxKind, &str>>();
 
-    let legend = highlights
+    let legend = tokens
       .values()
       .copied()
+      .chain(names)
       .collect::<BTreeSet<&str>>()
       .into_iter()
-      .collect::<Vec<&str>>();
+      .map(str::to_owned)
+      .collect::<Vec<String>>();
 
     Self {
-      kinds: highlights
+      kinds: tokens
         .into_iter()
-        .map(|(kind, highlight)| {
-          let index = legend.partition_point(|name| *name < highlight);
-          (kind, u32::try_from(index).unwrap_or(u32::MAX))
-        })
+        .filter_map(|(kind, name)| Some((kind, Self::position(&legend, name)?)))
         .collect(),
-      legend: legend.into_iter().map(str::to_owned).collect(),
+      legend,
     }
+  }
+
+  fn position(legend: &[String], name: &str) -> Option<u32> {
+    let index = legend
+      .binary_search_by(|highlight| highlight.as_str().cmp(name))
+      .ok()?;
+
+    u32::try_from(index).ok()
   }
 }
