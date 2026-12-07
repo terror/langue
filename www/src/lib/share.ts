@@ -39,23 +39,14 @@ const transform = async (
     ).arrayBuffer()
   );
 
-export const encode = async (state: State) => {
+export const serialize = (state: State) => {
   const encoded: Encoded = { g: state.grammar, i: state.input, tab: state.tab };
 
-  return base64url(
-    await transform(
-      new TextEncoder().encode(JSON.stringify(encoded)),
-      new CompressionStream('deflate-raw')
-    )
-  );
+  return JSON.stringify(encoded);
 };
 
-export const decode = async (hash: string): Promise<State | undefined> => {
+export const deserialize = (json: string): State | undefined => {
   try {
-    const json = new TextDecoder('utf-8', { fatal: true }).decode(
-      await transform(bytes(hash), new DecompressionStream('deflate-raw'))
-    );
-
     const { g, i, tab } = JSON.parse(json) as Partial<Encoded>;
 
     if (
@@ -67,6 +58,27 @@ export const decode = async (hash: string): Promise<State | undefined> => {
     }
 
     return { grammar: g, input: i, tab };
+  } catch {
+    return undefined;
+  }
+};
+
+export const encode = async (state: State) => {
+  return base64url(
+    await transform(
+      new TextEncoder().encode(serialize(state)),
+      new CompressionStream('deflate-raw')
+    )
+  );
+};
+
+export const decode = async (hash: string): Promise<State | undefined> => {
+  try {
+    return deserialize(
+      new TextDecoder('utf-8', { fatal: true }).decode(
+        await transform(bytes(hash), new DecompressionStream('deflate-raw'))
+      )
+    );
   } catch {
     return undefined;
   }
