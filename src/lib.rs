@@ -57,9 +57,11 @@ use {
   std::{
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    env,
     fmt::{self, Display, Formatter},
-    iter, mem,
+    fs, io, iter, mem,
     ops::Range,
+    path::Path,
     ptr, slice,
     str::FromStr,
     sync::RwLock,
@@ -72,6 +74,7 @@ use {
 use self::{analyzer_test::AnalyzerTest, tree::Tree};
 
 pub use self::{
+  build::build,
   check::check,
   checker::Checker,
   diagnostic::Diagnostic,
@@ -99,6 +102,7 @@ mod annotation_kind;
 mod annotations_ext;
 mod binding;
 mod branch;
+mod build;
 mod check;
 mod checker;
 mod child;
