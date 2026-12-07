@@ -10,6 +10,7 @@ pub(crate) enum AnnotationKind {
   Export,
   Greedy,
   Highlight,
+  Import,
   Inline,
   Mode,
   Pop,
@@ -23,7 +24,7 @@ impl AnnotationKind {
   pub(crate) fn target(self) -> Target {
     match self {
       Self::Builtin | Self::Export => Target::Kind,
-      Self::Def | Self::Ref => Target::Item,
+      Self::Def | Self::Import | Self::Ref => Target::Item,
       Self::Entry | Self::Inline | Self::Scope => Target::Rule,
       Self::Greedy => Target::Repetition,
       Self::Contextual
@@ -44,6 +45,7 @@ impl AnnotationKind {
       Self::Export => "`@export` takes no arguments",
       Self::Greedy => "`@greedy` takes no arguments",
       Self::Highlight => "`@highlight` expects a highlight name",
+      Self::Import => "`@import` takes no arguments",
       Self::Inline => "`@inline` takes no arguments",
       Self::Mode => "`@mode` expects modes separated by `|`",
       Self::Pop => "`@pop` takes no arguments",

@@ -18,6 +18,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
         kind: self.name_kinds[kind.text],
         outer: outer.is_some(),
       }),
+      Directive::Import => Some(Binding::Import),
       Directive::Ref { kinds } => Some(Binding::Reference {
         kinds: kinds
           .iter()
@@ -99,6 +100,9 @@ impl<'a, 'src> Compiler<'a, 'src> {
       contextual: contextual.into_iter().collect(),
       entry: grammar.entry().map(|rule| compiler.rules[rule.name.text]),
       highlights,
+      imports: grammar.annotations().iter().any(|(_, annotation)| {
+        annotation.kind() == Some(AnnotationKind::Import)
+      }),
       kinds: grammar
         .kinds
         .iter()

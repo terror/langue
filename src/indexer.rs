@@ -10,6 +10,7 @@ impl<'a> Indexer<'a> {
   fn bind(&mut self, token: &SyntaxToken, binding: &Binding) {
     match binding {
       Binding::Definition { kind, outer } => self.define(token, *kind, *outer),
+      Binding::Import => self.import(token),
       Binding::Reference { kinds } => self.refer(token, kinds),
     }
   }
@@ -56,6 +57,18 @@ impl<'a> Indexer<'a> {
         range: node.text_range().into(),
       });
     }
+  }
+
+  fn import(&mut self, token: &SyntaxToken) {
+    let text = token.text();
+
+    self.index.imports.push(
+      ['"', '\'']
+        .into_iter()
+        .find_map(|quote| text.strip_prefix(quote)?.strip_suffix(quote))
+        .unwrap_or(text)
+        .into(),
+    );
   }
 
   pub(crate) fn index(language: &'a Language, parse: &Parse) -> Index {

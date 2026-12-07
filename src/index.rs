@@ -3,6 +3,7 @@ use super::*;
 #[derive(Debug, Default)]
 pub(crate) struct Index {
   pub(crate) definitions: Vec<Definition>,
+  pub(crate) imports: Vec<String>,
   pub(crate) references: Vec<Reference>,
   pub(crate) scopes: Vec<Scope>,
 }
