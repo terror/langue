@@ -19,6 +19,40 @@ impl<'a> Interpreter<'a> {
     }
   }
 
+  fn alternative(&mut self, production: &'a Production) {
+    let branch = match production.branches.as_slice() {
+      [branch] => Some(branch),
+      branches => self
+        .choose(
+          &branches
+            .iter()
+            .map(|(_, branch)| &branch.prefixes)
+            .collect::<Vec<&Prefixes>>(),
+        )
+        .map(|index| &branches[index]),
+    };
+
+    self.trivia();
+
+    if let Some((kind, branch)) = branch {
+      self.builder.start_node((*kind).into());
+      self.expression(&branch.expression);
+    } else {
+      self.builder.start_node(production.kind.into());
+
+      let expected = self.expected(
+        production
+          .branches
+          .iter()
+          .map(|(_, branch)| &branch.prefixes),
+      );
+
+      self.error(&expected);
+    }
+
+    self.builder.finish_node();
+  }
+
   fn choose(&self, options: &[&Prefixes]) -> Option<usize> {
     let first = self.nth(0);
 
@@ -185,40 +219,35 @@ impl<'a> Interpreter<'a> {
       .find(|lexeme| !self.language.trivia(lexeme.kind))
   }
 
+  fn pratt(&mut self, production: &'a Production, min: u64) {
+    self.trivia();
+
+    let checkpoint = self.builder.checkpoint();
+
+    self.alternative(production);
+
+    while let Some(operator) = production.operators.iter().find(|operator| {
+      u64::from(operator.precedence) >= min
+        && operator.branch.prefixes.begins(self.nth(0))
+    }) {
+      self.builder.start_node_at(checkpoint, operator.kind.into());
+      self.expression(&operator.branch.expression);
+      self.pratt(
+        production,
+        u64::from(operator.precedence) + u64::from(operator.left),
+      );
+      self.builder.finish_node();
+    }
+  }
+
   fn rule(&mut self, index: usize) {
     let production = &self.language.productions[index];
 
-    let branch = match production.branches.as_slice() {
-      [branch] => Some(branch),
-      branches => self
-        .choose(
-          &branches
-            .iter()
-            .map(|(_, branch)| &branch.prefixes)
-            .collect::<Vec<&Prefixes>>(),
-        )
-        .map(|index| &branches[index]),
-    };
-
-    self.trivia();
-
-    if let Some((kind, branch)) = branch {
-      self.builder.start_node((*kind).into());
-      self.expression(&branch.expression);
+    if production.operators.is_empty() {
+      self.alternative(production);
     } else {
-      self.builder.start_node(production.kind.into());
-
-      let expected = self.expected(
-        production
-          .branches
-          .iter()
-          .map(|(_, branch)| &branch.prefixes),
-      );
-
-      self.error(&expected);
+      self.pratt(production, 0);
     }
-
-    self.builder.finish_node();
   }
 
   fn token(&mut self, lexeme: &Lexeme) {
