@@ -6,3 +6,9 @@ pub(crate) struct Scope {
   pub(crate) parent: Option<usize>,
   pub(crate) range: Range<usize>,
 }
+
+impl Scope {
+  pub(crate) fn contains(&self, offset: usize) -> bool {
+    (self.range.start..=self.range.end).contains(&offset)
+  }
+}

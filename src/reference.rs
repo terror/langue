@@ -9,3 +9,18 @@ pub(crate) struct Reference {
   pub(crate) resolved: Option<usize>,
   pub(crate) scope: usize,
 }
+
+impl Reference {
+  pub(crate) fn undefined(&self, language: &Language) -> Option<Diagnostic> {
+    (self.resolved.is_none() && self.builtin.is_none()).then(|| {
+      Diagnostic::new(
+        format!(
+          "undefined {} `{}`",
+          language.kind_names(&self.kinds, " or "),
+          self.name,
+        ),
+        self.range.clone(),
+      )
+    })
+  }
+}

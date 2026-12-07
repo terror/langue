@@ -8,7 +8,10 @@ pub(crate) struct Index {
 }
 
 impl Index {
-  fn ancestors(scopes: &[Scope], scope: usize) -> impl Iterator<Item = usize> {
+  pub(crate) fn ancestors(
+    scopes: &[Scope],
+    scope: usize,
+  ) -> impl Iterator<Item = usize> {
     iter::successors(Some(scope), |scope| scopes[*scope].parent)
   }
 
@@ -39,19 +42,7 @@ impl Index {
     let undefined = self
       .references
       .iter()
-      .filter(|reference| {
-        reference.resolved.is_none() && reference.builtin.is_none()
-      })
-      .map(|reference| {
-        Diagnostic::new(
-          format!(
-            "undefined {} `{}`",
-            language.kind_names(&reference.kinds, " or "),
-            reference.name,
-          ),
-          reference.range.clone(),
-        )
-      });
+      .filter_map(|reference| reference.undefined(language));
 
     let mut diagnostics =
       duplicates.chain(undefined).collect::<Vec<Diagnostic>>();
@@ -62,104 +53,7 @@ impl Index {
   }
 
   pub(crate) fn new(language: &Language, parse: &Parse) -> Self {
-    let mut index = Self::default();
-
-    let mut stack = Vec::new();
-
-    let scope = |node: &SyntaxNode| {
-      node.kind() == SyntaxKind::ROOT || language.scope(node.kind())
-    };
-
-    for event in parse.syntax().preorder_with_tokens() {
-      match event {
-        WalkEvent::Enter(NodeOrToken::Node(node)) => {
-          if scope(&node) {
-            stack.push(index.scopes.len());
-
-            index.scopes.push(Scope {
-              definitions: HashMap::new(),
-              parent: stack.iter().rev().nth(1).copied(),
-              range: node.text_range().into(),
-            });
-          }
-        }
-        WalkEvent::Leave(NodeOrToken::Node(node)) => {
-          if scope(&node) {
-            stack.pop();
-          }
-        }
-        WalkEvent::Enter(NodeOrToken::Token(token)) => {
-          let range = Range::<usize>::from(token.text_range());
-
-          let Some(binding) = parse.bindings.get(&range.start) else {
-            continue;
-          };
-
-          let name = token.text().to_owned();
-
-          match binding {
-            Binding::Definition { kind, outer } => {
-              let scope = stack
-                .iter()
-                .rev()
-                .nth(usize::from(*outer))
-                .or(stack.first())
-                .copied()
-                .unwrap_or_default();
-
-              index.scopes[scope]
-                .definitions
-                .entry(name.clone())
-                .or_default()
-                .push(index.definitions.len());
-
-              index.definitions.push(Definition {
-                kind: *kind,
-                name,
-                node: token
-                  .parent()
-                  .map_or(range.clone(), |node| node.text_range().into()),
-                range,
-                scope,
-                token: token.kind(),
-              });
-            }
-            Binding::Reference { kinds } => {
-              index.references.push(Reference {
-                builtin: kinds
-                  .iter()
-                  .copied()
-                  .find(|kind| language.kinds[*kind].builtins.contains(&name)),
-                kinds: kinds.clone(),
-                name,
-                range,
-                resolved: None,
-                scope: stack.last().copied().unwrap_or_default(),
-              });
-            }
-          }
-        }
-        WalkEvent::Leave(NodeOrToken::Token(_)) => {}
-      }
-    }
-
-    for reference in &mut index.references {
-      reference.resolved = Self::ancestors(&index.scopes, reference.scope)
-        .find_map(|scope| {
-          index.scopes[scope]
-            .definitions
-            .get(&reference.name)?
-            .iter()
-            .copied()
-            .find(|definition| {
-              let definition = &index.definitions[*definition];
-              reference.kinds.contains(&definition.kind)
-                && definition.visible(language, reference.range.start)
-            })
-        });
-    }
-
-    index
+    Indexer::index(language, parse)
   }
 
   pub(crate) fn occurrence_at(
@@ -200,9 +94,9 @@ impl Index {
     language: &Language,
     offset: usize,
   ) -> Vec<&Definition> {
-    let Some(scope) = self.scopes.iter().rposition(|scope| {
-      (scope.range.start..=scope.range.end).contains(&offset)
-    }) else {
+    let Some(scope) =
+      self.scopes.iter().rposition(|scope| scope.contains(offset))
+    else {
       return Vec::new();
     };
 
