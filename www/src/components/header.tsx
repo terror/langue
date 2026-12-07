@@ -1,3 +1,4 @@
+import { Logo } from '@/components/logo';
 import { isDark, toggleTheme } from '@/lib/theme';
 import { Moon, Sun } from 'lucide-react';
 import { useState } from 'react';
@@ -13,7 +14,11 @@ export const Header = ({ wide = false }: { wide?: boolean }) => {
           wide ? 'max-w-[1280px]' : 'max-w-[1120px]'
         }`}
       >
-        <Link className='text-[17px] font-semibold tracking-[-0.015em]' to='/'>
+        <Link
+          className='flex items-center gap-[7px] text-[17px] font-semibold tracking-[-0.015em]'
+          to='/'
+        >
+          <Logo />
           langue
         </Link>
         <div className='flex-1' />

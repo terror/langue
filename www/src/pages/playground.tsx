@@ -1,6 +1,7 @@
 import { Diagnostics } from '@/components/diagnostics';
 import { Editor, type EditorHandle } from '@/components/editor';
 import { ExamplesMenu } from '@/components/examples-menu';
+import { Logo } from '@/components/logo';
 import { Pane, PaneAction } from '@/components/pane';
 import { TreeView } from '@/components/tree-view';
 import { type Example, examples, langue } from '@/lib/examples';
@@ -316,7 +317,11 @@ export const PlaygroundPage = () => {
   return (
     <div className='bg-bg text-text flex h-dvh flex-col text-[13px]'>
       <header className='flex h-12 shrink-0 items-center gap-3 pr-3 pl-5 max-md:h-[52px]'>
-        <Link className='text-[15px] font-semibold tracking-[-0.01em]' to='/'>
+        <Link
+          className='flex items-center gap-1.5 text-[15px] font-semibold tracking-[-0.01em]'
+          to='/'
+        >
+          <Logo className='size-3' />
           langue
         </Link>
         <ExamplesMenu
