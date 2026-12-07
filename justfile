@@ -66,6 +66,26 @@ spec:
 test:
   cargo test --all --all-targets
 
+[group: 'web']
+[working-directory: 'www']
+web-build: build-wasm
+  bun run build
+
+[group: 'web']
+[working-directory: 'www']
+web-dev: build-wasm
+  bun run dev
+
+[group: 'web']
+[working-directory: 'www']
+web-fmt:
+  bun run format
+
+[group: 'web']
+[working-directory: 'www']
+web-install:
+  bun install
+
 [group: 'release']
 update-changelog:
   echo >> CHANGELOG.md
