@@ -20,6 +20,9 @@ use {
   token_kind::TokenKind,
 };
 
+#[cfg(test)]
+use tree::Tree;
+
 pub use {check::check, diagnostic::Diagnostic, severity::Severity};
 
 mod alternative;
@@ -37,3 +40,5 @@ mod severity;
 mod token;
 mod token_declaration;
 mod token_kind;
+#[cfg(test)]
+mod tree;
