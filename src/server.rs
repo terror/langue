@@ -1103,6 +1103,44 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn exports_ignored() {
+    let dir = tempfile::tempdir().unwrap();
+
+    fs::create_dir(dir.path().join(".foo")).unwrap();
+
+    fs::write(dir.path().join(".foo/bar.baz"), "def a").unwrap();
+
+    let bar =
+      lsp_types::Url::from_file_path(dir.path().join(".foo/bar.baz")).unwrap();
+
+    let baz =
+      lsp_types::Url::from_file_path(dir.path().join("baz.baz")).unwrap();
+
+    let undefined = vec![lsp_types::Diagnostic {
+      message: "undefined bar `a`".into(),
+      range: Test::range(4, 5),
+      severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+      source: Some("langue".into()),
+      ..lsp_types::Diagnostic::default()
+    }];
+
+    Test::new(&NAMES.replace("hoisted", "hoisted @export"))
+      .initialize_with(lsp_types::InitializeParams {
+        workspace_folders: Some(vec![lsp_types::WorkspaceFolder {
+          name: "foo".into(),
+          uri: lsp_types::Url::from_file_path(dir.path()).unwrap(),
+        }]),
+        ..lsp_types::InitializeParams::default()
+      })
+      .open_at(baz.clone(), "use a")
+      .diagnostics_at(baz.clone(), Some(1), undefined.clone())
+      .watch(bar, lsp_types::FileChangeType::CHANGED, || {})
+      .diagnostics_at(baz, Some(1), undefined)
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
   async fn exports_navigation() {
     let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
 

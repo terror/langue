@@ -73,7 +73,7 @@ impl Workspace {
     let path = uri.to_file_path().ok()?;
 
     (self.extensions.contains(path.extension()?.to_str()?)
-      && self.folders.iter().any(|folder| path.starts_with(folder)))
+      && self.walked(&path))
     .then(|| Self::read(language, &path))?
   }
 
@@ -266,5 +266,21 @@ impl Workspace {
     self.refresh(language, hooks, &uris);
 
     uris
+  }
+
+  fn walked(&self, path: &Path) -> bool {
+    self
+      .folders
+      .iter()
+      .filter(|folder| path.starts_with(folder))
+      .any(|folder| {
+        let target = path.to_owned();
+
+        ignore::WalkBuilder::new(folder)
+          .filter_entry(move |entry| target.starts_with(entry.path()))
+          .build()
+          .flatten()
+          .any(|entry| entry.path() == path)
+      })
   }
 }
