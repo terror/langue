@@ -39,6 +39,7 @@ mod left_recursion;
 mod nullable_repetition;
 mod outer_without_scope;
 mod reserved_name;
+mod shadowed_token;
 mod undefined_kind;
 mod undefined_mode;
 mod undefined_name;
