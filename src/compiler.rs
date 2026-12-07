@@ -12,8 +12,8 @@ pub(crate) struct Compiler<'a, 'src> {
 }
 
 impl<'a, 'src> Compiler<'a, 'src> {
-  fn binding(&self, annotation: &Annotation<'src>) -> Option<Binding> {
-    match annotation.directive()? {
+  fn binding(&self, directive: Directive<'src>) -> Option<Binding> {
+    match directive {
       Directive::Def { kind, outer } => Some(Binding::Definition {
         kind: self.name_kinds[kind.text],
         outer: outer.is_some(),
@@ -107,11 +107,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
     let mut contextual = HashMap::new();
 
     for token in &self.grammar.tokens {
-      if !token
-        .annotations
-        .iter()
-        .any(|annotation| annotation.directive() == Some(Directive::Contextual))
-      {
+      if !token.annotations.has(AnnotationKind::Contextual) {
         continue;
       }
 
@@ -151,12 +147,14 @@ impl<'a, 'src> Compiler<'a, 'src> {
     }
 
     for token in &self.grammar.tokens {
-      let highlight = token.annotations.iter().find_map(|annotation| {
-        match annotation.directive() {
-          Some(Directive::Highlight { name }) => Some(name.text),
-          _ => None,
-        }
-      });
+      let highlight =
+        token
+          .annotations
+          .directives()
+          .find_map(|directive| match directive {
+            Directive::Highlight { name } => Some(name.text),
+            _ => None,
+          });
 
       let highlight = match highlight {
         Some(highlight) => highlight,
@@ -302,11 +300,8 @@ impl<'a, 'src> Compiler<'a, 'src> {
         |alternative| !alternative.annotations.is_empty(),
       );
 
-    let kind = (!rule
-      .annotations
-      .iter()
-      .any(|annotation| annotation.directive() == Some(Directive::Inline)))
-    .then(|| self.kinds[rule.name.text]);
+    let kind = (!rule.annotations.has(AnnotationKind::Inline))
+      .then(|| self.kinds[rule.name.text]);
 
     Production {
       branches: branches
@@ -336,12 +331,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
       .grammar
       .rules
       .iter()
-      .filter(|rule| {
-        rule
-          .annotations
-          .iter()
-          .any(|annotation| annotation.directive() == Some(Directive::Scope))
-      })
+      .filter(|rule| rule.annotations.has(AnnotationKind::Scope))
       .flat_map(|rule| {
         iter::once(rule.name).chain(
           rule
@@ -387,8 +377,8 @@ impl<'a, 'src> Compiler<'a, 'src> {
         let term = self.term(inner, continuation);
 
         match annotations
-          .iter()
-          .find_map(|annotation| self.binding(annotation))
+          .directives()
+          .find_map(|directive| self.binding(directive))
         {
           Some(binding) => Term::Bind {
             binding,

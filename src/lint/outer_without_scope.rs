@@ -11,11 +11,7 @@ impl OuterWithoutScopeLint {
     let mut diagnostics = Vec::new();
 
     for rule in &context.grammar().rules {
-      if rule
-        .annotations
-        .iter()
-        .any(|annotation| annotation.kind() == Some(AnnotationKind::Scope))
-      {
+      if rule.annotations.has(AnnotationKind::Scope) {
         continue;
       }
 
@@ -25,10 +21,10 @@ impl OuterWithoutScopeLint {
             return;
           };
 
-          for annotation in annotations {
-            if let Some(Directive::Def {
+          for directive in annotations.directives() {
+            if let Directive::Def {
               outer: Some(outer), ..
-            }) = annotation.directive()
+            } = directive
             {
               diagnostics.push(Diagnostic::new(
                 "`outer` can only be used in a `@scope` rule",
