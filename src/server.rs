@@ -52,7 +52,7 @@ impl Server {
         ),
       ),
       text_document_sync: Some(lsp_types::TextDocumentSyncCapability::Kind(
-        lsp_types::TextDocumentSyncKind::FULL,
+        lsp_types::TextDocumentSyncKind::INCREMENTAL,
       )),
       ..lsp_types::ServerCapabilities::default()
     }
@@ -107,7 +107,7 @@ impl Server {
   }
 
   async fn update(&self, uri: lsp_types::Url, text: String, version: i32) {
-    let document = Document::new(&self.language, text);
+    let document = Document::new(&self.language, &text);
 
     let diagnostics = document.diagnostics(&self.language, &*self.hooks, &uri);
 
@@ -143,15 +143,20 @@ impl LanguageServer for Server {
   }
 
   async fn did_change(&self, params: lsp_types::DidChangeTextDocumentParams) {
-    if let Some(change) = params.content_changes.into_iter().last() {
-      self
-        .update(
-          params.text_document.uri,
-          change.text,
-          params.text_document.version,
-        )
-        .await;
+    let uri = params.text_document.uri;
+
+    if let Some(entry) = self.documents.write().unwrap().get_mut(&uri) {
+      entry
+        .document
+        .change(&self.language, params.content_changes);
+      entry.diagnostics =
+        entry
+          .document
+          .diagnostics(&self.language, &*self.hooks, &uri);
+      entry.version = params.text_document.version;
     }
+
+    self.publish(uri).await;
   }
 
   async fn did_close(&self, params: lsp_types::DidCloseTextDocumentParams) {
@@ -379,11 +384,11 @@ mod tests {
   }
 
   impl Test {
-    fn change(self, version: i32, text: &str) -> Self {
+    fn change(self, version: i32, range: lsp_types::Range, text: &str) -> Self {
       self.notification::<notification::DidChangeTextDocument>(
         lsp_types::DidChangeTextDocumentParams {
           content_changes: vec![lsp_types::TextDocumentContentChangeEvent {
-            range: None,
+            range: Some(range),
             range_length: None,
             text: text.into(),
           }],
@@ -685,7 +690,7 @@ mod tests {
           ..lsp_types::Diagnostic::default()
         }],
       )
-      .change(2, "a")
+      .change(2, Test::range(1, 2), "")
       .diagnostics(Some(2), Vec::new())
       .close()
       .diagnostics(None, Vec::new())
@@ -814,7 +819,7 @@ mod tests {
     ",
     )
     .initialize()
-    .open("{\na\n}\n{ b }")
+    .open("{ a }\n{\nb\n}")
     .diagnostics(Some(1), Vec::new())
     .request::<request::FoldingRangeRequest>(
       lsp_types::FoldingRangeParams {
@@ -823,8 +828,8 @@ mod tests {
         work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
       },
       Some(vec![lsp_types::FoldingRange {
-        end_line: 2,
-        start_line: 0,
+        end_line: 3,
+        start_line: 1,
         ..lsp_types::FoldingRange::default()
       }]),
     )
