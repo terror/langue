@@ -52,6 +52,13 @@ impl Language {
     lexemes
   }
 
+  pub(crate) fn lexes_as(&self, text: &str, kind: SyntaxKind) -> bool {
+    matches!(
+      self.lex(text).as_slice(),
+      [lexeme] if lexeme.kind == kind || self.contextual(lexeme.kind) == Some(kind)
+    )
+  }
+
   #[must_use]
   pub fn name(&self, kind: SyntaxKind) -> &str {
     &self.names[usize::from(kind.0)]

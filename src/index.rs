@@ -9,19 +9,7 @@ pub(crate) struct Index {
 
 impl Index {
   pub(crate) fn definition_at(&self, offset: usize) -> Option<usize> {
-    let at = |range: &Range<usize>| (range.start..=range.end).contains(&offset);
-
-    self
-      .definitions
-      .iter()
-      .position(|definition| at(&definition.range))
-      .or_else(|| {
-        self
-          .references
-          .iter()
-          .find(|reference| at(&reference.range))?
-          .resolved
-      })
+    self.occurrence_at(offset).map(|(_, definition)| definition)
   }
 
   pub(crate) fn diagnostics(&self, language: &Language) -> Vec<Diagnostic> {
@@ -121,6 +109,7 @@ impl Index {
                   .or(stack.first())
                   .copied()
                   .unwrap_or_default(),
+                token: token.kind(),
               });
             }
             Binding::Reference { kinds } => {
@@ -149,6 +138,29 @@ impl Index {
     }
 
     index
+  }
+
+  pub(crate) fn occurrence_at(
+    &self,
+    offset: usize,
+  ) -> Option<(Range<usize>, usize)> {
+    let at = |range: &Range<usize>| (range.start..=range.end).contains(&offset);
+
+    self
+      .definitions
+      .iter()
+      .position(|definition| at(&definition.range))
+      .map(|definition| {
+        (self.definitions[definition].range.clone(), definition)
+      })
+      .or_else(|| {
+        let reference = self
+          .references
+          .iter()
+          .find(|reference| at(&reference.range))?;
+
+        Some((reference.range.clone(), reference.resolved?))
+      })
   }
 
   pub(crate) fn references_to(
