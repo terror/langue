@@ -246,6 +246,24 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
   }
 }
 
+impl Emit for TreeSitterGrammar<'_, '_> {
+  fn emit(
+    context: &Context<'_, '_>,
+    language: &Language,
+  ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
+    Ok(vec![
+      Artifact::new("grammar.js", TreeSitterGrammar { context }),
+      Artifact::new(
+        "queries/highlights.scm",
+        TreeSitterHighlights {
+          grammar: context.grammar(),
+          language,
+        },
+      ),
+    ])
+  }
+}
+
 impl Display for TreeSitterGrammar<'_, '_> {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
     let grammar = self.context.grammar();

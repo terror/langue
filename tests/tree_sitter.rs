@@ -1,5 +1,5 @@
 use {
-  langue::{TreeSitter, tree_sitter},
+  langue::{Artifact, Backend},
   pretty_assertions::assert_eq,
   std::fs,
 };
@@ -9,16 +9,23 @@ fn examples() {
   #[track_caller]
   fn case(name: &str) {
     assert_eq!(
-      tree_sitter(
-        &fs::read_to_string(format!("examples/{name}.langue")).unwrap()
-      )
-      .unwrap(),
-      TreeSitter {
-        grammar: fs::read_to_string(format!("tests/tree-sitter/{name}.js"))
-          .unwrap(),
-        highlights: fs::read_to_string(format!("tests/tree-sitter/{name}.scm"))
-          .unwrap(),
-      },
+      Backend::TreeSitter
+        .generate(
+          &fs::read_to_string(format!("examples/{name}.langue")).unwrap()
+        )
+        .unwrap(),
+      vec![
+        Artifact {
+          contents: fs::read_to_string(format!("tests/tree-sitter/{name}.js"))
+            .unwrap(),
+          path: "grammar.js".into(),
+        },
+        Artifact {
+          contents: fs::read_to_string(format!("tests/tree-sitter/{name}.scm"))
+            .unwrap(),
+          path: "queries/highlights.scm".into(),
+        },
+      ],
     );
   }
 

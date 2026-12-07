@@ -1,6 +1,6 @@
 use {
   super::*, check::Check, format::Format, generate::Generate, parse::Parse,
-  serve::Serve, tree_sitter::TreeSitter,
+  serve::Serve,
 };
 
 mod check;
@@ -8,7 +8,6 @@ mod format;
 mod generate;
 mod parse;
 mod serve;
-mod tree_sitter;
 
 #[derive(Debug, Parser)]
 pub(crate) enum Subcommand {
@@ -16,14 +15,12 @@ pub(crate) enum Subcommand {
   Check(Check),
   #[clap(about = "Format a file")]
   Format(Format),
-  #[clap(about = "Generate a typed syntax tree API for a grammar")]
+  #[clap(about = "Generate code from a grammar")]
   Generate(Generate),
   #[clap(about = "Parse a file and print its syntax tree")]
   Parse(Parse),
   #[clap(about = "Run a language server for a grammar")]
   Serve(Serve),
-  #[clap(about = "Export a tree-sitter grammar and highlight queries")]
-  TreeSitter(TreeSitter),
 }
 
 impl Subcommand {
@@ -34,7 +31,6 @@ impl Subcommand {
       Self::Generate(generate) => generate.run(),
       Self::Parse(parse) => parse.run(),
       Self::Serve(serve) => serve.run(),
-      Self::TreeSitter(tree_sitter) => tree_sitter.run(),
     }
   }
 }

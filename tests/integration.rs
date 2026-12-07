@@ -265,7 +265,7 @@ fn format_invalid() {
 fn generate() {
   Test::new()
     .file("foo.langue", "grammar foo; token bar = /b/; Baz = bar;")
-    .arguments(&["generate", "foo.langue"])
+    .arguments(&["generate", "rust", "foo.langue"])
     .expected_stdout(indoc! {"
       pub mod token {
         pub const BAR: ::langue::SyntaxKind = ::langue::SyntaxKind(3);
@@ -304,7 +304,7 @@ fn generate() {
 fn generate_invalid_grammar() {
   Test::new()
     .file("foo.langue", "grammar foo; Bar = Baz: 'baz' | 'qux';")
-    .arguments(&["generate", "foo.langue"])
+    .arguments(&["generate", "rust", "foo.langue"])
     .expected_status(1)
     .expected_stderr(indoc! {"
       error: cannot generate `Bar`: rule mixes labeled and unlabeled alternatives
@@ -412,10 +412,22 @@ fn serve_invalid_grammar() {
 }
 
 #[test]
-fn tree_sitter() {
+fn generate_multiple() {
   Test::new()
     .file("foo.langue", "grammar foo; Bar = 'baz';")
-    .arguments(&["tree-sitter", "foo.langue", "qux"])
+    .arguments(&["generate", "tree-sitter", "foo.langue"])
+    .expected_status(1)
+    .expected_stderr(
+      "error: `tree-sitter` generates multiple files, pass `--output`\n",
+    )
+    .run();
+}
+
+#[test]
+fn generate_output() {
+  Test::new()
+    .file("foo.langue", "grammar foo; Bar = 'baz';")
+    .arguments(&["generate", "tree-sitter", "foo.langue", "--output", "qux"])
     .expected_files(&[
       (
         "qux/grammar.js",

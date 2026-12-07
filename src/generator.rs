@@ -490,3 +490,15 @@ impl<'a, 'src> Generator<'a, 'src> {
     Some(variants)
   }
 }
+
+impl Emit for Generator<'_, '_> {
+  fn emit(
+    context: &Context<'_, '_>,
+    language: &Language,
+  ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
+    Ok(vec![Artifact::new(
+      "syntax.rs",
+      Generator::generate(context, language)?,
+    )])
+  }
+}

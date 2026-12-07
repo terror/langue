@@ -17,6 +17,7 @@ use {
     definition::Definition,
     directive::Directive,
     document::Document,
+    emit::Emit,
     entry::Entry,
     exports::Exports,
     expression::Expression,
@@ -96,24 +97,23 @@ use {
 use self::{analyzer_test::AnalyzerTest, tree::Tree};
 
 pub use self::{
+  artifact::Artifact,
+  backend::Backend,
   build::build,
   check::check,
   checker::Checker,
   diagnostic::Diagnostic,
   display_tree::DisplayTree,
   edit::Edit,
-  generate::generate,
   hooks::Hooks,
   label::Label,
   language::Language,
-  lark::lark,
   lexeme::Lexeme,
   parse::Parse,
   server::Server,
   severity::Severity,
   syntax::{Syntax, SyntaxElement, SyntaxNode, SyntaxToken},
   syntax_kind::SyntaxKind,
-  tree_sitter::{TreeSitter, tree_sitter},
 };
 
 mod accessor;
@@ -126,6 +126,8 @@ mod analyzer_test;
 mod annotation;
 mod annotation_kind;
 mod annotations_ext;
+mod artifact;
+mod backend;
 mod binding;
 mod branch;
 mod build;
@@ -141,12 +143,12 @@ mod directive;
 mod display_tree;
 mod document;
 mod edit;
+mod emit;
 mod entry;
 mod exports;
 mod expression;
 mod fixity;
 mod gap;
-mod generate;
 mod generator;
 mod grammar;
 mod highlights;
@@ -161,7 +163,6 @@ mod kind_map;
 mod kind_pattern;
 mod label;
 mod language;
-mod lark;
 mod lark_expression;
 mod lark_grammar;
 mod lexeme;
@@ -196,7 +197,6 @@ mod token_declaration;
 mod token_kind;
 #[cfg(test)]
 mod tree;
-mod tree_sitter;
 mod tree_sitter_grammar;
 mod tree_sitter_highlights;
 mod visibility;

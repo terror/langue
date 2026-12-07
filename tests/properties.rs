@@ -18,15 +18,21 @@ static GENERATORS: LazyLock<Vec<(usize, generators::LarkGenerator)>> =
       .iter()
       .enumerate()
       .filter_map(|(index, (grammar, _, _))| {
-        let generator = generators::from_lark(&langue::lark(grammar).ok()?)
-          .alphabet(
-            generators::characters()
-              .min_codepoint(0x20)
-              .max_codepoint(0x7e)
-              .include_characters("\t\n"),
-          )
-          .max_size(200)
-          .max_depth(8);
+        let generator = generators::from_lark(
+          &langue::Backend::Lark
+            .generate(grammar)
+            .ok()?
+            .pop()?
+            .contents,
+        )
+        .alphabet(
+          generators::characters()
+            .min_codepoint(0x20)
+            .max_codepoint(0x7e)
+            .include_characters("\t\n"),
+        )
+        .max_size(200)
+        .max_depth(8);
 
         Some((index, generator))
       })
