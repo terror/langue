@@ -93,6 +93,56 @@ impl Workspace {
     Some(Document::new(language, &fs::read_to_string(path).ok()?))
   }
 
+  fn refresh(
+    &mut self,
+    language: &Language,
+    hooks: &dyn Hooks,
+    uris: &[lsp_types::Url],
+  ) {
+    self.exports = Exports::new(language, self.documents());
+
+    for uri in uris {
+      if let Some(entry) = self.entries.get_mut(uri) {
+        entry.diagnostics =
+          entry
+            .document
+            .diagnostics(language, hooks, uri, &self.exports);
+      }
+    }
+  }
+
+  pub(crate) fn reload(
+    &mut self,
+    language: &Language,
+    hooks: &dyn Hooks,
+    uris: impl IntoIterator<Item = lsp_types::Url>,
+  ) -> Vec<lsp_types::Url> {
+    for uri in uris {
+      if self.entries.contains_key(&uri) {
+        continue;
+      }
+
+      match self.load(language, &uri) {
+        Some(document) => {
+          self.files.insert(uri, document);
+        }
+        None => {
+          self.files.remove(&uri);
+        }
+      }
+    }
+
+    let uris = self
+      .entries
+      .keys()
+      .cloned()
+      .collect::<Vec<lsp_types::Url>>();
+
+    self.refresh(language, hooks, &uris);
+
+    uris
+  }
+
   pub(crate) fn rename(
     &self,
     language: &Language,
@@ -208,16 +258,7 @@ impl Workspace {
       )
       .collect::<Vec<lsp_types::Url>>();
 
-    self.exports = Exports::new(language, self.documents());
-
-    for uri in &uris {
-      if let Some(entry) = self.entries.get_mut(uri) {
-        entry.diagnostics =
-          entry
-            .document
-            .diagnostics(language, hooks, uri, &self.exports);
-      }
-    }
+    self.refresh(language, hooks, &uris);
 
     uris
   }

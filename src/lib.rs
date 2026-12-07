@@ -83,7 +83,10 @@ use {
     path::{Path, PathBuf},
     ptr, slice,
     str::FromStr,
-    sync::RwLock,
+    sync::{
+      RwLock,
+      atomic::{self, AtomicBool},
+    },
   },
   strum::{Display, EnumString},
   tower_lsp::{Client, LanguageServer, LspService, jsonrpc, lsp_types},
