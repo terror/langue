@@ -1,0 +1,105 @@
+use {
+  hegel::{TestCase, generators as gs},
+  langue::{Diagnostic, Language},
+  std::{fs, iter, sync::LazyLock},
+};
+
+const EXAMPLES: [(&str, &str); 5] = [
+  ("examples/graphql.langue", "examples/graphql.graphql"),
+  ("examples/json.langue", "examples/json.json"),
+  ("examples/just.langue", "examples/just.just"),
+  ("examples/langue.langue", "examples/lua.langue"),
+  ("examples/lua.langue", "examples/lua.lua"),
+];
+
+static LANGUAGES: LazyLock<Vec<(String, Language, String)>> =
+  LazyLock::new(|| {
+    EXAMPLES
+      .iter()
+      .map(|(grammar, sample)| {
+        let grammar = fs::read_to_string(grammar).unwrap();
+        let language = grammar.parse::<Language>().unwrap();
+        (grammar, language, fs::read_to_string(sample).unwrap())
+      })
+      .collect()
+  });
+
+#[track_caller]
+fn assert_ranges(text: &str, diagnostics: &[Diagnostic]) {
+  for diagnostic in diagnostics {
+    for range in iter::once(&diagnostic.range)
+      .chain(diagnostic.labels.iter().map(|label| &label.range))
+    {
+      assert!(range.start <= range.end, "{range:?}");
+      assert!(text.get(range.clone()).is_some(), "{range:?}");
+    }
+  }
+}
+
+fn example(tc: &TestCase) -> &'static (String, Language, String) {
+  &LANGUAGES[tc.draw(
+    gs::integers::<usize>()
+      .min_value(0)
+      .max_value(LANGUAGES.len() - 1),
+  )]
+}
+
+fn index(tc: &TestCase, min: usize, max: usize) -> usize {
+  tc.draw(gs::integers::<usize>().min_value(min).max_value(max))
+}
+
+fn mutate(tc: &TestCase, text: &str) -> String {
+  let mut text = text.to_owned();
+
+  for _ in 0..index(tc, 0, 4) {
+    let boundaries = text
+      .char_indices()
+      .map(|(i, _)| i)
+      .chain([text.len()])
+      .collect::<Vec<usize>>();
+
+    let start = index(tc, 0, boundaries.len() - 1);
+
+    let end = index(tc, start, boundaries.len() - 1);
+
+    text.replace_range(
+      boundaries[start]..boundaries[end],
+      &tc.draw(gs::text().max_size(8)),
+    );
+  }
+
+  text
+}
+
+#[hegel::test]
+fn checking_reports_valid_ranges(tc: TestCase) {
+  let (grammar, _, _) = example(&tc);
+
+  let text = mutate(&tc, grammar);
+
+  assert_ranges(&text, &langue::check(&text));
+}
+
+#[hegel::test]
+fn formatting_is_idempotent(tc: TestCase) {
+  let (_, language, sample) = example(&tc);
+
+  let text = mutate(&tc, sample);
+
+  if let Ok(formatted) = language.format(&text) {
+    assert_eq!(language.format(&formatted), Ok(formatted));
+  }
+}
+
+#[hegel::test]
+fn parsing_is_lossless(tc: TestCase) {
+  let (_, language, sample) = example(&tc);
+
+  let text = mutate(&tc, sample);
+
+  let parse = language.parse(&text);
+
+  assert_eq!(parse.green.to_string(), text);
+
+  assert_ranges(&text, &parse.errors);
+}
