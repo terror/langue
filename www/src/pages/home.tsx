@@ -240,7 +240,7 @@ export const HomePage = () => (
         <span>langue is dedicated to the public domain under CC0.</span>
         <nav className='flex gap-6'>
           <Link className='hover:text-text' to='/docs'>
-            Docs
+            Documentation
           </Link>
           <Link className='hover:text-text' to='/playground'>
             Playground

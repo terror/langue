@@ -19,7 +19,7 @@ export const Header = ({ wide = false }: { wide?: boolean }) => {
         <div className='flex-1' />
         <nav className='text-text-2 flex items-center gap-6 text-sm font-medium'>
           <Link className='hover:text-text' to='/docs'>
-            Docs
+            Documentation
           </Link>
           <Link className='hover:text-text' to='/playground'>
             Playground
