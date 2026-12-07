@@ -6,3 +6,9 @@ impl SyntaxKind {
   pub const ERROR_TOKEN: Self = Self(2);
   pub const ROOT: Self = Self(0);
 }
+
+impl From<SyntaxKind> for rowan::SyntaxKind {
+  fn from(kind: SyntaxKind) -> Self {
+    Self(kind.0)
+  }
+}

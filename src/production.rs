@@ -1,0 +1,7 @@
+use super::*;
+
+#[derive(Debug)]
+pub(crate) struct Production {
+  pub(crate) branches: Vec<(SyntaxKind, Branch)>,
+  pub(crate) kind: SyntaxKind,
+}
