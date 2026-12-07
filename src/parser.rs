@@ -18,6 +18,14 @@ impl<'src> Parser<'src> {
     accepted
   }
 
+  fn alternative(&mut self) -> Option<()> {
+    if self.at_label() {
+      self.position += 2;
+    }
+
+    self.sequence()
+  }
+
   fn annotation_argument(&mut self) -> Option<()> {
     self.annotation_atom()?;
 
@@ -68,6 +76,13 @@ impl<'src> Parser<'src> {
     })
   }
 
+  fn at_label(&self) -> bool {
+    self.at_field()
+      && self.peek().is_some_and(|token| {
+        token.text.starts_with(|c: char| c.is_ascii_uppercase())
+      })
+  }
+
   fn atom(&mut self) -> Option<()> {
     let atom =
       self.expect_with("identifier, literal, or `(`", Self::is_atom)?;
@@ -96,10 +111,10 @@ impl<'src> Parser<'src> {
   fn choice(&mut self) -> Option<()> {
     self.accept(TokenKind::Pipe);
 
-    self.sequence()?;
+    self.alternative()?;
 
     while self.accept(TokenKind::Pipe) {
-      self.sequence()?;
+      self.alternative()?;
     }
 
     Some(())
@@ -327,9 +342,12 @@ mod tests {
           | bar;
         Waldo = (foo | 'bar' (baz)?)* qux+ quux?;
         Fred = foo:bar @baz(qux) quux:(corge | 'grault')* @garply;
+        Plugh = Foo: bar | Baz: qux:quux @corge;
       "},
       &[],
     );
+
+    case(include_str!("../examples/val.langue"), &[]);
 
     case("", &[("expected `grammar`, found end of file", 0..0)]);
 
