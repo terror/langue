@@ -419,7 +419,14 @@ impl LanguageServer for Server {
       params
         .positions
         .into_iter()
-        .filter_map(|position| document.selection_range(position))
+        .map(|position| {
+          document.selection_range(position).unwrap_or_else(|| {
+            lsp_types::SelectionRange {
+              parent: None,
+              range: lsp_types::Range::new(position, position),
+            }
+          })
+        })
         .collect()
     }))
   }
@@ -1820,6 +1827,29 @@ mod tests {
     )
     .run()
     .await;
+  }
+
+  #[tokio::test]
+  async fn selection_range_empty() {
+    Test::new(NAMES)
+      .initialize()
+      .open("")
+      .diagnostics(Some(1), Vec::new())
+      .request::<request::SelectionRangeRequest>(
+        lsp_types::SelectionRangeParams {
+          partial_result_params: lsp_types::PartialResultParams::default(),
+          positions: vec![lsp_types::Position::new(0, 0)],
+          text_document: lsp_types::TextDocumentIdentifier::new(Test::uri()),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(vec![lsp_types::SelectionRange {
+          parent: None,
+          range: Test::range(0, 0),
+        }]),
+      )
+      .run()
+      .await;
   }
 
   #[tokio::test]
