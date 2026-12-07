@@ -10,6 +10,34 @@ module.exports = grammar({
     [$.NameList],
   ],
 
+  word: $ => $.name,
+
+  reserved: {
+    global: $ => [
+      'local',
+      'function',
+      'end',
+      'if',
+      'then',
+      'elseif',
+      'else',
+      'while',
+      'do',
+      'repeat',
+      'until',
+      'for',
+      'in',
+      'break',
+      'return',
+      'or',
+      'and',
+      'not',
+      'nil',
+      'true',
+      'false',
+    ],
+  },
+
   rules: {
     source_file: $ => optional($._Chunk),
 

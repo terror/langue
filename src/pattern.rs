@@ -9,12 +9,7 @@ pub(crate) enum Pattern {
 impl Pattern {
   pub(crate) fn keyword(&self) -> Option<&str> {
     match self {
-      Self::Literal(text)
-        if !text.is_empty()
-          && text.chars().all(|c| c.is_alphanumeric() || c == '_') =>
-      {
-        Some(text)
-      }
+      Self::Literal(text) if Self::word(text) => Some(text),
       Self::Literal(_) | Self::Regex(_) => None,
     }
   }
@@ -26,6 +21,10 @@ impl Pattern {
       }
       Self::Regex(regex) => regex.find(text).map(|found| found.end()),
     }
+  }
+
+  pub(crate) fn word(text: &str) -> bool {
+    !text.is_empty() && text.chars().all(|c| c.is_alphanumeric() || c == '_')
   }
 }
 

@@ -10,6 +10,20 @@ module.exports = grammar({
     [$.Justfile],
   ],
 
+  word: $ => $.name,
+
+  reserved: {
+    global: $ => [
+      'alias',
+      'export',
+      'import',
+      'mod',
+      'set',
+      'if',
+      'else',
+    ],
+  },
+
   rules: {
     source_file: $ => optional($.Justfile),
 

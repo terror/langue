@@ -113,39 +113,6 @@ impl<'src> LarkGrammar<'_, 'src> {
     }
   }
 
-  fn keywords(&self, token: &TokenDeclaration) -> Vec<&str> {
-    if token.annotations.has(AnnotationKind::Contextual) {
-      return Vec::new();
-    }
-
-    let Some(regex @ Pattern::Regex(_)) =
-      self.language.kind(token.name.text).and_then(|kind| {
-        self
-          .language
-          .patterns
-          .iter()
-          .find(|(other, _)| *other == kind)
-          .map(|(_, pattern)| pattern)
-      })
-    else {
-      return Vec::new();
-    };
-
-    self
-      .language
-      .patterns
-      .iter()
-      .filter_map(|(_, pattern)| match pattern {
-        Pattern::Literal(text)
-          if regex.match_length(text) == Some(text.len()) =>
-        {
-          Some(text.as_str())
-        }
-        _ => None,
-      })
-      .collect()
-  }
-
   fn literal(&self, text: &str) -> String {
     self
       .bounded(text)
@@ -222,7 +189,7 @@ impl Display for LarkGrammar<'_, '_> {
     }
 
     for token in &grammar.tokens {
-      let keywords = self.keywords(token);
+      let keywords = self.language.keywords(token);
 
       if keywords.is_empty() {
         writeln!(
@@ -322,11 +289,9 @@ mod tests {
     let context = Context::new(&grammar);
 
     assert_eq!(
-      LarkGrammar {
-        context: &context,
-        language: &Language::new(&context).unwrap(),
-      }
-      .keywords(&grammar.tokens[0]),
+      Language::new(&context)
+        .unwrap()
+        .keywords(&grammar.tokens[0]),
       vec!["="],
     );
   }
