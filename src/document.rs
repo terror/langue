@@ -36,16 +36,13 @@ impl Document {
     let prefix =
       prefix.trim_end_matches(|c: char| c.is_alphanumeric() || c == '_');
 
-    let names =
-      self
-        .index
-        .visible(language, offset)
-        .into_iter()
-        .map(|definition| lsp_types::CompletionItem {
-          detail: Some(definition.kind(language).name.clone()),
-          label: definition.name.clone(),
-          ..lsp_types::CompletionItem::default()
-        });
+    let names = self.index.visible(language, prefix.len()).into_iter().map(
+      |definition| lsp_types::CompletionItem {
+        detail: Some(definition.kind(language).name.clone()),
+        label: definition.name.clone(),
+        ..lsp_types::CompletionItem::default()
+      },
+    );
 
     let keywords = language
       .parse(prefix)

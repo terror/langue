@@ -884,6 +884,78 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn completion_scope() {
+    fn params(character: u32) -> lsp_types::CompletionParams {
+      lsp_types::CompletionParams {
+        context: None,
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        text_document_position: Test::position(character),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      }
+    }
+
+    let name = |label: &str, detail: &str| lsp_types::CompletionItem {
+      detail: Some(detail.into()),
+      label: label.into(),
+      ..lsp_types::CompletionItem::default()
+    };
+
+    Test::new(
+      r"
+      grammar foo;
+      kind function: hoisted;
+      kind variable: sequential;
+      token name = /[a-z]+/;
+      trivia space = /\s+/;
+      Items = Item*;
+      Item @inline = Function | Let;
+      Function @scope = 'fn' name @def(function, outer) '{' Item* '}';
+      Let = 'let' name @def(variable) ';';
+    ",
+    )
+    .initialize()
+    .open("fn a { let b; c")
+    .diagnostics(
+      Some(1),
+      vec![
+        lsp_types::Diagnostic {
+          message: "expected one of `'fn'`, `'}'`, `'let'`, found `c`".into(),
+          range: Test::range(14, 15),
+          severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+          source: Some("langue".into()),
+          ..lsp_types::Diagnostic::default()
+        },
+        lsp_types::Diagnostic {
+          message: "expected `'}'`, found end of file".into(),
+          range: Test::range(15, 15),
+          severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+          source: Some("langue".into()),
+          ..lsp_types::Diagnostic::default()
+        },
+      ],
+    )
+    .request::<request::Completion>(
+      params(15),
+      Some(lsp_types::CompletionResponse::Array(vec![
+        name("b", "variable"),
+        name("a", "function"),
+        lsp_types::CompletionItem {
+          kind: Some(lsp_types::CompletionItemKind::KEYWORD),
+          label: "fn".into(),
+          ..lsp_types::CompletionItem::default()
+        },
+        lsp_types::CompletionItem {
+          kind: Some(lsp_types::CompletionItemKind::KEYWORD),
+          label: "let".into(),
+          ..lsp_types::CompletionItem::default()
+        },
+      ])),
+    )
+    .run()
+    .await;
+  }
+
+  #[tokio::test]
   async fn definition() {
     Test::new(NAMES)
       .initialize()
