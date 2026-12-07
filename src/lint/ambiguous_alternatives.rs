@@ -19,10 +19,7 @@ impl AmbiguousAlternativesLint {
       if let Some((earlier, example)) = conflict {
         diagnostics.push(
           Diagnostic::new(
-            format!(
-              "ambiguous alternatives: both can begin with `{}`",
-              example.join(" ")
-            ),
+            format!("ambiguous alternatives: both can begin with `{example}`"),
             range.clone(),
           )
           .label("conflicting alternative", earlier.clone()),
