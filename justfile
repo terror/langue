@@ -40,6 +40,12 @@ fmt-check:
 forbid:
   ./bin/forbid
 
+[group: 'test']
+[working-directory: 'fuzz']
+fuzz target='check' *args:
+  CC=clang CFLAGS='-fsanitize-coverage=inline-8bit-counters,pc-table,trace-cmp' \
+    cargo +nightly fuzz run --sanitizer none {{ target }} {{ args }}
+
 [group: 'dev']
 run *args:
   cargo run {{ args }}
