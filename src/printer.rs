@@ -1,11 +1,12 @@
 use super::*;
 
 pub(crate) struct Printer<'a> {
+  ends: Vec<usize>,
   gap: Gap,
   indents: HashMap<usize, usize>,
   language: &'a Language,
   output: String,
-  regions: Vec<Range<usize>>,
+  starts: Vec<usize>,
   text: &'a str,
 }
 
@@ -39,12 +40,29 @@ impl<'a> Printer<'a> {
 
     let root = parse.syntax();
 
+    let regions = Self::regions(language, &root);
+
+    let mut starts = regions
+      .iter()
+      .map(|region| region.start)
+      .collect::<Vec<usize>>();
+
+    starts.sort_unstable();
+
+    let mut ends = regions
+      .iter()
+      .map(|region| region.end)
+      .collect::<Vec<usize>>();
+
+    ends.sort_unstable();
+
     let mut printer = Self {
+      ends,
       gap: Gap::None,
       indents: HashMap::new(),
       language,
       output: String::new(),
-      regions: Self::regions(language, &root),
+      starts,
       text,
     };
 
@@ -71,12 +89,11 @@ impl<'a> Printer<'a> {
           + (start - Self::line(self.text, start)).saturating_sub(indentation)
       }
       _ => {
-        self
-          .regions
-          .iter()
-          .filter(|region| region.contains(&start))
-          .count()
-          * 2
+        let opened = self.starts.partition_point(|region| *region <= start);
+
+        let closed = self.ends.partition_point(|region| *region <= start);
+
+        (opened - closed) * 2
       }
     };
 
