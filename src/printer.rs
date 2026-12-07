@@ -210,12 +210,15 @@ mod tests {
       let language = r"
         grammar foo;
         token name = /[a-z]+/;
+        token phrase = /<[a-z]+( [a-z]+)*/;
         trivia space = /\s+/;
         Items = Item*;
         Item =
           | Group: '{' Items '}'
+          | List: '[' Items ']'
           | Block: 'do' Items 'end'
-          | Name: name;
+          | Name: name
+          | Phrase: phrase;
       "
       .parse::<Language>()
       .unwrap();
@@ -232,6 +235,14 @@ mod tests {
     case("{\na\n}", Ok("{\n  a\n}"));
     case("{\n{\na\n}\n}", Ok("{\n  {\n    a\n  }\n}"));
     case("do\na\nend", Ok("do\n  a\nend"));
+    case("[\na\n]", Ok("[\n  a\n]"));
+    case(
+      "<a  b",
+      Err(vec![Diagnostic::new(
+        "formatting would change the meaning of the text",
+        0..0,
+      )]),
+    );
     case(
       "{",
       Err(vec![Diagnostic::new(
