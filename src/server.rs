@@ -11,10 +11,11 @@ impl Server {
     lsp_types::ServerCapabilities {
       definition_provider: Some(lsp_types::OneOf::Left(true)),
       document_highlight_provider: Some(lsp_types::OneOf::Left(true)),
-      hover_provider: Some(lsp_types::HoverProviderCapability::Simple(true)),
+      document_symbol_provider: Some(lsp_types::OneOf::Left(true)),
       folding_range_provider: Some(
         lsp_types::FoldingRangeProviderCapability::Simple(true),
       ),
+      hover_provider: Some(lsp_types::HoverProviderCapability::Simple(true)),
       references_provider: Some(lsp_types::OneOf::Left(true)),
       rename_provider: Some(lsp_types::OneOf::Right(
         lsp_types::RenameOptions {
@@ -136,6 +137,17 @@ impl LanguageServer for Server {
       self
         .document(&text_document.uri, |document| document.highlights(position)),
     )
+  }
+
+  async fn document_symbol(
+    &self,
+    params: lsp_types::DocumentSymbolParams,
+  ) -> jsonrpc::Result<Option<lsp_types::DocumentSymbolResponse>> {
+    Ok(self.document(&params.text_document.uri, |document| {
+      lsp_types::DocumentSymbolResponse::Nested(
+        document.symbols(&self.language),
+      )
+    }))
   }
 
   async fn folding_range(
@@ -592,6 +604,87 @@ mod tests {
       )
       .run()
       .await;
+  }
+
+  #[tokio::test]
+  async fn document_symbol() {
+    #[expect(deprecated)]
+    fn symbol(
+      name: &str,
+      kind: lsp_types::SymbolKind,
+      range: (u32, u32),
+      selection_range: (u32, u32),
+      children: Vec<lsp_types::DocumentSymbol>,
+    ) -> lsp_types::DocumentSymbol {
+      lsp_types::DocumentSymbol {
+        children: Some(children),
+        deprecated: None,
+        detail: None,
+        kind,
+        name: name.into(),
+        range: Test::range(range.0, range.1),
+        selection_range: Test::range(selection_range.0, selection_range.1),
+        tags: None,
+      }
+    }
+
+    Test::new(
+      r"
+      grammar foo;
+      kind function: hoisted;
+      kind variable: sequential;
+      token name = /[a-z]+/;
+      trivia space = /\s+/;
+      Items = Item*;
+      Item @inline = Function | Let | Block;
+      Function @scope = 'fn' name @def(function, outer) '{' Item* '}';
+      Let = 'let' name @def(variable) ';';
+      Block @scope = '{' Item* '}';
+    ",
+    )
+    .initialize()
+    .open("fn a { let b; { let c; } } let d;")
+    .diagnostics(Some(1), Vec::new())
+    .request::<request::DocumentSymbolRequest>(
+      lsp_types::DocumentSymbolParams {
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        text_document: lsp_types::TextDocumentIdentifier::new(Test::uri()),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Some(lsp_types::DocumentSymbolResponse::Nested(vec![
+        symbol(
+          "a",
+          lsp_types::SymbolKind::FUNCTION,
+          (0, 26),
+          (3, 4),
+          vec![
+            symbol(
+              "b",
+              lsp_types::SymbolKind::VARIABLE,
+              (7, 13),
+              (11, 12),
+              Vec::new(),
+            ),
+            symbol(
+              "c",
+              lsp_types::SymbolKind::VARIABLE,
+              (16, 22),
+              (20, 21),
+              Vec::new(),
+            ),
+          ],
+        ),
+        symbol(
+          "d",
+          lsp_types::SymbolKind::VARIABLE,
+          (27, 33),
+          (31, 32),
+          Vec::new(),
+        ),
+      ])),
+    )
+    .run()
+    .await;
   }
 
   #[tokio::test]
