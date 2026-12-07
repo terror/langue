@@ -243,23 +243,6 @@ impl Document {
     Some(self.rope.lsp_range(reference.range.clone()))
   }
 
-  fn reference_kind(
-    &self,
-    reference: &Reference,
-    uri: &lsp_types::Url,
-    exports: &Exports,
-  ) -> Option<usize> {
-    if let Some(definition) = reference.resolved {
-      return Some(self.index.definitions[definition].kind);
-    }
-
-    if let Some(builtin) = reference.builtin {
-      return Some(builtin);
-    }
-
-    exports.resolve(uri, reference).map(|symbol| symbol.kind)
-  }
-
   pub(crate) fn references(
     &self,
     target: &lsp_types::Location,
@@ -329,16 +312,9 @@ impl Document {
     uri: &lsp_types::Url,
     exports: &Exports,
   ) -> Vec<lsp_types::SemanticToken> {
-    let names = self
-      .index
-      .definitions
-      .iter()
-      .map(|definition| (definition.range.start, (definition.kind, true)))
-      .chain(self.index.references.iter().filter_map(|reference| {
-        let kind = self.reference_kind(reference, uri, exports)?;
-        Some((reference.range.start, (kind, false)))
-      }))
-      .collect::<HashMap<usize, (usize, bool)>>();
+    let names = self.index.kinds(|reference| {
+      exports.resolve(uri, reference).map(|symbol| symbol.kind)
+    });
 
     let mut tokens = Vec::new();
 
