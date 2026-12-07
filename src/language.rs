@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Debug)]
 pub struct Language {
-  pub(crate) contextual: HashMap<SyntaxKind, SyntaxKind>,
+  pub(crate) contextual: KindMap<SyntaxKind>,
   pub(crate) entry: Option<usize>,
   pub(crate) highlights: Highlights,
   pub(crate) kinds: Vec<Kind>,
@@ -12,12 +12,12 @@ pub struct Language {
   pub(crate) productions: Vec<Production>,
   pub(crate) scanner: Scanner,
   pub(crate) scopes: HashSet<SyntaxKind>,
-  pub(crate) trivia: HashSet<SyntaxKind>,
+  pub(crate) trivia: KindMap<()>,
 }
 
 impl Language {
   pub(crate) fn contextual(&self, kind: SyntaxKind) -> Option<SyntaxKind> {
-    self.contextual.get(&kind).copied()
+    self.contextual.get(kind)
   }
 
   pub(crate) fn keyword(&self, kind: SyntaxKind) -> Option<&str> {
@@ -46,7 +46,7 @@ impl Language {
 
       let (kind, length) = self
         .scanner
-        .scan(rest, &self.modes, mode)
+        .scan(rest, mode)
         .unwrap_or((SyntaxKind::ERROR_TOKEN, character.len_utf8()));
 
       match self.modes.action(kind) {
@@ -99,7 +99,7 @@ impl Language {
 
   #[must_use]
   pub fn trivia(&self, kind: SyntaxKind) -> bool {
-    self.trivia.contains(&kind)
+    self.trivia.contains(kind)
   }
 }
 
