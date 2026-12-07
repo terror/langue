@@ -57,9 +57,13 @@ impl<'a, 'src> Compiler<'a, 'src> {
 
     let scopes = compiler.scopes();
 
+    let (highlights, legend) = compiler.highlights();
+
     Ok(Language {
       contextual,
       entry: grammar.entry().map(|rule| compiler.rules[rule.name.text]),
+      highlights,
+      legend,
       names: compiler.names,
       patterns: compiler.patterns,
       productions,
@@ -97,6 +101,63 @@ impl<'a, 'src> Compiler<'a, 'src> {
     }
 
     contextual
+  }
+
+  fn highlights(&self) -> (HashMap<SyntaxKind, u32>, Vec<String>) {
+    let mut highlights = HashMap::new();
+
+    for (kind, pattern) in &self.patterns {
+      if let Pattern::Literal(text) = pattern {
+        highlights.insert(
+          *kind,
+          if text.chars().all(|c| c.is_alphanumeric() || c == '_') {
+            "keyword"
+          } else {
+            "operator"
+          },
+        );
+      }
+    }
+
+    for token in &self.grammar.tokens {
+      let highlight = token.annotations.iter().find_map(|annotation| {
+        match annotation.directive() {
+          Some(Directive::Highlight { name }) => Some(name.text),
+          _ => None,
+        }
+      });
+
+      let highlight = match highlight {
+        Some(highlight) => highlight,
+        None if token.trivia && token.name.text.contains("comment") => {
+          "comment"
+        }
+        None => continue,
+      };
+
+      highlights.insert(self.kinds[token.name.text], highlight);
+    }
+
+    let legend = highlights
+      .values()
+      .copied()
+      .collect::<BTreeSet<&str>>()
+      .into_iter()
+      .collect::<Vec<&str>>();
+
+    (
+      highlights
+        .into_iter()
+        .map(|(kind, highlight)| {
+          let index = legend.iter().position(|name| *name == highlight);
+          (
+            kind,
+            u32::try_from(index.unwrap_or_default()).unwrap_or_default(),
+          )
+        })
+        .collect(),
+      legend.into_iter().map(str::to_owned).collect(),
+    )
   }
 
   fn kind(&mut self, name: &'src str) -> SyntaxKind {
