@@ -22,7 +22,7 @@ use {
   production::Production,
   regex::Regex,
   regex_syntax::{ast, hir},
-  rowan::{GreenNode, GreenNodeBuilder, NodeOrToken, WalkEvent},
+  rowan::{GreenNode, GreenNodeBuilder, NodeOrToken, TextSize, WalkEvent},
   rule::Rule,
   std::{
     cmp::Reverse,

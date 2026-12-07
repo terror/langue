@@ -7,6 +7,7 @@ pub struct Language {
   pub(crate) names: Vec<String>,
   pub(crate) patterns: Vec<(SyntaxKind, Pattern)>,
   pub(crate) productions: Vec<Production>,
+  pub(crate) scopes: HashSet<SyntaxKind>,
   pub(crate) trivia: HashSet<SyntaxKind>,
 }
 
@@ -57,6 +58,10 @@ impl Language {
   #[must_use]
   pub fn parse(&self, text: &str) -> Parse {
     Interpreter::parse(self, text)
+  }
+
+  pub(crate) fn scope(&self, kind: SyntaxKind) -> bool {
+    self.scopes.contains(&kind)
   }
 
   #[must_use]

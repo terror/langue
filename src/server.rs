@@ -9,6 +9,12 @@ pub struct Server {
 impl Server {
   fn capabilities() -> lsp_types::ServerCapabilities {
     lsp_types::ServerCapabilities {
+      folding_range_provider: Some(
+        lsp_types::FoldingRangeProviderCapability::Simple(true),
+      ),
+      selection_range_provider: Some(
+        lsp_types::SelectionRangeProviderCapability::Simple(true),
+      ),
       text_document_sync: Some(lsp_types::TextDocumentSyncCapability::Kind(
         lsp_types::TextDocumentSyncKind::FULL,
       )),
@@ -80,6 +86,20 @@ impl LanguageServer for Server {
       .await;
   }
 
+  async fn folding_range(
+    &self,
+    params: lsp_types::FoldingRangeParams,
+  ) -> jsonrpc::Result<Option<Vec<lsp_types::FoldingRange>>> {
+    Ok(
+      self
+        .documents
+        .read()
+        .unwrap()
+        .get(&params.text_document.uri)
+        .map(|document| document.folding_ranges(&self.language)),
+    )
+  }
+
   async fn initialize(
     &self,
     _params: lsp_types::InitializeParams,
@@ -91,6 +111,26 @@ impl LanguageServer for Server {
         version: Some(env!("CARGO_PKG_VERSION").into()),
       }),
     })
+  }
+
+  async fn selection_range(
+    &self,
+    params: lsp_types::SelectionRangeParams,
+  ) -> jsonrpc::Result<Option<Vec<lsp_types::SelectionRange>>> {
+    Ok(
+      self
+        .documents
+        .read()
+        .unwrap()
+        .get(&params.text_document.uri)
+        .map(|document| {
+          params
+            .positions
+            .into_iter()
+            .filter_map(|position| document.selection_range(position))
+            .collect()
+        }),
+    )
   }
 
   async fn shutdown(&self) -> jsonrpc::Result<()> {
@@ -320,5 +360,78 @@ mod tests {
       .diagnostics(None, Vec::new())
       .run()
       .await;
+  }
+
+  #[tokio::test]
+  async fn folding_range() {
+    Test::new(
+      r"
+      grammar foo;
+      token bar = /[a-z]+/;
+      trivia space = /\s+/;
+      Baz = Qux*;
+      Qux = '{' bar* '}';
+    ",
+    )
+    .initialize()
+    .open("{\na\n}\n{ b }")
+    .diagnostics(Some(1), Vec::new())
+    .request::<request::FoldingRangeRequest>(
+      lsp_types::FoldingRangeParams {
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        text_document: lsp_types::TextDocumentIdentifier::new(Test::uri()),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Some(vec![lsp_types::FoldingRange {
+        end_line: 2,
+        start_line: 0,
+        ..lsp_types::FoldingRange::default()
+      }]),
+    )
+    .run()
+    .await;
+  }
+
+  #[tokio::test]
+  async fn selection_range() {
+    let range = |start, end| {
+      lsp_types::Range::new(
+        lsp_types::Position::new(0, start),
+        lsp_types::Position::new(0, end),
+      )
+    };
+
+    Test::new(
+      r"
+      grammar foo;
+      token bar = /[a-z]+/;
+      trivia space = /\s+/;
+      Baz = Qux*;
+      Qux = '(' bar ')';
+    ",
+    )
+    .initialize()
+    .open("(a) (b)")
+    .diagnostics(Some(1), Vec::new())
+    .request::<request::SelectionRangeRequest>(
+      lsp_types::SelectionRangeParams {
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        positions: vec![lsp_types::Position::new(0, 5)],
+        text_document: lsp_types::TextDocumentIdentifier::new(Test::uri()),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Some(vec![lsp_types::SelectionRange {
+        parent: Some(Box::new(lsp_types::SelectionRange {
+          parent: Some(Box::new(lsp_types::SelectionRange {
+            parent: None,
+            range: range(0, 7),
+          })),
+          range: range(4, 7),
+        })),
+        range: range(5, 6),
+      }]),
+    )
+    .run()
+    .await;
   }
 }

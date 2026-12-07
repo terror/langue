@@ -55,12 +55,15 @@ impl<'a, 'src> Compiler<'a, 'src> {
       .map(|rule| compiler.production(rule))
       .collect();
 
+    let scopes = compiler.scopes();
+
     Ok(Language {
       contextual,
       entry: grammar.entry().map(|rule| compiler.rules[rule.name.text]),
       names: compiler.names,
       patterns: compiler.patterns,
       productions,
+      scopes,
       trivia: compiler.trivia,
     })
   }
@@ -234,6 +237,29 @@ impl<'a, 'src> Compiler<'a, 'src> {
         })
         .collect(),
     }
+  }
+
+  fn scopes(&self) -> HashSet<SyntaxKind> {
+    self
+      .grammar
+      .rules
+      .iter()
+      .filter(|rule| {
+        rule
+          .annotations
+          .iter()
+          .any(|annotation| annotation.directive() == Some(Directive::Scope))
+      })
+      .flat_map(|rule| {
+        iter::once(rule.name).chain(
+          rule
+            .alternatives
+            .iter()
+            .filter_map(|alternative| alternative.label),
+        )
+      })
+      .map(|name| self.kinds[name.text])
+      .collect()
   }
 
   fn sequence(
