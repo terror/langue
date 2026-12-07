@@ -15,6 +15,13 @@ impl Server {
         lsp_types::FoldingRangeProviderCapability::Simple(true),
       ),
       references_provider: Some(lsp_types::OneOf::Left(true)),
+      rename_provider: Some(lsp_types::OneOf::Right(
+        lsp_types::RenameOptions {
+          prepare_provider: Some(true),
+          work_done_progress_options:
+            lsp_types::WorkDoneProgressOptions::default(),
+        },
+      )),
       selection_range_provider: Some(
         lsp_types::SelectionRangeProviderCapability::Simple(true),
       ),
@@ -174,6 +181,20 @@ impl LanguageServer for Server {
     })
   }
 
+  async fn prepare_rename(
+    &self,
+    params: lsp_types::TextDocumentPositionParams,
+  ) -> jsonrpc::Result<Option<lsp_types::PrepareRenameResponse>> {
+    Ok(
+      self
+        .document(&params.text_document.uri, |document| {
+          document.prepare_rename(params.position)
+        })
+        .flatten()
+        .map(lsp_types::PrepareRenameResponse::Range),
+    )
+  }
+
   async fn references(
     &self,
     params: lsp_types::ReferenceParams,
@@ -189,6 +210,27 @@ impl LanguageServer for Server {
         .into_iter()
         .map(|range| lsp_types::Location::new(text_document.uri.clone(), range))
         .collect()
+    }))
+  }
+
+  async fn rename(
+    &self,
+    params: lsp_types::RenameParams,
+  ) -> jsonrpc::Result<Option<lsp_types::WorkspaceEdit>> {
+    let lsp_types::TextDocumentPositionParams {
+      position,
+      text_document,
+    } = params.text_document_position;
+
+    let edits = self
+      .document(&text_document.uri, |document| {
+        document.rename(&self.language, position, &params.new_name)
+      })
+      .transpose()?
+      .flatten();
+
+    Ok(edits.map(|edits| {
+      lsp_types::WorkspaceEdit::new(HashMap::from([(text_document.uri, edits)]))
     }))
   }
 
@@ -370,16 +412,24 @@ mod tests {
     }
 
     fn request<R: request::Request>(
-      mut self,
+      self,
       params: R::Params,
       expected: R::Result,
+    ) -> Self {
+      self.respond::<R>(params, Ok(expected))
+    }
+
+    fn respond<R: request::Request>(
+      mut self,
+      params: R::Params,
+      expected: jsonrpc::Result<R::Result>,
     ) -> Self {
       let id = i64::try_from(self.messages.len()).unwrap();
 
       self.messages.push(Message {
-        expected: Some(jsonrpc::Response::from_ok(
+        expected: Some(jsonrpc::Response::from_parts(
           id.into(),
-          serde_json::to_value(expected).unwrap(),
+          expected.map(|expected| serde_json::to_value(expected).unwrap()),
         )),
         notifications: Vec::new(),
         request: jsonrpc::Request::build(R::METHOD)
@@ -575,6 +625,54 @@ mod tests {
           lsp_types::Location::new(Test::uri(), Test::range(10, 11)),
           lsp_types::Location::new(Test::uri(), Test::range(16, 17)),
         ]),
+      )
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
+  async fn prepare_rename() {
+    Test::new(NAMES)
+      .initialize()
+      .open("def a use a")
+      .diagnostics(Some(1), Vec::new())
+      .request::<request::PrepareRenameRequest>(
+        Test::position(11),
+        Some(lsp_types::PrepareRenameResponse::Range(Test::range(10, 11))),
+      )
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
+  async fn rename() {
+    fn params(new_name: &str) -> lsp_types::RenameParams {
+      lsp_types::RenameParams {
+        new_name: new_name.into(),
+        text_document_position: Test::position(4),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      }
+    }
+
+    Test::new(NAMES)
+      .initialize()
+      .open("def a use a")
+      .diagnostics(Some(1), Vec::new())
+      .request::<request::Rename>(
+        params("b"),
+        Some(lsp_types::WorkspaceEdit::new(HashMap::from([(
+          Test::uri(),
+          vec![
+            lsp_types::TextEdit::new(Test::range(4, 5), "b".into()),
+            lsp_types::TextEdit::new(Test::range(10, 11), "b".into()),
+          ],
+        )]))),
+      )
+      .respond::<request::Rename>(
+        params("use"),
+        Err(jsonrpc::Error::invalid_params(
+          "`use` is not a valid `name`",
+        )),
       )
       .run()
       .await;

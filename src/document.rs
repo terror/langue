@@ -121,6 +121,43 @@ impl Document {
       .collect()
   }
 
+  pub(crate) fn prepare_rename(
+    &self,
+    position: lsp_types::Position,
+  ) -> Option<lsp_types::Range> {
+    let (range, _) = self.index.occurrence_at(self.text.offset(position))?;
+    Some(self.text.range(range))
+  }
+
+  pub(crate) fn rename(
+    &self,
+    language: &Language,
+    position: lsp_types::Position,
+    name: &str,
+  ) -> jsonrpc::Result<Option<Vec<lsp_types::TextEdit>>> {
+    let Some(definition) = self.index.definition_at(self.text.offset(position))
+    else {
+      return Ok(None);
+    };
+
+    let token = self.index.definitions[definition].token;
+
+    if !language.lexes_as(name, token) {
+      return Err(jsonrpc::Error::invalid_params(format!(
+        "`{name}` is not a valid `{}`",
+        language.name(token),
+      )));
+    }
+
+    Ok(Some(
+      self
+        .occurrences(position, true)
+        .into_iter()
+        .map(|range| lsp_types::TextEdit::new(range, name.into()))
+        .collect(),
+    ))
+  }
+
   pub(crate) fn selection_range(
     &self,
     position: lsp_types::Position,
