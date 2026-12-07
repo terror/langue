@@ -4,9 +4,27 @@ use super::*;
 pub(crate) struct Workspace {
   entries: BTreeMap<lsp_types::Url, Entry>,
   exports: Exports,
+  extensions: BTreeSet<String>,
+  files: BTreeMap<lsp_types::Url, Document>,
+  folders: Vec<PathBuf>,
 }
 
 impl Workspace {
+  pub(crate) fn add_folders(
+    &mut self,
+    folders: impl IntoIterator<Item = PathBuf>,
+  ) {
+    self.folders.extend(folders);
+  }
+
+  fn documents(&self) -> impl Iterator<Item = (&lsp_types::Url, &Document)> {
+    self
+      .entries
+      .iter()
+      .map(|(uri, entry)| (uri, &entry.document))
+      .chain(&self.files)
+  }
+
   pub(crate) fn entry(&self, uri: &lsp_types::Url) -> Option<&Entry> {
     self.entries.get(uri)
   }
@@ -39,6 +57,19 @@ impl Workspace {
       .collect()
   }
 
+  fn load(
+    &self,
+    language: &Language,
+    uri: &lsp_types::Url,
+  ) -> Option<Document> {
+    let path = uri.to_file_path().ok()?;
+
+    self
+      .extensions
+      .contains(path.extension()?.to_str()?)
+      .then(|| Self::read(language, &path))?
+  }
+
   pub(crate) fn occurrences(
     &self,
     uri: &lsp_types::Url,
@@ -52,12 +83,14 @@ impl Workspace {
     include_definition
       .then(|| symbol.location.clone())
       .into_iter()
-      .chain(self.entries.iter().flat_map(|(uri, entry)| {
-        entry
-          .document
-          .references(&symbol.location, uri, &self.exports)
+      .chain(self.documents().flat_map(|(uri, document)| {
+        document.references(&symbol.location, uri, &self.exports)
       }))
       .collect()
+  }
+
+  fn read(language: &Language, path: &Path) -> Option<Document> {
+    Some(Document::new(language, &fs::read_to_string(path).ok()?))
   }
 
   pub(crate) fn rename(
@@ -91,6 +124,36 @@ impl Workspace {
     Ok(Some(lsp_types::WorkspaceEdit::new(changes)))
   }
 
+  fn scan(&mut self, language: &Language, uri: &lsp_types::Url) -> bool {
+    let Some(extension) = uri
+      .to_file_path()
+      .ok()
+      .and_then(|path| Some(path.extension()?.to_str()?.to_owned()))
+    else {
+      return false;
+    };
+
+    if !self.extensions.insert(extension.clone()) {
+      return false;
+    }
+
+    for folder in &self.folders {
+      for entry in ignore::Walk::new(folder).flatten() {
+        let path = entry.path();
+
+        if path.extension().and_then(OsStr::to_str) == Some(&extension)
+          && let Ok(uri) = lsp_types::Url::from_file_path(path)
+          && !self.entries.contains_key(&uri)
+          && let Some(document) = Self::read(language, path)
+        {
+          self.files.insert(uri, document);
+        }
+      }
+    }
+
+    true
+  }
+
   fn symbol(
     &self,
     uri: &lsp_types::Url,
@@ -122,21 +185,30 @@ impl Workspace {
       .as_ref()
       .map_or_default(|entry| entry.document.exports(language));
 
-    if let Some(entry) = entry {
+    let scanned = if let Some(entry) = entry {
+      self.files.remove(uri);
       self.entries.insert(uri.clone(), entry);
-    }
+      self.scan(language, uri)
+    } else {
+      if let Some(document) = self.load(language, uri) {
+        self.files.insert(uri.clone(), document);
+      }
+      false
+    };
+
+    let changed = before != after || scanned;
 
     let uris = iter::once(uri.clone())
       .chain(
         self
           .entries
           .keys()
-          .filter(|other| before != after && *other != uri)
+          .filter(|other| changed && *other != uri)
           .cloned(),
       )
       .collect::<Vec<lsp_types::Url>>();
 
-    self.exports = Exports::new(language, &self.entries);
+    self.exports = Exports::new(language, self.documents());
 
     for uri in &uris {
       if let Some(entry) = self.entries.get_mut(uri) {

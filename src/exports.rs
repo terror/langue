@@ -4,19 +4,19 @@ use super::*;
 pub(crate) struct Exports(HashMap<String, Vec<Symbol>>);
 
 impl Exports {
-  pub(crate) fn new(
+  pub(crate) fn new<'a>(
     language: &Language,
-    documents: &BTreeMap<lsp_types::Url, Entry>,
+    documents: impl Iterator<Item = (&'a lsp_types::Url, &'a Document)>,
   ) -> Self {
     let mut exports = Self::default();
 
-    for (uri, entry) in documents {
-      for definition in entry.document.index().exports(language) {
+    for (uri, document) in documents {
+      for definition in document.index().exports(language) {
         exports
           .0
           .entry(definition.name.clone())
           .or_default()
-          .push(entry.document.symbol_of(definition, uri));
+          .push(document.symbol_of(definition, uri));
       }
     }
 
