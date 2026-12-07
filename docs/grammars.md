@@ -1,0 +1,86 @@
+A grammar is a file, usually ending in `.langue`, that describes the tokens and the syntax of a language. This grammar describes a small calculator:
+
+```langue
+grammar calc;
+
+kind variable: sequential;
+
+token number = /[0-9]+/ @highlight(number);
+token name = /[a-z]+/;
+trivia whitespace = /\s+/;
+trivia comment = /#[^\n]*/ @highlight(comment);
+
+Program = Statement*;
+
+Statement = 'let' name:name @def(variable) '=' value:Expr ';';
+
+Expr =
+  | Number: number
+  | Variable: name @ref(variable)
+  | Paren: '(' inner:Expr ')'
+  | Binary: lhs:Expr op:('+' | '-') rhs:Expr @prec(1, left)
+  | Binary: lhs:Expr op:('*' | '/') rhs:Expr @prec(2, left)
+  | Negate: '-' operand:Expr @prec(3, prefix);
+```
+
+## Header
+
+Every grammar starts with `grammar` and a name.
+
+## Tokens and trivia
+
+`token` defines a token with a regular expression. `trivia` defines a token that may appear anywhere between other tokens, such as whitespace and comments. Trivia is kept in the syntax tree but ignored by rules.
+
+Literals in rules, such as `'let'` and `'+'`, are tokens too. They don't need a definition.
+
+## Rules
+
+A rule has a name, `=`, and a sequence of elements. Each rule becomes a node in the syntax tree, named after the rule.
+
+| Element | Meaning |
+| --- | --- |
+| `Name` | A rule or a token |
+| `'text'` | A literal |
+| `( ... )` | A group |
+| `a | b` | Either `a` or `b` |
+| `x?` | Optional |
+| `x*` | Zero or more |
+| `x+` | One or more |
+
+The first rule is where parsing starts. Mark another rule with `@entry` to start there instead.
+
+## Labels
+
+A label before an alternative names the node that alternative produces. In the calculator, `1 + 2 * 3` produces a `Binary` node rather than an `Expr` node:
+
+```text
+Binary@8..17
+  Number@8..9
+    number@8..9 "1"
+  '+'@10..11 "+"
+  ...
+```
+
+Alternatives with the same label must have the same fields.
+
+A label before an element, such as `lhs:Expr`, names a field. Fields become accessors in the [Rust API](/docs/rust-api).
+
+## Inline rules
+
+A rule marked `@inline` doesn't produce a node of its own. Its children are added to the parent instead:
+
+```langue
+Item @inline = Function | Let | Call;
+```
+
+## Comments
+
+Comments in a grammar start with `//` and run to the end of the line.
+
+## Checking a grammar
+
+`langue check` reports errors in a grammar, such as undefined names, left recursion, ambiguous alternatives and misplaced annotations:
+
+```sh
+langue check calc.langue
+```

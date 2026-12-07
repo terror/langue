@@ -3,17 +3,24 @@ import { Moon, Sun } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
-export const Header = () => {
+export const Header = ({ wide = false }: { wide?: boolean }) => {
   const [dark, setDark] = useState(isDark);
 
   return (
     <header className='border-border border-b'>
-      <div className='mx-auto flex h-16 max-w-[1120px] items-center gap-6 px-[clamp(20px,3vw,32px)]'>
+      <div
+        className={`mx-auto flex h-16 items-center gap-6 px-[clamp(20px,3vw,32px)] ${
+          wide ? 'max-w-[1280px]' : 'max-w-[1120px]'
+        }`}
+      >
         <Link className='text-[17px] font-semibold tracking-[-0.015em]' to='/'>
           langue
         </Link>
         <div className='flex-1' />
         <nav className='text-text-2 flex items-center gap-6 text-sm font-medium'>
+          <Link className='hover:text-text' to='/docs'>
+            Docs
+          </Link>
           <Link className='hover:text-text' to='/playground'>
             Playground
           </Link>
