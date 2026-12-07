@@ -5,6 +5,7 @@ pub(crate) enum Target {
   Alternative,
   Item,
   Kind,
+  Repetition,
   Rule,
   Token,
 }
@@ -15,6 +16,7 @@ impl Display for Target {
       Self::Alternative => "an alternative",
       Self::Item => "an item",
       Self::Kind => "a kind",
+      Self::Repetition => "a repetition",
       Self::Rule => "a rule",
       Self::Token => "a token",
     })
