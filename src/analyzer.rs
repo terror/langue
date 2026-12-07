@@ -3,13 +3,11 @@ use super::*;
 pub(crate) struct Analyzer;
 
 impl Analyzer {
-  pub(crate) fn analyze(grammar: &Grammar) -> Vec<Diagnostic> {
-    let context = Context::new(grammar);
-
+  pub(crate) fn analyze(context: &Context) -> Vec<Diagnostic> {
     let mut diagnostics = inventory::iter::<&dyn Lint>
       .into_iter()
       .flat_map(|lint| {
-        lint.run(&context).into_iter().map(|diagnostic| Diagnostic {
+        lint.run(context).into_iter().map(|diagnostic| Diagnostic {
           severity: lint.severity(),
           ..diagnostic
         })

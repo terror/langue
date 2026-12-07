@@ -42,7 +42,7 @@ impl AnalyzerTest {
   #[track_caller]
   pub(crate) fn run(self) {
     assert_eq!(
-      Analyzer::analyze(&Parser::parse(&self.text).unwrap()),
+      Analyzer::analyze(&Context::new(&Parser::parse(&self.text).unwrap())),
       self.expected,
     );
   }

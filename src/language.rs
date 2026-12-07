@@ -86,7 +86,9 @@ impl FromStr for Language {
   fn from_str(source: &str) -> Result<Self, Self::Err> {
     let grammar = Parser::parse(source)?;
 
-    let diagnostics = Analyzer::analyze(&grammar);
+    let context = Context::new(&grammar);
+
+    let diagnostics = Analyzer::analyze(&context);
 
     if diagnostics
       .iter()
@@ -95,7 +97,7 @@ impl FromStr for Language {
       return Err(diagnostics);
     }
 
-    Compiler::compile(&grammar)
+    Compiler::compile(&context)
   }
 }
 
