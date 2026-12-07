@@ -690,6 +690,7 @@ dependencies = [
 name = "langue"
 version = "0.0.0"
 dependencies = [
+ "aho-corasick",
  "ariadne",
  "clap",
  "criterion",

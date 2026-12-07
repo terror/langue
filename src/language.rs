@@ -10,6 +10,7 @@ pub struct Language {
   pub(crate) names: Vec<String>,
   pub(crate) patterns: Vec<(SyntaxKind, Pattern)>,
   pub(crate) productions: Vec<Production>,
+  pub(crate) scanner: Scanner,
   pub(crate) scopes: HashSet<SyntaxKind>,
   pub(crate) trivia: HashSet<SyntaxKind>,
 }
@@ -44,19 +45,9 @@ impl Language {
       let mode = modes.last().copied().unwrap_or_default();
 
       let (kind, length) = self
-        .patterns
-        .iter()
-        .enumerate()
-        .filter(|(_, (kind, _))| self.modes.active(*kind, mode))
-        .filter_map(|(i, (kind, pattern))| {
-          let length = pattern.match_length(rest)?;
-          (length > 0).then_some((length, Reverse(i), *kind))
-        })
-        .max()
-        .map_or(
-          (SyntaxKind::ERROR_TOKEN, character.len_utf8()),
-          |(length, _, kind)| (kind, length),
-        );
+        .scanner
+        .scan(rest, &self.modes, mode)
+        .unwrap_or((SyntaxKind::ERROR_TOKEN, character.len_utf8()));
 
       match self.modes.action(kind) {
         Some(Action::Pop) if modes.len() > 1 => {
