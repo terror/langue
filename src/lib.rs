@@ -21,7 +21,7 @@ use {
   production::Production,
   regex::Regex,
   regex_syntax::{ast, hir},
-  rowan::{GreenNode, GreenNodeBuilder, GreenNodeData, NodeOrToken},
+  rowan::{GreenNode, GreenNodeBuilder, NodeOrToken, WalkEvent},
   rule::Rule,
   std::{
     cmp::Reverse,
@@ -44,8 +44,16 @@ use {
 use {analyzer_test::AnalyzerTest, tree::Tree};
 
 pub use {
-  check::check, diagnostic::Diagnostic, label::Label, language::Language,
-  lexeme::Lexeme, parse::Parse, severity::Severity, syntax_kind::SyntaxKind,
+  check::check,
+  diagnostic::Diagnostic,
+  display_tree::DisplayTree,
+  label::Label,
+  language::Language,
+  lexeme::Lexeme,
+  parse::Parse,
+  severity::Severity,
+  syntax::{Syntax, SyntaxNode},
+  syntax_kind::SyntaxKind,
 };
 
 mod alternative;
@@ -60,6 +68,7 @@ mod compiler;
 mod context;
 mod diagnostic;
 mod directive;
+mod display_tree;
 mod expression;
 mod fixity;
 mod grammar;
@@ -78,6 +87,7 @@ mod prefixes;
 mod production;
 mod rule;
 mod severity;
+mod syntax;
 mod syntax_kind;
 mod target;
 mod term;
