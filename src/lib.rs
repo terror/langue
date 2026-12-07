@@ -1,8 +1,11 @@
 use {
+  analyzer::Analyzer,
+  grammar::Grammar,
   lexer::Lexer,
   parser::Parser,
   regex_syntax::{ast, hir},
   std::{
+    collections::HashSet,
     fmt::{self, Display, Formatter},
     ops::Range,
   },
@@ -12,8 +15,10 @@ use {
 
 pub use {check::check, diagnostic::Diagnostic};
 
+mod analyzer;
 mod check;
 mod diagnostic;
+mod grammar;
 mod lexer;
 mod parser;
 mod token;
