@@ -5,6 +5,7 @@ pub struct Server {
   hooks: Box<dyn Hooks>,
   language: Language,
   publishing: tokio::sync::Mutex<()>,
+  watching: AtomicBool,
   workspace: RwLock<Workspace>,
 }
 
@@ -89,6 +90,7 @@ impl Server {
       hooks: Box::new(hooks),
       language,
       publishing: tokio::sync::Mutex::new(()),
+      watching: AtomicBool::new(false),
       workspace: RwLock::new(Workspace::default()),
     }
   }
@@ -170,6 +172,21 @@ impl LanguageServer for Server {
         })
       })
       .await;
+  }
+
+  async fn did_change_watched_files(
+    &self,
+    params: lsp_types::DidChangeWatchedFilesParams,
+  ) {
+    let uris = self.workspace.write().unwrap().reload(
+      &self.language,
+      &*self.hooks,
+      params.changes.into_iter().map(|change| change.uri),
+    );
+
+    for uri in uris {
+      self.publish(uri).await;
+    }
   }
 
   async fn did_close(&self, params: lsp_types::DidCloseTextDocumentParams) {
@@ -286,6 +303,17 @@ impl LanguageServer for Server {
     &self,
     params: lsp_types::InitializeParams,
   ) -> jsonrpc::Result<lsp_types::InitializeResult> {
+    self.watching.store(
+      params
+        .capabilities
+        .workspace
+        .as_ref()
+        .and_then(|workspace| workspace.did_change_watched_files)
+        .and_then(|capabilities| capabilities.dynamic_registration)
+        .unwrap_or_default(),
+      atomic::Ordering::Relaxed,
+    );
+
     self.workspace.write().unwrap().add_folders(
       params
         .workspace_folders
@@ -301,6 +329,29 @@ impl LanguageServer for Server {
         version: Some(env!("CARGO_PKG_VERSION").into()),
       }),
     })
+  }
+
+  async fn initialized(&self, _params: lsp_types::InitializedParams) {
+    if !self.watching.load(atomic::Ordering::Relaxed) {
+      return;
+    }
+
+    let options = lsp_types::DidChangeWatchedFilesRegistrationOptions {
+      watchers: vec![lsp_types::FileSystemWatcher {
+        glob_pattern: lsp_types::GlobPattern::String("**/*".into()),
+        kind: None,
+      }],
+    };
+
+    self
+      .client
+      .register_capability(vec![lsp_types::Registration {
+        id: "watched-files".into(),
+        method: "workspace/didChangeWatchedFiles".into(),
+        register_options: serde_json::to_value(options).ok(),
+      }])
+      .await
+      .ok();
   }
 
   async fn prepare_rename(
@@ -406,6 +457,7 @@ mod tests {
   };
 
   struct Message {
+    effect: Option<Box<dyn FnOnce()>>,
     expected: Option<jsonrpc::Response>,
     notifications: Vec<jsonrpc::Request>,
     request: jsonrpc::Request,
@@ -492,20 +544,14 @@ mod tests {
     }
 
     fn initialize(self) -> Self {
-      self.initialize_folders(Vec::new())
+      self.initialize_with(lsp_types::InitializeParams::default())
     }
 
-    fn initialize_folders(
-      self,
-      folders: Vec<lsp_types::WorkspaceFolder>,
-    ) -> Self {
+    fn initialize_with(self, params: lsp_types::InitializeParams) -> Self {
       let capabilities = self.capabilities.clone();
 
       self.request::<request::Initialize>(
-        lsp_types::InitializeParams {
-          workspace_folders: Some(folders),
-          ..lsp_types::InitializeParams::default()
-        },
+        params,
         lsp_types::InitializeResult {
           capabilities,
           server_info: Some(lsp_types::ServerInfo {
@@ -513,6 +559,12 @@ mod tests {
             version: Some(env!("CARGO_PKG_VERSION").into()),
           }),
         },
+      )
+    }
+
+    fn initialized(self) -> Self {
+      self.notification::<notification::Initialized>(
+        lsp_types::InitializedParams {},
       )
     }
 
@@ -532,6 +584,7 @@ mod tests {
       params: N::Params,
     ) -> Self {
       self.messages.push(Message {
+        effect: None,
         expected: None,
         notifications: Vec::new(),
         request: Self::message::<N>(params).finish(),
@@ -571,6 +624,23 @@ mod tests {
       )
     }
 
+    fn registration(
+      mut self,
+      id: i64,
+      params: lsp_types::RegistrationParams,
+    ) -> Self {
+      self.messages.last_mut().unwrap().notifications.push(
+        jsonrpc::Request::build(
+          <request::RegisterCapability as request::Request>::METHOD,
+        )
+        .params(serde_json::to_value(params).unwrap())
+        .id(id)
+        .finish(),
+      );
+
+      self
+    }
+
     fn request<R: request::Request>(
       self,
       params: R::Params,
@@ -587,6 +657,7 @@ mod tests {
       let id = i64::try_from(self.messages.len()).unwrap();
 
       self.messages.push(Message {
+        effect: None,
         expected: Some(jsonrpc::Response::from_parts(
           id.into(),
           expected.map(|expected| serde_json::to_value(expected).unwrap()),
@@ -603,11 +674,16 @@ mod tests {
 
     async fn run(mut self) {
       for Message {
+        effect,
         expected,
         notifications,
         request,
       } in self.messages
       {
+        if let Some(effect) = effect {
+          effect();
+        }
+
         let response = self.service.call(request);
 
         tokio::pin!(response);
@@ -647,6 +723,23 @@ mod tests {
 
     fn uri() -> lsp_types::Url {
       "file:///foo".parse().unwrap()
+    }
+
+    fn watch(
+      mut self,
+      uri: lsp_types::Url,
+      typ: lsp_types::FileChangeType,
+      effect: impl FnOnce() + 'static,
+    ) -> Self {
+      self = self.notification::<notification::DidChangeWatchedFiles>(
+        lsp_types::DidChangeWatchedFilesParams {
+          changes: vec![lsp_types::FileEvent { typ, uri }],
+        },
+      );
+
+      self.messages.last_mut().unwrap().effect = Some(Box::new(effect));
+
+      self
     }
   }
 
@@ -847,10 +940,13 @@ mod tests {
       lsp_types::Url::from_file_path(dir.path().join("bar.baz")).unwrap();
 
     Test::new(&NAMES.replace("hoisted", "hoisted @export"))
-      .initialize_folders(vec![lsp_types::WorkspaceFolder {
-        name: "foo".into(),
-        uri: lsp_types::Url::from_file_path(dir.path()).unwrap(),
-      }])
+      .initialize_with(lsp_types::InitializeParams {
+        workspace_folders: Some(vec![lsp_types::WorkspaceFolder {
+          name: "foo".into(),
+          uri: lsp_types::Url::from_file_path(dir.path()).unwrap(),
+        }]),
+        ..lsp_types::InitializeParams::default()
+      })
       .open_at(bar.clone(), "use a")
       .diagnostics_at(bar.clone(), Some(1), Vec::new())
       .open_at(foo.clone(), "def b")
@@ -868,6 +964,86 @@ mod tests {
       )
       .close_at(foo.clone())
       .diagnostics_at(foo, None, Vec::new())
+      .diagnostics_at(bar, Some(1), Vec::new())
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
+  async fn exports_watch() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let path = dir.path().join("foo.baz");
+
+    fs::write(&path, "def a").unwrap();
+
+    let foo = lsp_types::Url::from_file_path(&path).unwrap();
+
+    let bar =
+      lsp_types::Url::from_file_path(dir.path().join("bar.baz")).unwrap();
+
+    let removed = path.clone();
+
+    Test::new(&NAMES.replace("hoisted", "hoisted @export"))
+      .initialize_with(lsp_types::InitializeParams {
+        capabilities: lsp_types::ClientCapabilities {
+          workspace: Some(lsp_types::WorkspaceClientCapabilities {
+            did_change_watched_files: Some(
+              lsp_types::DidChangeWatchedFilesClientCapabilities {
+                dynamic_registration: Some(true),
+                relative_pattern_support: None,
+              },
+            ),
+            ..lsp_types::WorkspaceClientCapabilities::default()
+          }),
+          ..lsp_types::ClientCapabilities::default()
+        },
+        workspace_folders: Some(vec![lsp_types::WorkspaceFolder {
+          name: "foo".into(),
+          uri: lsp_types::Url::from_file_path(dir.path()).unwrap(),
+        }]),
+        ..lsp_types::InitializeParams::default()
+      })
+      .initialized()
+      .registration(
+        0,
+        lsp_types::RegistrationParams {
+          registrations: vec![lsp_types::Registration {
+            id: "watched-files".into(),
+            method: "workspace/didChangeWatchedFiles".into(),
+            register_options: Some(
+              serde_json::to_value(
+                lsp_types::DidChangeWatchedFilesRegistrationOptions {
+                  watchers: vec![lsp_types::FileSystemWatcher {
+                    glob_pattern: lsp_types::GlobPattern::String("**/*".into()),
+                    kind: None,
+                  }],
+                },
+              )
+              .unwrap(),
+            ),
+          }],
+        },
+      )
+      .open_at(bar.clone(), "use a")
+      .diagnostics_at(bar.clone(), Some(1), Vec::new())
+      .watch(foo.clone(), lsp_types::FileChangeType::DELETED, move || {
+        fs::remove_file(removed).unwrap();
+      })
+      .diagnostics_at(
+        bar.clone(),
+        Some(1),
+        vec![lsp_types::Diagnostic {
+          message: "undefined bar `a`".into(),
+          range: Test::range(4, 5),
+          severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+          source: Some("langue".into()),
+          ..lsp_types::Diagnostic::default()
+        }],
+      )
+      .watch(foo, lsp_types::FileChangeType::CREATED, move || {
+        fs::write(path, "def a").unwrap();
+      })
       .diagnostics_at(bar, Some(1), Vec::new())
       .run()
       .await;
