@@ -4,11 +4,18 @@ kind recipe: hoisted;
 kind variable: hoisted;
 kind parameter: sequential;
 
+mode body;
+
 token name = /[A-Za-z_][A-Za-z0-9_-]*/;
 token string = /'[^']*'|"([^"\\]|\\.)*"/ @highlight(string);
 token backtick = /`[^`]*`/ @highlight(string);
-token line = /(\r?\n[ \t]*)*\r?\n[ \t]+\S[^\n]*/;
+token indent = /(\r?\n[ \t]*)*\r?\n[ \t]+/ @push(body);
 token newline = /(\r?\n[ \t]*)+/;
+token text = /[^{\n]+|\{/ @mode(body);
+token continuation = /(\r?\n[ \t]*)*\r?\n[ \t]+/ @mode(body);
+token dedent = /(\r?\n[ \t]*)+/ @mode(body) @pop;
+token open = /\{\{/ @mode(body) @push(default) @highlight(operator);
+token close = /\}\}/ @pop @highlight(operator);
 trivia whitespace = /[ \t]+/;
 trivia comment = /#[^\n]*/ @highlight(comment);
 
@@ -26,7 +33,11 @@ Setting =
 Recipe @scope =
   '@'? name:name @def(recipe, outer) parameters:Parameter* ':'
   dependencies:Dependency* ('&&' Dependency*)?
-  body:line* (newline | eof);
+  (newline | eof | body:Body);
+
+Body = indent Line (continuation Line)* (dedent | eof);
+Line = (text | Interpolation)+;
+Interpolation = open Expression close;
 
 Parameter =
   ('+' | '*')? '$'? name:name @def(parameter) ('=' default:Expression)?;
