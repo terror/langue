@@ -1,0 +1,52 @@
+# A small library schema
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+scalar DateTime
+
+interface Node {
+  id: ID!
+}
+
+type Book implements Node & Timestamped {
+  id: ID!
+  title: String!
+  author: Author
+  tags(first: Int = 10, after: String): [String!]!
+  genre: Genre
+}
+
+type Author implements Node {
+  id: ID!
+  name: String!
+  books: [Book!]!
+}
+
+interface Timestamped {
+  createdAt: DateTime!
+}
+
+enum Genre {
+  FICTION
+  NONFICTION
+  POETRY
+}
+
+union SearchResult = Book | Author
+
+input BookFilter {
+  genre: Genre = FICTION
+  tags: [String!] = ["classic", "modern"]
+  range: Range = { min: 1, max: -2.5, open: true, cursor: null }
+}
+
+type Query {
+  book(id: ID!): Book
+  search(text: String!, filter: BookFilter): [SearchResult!]!
+}
+
+type Mutation {
+  addBook(title: String!, author: ID!): Book!
+}

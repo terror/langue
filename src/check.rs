@@ -19,6 +19,7 @@ mod tests {
       assert_eq!(check(source), Vec::new());
     }
 
+    case(include_str!("../examples/graphql.langue"));
     case(include_str!("../examples/json.langue"));
     case(include_str!("../examples/lua.langue"));
   }
