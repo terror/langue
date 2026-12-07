@@ -19,9 +19,7 @@ impl UndefinedNameLint {
       .rules
       .iter()
       .flat_map(Rule::references)
-      .filter(|reference| {
-        reference.text != EOF && !symbols.contains(reference.text)
-      })
+      .filter(|reference| !symbols.contains(reference.text))
       .map(|reference| {
         Diagnostic::new(
           format!("undefined rule or token `{}`", reference.text),

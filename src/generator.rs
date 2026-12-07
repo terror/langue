@@ -29,9 +29,7 @@ impl<'a, 'src> Generator<'a, 'src> {
         let (key, accessors) = match field {
           Some(field) => (field, &mut alternative_fields),
           None => match inner {
-            Expression::Atom(token) if token.kind == TokenKind::Ident => {
-              (token.text, &mut alternative_unnamed)
-            }
+            Expression::Name(token) => (token.text, &mut alternative_unnamed),
             _ => continue,
           },
         };
@@ -115,20 +113,21 @@ impl<'a, 'src> Generator<'a, 'src> {
   ) -> Option<(Child<'src>, bool)> {
     match expression {
       Expression::Annotated { expression, .. } => self.child(expression),
-      Expression::Atom(token) if token.text == EOF => None,
-      Expression::Atom(token) => match self.rules.get(token.text) {
-        Some(rule) => {
-          self.typed(rule).then_some((Child::Node(token.text), false))
+      Expression::Literal(token) | Expression::Name(token) => {
+        match self.rules.get(token.text) {
+          Some(rule) => {
+            self.typed(rule).then_some((Child::Node(token.text), false))
+          }
+          None => Some((Child::Tokens(vec![self.kind(token.text)]), false)),
         }
-        None => Some((Child::Tokens(vec![self.kind(token.text)]), false)),
-      },
+      }
       Expression::Choice(expressions) => {
         let mut kinds = Vec::new();
 
         for expression in expressions {
           match expression {
-            Expression::Atom(token)
-              if token.text != EOF && !self.rules.contains_key(token.text) =>
+            Expression::Literal(token) | Expression::Name(token)
+              if !self.rules.contains_key(token.text) =>
             {
               kinds.push(self.kind(token.text));
             }
@@ -148,7 +147,9 @@ impl<'a, 'src> Generator<'a, 'src> {
         let (child, many) = self.child(expression)?;
         Some((child, many || operator.kind != TokenKind::Question))
       }
-      Expression::Field { .. } | Expression::Sequence(_) => None,
+      Expression::Eof(_)
+      | Expression::Field { .. }
+      | Expression::Sequence(_) => None,
     }
   }
 
@@ -348,31 +349,34 @@ impl<'a, 'src> Generator<'a, 'src> {
       | Expression::Field { expression, .. } => {
         self.occurrences(expression, kinds, stack)
       }
-      Expression::Atom(token) if token.text == EOF => Some(0),
-      Expression::Atom(token) => match self.rules.get(token.text) {
-        Some(rule) if rule.inline() => {
-          if stack.contains(&token.text) {
-            return None;
+      Expression::Eof(_) => Some(0),
+      Expression::Literal(token) | Expression::Name(token) => {
+        match self.rules.get(token.text) {
+          Some(rule) if rule.inline() => {
+            if stack.contains(&token.text) {
+              return None;
+            }
+
+            stack.push(token.text);
+
+            let count =
+              Self::same(rule.alternatives.iter().map(|alternative| {
+                self.occurrences(&alternative.expression, kinds, stack)
+              }));
+
+            stack.pop();
+
+            count
           }
-
-          stack.push(token.text);
-
-          let count = Self::same(rule.alternatives.iter().map(|alternative| {
-            self.occurrences(&alternative.expression, kinds, stack)
-          }));
-
-          stack.pop();
-
-          count
+          Some(_) => Some(usize::from(
+            self
+              .leaves(token.text)
+              .iter()
+              .any(|leaf| kinds.contains(&self.kind(leaf))),
+          )),
+          None => Some(usize::from(kinds.contains(&self.kind(token.text)))),
         }
-        Some(_) => Some(usize::from(
-          self
-            .leaves(token.text)
-            .iter()
-            .any(|leaf| kinds.contains(&self.kind(leaf))),
-        )),
-        None => Some(usize::from(kinds.contains(&self.kind(token.text)))),
-      },
+      }
       Expression::Choice(expressions) => Self::same(
         expressions
           .iter()
@@ -413,7 +417,9 @@ impl<'a, 'src> Generator<'a, 'src> {
       | Expression::Field { expression, .. } => {
         self.position(expression, target, kinds)
       }
-      Expression::Atom(_) => after(),
+      Expression::Eof(_) | Expression::Literal(_) | Expression::Name(_) => {
+        after()
+      }
       Expression::Choice(expressions) => expressions
         .iter()
         .map(|expression| self.position(expression, target, kinds))
@@ -479,7 +485,9 @@ impl<'a, 'src> Generator<'a, 'src> {
       } => {
         Self::targets(inner, targets);
       }
-      Expression::Atom(_) => targets.push((None, expression, expression)),
+      Expression::Eof(_) | Expression::Literal(_) | Expression::Name(_) => {
+        targets.push((None, expression, expression));
+      }
       Expression::Choice(expressions) | Expression::Sequence(expressions) => {
         for expression in expressions {
           Self::targets(expression, targets);
@@ -503,7 +511,10 @@ impl<'a, 'src> Generator<'a, 'src> {
     let mut variants = Vec::new();
 
     for alternative in &rule.alternatives {
-      let Expression::Atom(token) = &alternative.expression else {
+      let (Expression::Eof(token)
+      | Expression::Literal(token)
+      | Expression::Name(token)) = &alternative.expression
+      else {
         return None;
       };
 

@@ -108,7 +108,9 @@ impl<'src> Parser<'src> {
         expression
       }
       TokenKind::Literal { terminated: false } => return None,
-      _ => Expression::Atom(atom),
+      TokenKind::Literal { terminated: true } => Expression::Literal(atom),
+      _ if atom.text == EOF => Expression::Eof(atom),
+      _ => Expression::Name(atom),
     };
 
     match self.peek() {

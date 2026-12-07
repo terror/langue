@@ -30,7 +30,7 @@ impl Display for TreeSitterHighlights<'_, '_> {
             return;
           };
 
-          let Expression::Atom(token) = &**expression else {
+          let Expression::Name(token) = &**expression else {
             return;
           };
 

@@ -214,9 +214,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
     for rule in &self.grammar.rules {
       for alternative in &rule.alternatives {
         alternative.expression.walk(&mut |expression| {
-          if let Expression::Atom(token) = expression
-            && matches!(token.kind, TokenKind::Literal { .. })
-          {
+          if let Expression::Literal(token) = expression {
             literals.push(*token);
           }
         });
@@ -427,8 +425,9 @@ impl<'a, 'src> Compiler<'a, 'src> {
       Expression::Field {
         expression: inner, ..
       } => self.term(inner, continuation),
-      Expression::Atom(token) if token.text == EOF => Term::Eof,
-      Expression::Atom(token) => match self.rules.get(token.text) {
+      Expression::Eof(_) => Term::Eof,
+      Expression::Literal(token) => Term::Token(self.kinds[token.text]),
+      Expression::Name(token) => match self.rules.get(token.text) {
         Some(&index) => Term::Rule(index),
         None => Term::Token(self.kinds[token.text]),
       },

@@ -31,7 +31,7 @@ impl<'a, 'src> TreeSitterGrammar<'a, 'src> {
             Expression::Annotated { annotations, .. } => {
               greedy |= annotations.has(AnnotationKind::Greedy);
             }
-            Expression::Atom(token) => greedy |= token.text == EOF,
+            Expression::Eof(_) => greedy = true,
             _ => {}
           });
 
@@ -117,14 +117,12 @@ impl<'a, 'src> TreeSitterGrammar<'a, 'src> {
   fn expression(&self, expression: &Expression<'src>) -> String {
     match expression {
       Expression::Annotated { expression, .. } => self.expression(expression),
-      Expression::Atom(token) if token.text == EOF => "blank()".into(),
-      Expression::Atom(token) => match token.kind {
-        TokenKind::Literal { .. } => Self::string(&token.unescape()),
-        _ if self.nullable.contains(token.text) => {
-          format!("optional($.{})", self.reference(token.text))
-        }
-        _ => format!("$.{}", self.reference(token.text)),
-      },
+      Expression::Eof(_) => "blank()".into(),
+      Expression::Literal(token) => Self::string(&token.unescape()),
+      Expression::Name(token) if self.nullable.contains(token.text) => {
+        format!("optional($.{})", self.reference(token.text))
+      }
+      Expression::Name(token) => format!("$.{}", self.reference(token.text)),
       Expression::Choice(expressions) => Self::call(
         "choice",
         expressions
@@ -197,8 +195,8 @@ impl<'a, 'src> TreeSitterGrammar<'a, 'src> {
 
     match expression {
       Expression::Annotated { expression, .. } => self.nonempty(expression),
-      Expression::Atom(token) if token.text == EOF => None,
-      Expression::Atom(token) => {
+      Expression::Eof(_) => None,
+      Expression::Literal(token) | Expression::Name(token) => {
         Some(format!("$.{}", self.reference(token.text)))
       }
       Expression::Choice(expressions) => {

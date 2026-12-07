@@ -38,12 +38,13 @@ impl<'src> Lookahead<'src> {
     match expression {
       Expression::Annotated { expression, .. }
       | Expression::Field { expression, .. } => self.first(expression),
-      Expression::Atom(token) if token.text == EOF => {
-        BTreeSet::from([Sequence::from(Terminal::End)])
+      Expression::Eof(_) => BTreeSet::from([Sequence::from(Terminal::End)]),
+      Expression::Literal(token) => {
+        BTreeSet::from([Sequence::from(Terminal::Token(token.text))])
       }
-      Expression::Atom(token) => match self.first.get(token.text) {
-        Some(first) if token.kind == TokenKind::Ident => first.clone(),
-        _ => BTreeSet::from([Sequence::from(Terminal::Token(token.text))]),
+      Expression::Name(token) => match self.first.get(token.text) {
+        Some(first) => first.clone(),
+        None => BTreeSet::from([Sequence::from(Terminal::Token(token.text))]),
       },
       Expression::Choice(expressions) => expressions
         .iter()
@@ -126,8 +127,7 @@ impl<'src> Lookahead<'src> {
             &alternative.expression,
             &continuation,
             &mut |expression, continuation| {
-              if let Expression::Atom(token) = expression
-                && token.kind == TokenKind::Ident
+              if let Expression::Name(token) = expression
                 && lookahead.first.contains_key(token.text)
               {
                 for sequence in continuation {
@@ -214,7 +214,7 @@ impl<'src> Lookahead<'src> {
       | Expression::Field {
         expression: inner, ..
       } => self.walk(inner, continuation, f),
-      Expression::Atom(_) => {}
+      Expression::Eof(_) | Expression::Literal(_) | Expression::Name(_) => {}
       Expression::Choice(expressions) => {
         for expression in expressions {
           self.walk(expression, continuation, f);
