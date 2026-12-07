@@ -3,7 +3,7 @@ use super::*;
 #[derive(Debug)]
 pub(crate) struct Document {
   index: Index,
-  parse: Parse,
+  pub(crate) parse: Parse,
   rope: Rope,
 }
 
