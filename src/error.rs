@@ -25,6 +25,11 @@ pub(crate) enum Error {
     path: PathBuf,
     source: io::Error,
   },
+  #[snafu(display("failed to start async runtime"))]
+  Runtime {
+    backtrace: Option<Backtrace>,
+    source: io::Error,
+  },
   #[snafu(display("failed to read standard input"))]
   Stdin {
     backtrace: Option<Backtrace>,

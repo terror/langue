@@ -7,6 +7,7 @@ use {
   compiler::Compiler,
   context::Context,
   directive::Directive,
+  document::Document,
   expression::Expression,
   fixity::Fixity,
   grammar::Grammar,
@@ -27,10 +28,11 @@ use {
     cmp::Reverse,
     collections::{BTreeSet, HashMap, HashSet},
     fmt::{self, Display, Formatter},
-    mem,
+    iter, mem,
     ops::Range,
     slice,
     str::FromStr,
+    sync::RwLock,
   },
   strum::{Display, EnumString},
   target::Target,
@@ -38,6 +40,7 @@ use {
   token::Token,
   token_declaration::TokenDeclaration,
   token_kind::TokenKind,
+  tower_lsp::{Client, LanguageServer, LspService, jsonrpc, lsp_types},
 };
 
 #[cfg(test)]
@@ -51,6 +54,7 @@ pub use {
   language::Language,
   lexeme::Lexeme,
   parse::Parse,
+  server::Server,
   severity::Severity,
   syntax::{Syntax, SyntaxNode},
   syntax_kind::SyntaxKind,
@@ -69,6 +73,7 @@ mod context;
 mod diagnostic;
 mod directive;
 mod display_tree;
+mod document;
 mod expression;
 mod fixity;
 mod grammar;
@@ -86,6 +91,7 @@ mod pattern;
 mod prefixes;
 mod production;
 mod rule;
+mod server;
 mod severity;
 mod syntax;
 mod syntax_kind;

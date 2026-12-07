@@ -238,3 +238,22 @@ fn parse_stdin() {
     "#})
     .run();
 }
+
+#[test]
+fn serve_invalid_grammar() {
+  Test::new()
+    .file("foo.langue", "grammar foo;\nBar = baz;")
+    .arguments(&["serve", "foo.langue"])
+    .expected_status(1)
+    .expected_stderr(indoc! {"
+      error: undefined rule or token `baz`
+         ╭─[ foo.langue:2:7 ]
+         │
+       2 │ Bar = baz;
+         │       ─┬─\x20\x20
+         │        ╰─── undefined rule or token `baz`
+      ───╯
+      error: invalid grammar `foo.langue`
+    "})
+    .run();
+}

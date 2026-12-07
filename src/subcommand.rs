@@ -1,7 +1,8 @@
-use {super::*, check::Check, parse::Parse};
+use {super::*, check::Check, parse::Parse, serve::Serve};
 
 mod check;
 mod parse;
+mod serve;
 
 #[derive(Debug, Parser)]
 pub(crate) enum Subcommand {
@@ -9,6 +10,8 @@ pub(crate) enum Subcommand {
   Check(Check),
   #[clap(about = "Parse a file and print its syntax tree")]
   Parse(Parse),
+  #[clap(about = "Run a language server for a grammar")]
+  Serve(Serve),
 }
 
 impl Subcommand {
@@ -16,6 +19,19 @@ impl Subcommand {
     match self {
       Self::Check(check) => check.run(),
       Self::Parse(parse) => parse.run(),
+      Self::Serve(serve) => serve.run(),
+    }
+  }
+}
+
+pub(crate) fn language(path: &Path) -> Result<Language> {
+  let source = fs::read_to_string(path).context(error::Read { path })?;
+
+  match source.parse::<Language>() {
+    Ok(language) => Ok(language),
+    Err(diagnostics) => {
+      report(path, &source, &diagnostics)?;
+      error::Invalid { path }.fail()
     }
   }
 }
