@@ -42,24 +42,11 @@ impl<'src> Parser<'src> {
 
   fn alternatives(&mut self) -> Option<Vec<Alternative<'src>>> {
     self.accept(TokenKind::Pipe);
-
-    let mut alternatives = vec![self.alternative()?];
-
-    while self.accept(TokenKind::Pipe) {
-      alternatives.push(self.alternative()?);
-    }
-
-    Some(alternatives)
+    self.separated(TokenKind::Pipe, Self::alternative)
   }
 
   fn annotation_argument(&mut self) -> Option<Vec<Token<'src>>> {
-    let mut atoms = vec![self.annotation_atom()?];
-
-    while self.accept(TokenKind::Pipe) {
-      atoms.push(self.annotation_atom()?);
-    }
-
-    Some(atoms)
+    self.separated(TokenKind::Pipe, Self::annotation_atom)
   }
 
   fn annotation_atom(&mut self) -> Option<Token<'src>> {
@@ -74,17 +61,14 @@ impl<'src> Parser<'src> {
     while self.accept(TokenKind::At) {
       let name = self.expect(TokenKind::Ident)?;
 
-      let mut arguments = Vec::new();
-
-      if self.accept(TokenKind::LeftParen) {
-        arguments.push(self.annotation_argument()?);
-
-        while self.accept(TokenKind::Comma) {
-          arguments.push(self.annotation_argument()?);
-        }
-
+      let arguments = if self.accept(TokenKind::LeftParen) {
+        let arguments =
+          self.separated(TokenKind::Comma, Self::annotation_argument)?;
         self.expect(TokenKind::RightParen)?;
-      }
+        arguments
+      } else {
+        Vec::new()
+      };
 
       annotations.push(Annotation { arguments, name });
     }
@@ -148,11 +132,7 @@ impl<'src> Parser<'src> {
   fn choice(&mut self) -> Option<Expression<'src>> {
     self.accept(TokenKind::Pipe);
 
-    let mut alternatives = vec![self.sequence()?];
-
-    while self.accept(TokenKind::Pipe) {
-      alternatives.push(self.sequence()?);
-    }
+    let mut alternatives = self.separated(TokenKind::Pipe, Self::sequence)?;
 
     if alternatives.len() == 1 {
       alternatives.pop()
@@ -367,6 +347,20 @@ impl<'src> Parser<'src> {
     });
 
     Some(())
+  }
+
+  fn separated<T>(
+    &mut self,
+    separator: TokenKind,
+    f: impl Fn(&mut Self) -> Option<T>,
+  ) -> Option<Vec<T>> {
+    let mut items = vec![f(self)?];
+
+    while self.accept(separator) {
+      items.push(f(self)?);
+    }
+
+    Some(items)
   }
 
   fn sequence(&mut self) -> Option<Expression<'src>> {
