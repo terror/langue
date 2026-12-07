@@ -18,17 +18,18 @@ impl Index {
 
   pub(crate) fn diagnostics(&self, language: &Language) -> Vec<Diagnostic> {
     let duplicates = self
-      .definitions
+      .scopes
       .iter()
-      .enumerate()
-      .filter(|(i, definition)| {
-        self.definitions[..*i].iter().any(|other| {
-          other.scope == definition.scope
-            && other.kind == definition.kind
-            && other.name == definition.name
+      .flat_map(|scope| scope.definitions.values())
+      .flat_map(|definitions| {
+        definitions.iter().enumerate().filter(|(i, definition)| {
+          definitions[..*i].iter().any(|other| {
+            self.definitions[*other].kind == self.definitions[**definition].kind
+          })
         })
       })
       .map(|(_, definition)| {
+        let definition = &self.definitions[*definition];
         Diagnostic::new(
           format!("duplicate definition of `{}`", definition.name),
           definition.range.clone(),
@@ -81,6 +82,7 @@ impl Index {
             stack.push(index.scopes.len());
 
             index.scopes.push(Scope {
+              definitions: HashMap::new(),
               parent: stack.iter().rev().nth(1).copied(),
               range: node.text_range().into(),
             });
@@ -102,6 +104,20 @@ impl Index {
 
           match binding {
             Binding::Definition { kind, outer } => {
+              let scope = stack
+                .iter()
+                .rev()
+                .nth(usize::from(*outer))
+                .or(stack.first())
+                .copied()
+                .unwrap_or_default();
+
+              index.scopes[scope]
+                .definitions
+                .entry(name.clone())
+                .or_default()
+                .push(index.definitions.len());
+
               index.definitions.push(Definition {
                 kind: *kind,
                 name,
@@ -109,13 +125,7 @@ impl Index {
                   .parent()
                   .map_or(range.clone(), |node| node.text_range().into()),
                 range,
-                scope: stack
-                  .iter()
-                  .rev()
-                  .nth(usize::from(*outer))
-                  .or(stack.first())
-                  .copied()
-                  .unwrap_or_default(),
+                scope,
                 token: token.kind(),
               });
             }
@@ -141,12 +151,16 @@ impl Index {
     for reference in &mut index.references {
       reference.resolved = Self::ancestors(&index.scopes, reference.scope)
         .find_map(|scope| {
-          index.definitions.iter().position(|definition| {
-            definition.scope == scope
-              && definition.name == reference.name
-              && reference.kinds.contains(&definition.kind)
-              && definition.visible(language, reference.range.start)
-          })
+          index.scopes[scope]
+            .definitions
+            .get(&reference.name)?
+            .iter()
+            .copied()
+            .find(|definition| {
+              let definition = &index.definitions[*definition];
+              reference.kinds.contains(&definition.kind)
+                && definition.visible(language, reference.range.start)
+            })
         });
     }
 
