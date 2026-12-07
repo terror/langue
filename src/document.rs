@@ -59,6 +59,7 @@ impl Document {
   pub(crate) fn diagnostics(
     &self,
     language: &Language,
+    hooks: &dyn Hooks,
   ) -> Vec<lsp_types::Diagnostic> {
     self
       .parse
@@ -66,10 +67,14 @@ impl Document {
       .iter()
       .cloned()
       .chain(self.index.diagnostics(language))
+      .chain(hooks.validate(&self.parse.syntax()))
       .map(|diagnostic| lsp_types::Diagnostic {
         message: diagnostic.message,
         range: self.text.range(diagnostic.range),
-        severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+        severity: Some(match diagnostic.severity {
+          Severity::Error => lsp_types::DiagnosticSeverity::ERROR,
+          Severity::Warning => lsp_types::DiagnosticSeverity::WARNING,
+        }),
         source: Some(env!("CARGO_PKG_NAME").into()),
         ..lsp_types::Diagnostic::default()
       })
@@ -126,20 +131,41 @@ impl Document {
   pub(crate) fn hover(
     &self,
     language: &Language,
+    hooks: &dyn Hooks,
     position: lsp_types::Position,
   ) -> Option<lsp_types::Hover> {
-    let (range, definition) =
-      self.index.occurrence_at(self.text.offset(position))?;
+    let offset = self.text.offset(position);
 
-    let definition = &self.index.definitions[definition];
+    let (range, value) =
+      if let Some((range, definition)) = self.index.occurrence_at(offset) {
+        let definition = &self.index.definitions[definition];
+
+        (
+          range,
+          format!(
+            "{} {}",
+            language.kinds[definition.kind].name, definition.name
+          ),
+        )
+      } else {
+        let token = self
+          .parse
+          .syntax()
+          .token_at_offset(TextSize::try_from(offset).ok()?)
+          .right_biased()?;
+
+        let range = token.text_range();
+
+        (
+          usize::from(range.start())..usize::from(range.end()),
+          hooks.hover(&token)?,
+        )
+      };
 
     Some(lsp_types::Hover {
       contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
         kind: lsp_types::MarkupKind::PlainText,
-        value: format!(
-          "{} {}",
-          language.kinds[definition.kind].name, definition.name
-        ),
+        value,
       }),
       range: Some(self.text.range(range)),
     })

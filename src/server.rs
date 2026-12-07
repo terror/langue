@@ -3,6 +3,7 @@ use super::*;
 pub struct Server {
   client: Client,
   documents: RwLock<HashMap<lsp_types::Url, Document>>,
+  hooks: Box<dyn Hooks>,
   language: Language,
 }
 
@@ -63,17 +64,18 @@ impl Server {
     self.documents.read().unwrap().get(uri).map(f)
   }
 
-  fn new(client: Client, language: Language) -> Self {
+  fn new(client: Client, language: Language, hooks: impl Hooks) -> Self {
     Self {
       client,
       documents: RwLock::new(HashMap::new()),
+      hooks: Box::new(hooks),
       language,
     }
   }
 
-  pub async fn run(language: Language) {
+  pub async fn run(language: Language, hooks: impl Hooks) {
     let (service, socket) =
-      LspService::new(|client| Self::new(client, language));
+      LspService::new(|client| Self::new(client, language, hooks));
 
     tower_lsp::Server::new(tokio::io::stdin(), tokio::io::stdout(), socket)
       .serve(service)
@@ -83,7 +85,7 @@ impl Server {
   async fn update(&self, uri: lsp_types::Url, text: String, version: i32) {
     let document = Document::new(&self.language, text);
 
-    let diagnostics = document.diagnostics(&self.language);
+    let diagnostics = document.diagnostics(&self.language, &*self.hooks);
 
     self
       .documents
@@ -212,7 +214,7 @@ impl LanguageServer for Server {
     Ok(
       self
         .document(&text_document.uri, |document| {
-          document.hover(&self.language, position)
+          document.hover(&self.language, &*self.hooks, position)
         })
         .flatten(),
     )
@@ -383,6 +385,22 @@ mod tests {
       self
     }
 
+    fn hooks(grammar: &str, hooks: impl Hooks) -> Self {
+      let language = grammar.parse::<Language>().unwrap();
+
+      let capabilities = Server::capabilities(&language);
+
+      let (service, socket) =
+        LspService::new(|client| Server::new(client, language, hooks));
+
+      Self {
+        capabilities,
+        messages: Vec::new(),
+        service: Spawn::new(service),
+        socket,
+      }
+    }
+
     fn initialize(self) -> Self {
       let capabilities = self.capabilities.clone();
 
@@ -406,19 +424,7 @@ mod tests {
     }
 
     fn new(grammar: &str) -> Self {
-      let language = grammar.parse::<Language>().unwrap();
-
-      let capabilities = Server::capabilities(&language);
-
-      let (service, socket) =
-        LspService::new(|client| Server::new(client, language));
-
-      Self {
-        capabilities,
-        messages: Vec::new(),
-        service: Spawn::new(service),
-        socket,
-      }
+      Self::hooks(grammar, ())
     }
 
     fn notification<N: notification::Notification>(
@@ -834,6 +840,58 @@ mod tests {
             },
           ),
           range: Some(Test::range(10, 11)),
+        }),
+      )
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
+  async fn hooks() {
+    struct Foo;
+
+    impl Hooks for Foo {
+      fn hover(&self, token: &SyntaxToken) -> Option<String> {
+        Some(token.text().into())
+      }
+
+      fn validate(&self, root: &SyntaxNode) -> Vec<Diagnostic> {
+        vec![Diagnostic {
+          labels: Vec::new(),
+          message: root.to_string(),
+          range: 0..1,
+          severity: Severity::Warning,
+        }]
+      }
+    }
+
+    Test::hooks(NAMES, Foo)
+      .initialize()
+      .open("def a")
+      .diagnostics(
+        Some(1),
+        vec![lsp_types::Diagnostic {
+          message: "def a".into(),
+          range: Test::range(0, 1),
+          severity: Some(lsp_types::DiagnosticSeverity::WARNING),
+          source: Some(env!("CARGO_PKG_NAME").into()),
+          ..lsp_types::Diagnostic::default()
+        }],
+      )
+      .request::<request::HoverRequest>(
+        lsp_types::HoverParams {
+          text_document_position_params: Test::position(1),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(lsp_types::Hover {
+          contents: lsp_types::HoverContents::Markup(
+            lsp_types::MarkupContent {
+              kind: lsp_types::MarkupKind::PlainText,
+              value: "def".into(),
+            },
+          ),
+          range: Some(Test::range(0, 3)),
         }),
       )
       .run()

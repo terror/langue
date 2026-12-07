@@ -70,13 +70,14 @@ pub use self::{
   check::check,
   diagnostic::Diagnostic,
   display_tree::DisplayTree,
+  hooks::Hooks,
   label::Label,
   language::Language,
   lexeme::Lexeme,
   parse::Parse,
   server::Server,
   severity::Severity,
-  syntax::{Syntax, SyntaxNode},
+  syntax::{Syntax, SyntaxNode, SyntaxToken},
   syntax_kind::SyntaxKind,
 };
 
@@ -102,6 +103,7 @@ mod expression;
 mod fixity;
 mod grammar;
 mod highlights;
+mod hooks;
 mod index;
 mod interpreter;
 mod kind;

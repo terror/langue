@@ -11,7 +11,7 @@ impl Serve {
 
     tokio::runtime::Runtime::new()
       .context(error::Runtime)?
-      .block_on(Server::run(language));
+      .block_on(Server::run(language, ()));
 
     Ok(())
   }
