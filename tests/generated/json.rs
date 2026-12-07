@@ -56,6 +56,11 @@ impl Object {
   }
 
   #[must_use]
+  pub fn members(&self) -> Option<MemberList> {
+    self.0.children().find_map(MemberList::cast)
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
   }
@@ -70,6 +75,11 @@ impl Array {
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn elements(&self) -> Option<ElementList> {
+    self.0.children().find_map(ElementList::cast)
   }
 
   #[must_use]
@@ -192,8 +202,22 @@ impl Member {
   }
 
   #[must_use]
+  pub fn key(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(12)))
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
+  }
+
+  #[must_use]
+  pub fn value(&self) -> Option<Value> {
+    self.0.children().find_map(Value::cast)
   }
 }
 
