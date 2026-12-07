@@ -18,6 +18,7 @@ use {
     document::Document,
     expression::Expression,
     fixity::Fixity,
+    gap::Gap,
     generator::Generator,
     grammar::Grammar,
     highlights::Highlights,
@@ -120,6 +121,7 @@ mod display_tree;
 mod document;
 mod expression;
 mod fixity;
+mod gap;
 mod generate;
 mod generator;
 mod grammar;

@@ -1,95 +1,22 @@
 use super::*;
 
 pub(crate) struct Printer<'a> {
+  gap: Gap,
+  indents: HashMap<usize, usize>,
   language: &'a Language,
+  output: String,
+  regions: Vec<Range<usize>>,
+  text: &'a str,
 }
 
 impl<'a> Printer<'a> {
-  pub(crate) fn format(
-    language: &'a Language,
-    text: &str,
-  ) -> Result<String, Vec<Diagnostic>> {
-    let parse = language.parse(text);
-
-    if !parse.errors.is_empty() {
-      return Err(parse.errors);
+  fn finish(mut self) -> Result<String, Vec<Diagnostic>> {
+    if matches!(self.gap, Gap::Lines(_)) && !self.output.is_empty() {
+      self.output.push('\n');
     }
 
-    let printer = Self { language };
-
-    let root = parse.syntax();
-
-    let regions = printer.regions(&root);
-
-    let mut output = String::new();
-
-    let mut indents = HashMap::<usize, usize>::new();
-
-    let mut newlines = 0;
-
-    let mut space = false;
-
-    for token in root
-      .descendants_with_tokens()
-      .filter_map(NodeOrToken::into_token)
-    {
-      let contents = token.text();
-
-      if printer.whitespace(token.kind(), contents) {
-        newlines += contents.matches('\n').count();
-        space = true;
-        continue;
-      }
-
-      if newlines > 0 && !output.is_empty() {
-        output.push_str(if newlines > 1 { "\n\n" } else { "\n" });
-
-        let start = usize::from(token.text_range().start());
-
-        let line = Self::line(text, start);
-
-        let indent = match token.parent() {
-          Some(parent) if usize::from(parent.text_range().start()) < start => {
-            let parent = Self::line(text, parent.text_range().start().into());
-
-            indents
-              .get(&parent)
-              .copied()
-              .unwrap_or_else(|| Self::indentation(text, parent))
-              + (start - line).saturating_sub(Self::indentation(text, parent))
-          }
-          _ => {
-            regions
-              .iter()
-              .filter(|region| region.contains(&start))
-              .count()
-              * 2
-          }
-        };
-
-        indents.insert(line, indent);
-
-        output.extend(iter::repeat_n(' ', indent));
-      } else if space
-        && !output.is_empty()
-        && !output.ends_with(char::is_whitespace)
-        && !contents.starts_with(char::is_whitespace)
-      {
-        output.push(' ');
-      }
-
-      output.push_str(contents);
-
-      newlines = 0;
-      space = false;
-    }
-
-    if newlines > 0 && !output.is_empty() {
-      output.push('\n');
-    }
-
-    if printer.significant(text) != printer.significant(&output)
-      || !language.parse(&output).errors.is_empty()
+    if self.significant(self.text) != self.significant(&self.output)
+      || !self.language.parse(&self.output).errors.is_empty()
     {
       return Err(vec![Diagnostic::new(
         "formatting would change the meaning of the text",
@@ -97,7 +24,65 @@ impl<'a> Printer<'a> {
       )]);
     }
 
-    Ok(output)
+    Ok(self.output)
+  }
+
+  pub(crate) fn format(
+    language: &'a Language,
+    text: &'a str,
+  ) -> Result<String, Vec<Diagnostic>> {
+    let parse = language.parse(text);
+
+    if !parse.errors.is_empty() {
+      return Err(parse.errors);
+    }
+
+    let root = parse.syntax();
+
+    let mut printer = Self {
+      gap: Gap::None,
+      indents: HashMap::new(),
+      language,
+      output: String::new(),
+      regions: Self::regions(language, &root),
+      text,
+    };
+
+    for token in root
+      .descendants_with_tokens()
+      .filter_map(NodeOrToken::into_token)
+    {
+      printer.token(&token);
+    }
+
+    printer.finish()
+  }
+
+  fn indent(&mut self, token: &SyntaxToken) -> usize {
+    let start = usize::from(token.text_range().start());
+
+    let indent = match token.parent() {
+      Some(parent) if usize::from(parent.text_range().start()) < start => {
+        let parent = Self::line(self.text, parent.text_range().start().into());
+
+        let indentation = Self::indentation(self.text, parent);
+
+        self.indents.get(&parent).copied().unwrap_or(indentation)
+          + (start - Self::line(self.text, start)).saturating_sub(indentation)
+      }
+      _ => {
+        self
+          .regions
+          .iter()
+          .filter(|region| region.contains(&start))
+          .count()
+          * 2
+      }
+    };
+
+    self.indents.insert(Self::line(self.text, start), indent);
+
+    indent
   }
 
   fn indentation(text: &str, line: usize) -> usize {
@@ -108,7 +93,7 @@ impl<'a> Printer<'a> {
     text[..offset].rfind('\n').map_or(0, |newline| newline + 1)
   }
 
-  fn regions(&self, root: &SyntaxNode) -> Vec<Range<usize>> {
+  fn regions(language: &Language, root: &SyntaxNode) -> Vec<Range<usize>> {
     let mut regions = Vec::new();
 
     for node in root.descendants() {
@@ -116,7 +101,7 @@ impl<'a> Printer<'a> {
         .children_with_tokens()
         .filter(|child| match child {
           NodeOrToken::Node(_) => true,
-          NodeOrToken::Token(token) => !self.language.trivia(token.kind()),
+          NodeOrToken::Token(token) => !language.trivia(token.kind()),
         })
         .collect::<Vec<SyntaxElement>>();
 
@@ -154,7 +139,7 @@ impl<'a> Printer<'a> {
       )
       .find(|sibling| match sibling {
         NodeOrToken::Node(_) => true,
-        NodeOrToken::Token(token) => !self.language.trivia(token.kind()),
+        NodeOrToken::Token(token) => !language.trivia(token.kind()),
       });
 
       if !children.is_empty()
@@ -178,6 +163,35 @@ impl<'a> Printer<'a> {
       .map(|lexeme| (lexeme.kind, &text[lexeme.range]))
       .filter(|(kind, text)| !self.whitespace(*kind, text))
       .collect()
+  }
+
+  fn token(&mut self, token: &SyntaxToken) {
+    let contents = token.text();
+
+    if self.whitespace(token.kind(), contents) {
+      self.gap = self.gap.whitespace(contents.matches('\n').count());
+      return;
+    }
+
+    match self.gap {
+      Gap::Lines(lines) if !self.output.is_empty() => {
+        self.output.push_str(if lines > 1 { "\n\n" } else { "\n" });
+        let indent = self.indent(token);
+        self.output.extend(iter::repeat_n(' ', indent));
+      }
+      Gap::Space
+        if !self.output.is_empty()
+          && !self.output.ends_with(char::is_whitespace)
+          && !contents.starts_with(char::is_whitespace) =>
+      {
+        self.output.push(' ');
+      }
+      Gap::Lines(_) | Gap::None | Gap::Space => {}
+    }
+
+    self.output.push_str(contents);
+
+    self.gap = Gap::None;
   }
 
   fn whitespace(&self, kind: SyntaxKind, text: &str) -> bool {
