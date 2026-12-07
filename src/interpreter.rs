@@ -28,23 +28,22 @@ impl<'a> Interpreter<'a> {
     }
   }
 
-  fn candidates(&self, kind: Option<SyntaxKind>) -> Vec<Option<SyntaxKind>> {
-    iter::once(kind)
-      .chain(
-        kind
-          .and_then(|kind| self.language.contextual(kind))
-          .map(Some),
-      )
-      .collect()
+  fn candidates(
+    &self,
+    kind: Option<SyntaxKind>,
+  ) -> impl Iterator<Item = Option<SyntaxKind>> + Clone {
+    iter::once(kind).chain(
+      kind
+        .and_then(|kind| self.language.contextual(kind))
+        .map(Some),
+    )
   }
 
-  fn choose(&mut self, options: &[&Prefixes]) -> Option<usize> {
-    self.complete(
-      options
-        .iter()
-        .flat_map(|prefixes| prefixes.firsts())
-        .flatten(),
-    );
+  fn choose<'b>(
+    &mut self,
+    options: &(impl Iterator<Item = &'b Prefixes> + Clone),
+  ) -> Option<usize> {
+    self.complete(options.clone().flat_map(Prefixes::firsts).flatten());
 
     self.select(options)
   }
@@ -158,6 +157,22 @@ impl<'a> Interpreter<'a> {
       .map(|lexeme| lexeme.kind)
   }
 
+  fn operator(
+    &self,
+    production: &'a Production,
+    min: u64,
+  ) -> Option<&'a Operator> {
+    let operators = production
+      .operators
+      .iter()
+      .filter(|operator| u64::from(operator.precedence) >= min);
+
+    let index = self
+      .select(&operators.clone().map(|operator| &operator.branch.prefixes))?;
+
+    operators.clone().nth(index)
+  }
+
   pub(crate) fn parse(
     language: &'a Language,
     text: &'a str,
@@ -212,20 +227,18 @@ impl<'a> Interpreter<'a> {
 
     let checkpoint = self.builder.checkpoint();
 
-    let prefix = production
-      .operators
-      .iter()
-      .filter(|operator| operator.fixity == Fixity::Prefix)
-      .collect::<Vec<&Operator>>();
-
     let options = production
       .branches
       .iter()
       .map(|(_, branch)| &branch.prefixes)
-      .chain(prefix.iter().map(|operator| &operator.branch.prefixes))
-      .collect::<Vec<&Prefixes>>();
+      .chain(
+        production
+          .prefix
+          .iter()
+          .map(|operator| &operator.branch.prefixes),
+      );
 
-    let choice = if options.len() == 1 {
+    let choice = if production.branches.len() + production.prefix.len() == 1 {
       Some(0)
     } else {
       self.choose(&options)
@@ -237,7 +250,7 @@ impl<'a> Interpreter<'a> {
         self.node(*kind, |interpreter| interpreter.term(&branch.term));
       }
       Some(index) => {
-        let operator = prefix[index - production.branches.len()];
+        let operator = &production.prefix[index - production.branches.len()];
         self.builder.start_node(operator.kind.into());
         self.term(&operator.branch.term);
         self.nest(|interpreter| {
@@ -247,29 +260,13 @@ impl<'a> Interpreter<'a> {
       }
       None => {
         self.node(production.kind, |interpreter| {
-          let expected = interpreter.expected(options.into_iter());
+          let expected = interpreter.expected(options);
           interpreter.recover(&expected);
         });
       }
     }
 
-    let operators = production
-      .operators
-      .iter()
-      .filter(|operator| {
-        operator.fixity != Fixity::Prefix
-          && u64::from(operator.precedence) >= min
-      })
-      .collect::<Vec<&Operator>>();
-
-    let options = operators
-      .iter()
-      .map(|operator| &operator.branch.prefixes)
-      .collect::<Vec<&Prefixes>>();
-
-    while let Some(index) = self.select(&options) {
-      let operator = operators[index];
-
+    while let Some(operator) = self.operator(production, min) {
       self.builder.start_node_at(checkpoint, operator.kind.into());
       self.term(&operator.branch.term);
 
@@ -326,28 +323,29 @@ impl<'a> Interpreter<'a> {
     });
   }
 
-  fn select(&self, options: &[&Prefixes]) -> Option<usize> {
-    let first = self.nth(0);
+  fn select<'b>(
+    &self,
+    options: &(impl Iterator<Item = &'b Prefixes> + Clone),
+  ) -> Option<usize> {
+    let firsts = self.candidates(self.nth(0));
 
-    let firsts = self.candidates(first);
+    let fallback = firsts.clone().find_map(|first| {
+      options.clone().position(|prefixes| prefixes.begins(first))
+    })?;
 
     let seconds = self.candidates(self.nth(1));
 
     firsts
-      .iter()
-      .find_map(|&first| {
-        options.iter().position(|prefixes| {
+      .clone()
+      .find_map(|first| {
+        options.clone().position(|prefixes| {
           prefixes.begins(first)
             && seconds
-              .iter()
-              .any(|&second| prefixes.matches(first, second))
+              .clone()
+              .any(|second| prefixes.matches(first, second))
         })
       })
-      .or_else(|| {
-        firsts.iter().find_map(|&first| {
-          options.iter().position(|prefixes| prefixes.begins(first))
-        })
-      })
+      .or(Some(fallback))
   }
 
   fn term(&mut self, term: &'a Term) {
@@ -365,15 +363,12 @@ impl<'a> Interpreter<'a> {
         }
       }
       Term::Choice(branches) => {
-        let options = branches
-          .iter()
-          .map(|branch| &branch.prefixes)
-          .collect::<Vec<&Prefixes>>();
+        let options = branches.iter().map(|branch| &branch.prefixes);
 
         if let Some(index) = self.choose(&options) {
           self.term(&branches[index].term);
         } else {
-          let expected = self.expected(options.into_iter());
+          let expected = self.expected(options);
           self.recover(&expected);
         }
       }
@@ -393,7 +388,7 @@ impl<'a> Interpreter<'a> {
         }
 
         loop {
-          match self.choose(&[enter, exit]) {
+          match self.choose(&[enter, exit].into_iter()) {
             Some(0) => {
               let start = self.position;
 
