@@ -8,6 +8,19 @@ pub(crate) struct Document {
 }
 
 impl Document {
+  pub(crate) fn definition(
+    &self,
+    position: lsp_types::Position,
+  ) -> Option<lsp_types::Range> {
+    let definition = self.index.definition_at(self.text.offset(position))?;
+
+    Some(
+      self
+        .text
+        .range(self.index.definitions[definition].range.clone()),
+    )
+  }
+
   pub(crate) fn diagnostics(
     &self,
     language: &Language,
@@ -56,6 +69,25 @@ impl Document {
       .collect()
   }
 
+  pub(crate) fn highlights(
+    &self,
+    position: lsp_types::Position,
+  ) -> Vec<lsp_types::DocumentHighlight> {
+    self
+      .occurrences(position, true)
+      .into_iter()
+      .enumerate()
+      .map(|(i, range)| lsp_types::DocumentHighlight {
+        kind: Some(if i == 0 {
+          lsp_types::DocumentHighlightKind::WRITE
+        } else {
+          lsp_types::DocumentHighlightKind::READ
+        }),
+        range,
+      })
+      .collect()
+  }
+
   pub(crate) fn new(language: &Language, text: String) -> Self {
     let parse = language.parse(&text);
 
@@ -64,6 +96,29 @@ impl Document {
       parse,
       text: Text::new(text),
     }
+  }
+
+  pub(crate) fn occurrences(
+    &self,
+    position: lsp_types::Position,
+    include_definition: bool,
+  ) -> Vec<lsp_types::Range> {
+    let Some(definition) = self.index.definition_at(self.text.offset(position))
+    else {
+      return Vec::new();
+    };
+
+    include_definition
+      .then(|| &self.index.definitions[definition].range)
+      .into_iter()
+      .chain(
+        self
+          .index
+          .references_to(definition)
+          .map(|reference| &reference.range),
+      )
+      .map(|range| self.text.range(range.clone()))
+      .collect()
   }
 
   pub(crate) fn selection_range(

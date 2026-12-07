@@ -8,6 +8,22 @@ pub(crate) struct Index {
 }
 
 impl Index {
+  pub(crate) fn definition_at(&self, offset: usize) -> Option<usize> {
+    let at = |range: &Range<usize>| (range.start..=range.end).contains(&offset);
+
+    self
+      .definitions
+      .iter()
+      .position(|definition| at(&definition.range))
+      .or_else(|| {
+        self
+          .references
+          .iter()
+          .find(|reference| at(&reference.range))?
+          .resolved
+      })
+  }
+
   pub(crate) fn diagnostics(&self, language: &Language) -> Vec<Diagnostic> {
     let duplicates = self
       .definitions
@@ -133,6 +149,16 @@ impl Index {
     }
 
     index
+  }
+
+  pub(crate) fn references_to(
+    &self,
+    definition: usize,
+  ) -> impl Iterator<Item = &Reference> {
+    self
+      .references
+      .iter()
+      .filter(move |reference| reference.resolved == Some(definition))
   }
 
   fn resolve(
