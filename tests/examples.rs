@@ -37,5 +37,5 @@ fn examples() {
   }
 
   case("examples/json.langue", "examples/json.json");
-  case("examples/val.langue", "examples/val.val");
+  case("examples/lua.langue", "examples/lua.lua");
 }
