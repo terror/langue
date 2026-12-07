@@ -3,9 +3,8 @@ use super::*;
 #[derive(Debug)]
 pub(crate) struct Document {
   index: Index,
-  lines: Vec<usize>,
   parse: Parse,
-  text: String,
+  text: Text,
 }
 
 impl Document {
@@ -19,9 +18,9 @@ impl Document {
       .iter()
       .cloned()
       .chain(self.index.diagnostics(language))
-      .map(|error| lsp_types::Diagnostic {
-        message: error.message.clone(),
-        range: self.range(error.range.clone()),
+      .map(|diagnostic| lsp_types::Diagnostic {
+        message: diagnostic.message,
+        range: self.text.range(diagnostic.range),
         severity: Some(lsp_types::DiagnosticSeverity::ERROR),
         source: Some(env!("CARGO_PKG_NAME").into()),
         ..lsp_types::Diagnostic::default()
@@ -44,7 +43,7 @@ impl Document {
             .and_then(NodeOrToken::into_token)
             .is_some_and(|token| matches!(token.text(), "(" | "[" | "{"))
       })
-      .map(|node| self.range(node.text_range().into()))
+      .map(|node| self.text.range(node.text_range().into()))
       .filter(|range| range.start.line < range.end.line)
       .map(|range| (range.start.line, range.end.line))
       .collect::<BTreeSet<(u32, u32)>>()
@@ -62,55 +61,16 @@ impl Document {
 
     Self {
       index: Index::new(language, &parse),
-      lines: iter::once(0)
-        .chain(text.match_indices('\n').map(|(offset, _)| offset + 1))
-        .collect(),
       parse,
-      text,
+      text: Text::new(text),
     }
-  }
-
-  fn offset(&self, position: lsp_types::Position) -> usize {
-    let Some(&start) = usize::try_from(position.line)
-      .ok()
-      .and_then(|line| self.lines.get(line))
-    else {
-      return self.text.len();
-    };
-
-    let mut units = 0;
-
-    for (offset, character) in self.text[start..].char_indices() {
-      if character == '\n' || units >= position.character {
-        return start + offset;
-      }
-
-      units += u32::try_from(character.len_utf16()).unwrap_or(u32::MAX);
-    }
-
-    self.text.len()
-  }
-
-  fn position(&self, offset: usize) -> lsp_types::Position {
-    let line = self.lines.partition_point(|&start| start <= offset) - 1;
-
-    let character = self.text[self.lines[line]..offset].encode_utf16().count();
-
-    lsp_types::Position::new(
-      u32::try_from(line).unwrap_or(u32::MAX),
-      u32::try_from(character).unwrap_or(u32::MAX),
-    )
-  }
-
-  pub(crate) fn range(&self, range: Range<usize>) -> lsp_types::Range {
-    lsp_types::Range::new(self.position(range.start), self.position(range.end))
   }
 
   pub(crate) fn selection_range(
     &self,
     position: lsp_types::Position,
   ) -> Option<lsp_types::SelectionRange> {
-    let offset = TextSize::try_from(self.offset(position)).ok()?;
+    let offset = TextSize::try_from(self.text.offset(position)).ok()?;
 
     let token = self.parse.syntax().token_at_offset(offset).right_biased()?;
 
@@ -125,7 +85,7 @@ impl Document {
     ranges.into_iter().rev().fold(None, |parent, range| {
       Some(lsp_types::SelectionRange {
         parent: parent.map(Box::new),
-        range: self.range(range.into()),
+        range: self.text.range(range.into()),
       })
     })
   }
@@ -153,7 +113,7 @@ impl Document {
       for line in token.text().split_inclusive('\n') {
         let text = line.trim_end_matches('\n');
 
-        let position = self.position(start);
+        let position = self.text.position(start);
 
         start += line.len();
 
@@ -179,27 +139,5 @@ impl Document {
     }
 
     tokens
-  }
-}
-
-#[cfg(test)]
-mod tests {
-  use {super::*, pretty_assertions::assert_eq};
-
-  #[test]
-  fn range() {
-    let language = "grammar foo; token bar = /[^ ]+/; Baz = bar*;"
-      .parse::<Language>()
-      .unwrap();
-
-    let document = Document::new(&language, "a\n😀b c".into());
-
-    assert_eq!(
-      document.range(2..7),
-      lsp_types::Range::new(
-        lsp_types::Position::new(1, 0),
-        lsp_types::Position::new(1, 3),
-      ),
-    );
   }
 }
