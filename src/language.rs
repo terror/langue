@@ -322,16 +322,23 @@ impl FromStr for Language {
 
         let kind = language.kinds[rule.name.text];
 
+        let label = |alternative: &Alternative| {
+          alternative
+            .label
+            .map_or(kind, |label| language.kinds[label.text])
+        };
+
+        let (operators, branches) =
+          rule.alternatives.iter().partition::<Vec<&Alternative>, _>(
+            |alternative| !alternative.annotations.is_empty(),
+          );
+
         Production {
-          branches: rule
-            .alternatives
-            .iter()
-            .filter(|alternative| alternative.annotations.is_empty())
+          branches: branches
+            .into_iter()
             .map(|alternative| {
               (
-                alternative
-                  .label
-                  .map_or(kind, |label| language.kinds[label.text]),
+                label(alternative),
                 language.branch(
                   &alternative.expression,
                   &continuation,
@@ -342,6 +349,41 @@ impl FromStr for Language {
             })
             .collect(),
           kind,
+          operators: operators
+            .into_iter()
+            .filter_map(|alternative| {
+              let Expression::Sequence(elements) = &alternative.expression
+              else {
+                return None;
+              };
+
+              let [_, operator, rhs] = elements.as_slice() else {
+                return None;
+              };
+
+              let [precedence, associativity] =
+                alternative.annotations.first()?.arguments.as_slice()
+              else {
+                return None;
+              };
+
+              Some(Operator {
+                branch: language.branch(
+                  operator,
+                  &lookahead.first(rhs),
+                  &lookahead,
+                  &rules,
+                ),
+                kind: label(alternative),
+                left: associativity.first()?.keyword() == Some("left"),
+                precedence: precedence
+                  .first()?
+                  .text
+                  .parse::<u32>()
+                  .unwrap_or(u32::MAX),
+              })
+            })
+            .collect(),
         }
       })
       .collect();
@@ -472,6 +514,75 @@ mod tests {
           ERROR@2..3
             ')'@2..3 ")"
         error@2..3: expected end of file, found `)`
+      "#},
+    );
+  }
+
+  #[test]
+  fn precedence() {
+    #[track_caller]
+    fn case(text: &str, expected: &str) {
+      let language = "
+        grammar foo;
+        token bar = /[a-z]+/;
+        Baz =
+          | Qux: Baz '+' Baz @prec(1, left)
+          | Quux: Baz '*' Baz @prec(2, left)
+          | Corge: Baz '^' Baz @prec(3, right)
+          | Grault: bar;
+      "
+      .parse::<Language>()
+      .unwrap();
+
+      assert_eq!(language.tree(&language.parse(text)), expected);
+    }
+
+    case(
+      "a+b*c",
+      indoc! {r#"
+        ROOT@0..5
+          Qux@0..5
+            Grault@0..1
+              bar@0..1 "a"
+            '+'@1..2 "+"
+            Quux@2..5
+              Grault@2..3
+                bar@2..3 "b"
+              '*'@3..4 "*"
+              Grault@4..5
+                bar@4..5 "c"
+      "#},
+    );
+    case(
+      "a+b+c",
+      indoc! {r#"
+        ROOT@0..5
+          Qux@0..5
+            Qux@0..3
+              Grault@0..1
+                bar@0..1 "a"
+              '+'@1..2 "+"
+              Grault@2..3
+                bar@2..3 "b"
+            '+'@3..4 "+"
+            Grault@4..5
+              bar@4..5 "c"
+      "#},
+    );
+    case(
+      "a^b^c",
+      indoc! {r#"
+        ROOT@0..5
+          Corge@0..5
+            Grault@0..1
+              bar@0..1 "a"
+            '^'@1..2 "^"
+            Corge@2..5
+              Grault@2..3
+                bar@2..3 "b"
+              '^'@3..4 "^"
+              Grault@4..5
+                bar@4..5 "c"
       "#},
     );
   }

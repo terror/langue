@@ -11,6 +11,7 @@ use {
   lexer::Lexer,
   lint::Lint,
   lookahead::{END, Lookahead, Sequences},
+  operator::Operator,
   parser::Parser,
   pattern::Pattern,
   prefixes::Prefixes,
@@ -59,6 +60,7 @@ mod lexeme;
 mod lexer;
 mod lint;
 mod lookahead;
+mod operator;
 mod parse;
 mod parser;
 mod pattern;
