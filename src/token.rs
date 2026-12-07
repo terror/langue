@@ -16,10 +16,7 @@ impl<'src> Token<'src> {
       _ => return None,
     };
 
-    Some(Diagnostic {
-      message,
-      range: self.range(),
-    })
+    Some(Diagnostic::error(message, self.range()))
   }
 
   pub(crate) fn keyword(self) -> Option<&'src str> {

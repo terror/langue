@@ -18,12 +18,17 @@ impl Check {
     for diagnostic in &diagnostics {
       let span = (path.as_str(), diagnostic.range.clone());
 
-      Report::build(ReportKind::Custom("error", Color::Red), span.clone())
+      let (kind, color) = match diagnostic.severity {
+        Severity::Error => ("error", Color::Red),
+        Severity::Warning => ("warning", Color::Yellow),
+      };
+
+      Report::build(ReportKind::Custom(kind, color), span.clone())
         .with_config(Config::new().with_index_type(IndexType::Byte))
         .with_message(&diagnostic.message)
         .with_label(
           Label::new(span)
-            .with_color(Color::Red)
+            .with_color(color)
             .with_message(&diagnostic.message),
         )
         .finish()
@@ -32,7 +37,9 @@ impl Check {
     }
 
     ensure!(
-      diagnostics.is_empty(),
+      diagnostics
+        .iter()
+        .all(|diagnostic| diagnostic.severity != Severity::Error),
       error::Invalid { path: self.grammar }
     );
 
