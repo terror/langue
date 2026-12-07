@@ -1,5 +1,5 @@
 use {
-  langue::{Language, generate},
+  langue::{Artifact, Backend, Language},
   pretty_assertions::assert_eq,
   std::fs,
 };
@@ -77,9 +77,16 @@ fn generated() {
   #[track_caller]
   fn case(name: &str) {
     assert_eq!(
-      generate(&fs::read_to_string(format!("examples/{name}.langue")).unwrap())
+      Backend::Rust
+        .generate(
+          &fs::read_to_string(format!("examples/{name}.langue")).unwrap()
+        )
         .unwrap(),
-      fs::read_to_string(format!("tests/generated/{name}.rs")).unwrap(),
+      vec![Artifact {
+        contents: fs::read_to_string(format!("tests/generated/{name}.rs"))
+          .unwrap(),
+        path: "syntax.rs".into(),
+      }],
     );
   }
 

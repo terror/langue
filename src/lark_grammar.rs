@@ -179,6 +179,25 @@ impl<'src> LarkGrammar<'_, 'src> {
   }
 }
 
+impl Emit for LarkGrammar<'_, '_> {
+  fn emit(
+    context: &Context<'_, '_>,
+    language: &Language,
+  ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
+    if let Some(mode) = context.grammar().modes.first() {
+      return Err(vec![Diagnostic::new(
+        "cannot export grammars with lexer modes to Lark",
+        mode.range(),
+      )]);
+    }
+
+    Ok(vec![Artifact::new(
+      "grammar.lark",
+      LarkGrammar { context, language },
+    )])
+  }
+}
+
 impl Display for LarkGrammar<'_, '_> {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
     let grammar = self.context.grammar();

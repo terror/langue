@@ -19,6 +19,11 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     path: PathBuf,
   },
+  #[snafu(display("`{backend}` generates multiple files, pass `--output`"))]
+  Output {
+    backtrace: Option<Backtrace>,
+    backend: Backend,
+  },
   #[snafu(display("failed to print diagnostic"))]
   Print {
     backtrace: Option<Backtrace>,

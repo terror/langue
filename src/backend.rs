@@ -1,0 +1,64 @@
+use super::*;
+
+#[derive(Clone, Copy, Debug, Display, EnumString, PartialEq)]
+#[cfg_attr(feature = "cli", derive(clap::ValueEnum))]
+#[strum(serialize_all = "kebab-case")]
+pub enum Backend {
+  Lark,
+  Rust,
+  TreeSitter,
+}
+
+impl Backend {
+  pub fn generate(
+    self,
+    source: &str,
+  ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
+    let grammar = Parser::parse(source)?;
+
+    let context = Context::new(&grammar);
+
+    let language = Language::new(&context)?;
+
+    match self {
+      Self::Lark => LarkGrammar::emit(&context, &language),
+      Self::Rust => Generator::emit(&context, &language),
+      Self::TreeSitter => TreeSitterGrammar::emit(&context, &language),
+    }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use {super::*, pretty_assertions::assert_eq};
+
+  #[test]
+  fn errors() {
+    #[track_caller]
+    fn case(
+      backend: Backend,
+      source: &str,
+      message: &str,
+      range: Range<usize>,
+    ) {
+      assert_eq!(
+        backend.generate(source),
+        Err(vec![Diagnostic::new(message, range)]),
+      );
+    }
+
+    case(
+      Backend::Lark,
+      "grammar foo; mode bar; token baz = /qux/; Quux = baz;",
+      "cannot export grammars with lexer modes to Lark",
+      18..21,
+    );
+
+    case(
+      Backend::Rust,
+      "grammar foo; Bar = Baz: 'baz' | 'qux';",
+      "cannot generate `Bar`: rule mixes labeled and unlabeled alternatives",
+      13..16,
+    );
+  }
+}

@@ -16,7 +16,7 @@ pub fn build(grammar: impl AsRef<Path>) -> io::Result<()> {
 fn emit(grammar: &Path, directory: &Path) -> io::Result<()> {
   let source = fs::read_to_string(grammar)?;
 
-  let output = generate(&source).map_err(|diagnostics| {
+  let artifacts = Backend::Rust.generate(&source).map_err(|diagnostics| {
     let path = grammar.display();
 
     io::Error::new(
@@ -46,7 +46,13 @@ fn emit(grammar: &Path, directory: &Path) -> io::Result<()> {
     io::Error::other(format!("`{}` has no file name", grammar.display()))
   })?;
 
-  fs::write(directory.join(stem).with_extension("rs"), output)
+  fs::write(
+    directory.join(stem).with_extension("rs"),
+    artifacts
+      .into_iter()
+      .map(|artifact| artifact.contents)
+      .collect::<String>(),
+  )
 }
 
 fn utf8(path: &Path) -> io::Result<&str> {
@@ -74,7 +80,7 @@ mod tests {
 
     assert_eq!(
       fs::read_to_string(directory.path().join("foo.rs")).unwrap(),
-      generate("grammar foo; Bar = 'baz';").unwrap(),
+      Backend::Rust.generate("grammar foo; Bar = 'baz';").unwrap()[0].contents,
     );
   }
 
