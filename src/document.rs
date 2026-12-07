@@ -23,6 +23,34 @@ impl Document {
       .collect()
   }
 
+  pub(crate) fn folding_ranges(
+    &self,
+    language: &Language,
+  ) -> Vec<lsp_types::FoldingRange> {
+    self
+      .parse
+      .syntax()
+      .descendants()
+      .filter(|node| {
+        language.scope(node.kind())
+          || node
+            .first_child_or_token()
+            .and_then(NodeOrToken::into_token)
+            .is_some_and(|token| matches!(token.text(), "(" | "[" | "{"))
+      })
+      .map(|node| self.range(node.text_range().into()))
+      .filter(|range| range.start.line < range.end.line)
+      .map(|range| (range.start.line, range.end.line))
+      .collect::<BTreeSet<(u32, u32)>>()
+      .into_iter()
+      .map(|(start_line, end_line)| lsp_types::FoldingRange {
+        end_line,
+        start_line,
+        ..lsp_types::FoldingRange::default()
+      })
+      .collect()
+  }
+
   pub(crate) fn new(language: &Language, text: String) -> Self {
     Self {
       lines: iter::once(0)
@@ -31,6 +59,27 @@ impl Document {
       parse: language.parse(&text),
       text,
     }
+  }
+
+  fn offset(&self, position: lsp_types::Position) -> usize {
+    let Some(&start) = usize::try_from(position.line)
+      .ok()
+      .and_then(|line| self.lines.get(line))
+    else {
+      return self.text.len();
+    };
+
+    let mut units = 0;
+
+    for (offset, character) in self.text[start..].char_indices() {
+      if character == '\n' || units >= position.character {
+        return start + offset;
+      }
+
+      units += u32::try_from(character.len_utf16()).unwrap_or(u32::MAX);
+    }
+
+    self.text.len()
   }
 
   fn position(&self, offset: usize) -> lsp_types::Position {
@@ -46,6 +95,30 @@ impl Document {
 
   pub(crate) fn range(&self, range: Range<usize>) -> lsp_types::Range {
     lsp_types::Range::new(self.position(range.start), self.position(range.end))
+  }
+
+  pub(crate) fn selection_range(
+    &self,
+    position: lsp_types::Position,
+  ) -> Option<lsp_types::SelectionRange> {
+    let offset = TextSize::try_from(self.offset(position)).ok()?;
+
+    let token = self.parse.syntax().token_at_offset(offset).right_biased()?;
+
+    let mut ranges = vec![token.text_range()];
+
+    for node in token.parent_ancestors() {
+      if ranges.last() != Some(&node.text_range()) {
+        ranges.push(node.text_range());
+      }
+    }
+
+    ranges.into_iter().rev().fold(None, |parent, range| {
+      Some(lsp_types::SelectionRange {
+        parent: parent.map(Box::new),
+        range: self.range(range.into()),
+      })
+    })
   }
 }
 
