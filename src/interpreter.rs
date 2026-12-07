@@ -46,27 +46,7 @@ impl<'a> Interpreter<'a> {
         .flatten(),
     );
 
-    let first = self.nth(0);
-
-    let firsts = self.candidates(first);
-
-    let seconds = self.candidates(self.nth(1));
-
-    firsts
-      .iter()
-      .find_map(|&first| {
-        options.iter().position(|prefixes| {
-          prefixes.begins(first)
-            && seconds
-              .iter()
-              .any(|&second| prefixes.matches(first, second))
-        })
-      })
-      .or_else(|| {
-        firsts.iter().find_map(|&first| {
-          options.iter().position(|prefixes| prefixes.begins(first))
-        })
-      })
+    self.select(options)
   }
 
   fn complete(&mut self, kinds: impl IntoIterator<Item = SyntaxKind>) {
@@ -267,11 +247,23 @@ impl<'a> Interpreter<'a> {
       }
     }
 
-    while let Some(operator) = production.operators.iter().find(|operator| {
-      operator.fixity != Fixity::Prefix
-        && u64::from(operator.precedence) >= min
-        && operator.branch.prefixes.begins(self.nth(0))
-    }) {
+    let operators = production
+      .operators
+      .iter()
+      .filter(|operator| {
+        operator.fixity != Fixity::Prefix
+          && u64::from(operator.precedence) >= min
+      })
+      .collect::<Vec<&Operator>>();
+
+    let options = operators
+      .iter()
+      .map(|operator| &operator.branch.prefixes)
+      .collect::<Vec<&Prefixes>>();
+
+    while let Some(index) = self.select(&options) {
+      let operator = operators[index];
+
       self.builder.start_node_at(checkpoint, operator.kind.into());
       self.term(&operator.branch.term);
 
@@ -326,6 +318,30 @@ impl<'a> Interpreter<'a> {
       interpreter.production(production, 0);
       interpreter.recovery.pop();
     });
+  }
+
+  fn select(&self, options: &[&Prefixes]) -> Option<usize> {
+    let first = self.nth(0);
+
+    let firsts = self.candidates(first);
+
+    let seconds = self.candidates(self.nth(1));
+
+    firsts
+      .iter()
+      .find_map(|&first| {
+        options.iter().position(|prefixes| {
+          prefixes.begins(first)
+            && seconds
+              .iter()
+              .any(|&second| prefixes.matches(first, second))
+        })
+      })
+      .or_else(|| {
+        firsts.iter().find_map(|&first| {
+          options.iter().position(|prefixes| prefixes.begins(first))
+        })
+      })
   }
 
   fn term(&mut self, term: &'a Term) {
