@@ -1,6 +1,7 @@
 use {
   alternative::Alternative,
   analyzer::Analyzer,
+  annotation::Annotation,
   expression::Expression,
   grammar::Grammar,
   lexer::Lexer,
@@ -13,6 +14,7 @@ use {
     ops::Range,
   },
   token::Token,
+  token_declaration::TokenDeclaration,
   token_kind::TokenKind,
 };
 
@@ -20,6 +22,7 @@ pub use {check::check, diagnostic::Diagnostic, severity::Severity};
 
 mod alternative;
 mod analyzer;
+mod annotation;
 mod check;
 mod diagnostic;
 mod expression;
@@ -29,4 +32,5 @@ mod parser;
 mod rule;
 mod severity;
 mod token;
+mod token_declaration;
 mod token_kind;

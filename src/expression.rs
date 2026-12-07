@@ -2,6 +2,10 @@ use super::*;
 
 #[derive(Debug)]
 pub(crate) enum Expression<'src> {
+  Annotated {
+    annotations: Vec<Annotation<'src>>,
+    expression: Box<Expression<'src>>,
+  },
   Atom(Token<'src>),
   Choice(Vec<Expression<'src>>),
   Field {
@@ -36,7 +40,9 @@ impl<'src> Expression<'src> {
       Self::Choice(expressions) => expressions
         .iter()
         .any(|expression| expression.nullable(rules)),
-      Self::Field { expression, .. } => expression.nullable(rules),
+      Self::Annotated { expression, .. } | Self::Field { expression, .. } => {
+        expression.nullable(rules)
+      }
       Self::Repetition {
         expression,
         operator,
@@ -71,7 +77,9 @@ impl<'src> Expression<'src> {
           expression.walk(f);
         }
       }
-      Self::Field { expression, .. } | Self::Repetition { expression, .. } => {
+      Self::Annotated { expression, .. }
+      | Self::Field { expression, .. }
+      | Self::Repetition { expression, .. } => {
         expression.walk(f);
       }
     }
