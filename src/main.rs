@@ -6,6 +6,7 @@ use {
   snafu::{ErrorCompat, IntoError, ResultExt, Snafu, ensure},
   std::{
     backtrace::{Backtrace, BacktraceStatus},
+    fmt::Display,
     fs,
     io::{self, Write},
     path::{Path, PathBuf},

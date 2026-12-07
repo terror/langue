@@ -8,20 +8,10 @@ pub(crate) struct Parse {
 
 impl Parse {
   pub(crate) fn run(self) -> Result {
-    let language = language(&self.grammar)?;
+    let language = grammar(&self.grammar, str::parse::<Language>)?;
 
-    let text = match &self.input {
-      Some(path) => fs::read_to_string(path).context(error::Input { path })?,
-      None => io::read_to_string(io::stdin()).context(error::Stdin)?,
-    };
+    let text = input(self.input.as_deref())?;
 
-    if let Err(source) =
-      write!(io::stdout(), "{}", language.tree(&language.parse(&text)))
-      && source.kind() != io::ErrorKind::BrokenPipe
-    {
-      return Err(error::Stdout.into_error(source));
-    }
-
-    Ok(())
+    print(language.tree(&language.parse(&text)))
   }
 }

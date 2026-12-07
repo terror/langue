@@ -39,9 +39,13 @@ impl Subcommand {
   }
 }
 
-pub(crate) fn compile(path: &Path, source: &str) -> Result<Language> {
-  match source.parse::<Language>() {
-    Ok(language) => Ok(language),
+pub(crate) fn compile<T>(
+  path: &Path,
+  source: &str,
+  f: impl FnOnce(&str) -> Result<T, Vec<Diagnostic>>,
+) -> Result<T> {
+  match f(source) {
+    Ok(value) => Ok(value),
     Err(diagnostics) => {
       report(path, source, &diagnostics)?;
       error::Invalid { path }.fail()
@@ -49,10 +53,29 @@ pub(crate) fn compile(path: &Path, source: &str) -> Result<Language> {
   }
 }
 
-pub(crate) fn language(path: &Path) -> Result<Language> {
+pub(crate) fn grammar<T>(
+  path: &Path,
+  f: impl FnOnce(&str) -> Result<T, Vec<Diagnostic>>,
+) -> Result<T> {
   let source = fs::read_to_string(path).context(error::Read { path })?;
 
-  compile(path, &source)
+  compile(path, &source, f)
+}
+
+pub(crate) fn input(path: Option<&Path>) -> Result<String> {
+  match path {
+    Some(path) => fs::read_to_string(path).context(error::Input { path }),
+    None => io::read_to_string(io::stdin()).context(error::Stdin),
+  }
+}
+
+pub(crate) fn print(output: impl Display) -> Result {
+  match write!(io::stdout(), "{output}") {
+    Err(source) if source.kind() != io::ErrorKind::BrokenPipe => {
+      Err(error::Stdout.into_error(source))
+    }
+    _ => Ok(()),
+  }
 }
 
 pub(crate) fn report(
