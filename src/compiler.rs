@@ -108,6 +108,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
             .builtins()
             .map(|name| name.text.into())
             .collect(),
+          exported: kind.annotations.has(AnnotationKind::Export),
           name: kind.name.text.into(),
           visibility: kind.visibility,
         })

@@ -19,7 +19,11 @@ impl Index {
     self.occurrence_at(offset).map(|(_, definition)| definition)
   }
 
-  pub(crate) fn diagnostics(&self, language: &Language) -> Vec<Diagnostic> {
+  pub(crate) fn diagnostics(
+    &self,
+    language: &Language,
+    external: impl Fn(&Reference) -> bool,
+  ) -> Vec<Diagnostic> {
     let duplicates = self
       .scopes
       .iter()
@@ -42,6 +46,7 @@ impl Index {
     let undefined = self
       .references
       .iter()
+      .filter(|reference| !external(reference))
       .filter_map(|reference| reference.undefined(language));
 
     let mut diagnostics =
@@ -50,6 +55,15 @@ impl Index {
     diagnostics.sort_by_key(|diagnostic| diagnostic.range.start);
 
     diagnostics
+  }
+
+  pub(crate) fn exports(
+    &self,
+    language: &Language,
+  ) -> impl Iterator<Item = &Definition> {
+    self.definitions.iter().filter(move |definition| {
+      definition.scope == 0 && definition.kind(language).exported
+    })
   }
 
   pub(crate) fn new(language: &Language, parse: &Parse) -> Self {
@@ -70,13 +84,15 @@ impl Index {
         (self.definitions[definition].range.clone(), definition)
       })
       .or_else(|| {
-        let reference = self
-          .references
-          .iter()
-          .find(|reference| at(&reference.range))?;
-
+        let reference = self.reference_at(offset)?;
         Some((reference.range.clone(), reference.resolved?))
       })
+  }
+
+  pub(crate) fn reference_at(&self, offset: usize) -> Option<&Reference> {
+    self.references.iter().find(|reference| {
+      (reference.range.start..=reference.range.end).contains(&offset)
+    })
   }
 
   pub(crate) fn references_to(
@@ -137,11 +153,29 @@ mod tests {
     let parse = language.parse("let a; let a; fn a {} use b;");
 
     assert_eq!(
-      Index::new(&language, &parse).diagnostics(&language),
+      Index::new(&language, &parse).diagnostics(&language, |_| false),
       vec![
         Diagnostic::new("duplicate definition of `a`", 11..12),
         Diagnostic::new("undefined function or variable `b`", 26..27),
       ],
+    );
+  }
+
+  #[test]
+  fn exports() {
+    let language = GRAMMAR
+      .replace("hoisted", "hoisted @export")
+      .parse::<Language>()
+      .unwrap();
+
+    let parse = language.parse("fn a { fn b {} } let c;");
+
+    assert_eq!(
+      Index::new(&language, &parse)
+        .exports(&language)
+        .map(|definition| definition.name.as_str())
+        .collect::<Vec<&str>>(),
+      ["a"],
     );
   }
 
@@ -154,7 +188,7 @@ mod tests {
       let parse = language.parse(text);
 
       assert_eq!(
-        Index::new(&language, &parse).diagnostics(&language),
+        Index::new(&language, &parse).diagnostics(&language, |_| false),
         Vec::new(),
       );
     }

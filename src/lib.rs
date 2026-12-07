@@ -18,6 +18,8 @@ use {
     directive::Directive,
     document::Document,
     entry::Entry,
+    export::Export,
+    exports::Exports,
     expression::Expression,
     fixity::Fixity,
     gap::Gap,
@@ -60,6 +62,7 @@ use {
     tree_sitter_grammar::TreeSitterGrammar,
     tree_sitter_highlights::TreeSitterHighlights,
     visibility::Visibility,
+    workspace::Workspace,
   },
   aho_corasick::AhoCorasick,
   regex::Regex,
@@ -135,6 +138,8 @@ mod display_tree;
 mod document;
 mod edit;
 mod entry;
+mod export;
+mod exports;
 mod expression;
 mod fixity;
 mod gap;
@@ -191,3 +196,4 @@ mod tree_sitter;
 mod tree_sitter_grammar;
 mod tree_sitter_highlights;
 mod visibility;
+mod workspace;

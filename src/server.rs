@@ -2,10 +2,10 @@ use super::*;
 
 pub struct Server {
   client: Client,
-  documents: RwLock<HashMap<lsp_types::Url, Entry>>,
   hooks: Box<dyn Hooks>,
   language: Language,
   publishing: tokio::sync::Mutex<()>,
+  workspace: RwLock<Workspace>,
 }
 
 impl Server {
@@ -64,20 +64,32 @@ impl Server {
     f: impl FnOnce(&Document) -> T,
   ) -> Option<T> {
     self
-      .documents
+      .workspace
       .read()
       .unwrap()
-      .get(uri)
+      .entry(uri)
       .map(|entry| f(&entry.document))
+  }
+
+  fn document_with_exports<T>(
+    &self,
+    uri: &lsp_types::Url,
+    f: impl FnOnce(&Document, &Exports) -> T,
+  ) -> Option<T> {
+    let workspace = self.workspace.read().unwrap();
+
+    workspace
+      .entry(uri)
+      .map(|entry| f(&entry.document, workspace.exports()))
   }
 
   fn new(client: Client, language: Language, hooks: impl Hooks) -> Self {
     Self {
       client,
-      documents: RwLock::new(HashMap::new()),
       hooks: Box::new(hooks),
       language,
       publishing: tokio::sync::Mutex::new(()),
+      workspace: RwLock::new(Workspace::default()),
     }
   }
 
@@ -85,10 +97,10 @@ impl Server {
     let _publishing = self.publishing.lock().await;
 
     let (diagnostics, version) = self
-      .documents
+      .workspace
       .read()
       .unwrap()
-      .get(&uri)
+      .entry(&uri)
       .map_or_default(|entry| (entry.diagnostics.clone(), Some(entry.version)));
 
     self
@@ -106,21 +118,21 @@ impl Server {
       .await;
   }
 
-  async fn update(&self, uri: lsp_types::Url, text: String, version: i32) {
-    let document = Document::new(&self.language, &text);
-
-    let diagnostics = document.diagnostics(&self.language, &*self.hooks, &uri);
-
-    self.documents.write().unwrap().insert(
-      uri.clone(),
-      Entry {
-        diagnostics,
-        document,
-        version,
-      },
+  async fn update(
+    &self,
+    uri: lsp_types::Url,
+    f: impl FnOnce(Option<Entry>) -> Option<Entry>,
+  ) {
+    let uris = self.workspace.write().unwrap().update(
+      &self.language,
+      &*self.hooks,
+      &uri,
+      f,
     );
 
-    self.publish(uri).await;
+    for uri in uris {
+      self.publish(uri).await;
+    }
   }
 }
 
@@ -143,34 +155,34 @@ impl LanguageServer for Server {
   }
 
   async fn did_change(&self, params: lsp_types::DidChangeTextDocumentParams) {
-    let uri = params.text_document.uri;
-
-    if let Some(entry) = self.documents.write().unwrap().get_mut(&uri) {
-      entry
-        .document
-        .change(&self.language, params.content_changes);
-      entry.diagnostics =
-        entry
-          .document
-          .diagnostics(&self.language, &*self.hooks, &uri);
-      entry.version = params.text_document.version;
-    }
-
-    self.publish(uri).await;
+    self
+      .update(params.text_document.uri, |entry| {
+        entry.map(|mut entry| {
+          entry
+            .document
+            .change(&self.language, params.content_changes);
+          entry.version = params.text_document.version;
+          entry
+        })
+      })
+      .await;
   }
 
   async fn did_close(&self, params: lsp_types::DidCloseTextDocumentParams) {
-    let uri = params.text_document.uri;
-
-    self.documents.write().unwrap().remove(&uri);
-
-    self.publish(uri).await;
+    self.update(params.text_document.uri, |_| None).await;
   }
 
   async fn did_open(&self, params: lsp_types::DidOpenTextDocumentParams) {
     let document = params.text_document;
+
     self
-      .update(document.uri, document.text, document.version)
+      .update(document.uri, |_| {
+        Some(Entry {
+          diagnostics: Vec::new(),
+          document: Document::new(&self.language, &document.text),
+          version: document.version,
+        })
+      })
       .await;
   }
 
@@ -233,14 +245,11 @@ impl LanguageServer for Server {
 
     Ok(
       self
-        .document(&text_document.uri, |document| document.definition(position))
+        .document_with_exports(&text_document.uri, |document, exports| {
+          document.definition(position, &text_document.uri, exports)
+        })
         .flatten()
-        .map(|range| {
-          lsp_types::GotoDefinitionResponse::Scalar(lsp_types::Location::new(
-            text_document.uri,
-            range,
-          ))
-        }),
+        .map(lsp_types::GotoDefinitionResponse::Scalar),
     )
   }
 
@@ -255,8 +264,14 @@ impl LanguageServer for Server {
 
     Ok(
       self
-        .document(&text_document.uri, |document| {
-          document.hover(&self.language, &*self.hooks, position)
+        .document_with_exports(&text_document.uri, |document, exports| {
+          document.hover(
+            &self.language,
+            &*self.hooks,
+            position,
+            &text_document.uri,
+            exports,
+          )
         })
         .flatten(),
     )
@@ -345,9 +360,11 @@ impl LanguageServer for Server {
     &self,
     params: lsp_types::SemanticTokensParams,
   ) -> jsonrpc::Result<Option<lsp_types::SemanticTokensResult>> {
-    Ok(self.document(&params.text_document.uri, |document| {
+    let uri = params.text_document.uri;
+
+    Ok(self.document_with_exports(&uri, |document, exports| {
       lsp_types::SemanticTokensResult::Tokens(lsp_types::SemanticTokens {
-        data: document.semantic_tokens(&self.language),
+        data: document.semantic_tokens(&self.language, &uri, exports),
         result_id: None,
       })
     }))
@@ -401,15 +418,28 @@ mod tests {
     }
 
     fn close(self) -> Self {
+      self.close_at(Self::uri())
+    }
+
+    fn close_at(self, uri: lsp_types::Url) -> Self {
       self.notification::<notification::DidCloseTextDocument>(
         lsp_types::DidCloseTextDocumentParams {
-          text_document: lsp_types::TextDocumentIdentifier::new(Self::uri()),
+          text_document: lsp_types::TextDocumentIdentifier::new(uri),
         },
       )
     }
 
     fn diagnostics(
+      self,
+      version: Option<i32>,
+      diagnostics: Vec<lsp_types::Diagnostic>,
+    ) -> Self {
+      self.diagnostics_at(Self::uri(), version, diagnostics)
+    }
+
+    fn diagnostics_at(
       mut self,
+      uri: lsp_types::Url,
       version: Option<i32>,
       diagnostics: Vec<lsp_types::Diagnostic>,
     ) -> Self {
@@ -417,7 +447,7 @@ mod tests {
         Self::message::<notification::PublishDiagnostics>(
           lsp_types::PublishDiagnosticsParams {
             diagnostics,
-            uri: Self::uri(),
+            uri,
             version,
           },
         )
@@ -483,10 +513,14 @@ mod tests {
     }
 
     fn open(self, text: &str) -> Self {
+      self.open_at(Self::uri(), text)
+    }
+
+    fn open_at(self, uri: lsp_types::Url, text: &str) -> Self {
       self.notification::<notification::DidOpenTextDocument>(
         lsp_types::DidOpenTextDocumentParams {
           text_document: lsp_types::TextDocumentItem::new(
-            Self::uri(),
+            uri,
             "foo".into(),
             1,
             text.into(),
@@ -741,6 +775,108 @@ mod tests {
       .diagnostics(Some(2), Vec::new())
       .close()
       .diagnostics(None, Vec::new())
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
+  async fn exports() {
+    let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
+
+    Test::new(&NAMES.replace("hoisted", "hoisted @export"))
+      .initialize()
+      .open("def a")
+      .diagnostics(Some(1), Vec::new())
+      .open_at(bar.clone(), "use a")
+      .diagnostics_at(bar.clone(), Some(1), Vec::new())
+      .change(2, Test::range(4, 5), "b")
+      .diagnostics(Some(2), Vec::new())
+      .diagnostics_at(
+        bar,
+        Some(1),
+        vec![lsp_types::Diagnostic {
+          message: "undefined bar `a`".into(),
+          range: Test::range(4, 5),
+          severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+          source: Some("langue".into()),
+          ..lsp_types::Diagnostic::default()
+        }],
+      )
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
+  async fn exports_navigation() {
+    let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
+
+    let position = lsp_types::TextDocumentPositionParams {
+      position: lsp_types::Position::new(0, 4),
+      text_document: lsp_types::TextDocumentIdentifier::new(bar.clone()),
+    };
+
+    Test::new(&NAMES.replace("hoisted", "hoisted @export"))
+      .initialize()
+      .open("def a")
+      .diagnostics(Some(1), Vec::new())
+      .open_at(bar.clone(), "use a")
+      .diagnostics_at(bar.clone(), Some(1), Vec::new())
+      .request::<request::GotoDefinition>(
+        lsp_types::GotoDefinitionParams {
+          partial_result_params: lsp_types::PartialResultParams::default(),
+          text_document_position_params: position.clone(),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(lsp_types::GotoDefinitionResponse::Scalar(
+          lsp_types::Location::new(Test::uri(), Test::range(4, 5)),
+        )),
+      )
+      .request::<request::HoverRequest>(
+        lsp_types::HoverParams {
+          text_document_position_params: position,
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(lsp_types::Hover {
+          contents: lsp_types::HoverContents::Markup(
+            lsp_types::MarkupContent {
+              kind: lsp_types::MarkupKind::PlainText,
+              value: "bar a".into(),
+            },
+          ),
+          range: Some(Test::range(4, 5)),
+        }),
+      )
+      .request::<request::SemanticTokensFullRequest>(
+        lsp_types::SemanticTokensParams {
+          partial_result_params: lsp_types::PartialResultParams::default(),
+          text_document: lsp_types::TextDocumentIdentifier::new(bar),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(lsp_types::SemanticTokensResult::Tokens(
+          lsp_types::SemanticTokens {
+            data: vec![
+              lsp_types::SemanticToken {
+                delta_line: 0,
+                delta_start: 0,
+                length: 3,
+                token_modifiers_bitset: 0,
+                token_type: 1,
+              },
+              lsp_types::SemanticToken {
+                delta_line: 0,
+                delta_start: 4,
+                length: 1,
+                token_modifiers_bitset: 0,
+                token_type: 0,
+              },
+            ],
+            result_id: None,
+          },
+        )),
+      )
       .run()
       .await;
   }
