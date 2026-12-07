@@ -15,6 +15,10 @@ all: build test clippy fmt-check
 build:
   cargo build
 
+[group: 'dev']
+build-wasm:
+  ./bin/build-wasm
+
 [group: 'check']
 check:
   cargo check

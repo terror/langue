@@ -1,0 +1,398 @@
+use {
+  langue::{Backend, Language, SyntaxElement, SyntaxNode},
+  serde::Serialize,
+  std::ops::Range,
+  typeshare_annotation::typeshare,
+  wasm_bindgen::prelude::*,
+};
+
+#[derive(Debug, PartialEq, Serialize)]
+#[typeshare]
+pub struct Analysis {
+  pub diagnostics: Vec<Diagnostic>,
+  pub highlights: Vec<Highlight>,
+  pub tree: Node,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[typeshare]
+pub struct Artifact {
+  pub contents: String,
+  pub path: String,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[typeshare]
+pub struct Diagnostic {
+  pub from: u32,
+  pub message: String,
+  pub severity: Severity,
+  pub to: u32,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[typeshare]
+pub struct Generated {
+  pub artifacts: Vec<Artifact>,
+  pub diagnostics: Vec<Diagnostic>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[typeshare]
+pub struct Highlight {
+  pub from: u32,
+  pub name: String,
+  pub to: u32,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[typeshare]
+pub struct Node {
+  pub children: Vec<Node>,
+  pub from: u32,
+  pub kind: String,
+  pub to: u32,
+  pub token: bool,
+}
+
+#[wasm_bindgen]
+#[derive(Debug, Default)]
+pub struct Playground {
+  language: Option<Language>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+#[typeshare]
+pub enum Severity {
+  Error,
+  Warning,
+}
+
+struct Offsets(Vec<u32>);
+
+impl Diagnostic {
+  fn new(diagnostic: langue::Diagnostic, offsets: &Offsets) -> Self {
+    Self {
+      from: offsets.get(diagnostic.range.start),
+      message: diagnostic.message,
+      severity: match diagnostic.severity {
+        langue::Severity::Error => Severity::Error,
+        langue::Severity::Warning => Severity::Warning,
+      },
+      to: offsets.get(diagnostic.range.end),
+    }
+  }
+}
+
+impl Offsets {
+  fn get(&self, byte: usize) -> u32 {
+    self.0[byte]
+  }
+
+  fn new(text: &str) -> Self {
+    let mut offsets = vec![0; text.len() + 1];
+
+    let mut units = 0;
+
+    for (index, character) in text.char_indices() {
+      offsets[index] = units;
+      units += u32::try_from(character.len_utf16()).unwrap_or(u32::MAX);
+    }
+
+    offsets[text.len()] = units;
+
+    Self(offsets)
+  }
+
+  fn range(&self, range: Range<usize>) -> (u32, u32) {
+    (self.get(range.start), self.get(range.end))
+  }
+}
+
+impl Node {
+  fn new(language: &Language, node: &SyntaxNode, offsets: &Offsets) -> Self {
+    let (from, to) = offsets.range(node.text_range().into());
+
+    let children = node
+      .children_with_tokens()
+      .map(|child| match child {
+        SyntaxElement::Node(node) => Self::new(language, &node, offsets),
+        SyntaxElement::Token(token) => {
+          let (from, to) = offsets.range(token.text_range().into());
+
+          Self {
+            children: Vec::new(),
+            from,
+            kind: language.name(token.kind()).into(),
+            to,
+            token: true,
+          }
+        }
+      })
+      .collect();
+
+    Self {
+      children,
+      from,
+      kind: language.name(node.kind()).into(),
+      to,
+      token: false,
+    }
+  }
+}
+
+impl Playground {
+  #[must_use]
+  pub fn analysis(&self, text: &str) -> Option<Analysis> {
+    let language = self.language.as_ref()?;
+
+    let offsets = Offsets::new(text);
+
+    let analysis = language.analyze(text);
+
+    Some(Analysis {
+      diagnostics: analysis
+        .diagnostics
+        .into_iter()
+        .map(|diagnostic| Diagnostic::new(diagnostic, &offsets))
+        .collect(),
+      highlights: analysis
+        .highlights
+        .into_iter()
+        .map(|highlight| {
+          let (from, to) = offsets.range(highlight.range);
+
+          Highlight {
+            from,
+            name: highlight.name,
+            to,
+          }
+        })
+        .collect(),
+      tree: Node::new(language, &analysis.parse.syntax(), &offsets),
+    })
+  }
+
+  pub fn diagnostics(&mut self, grammar: &str) -> Vec<Diagnostic> {
+    let offsets = Offsets::new(grammar);
+
+    self.language = grammar.parse::<Language>().ok();
+
+    langue::check(grammar)
+      .into_iter()
+      .map(|diagnostic| Diagnostic::new(diagnostic, &offsets))
+      .collect()
+  }
+
+  #[must_use]
+  pub fn generated(grammar: &str, backend: &str) -> Generated {
+    let offsets = Offsets::new(grammar);
+
+    let Ok(backend) = backend.parse::<Backend>() else {
+      return Generated {
+        artifacts: Vec::new(),
+        diagnostics: vec![Diagnostic {
+          from: 0,
+          message: format!("unknown backend `{backend}`"),
+          severity: Severity::Error,
+          to: 0,
+        }],
+      };
+    };
+
+    match backend.generate(grammar) {
+      Ok(artifacts) => Generated {
+        artifacts: artifacts
+          .into_iter()
+          .map(|artifact| Artifact {
+            contents: artifact.contents,
+            path: artifact.path.display().to_string(),
+          })
+          .collect(),
+        diagnostics: Vec::new(),
+      },
+      Err(diagnostics) => Generated {
+        artifacts: Vec::new(),
+        diagnostics: diagnostics
+          .into_iter()
+          .map(|diagnostic| Diagnostic::new(diagnostic, &offsets))
+          .collect(),
+      },
+    }
+  }
+}
+
+#[wasm_bindgen]
+impl Playground {
+  /// # Errors
+  ///
+  /// Returns a `JsError` if serialization fails.
+  pub fn analyze(&self, text: &str) -> Result<JsValue, JsError> {
+    serialize(&self.analysis(text))
+  }
+
+  /// # Errors
+  ///
+  /// Returns a `JsError` if serialization fails.
+  pub fn compile(&mut self, grammar: &str) -> Result<JsValue, JsError> {
+    serialize(&self.diagnostics(grammar))
+  }
+
+  #[must_use]
+  pub fn format(&self, text: &str) -> Option<String> {
+    self.language.as_ref()?.format(text).ok()
+  }
+
+  /// # Errors
+  ///
+  /// Returns a `JsError` if serialization fails.
+  pub fn generate(grammar: &str, backend: &str) -> Result<JsValue, JsError> {
+    serialize(&Self::generated(grammar, backend))
+  }
+
+  #[must_use]
+  #[wasm_bindgen(constructor)]
+  pub fn new() -> Self {
+    Self::default()
+  }
+}
+
+fn serialize(value: &impl Serialize) -> Result<JsValue, JsError> {
+  serde_wasm_bindgen::to_value(value)
+    .map_err(|error| JsError::new(&error.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+  use {super::*, pretty_assertions::assert_eq};
+
+  #[test]
+  fn analysis() {
+    let mut playground = Playground::new();
+
+    assert_eq!(
+      playground.diagnostics(
+        r"grammar foo; token bar = /\S+/ @highlight(baz); trivia space = /\s+/; Qux = bar*;"
+      ),
+      Vec::new(),
+    );
+
+    assert_eq!(
+      playground.analysis("é a"),
+      Some(Analysis {
+        diagnostics: Vec::new(),
+        highlights: vec![
+          Highlight {
+            from: 0,
+            name: "baz".into(),
+            to: 1,
+          },
+          Highlight {
+            from: 2,
+            name: "baz".into(),
+            to: 3,
+          },
+        ],
+        tree: Node {
+          children: vec![Node {
+            children: vec![
+              Node {
+                children: Vec::new(),
+                from: 0,
+                kind: "bar".into(),
+                to: 1,
+                token: true,
+              },
+              Node {
+                children: Vec::new(),
+                from: 1,
+                kind: "space".into(),
+                to: 2,
+                token: true,
+              },
+              Node {
+                children: Vec::new(),
+                from: 2,
+                kind: "bar".into(),
+                to: 3,
+                token: true,
+              },
+            ],
+            from: 0,
+            kind: "Qux".into(),
+            to: 3,
+            token: false,
+          }],
+          from: 0,
+          kind: "ROOT".into(),
+          to: 3,
+          token: false,
+        },
+      }),
+    );
+  }
+
+  #[test]
+  fn diagnostics() {
+    let mut playground = Playground::new();
+
+    assert_eq!(
+      playground.diagnostics("grammar foo; Bar = baz;"),
+      vec![Diagnostic {
+        from: 19,
+        message: "undefined rule or token `baz`".into(),
+        severity: Severity::Error,
+        to: 22,
+      }],
+    );
+
+    assert_eq!(playground.analysis("baz"), None);
+  }
+
+  #[test]
+  fn format() {
+    let mut playground = Playground::new();
+
+    playground.diagnostics(
+      r"grammar foo; token bar = /[a-z]+/; trivia space = /\s+/; Baz = bar*;",
+    );
+
+    assert_eq!(playground.format("a   b"), Some("a b".into()));
+  }
+
+  #[test]
+  fn generated() {
+    #[track_caller]
+    fn case(backend: &str, expected: &Generated) {
+      assert_eq!(
+        &Playground::generated("grammar foo; Bar = 'baz';", backend),
+        expected,
+      );
+    }
+
+    case(
+      "foo",
+      &Generated {
+        artifacts: Vec::new(),
+        diagnostics: vec![Diagnostic {
+          from: 0,
+          message: "unknown backend `foo`".into(),
+          severity: Severity::Error,
+          to: 0,
+        }],
+      },
+    );
+
+    case(
+      "lark",
+      &Generated {
+        artifacts: vec![Artifact {
+          contents: "start: r_bar\nr_bar: \"baz\"\n".into(),
+          path: "grammar.lark".into(),
+        }],
+        diagnostics: Vec::new(),
+      },
+    );
+  }
+}
