@@ -100,14 +100,11 @@ impl Language {
   }
 
   pub(crate) fn keyword(&self, kind: SyntaxKind) -> Option<&str> {
-    self.patterns.iter().find_map(|(k, pattern)| match pattern {
-      Pattern::Literal(text)
-        if *k == kind && text.starts_with(char::is_alphabetic) =>
-      {
-        Some(text.as_str())
-      }
-      _ => None,
-    })
+    self
+      .patterns
+      .iter()
+      .find(|(k, _)| *k == kind)
+      .and_then(|(_, pattern)| pattern.keyword())
   }
 
   pub(crate) fn kind(&self, name: &str) -> Option<SyntaxKind> {

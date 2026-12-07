@@ -7,6 +7,18 @@ pub(crate) enum Pattern {
 }
 
 impl Pattern {
+  pub(crate) fn keyword(&self) -> Option<&str> {
+    match self {
+      Self::Literal(text)
+        if !text.is_empty()
+          && text.chars().all(|c| c.is_alphanumeric() || c == '_') =>
+      {
+        Some(text)
+      }
+      Self::Literal(_) | Self::Regex(_) => None,
+    }
+  }
+
   pub(crate) fn match_length(&self, text: &str) -> Option<usize> {
     match self {
       Self::Literal(literal) => {
@@ -14,5 +26,24 @@ impl Pattern {
       }
       Self::Regex(regex) => regex.find(text).map(|found| found.end()),
     }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn keyword() {
+    #[track_caller]
+    fn case(pattern: &Pattern, expected: Option<&str>) {
+      assert_eq!(pattern.keyword(), expected);
+    }
+
+    case(&Pattern::Literal("foo".into()), Some("foo"));
+    case(&Pattern::Literal("_foo".into()), Some("_foo"));
+    case(&Pattern::Literal("foo-bar".into()), None);
+    case(&Pattern::Literal(String::new()), None);
+    case(&Pattern::Regex(Regex::new("foo").unwrap()), None);
   }
 }
