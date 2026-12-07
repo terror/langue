@@ -9,6 +9,7 @@ pub(crate) struct Kind {
 }
 
 impl Kind {
+  #[cfg(feature = "server")]
   pub(crate) fn symbol_kind(&self) -> lsp_types::SymbolKind {
     match self.name.as_str() {
       "class" => lsp_types::SymbolKind::CLASS,
