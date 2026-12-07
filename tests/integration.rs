@@ -77,7 +77,7 @@ impl Test {
 #[test]
 fn check() {
   Test::new()
-    .file("foo.langue", "bar")
+    .file("foo.langue", "grammar bar;")
     .arguments(&["check", "foo.langue"])
     .run();
 }
@@ -85,16 +85,16 @@ fn check() {
 #[test]
 fn check_invalid_grammar() {
   Test::new()
-    .file("foo.langue", "bar 'baz")
+    .file("foo.langue", "grammar bar;\ntoken baz = qux;")
     .arguments(&["check", "foo.langue"])
     .expected_status(1)
     .expected_stderr(indoc! {"
-      error: unterminated literal
-         ╭─[ foo.langue:1:5 ]
+      error: expected regex, found `qux`
+         ╭─[ foo.langue:2:13 ]
          │
-       1 │ bar 'baz
-         │     ──┬─\x20\x20
-         │       ╰─── unterminated literal
+       2 │ token baz = qux;
+         │             ─┬─\x20\x20
+         │              ╰─── expected regex, found `qux`
       ───╯
       error: invalid grammar `foo.langue`
     "})

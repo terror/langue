@@ -18,7 +18,15 @@ impl Token<'_> {
 
     Some(Diagnostic {
       message,
-      range: self.offset..self.offset + self.text.len(),
+      range: self.range(),
     })
+  }
+
+  pub(crate) fn is_keyword(self, keyword: &str) -> bool {
+    self.kind == TokenKind::Ident && self.text == keyword
+  }
+
+  pub(crate) fn range(self) -> Range<usize> {
+    self.offset..self.offset + self.text.len()
   }
 }
