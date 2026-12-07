@@ -27,6 +27,7 @@ inventory::collect!(&'static dyn Lint);
 
 mod ambiguous_alternatives;
 mod ambiguous_repetition;
+mod annotation_placement;
 mod duplicate_definition;
 mod inconsistent_label_fields;
 mod invalid_precedence;
