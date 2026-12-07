@@ -32,6 +32,7 @@ mod duplicate_definition;
 mod duplicate_entry;
 mod inconsistent_label_fields;
 mod invalid_annotation_arguments;
+mod invalid_literal;
 mod invalid_precedence;
 mod left_recursion;
 mod nullable_repetition;
