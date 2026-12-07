@@ -5,7 +5,6 @@ pub(crate) struct Parser<'src> {
   end: usize,
   grammar: Grammar<'src>,
   position: usize,
-  references: Vec<Token<'src>>,
   tokens: Vec<Token<'src>>,
 }
 
@@ -20,7 +19,7 @@ impl<'src> Parser<'src> {
     accepted
   }
 
-  fn alternative(&mut self) -> Option<()> {
+  fn alternative(&mut self) -> Option<Expression<'src>> {
     if self.at_label() {
       self.position += 2;
     }
@@ -85,53 +84,64 @@ impl<'src> Parser<'src> {
       })
   }
 
-  fn atom(&mut self) -> Option<()> {
+  fn atom(&mut self) -> Option<Expression<'src>> {
     let atom =
       self.expect_with("identifier, literal, or `(`", Self::is_atom)?;
 
-    match atom.kind {
-      TokenKind::Ident => self.references.push(atom),
+    let expression = match atom.kind {
       TokenKind::LeftParen => {
-        self.choice()?;
+        let expression = self.choice()?;
         self.expect(TokenKind::RightParen)?;
+        expression
       }
       TokenKind::Literal { terminated: false } => return None,
-      _ => {}
-    }
+      _ => Expression::Atom(atom),
+    };
 
-    if self.peek().is_some_and(|token| {
-      matches!(
-        token.kind,
-        TokenKind::Plus | TokenKind::Question | TokenKind::Star
-      )
-    }) {
-      self.position += 1;
-    }
+    match self.peek() {
+      Some(operator)
+        if matches!(
+          operator.kind,
+          TokenKind::Plus | TokenKind::Question | TokenKind::Star
+        ) =>
+      {
+        self.position += 1;
 
-    Some(())
+        Some(Expression::Repetition {
+          expression: Box::new(expression),
+          operator,
+        })
+      }
+      _ => Some(expression),
+    }
   }
 
-  fn choice(&mut self) -> Option<()> {
+  fn choice(&mut self) -> Option<Expression<'src>> {
     self.accept(TokenKind::Pipe);
 
-    self.alternative()?;
+    let mut alternatives = vec![self.alternative()?];
 
     while self.accept(TokenKind::Pipe) {
-      self.alternative()?;
+      alternatives.push(self.alternative()?);
     }
 
-    Some(())
+    if alternatives.len() == 1 {
+      alternatives.pop()
+    } else {
+      Some(Expression::Choice(alternatives))
+    }
   }
 
-  fn element(&mut self) -> Option<()> {
+  fn element(&mut self) -> Option<Expression<'src>> {
     if self.at_field() {
       self.position += 2;
     }
 
-    self.atom()?;
+    let expression = self.atom()?;
+
     self.annotations()?;
 
-    Some(())
+    Some(expression)
   }
 
   fn error(&mut self, expected: impl Display) {
@@ -237,7 +247,6 @@ impl<'src> Parser<'src> {
       end: source.len(),
       grammar: Grammar::default(),
       position: 0,
-      references: Vec::new(),
       tokens: tokens
         .into_iter()
         .filter(|token| {
@@ -281,29 +290,28 @@ impl<'src> Parser<'src> {
 
     self.position += 1;
 
-    self.references.clear();
-
     self.annotations()?;
     self.expect(TokenKind::Equals)?;
-    self.choice()?;
+    let body = self.choice()?;
     self.expect(TokenKind::Semicolon)?;
 
-    self.grammar.rules.push(Rule {
-      name,
-      references: mem::take(&mut self.references),
-    });
+    self.grammar.rules.push(Rule { body, name });
 
     Some(())
   }
 
-  fn sequence(&mut self) -> Option<()> {
-    self.element()?;
+  fn sequence(&mut self) -> Option<Expression<'src>> {
+    let mut elements = vec![self.element()?];
 
     while self.peek().is_some_and(Self::is_atom) {
-      self.element()?;
+      elements.push(self.element()?);
     }
 
-    Some(())
+    if elements.len() == 1 {
+      elements.pop()
+    } else {
+      Some(Expression::Sequence(elements))
+    }
   }
 
   fn token_declaration(&mut self) -> Option<()> {

@@ -24,6 +24,12 @@ impl Analyzer {
     analyzer.undefined(&symbols, &grammar.rules);
     analyzer.unused(&grammar.rules);
 
+    let nullable = Self::nullable(&grammar.rules);
+
+    for rule in &grammar.rules {
+      analyzer.repetitions(&rule.body, &nullable);
+    }
+
     analyzer.diagnostics
   }
 
@@ -40,13 +46,56 @@ impl Analyzer {
     }
   }
 
+  fn nullable<'src>(rules: &[Rule<'src>]) -> HashSet<&'src str> {
+    let mut nullable = HashSet::new();
+
+    loop {
+      let count = nullable.len();
+
+      for rule in rules {
+        if rule.body.nullable(&nullable) {
+          nullable.insert(rule.name.text);
+        }
+      }
+
+      if nullable.len() == count {
+        return nullable;
+      }
+    }
+  }
+
+  fn repetitions(&mut self, expression: &Expression, nullable: &HashSet<&str>) {
+    match expression {
+      Expression::Atom(_) => {}
+      Expression::Choice(expressions) | Expression::Sequence(expressions) => {
+        for expression in expressions {
+          self.repetitions(expression, nullable);
+        }
+      }
+      Expression::Repetition {
+        expression,
+        operator,
+      } => {
+        if operator.kind != TokenKind::Question && expression.nullable(nullable)
+        {
+          self.diagnostics.push(Diagnostic::error(
+            "repeated expression can match empty input",
+            operator.range(),
+          ));
+        }
+
+        self.repetitions(expression, nullable);
+      }
+    }
+  }
+
   fn undefined(&mut self, symbols: &[Token], rules: &[Rule]) {
     let symbols = symbols
       .iter()
       .map(|symbol| symbol.text)
       .collect::<HashSet<&str>>();
 
-    for reference in rules.iter().flat_map(|rule| &rule.references) {
+    for reference in rules.iter().flat_map(|rule| rule.body.references()) {
       if !symbols.contains(reference.text) {
         self.diagnostics.push(Diagnostic::error(
           format!("undefined rule or token `{}`", reference.text),
@@ -71,7 +120,7 @@ impl Analyzer {
     let mut stack = vec![entry];
 
     while let Some(rule) = stack.pop() {
-      for reference in &rule.references {
+      for reference in rule.body.references() {
         if let Some(&referenced) = rules_by_name.get(reference.text)
           && reachable.insert(reference.text)
         {
@@ -103,7 +152,7 @@ mod tests {
     }
 
     case(
-      "grammar foo; kind bar: hoisted; token bar = /baz/; Qux = Quux: corge:bar @grault(garply);",
+      "grammar foo; kind bar: hoisted; token bar = /baz/; Qux = Quux: corge:bar* @grault(garply) (bar?)?;",
       &[],
     );
 
@@ -128,6 +177,22 @@ mod tests {
     );
 
     case("grammar foo; Bar = Baz; Baz = Qux; Qux = 'quux';", &[]);
+
+    case(
+      "grammar foo; Bar = ('baz'?)*;",
+      &[Diagnostic::error(
+        "repeated expression can match empty input",
+        27..28,
+      )],
+    );
+
+    case(
+      "grammar foo; Bar = Baz+; Baz = 'qux'?;",
+      &[Diagnostic::error(
+        "repeated expression can match empty input",
+        22..23,
+      )],
+    );
 
     case(
       "grammar foo; Bar = 'baz'; Qux = Qux;",
