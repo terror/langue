@@ -28,6 +28,16 @@ impl<'a> Interpreter<'a> {
     }
   }
 
+  fn candidates(&self, kind: Option<SyntaxKind>) -> Vec<Option<SyntaxKind>> {
+    iter::once(kind)
+      .chain(
+        kind
+          .and_then(|kind| self.language.contextual(kind))
+          .map(Some),
+      )
+      .collect()
+  }
+
   fn choose(&mut self, options: &[&Prefixes]) -> Option<usize> {
     self.expect(
       options
@@ -38,21 +48,18 @@ impl<'a> Interpreter<'a> {
 
     let first = self.nth(0);
 
-    let second = self.nth(1);
+    let firsts = self.candidates(first);
 
-    let firsts = iter::once(first)
-      .chain(
-        first
-          .and_then(|kind| self.language.contextual(kind))
-          .map(Some),
-      )
-      .collect::<Vec<Option<SyntaxKind>>>();
+    let seconds = self.candidates(self.nth(1));
 
     firsts
       .iter()
       .find_map(|&first| {
         options.iter().position(|prefixes| {
-          prefixes.begins(first) && prefixes.matches(first, second)
+          prefixes.begins(first)
+            && seconds
+              .iter()
+              .any(|&second| prefixes.matches(first, second))
         })
       })
       .or_else(|| {
