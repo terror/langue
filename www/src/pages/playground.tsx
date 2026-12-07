@@ -8,6 +8,7 @@ import { type Example, examples, langue } from '@/lib/examples';
 import { Session, hasErrors, ready } from '@/lib/langue';
 import {
   type State,
+  type Tab,
   decode,
   deserialize,
   encode,
@@ -25,7 +26,7 @@ import {
 } from 'react-resizable-panels';
 import { Link } from 'react-router';
 
-const tabs = [
+const tabs: { label: string; value: Tab }[] = [
   { label: 'Tree', value: 'tree' },
   { label: 'Rust', value: 'rust' },
   { label: 'Tree-sitter', value: 'tree-sitter' },
@@ -249,6 +250,17 @@ export const PlaygroundPage = () => {
 
   const outputPane = (
     <Pane
+      footer={
+        generated && (
+          <Diagnostics
+            diagnostics={generated.diagnostics}
+            onSelect={(diagnostic) =>
+              grammarEditor.current?.select(diagnostic.from, diagnostic.to)
+            }
+            text={validGrammar ?? ''}
+          />
+        )
+      }
       action={
         tab === 'tree' ? undefined : (
           <PaneAction onClick={copyOutput}>Copy</PaneAction>
