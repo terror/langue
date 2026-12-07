@@ -103,3 +103,36 @@ fn parsing_is_lossless(tc: TestCase) {
 
   assert_ranges(&text, &parse.errors);
 }
+
+static GENERATORS: LazyLock<Vec<(usize, gs::LarkGenerator)>> =
+  LazyLock::new(|| {
+    LANGUAGES
+      .iter()
+      .enumerate()
+      .filter_map(|(index, (grammar, _, _))| {
+        let generator = gs::from_lark(&langue::lark(grammar).ok()?)
+          .alphabet(
+            gs::characters()
+              .min_codepoint(0x20)
+              .max_codepoint(0x7e)
+              .include_characters("\t\n"),
+          )
+          .max_size(200)
+          .max_depth(8);
+
+        Some((index, generator))
+      })
+      .collect()
+  });
+
+#[hegel::test]
+fn generated_programs_parse(tc: TestCase) {
+  let (index, generator) = &GENERATORS[index(&tc, 0, GENERATORS.len() - 1)];
+
+  let text = tc.draw(generator);
+
+  assert_eq!(
+    LANGUAGES[*index].1.parse(&text).errors,
+    Vec::<Diagnostic>::new()
+  );
+}

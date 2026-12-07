@@ -2,51 +2,138 @@ use super::*;
 
 pub(crate) struct LarkGrammar<'a, 'src> {
   pub(crate) context: &'a Context<'a, 'src>,
+  pub(crate) language: &'a Language,
 }
 
 impl<'src> LarkGrammar<'_, 'src> {
-  fn choice(&self, expressions: &[Expression<'src>]) -> Option<String> {
-    let choices = expressions
-      .iter()
-      .map(|expression| self.expression(expression))
-      .collect::<Vec<Option<String>>>();
-
-    let nonempty = choices.iter().flatten().cloned().collect::<Vec<String>>();
-
-    if nonempty.is_empty() {
-      None
-    } else if nonempty.len() < choices.len() {
-      Some(format!("({})?", nonempty.join(" | ")))
-    } else {
-      Some(format!("({})", nonempty.join(" | ")))
+  fn escape(character: char) -> String {
+    match character {
+      '\t' => "\\t".into(),
+      '\n' => "\\n".into(),
+      c if c.is_ascii_alphanumeric() => c.into(),
+      c => format!("\\{c}"),
     }
   }
 
-  fn expression(&self, expression: &Expression<'src>) -> Option<String> {
+  fn expression(
+    &self,
+    expression: &Expression<'src>,
+    end: bool,
+  ) -> LarkExpression {
     match expression {
       Expression::Annotated { expression, .. }
-      | Expression::Field { expression, .. } => self.expression(expression),
-      Expression::Choice(expressions) => self.choice(expressions),
-      Expression::Eof(_) => None,
-      Expression::Literal(token) => Some(Self::string(&token.unescape())),
-      Expression::Name(token) => Some(self.name(token.text)),
+      | Expression::Field { expression, .. } => {
+        self.expression(expression, end)
+      }
+      Expression::Choice(expressions) => LarkExpression::choice(
+        &expressions
+          .iter()
+          .map(|expression| self.expression(expression, end))
+          .collect::<Vec<LarkExpression>>(),
+      ),
+      Expression::Eof(_) if end => LarkExpression::Empty,
+      Expression::Eof(_) => LarkExpression::Never,
+      Expression::Literal(token) => {
+        LarkExpression::Text(self.literal(&token.unescape()))
+      }
+      Expression::Name(token) => LarkExpression::Text(self.name(token.text)),
       Expression::Repetition {
         expression,
         operator,
-      } => Some(format!(
-        "({}){}",
-        self.expression(expression)?,
-        operator.text
-      )),
-      Expression::Sequence(expressions) => {
-        let elements = expressions
+      } => self.expression(expression, false).repeat(operator.text),
+      Expression::Sequence(expressions) => LarkExpression::sequence(
+        expressions
           .iter()
-          .filter_map(|expression| self.expression(expression))
-          .collect::<Vec<String>>();
-
-        (!elements.is_empty()).then(|| elements.join(" "))
-      }
+          .enumerate()
+          .map(|(i, expression)| {
+            self.expression(expression, end && i + 1 == expressions.len())
+          })
+          .collect(),
+      ),
     }
+  }
+
+  fn keywords(&self, token: &TokenDeclaration) -> Vec<&str> {
+    if token.annotations.has(AnnotationKind::Contextual) {
+      return Vec::new();
+    }
+
+    let Some(regex @ Pattern::Regex(_)) =
+      self.language.kind(token.name.text).and_then(|kind| {
+        self
+          .language
+          .patterns
+          .iter()
+          .find(|(other, _)| *other == kind)
+          .map(|(_, pattern)| pattern)
+      })
+    else {
+      return Vec::new();
+    };
+
+    self
+      .language
+      .patterns
+      .iter()
+      .filter_map(|(_, pattern)| match pattern {
+        Pattern::Literal(text)
+          if Self::word(text)
+            && regex.match_length(text) == Some(text.len()) =>
+        {
+          Some(text.as_str())
+        }
+        _ => None,
+      })
+      .collect()
+  }
+
+  fn literal(&self, text: &str) -> String {
+    let followers = (' '..='~')
+      .chain(['\t', '\n'])
+      .filter(|&follower| {
+        let extended = format!("{text}{follower}");
+        self
+          .language
+          .lex(&extended)
+          .first()
+          .is_some_and(|lexeme| lexeme.range.end > text.len())
+      })
+      .collect::<Vec<char>>();
+
+    if followers.is_empty() {
+      return Self::string(text);
+    }
+
+    let mut class = String::new();
+
+    let mut i = 0;
+
+    while i < followers.len() {
+      let start = followers[i];
+
+      let mut end = start;
+
+      while i + 1 < followers.len()
+        && u32::from(followers[i + 1]) == u32::from(end) + 1
+      {
+        i += 1;
+        end = followers[i];
+      }
+
+      class.push_str(&Self::escape(start));
+
+      if end != start {
+        class.push('-');
+        class.push_str(&Self::escape(end));
+      }
+
+      i += 1;
+    }
+
+    format!(
+      "/{}(?![{class}])/",
+      text.chars().map(Self::escape).collect::<String>()
+    )
   }
 
   fn name(&self, name: &str) -> String {
@@ -85,6 +172,11 @@ impl<'src> LarkGrammar<'_, 'src> {
   fn terminal(name: &str) -> String {
     format!("T_{}", name.to_ascii_uppercase())
   }
+
+  fn word(text: &str) -> bool {
+    !text.is_empty()
+      && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+  }
 }
 
 impl Display for LarkGrammar<'_, '_> {
@@ -96,11 +188,19 @@ impl Display for LarkGrammar<'_, '_> {
     }
 
     for rule in &grammar.rules {
+      let end = grammar
+        .entry()
+        .is_some_and(|entry| entry.name.text == rule.name.text);
+
       let alternatives = rule
         .alternatives
         .iter()
-        .map(|alternative| {
-          self.expression(&alternative.expression).unwrap_or_default()
+        .filter_map(|alternative| {
+          match self.expression(&alternative.expression, end) {
+            LarkExpression::Empty => Some(String::new()),
+            LarkExpression::Never => None,
+            LarkExpression::Text(text) => Some(text),
+          }
         })
         .collect::<Vec<String>>();
 
@@ -113,12 +213,24 @@ impl Display for LarkGrammar<'_, '_> {
     }
 
     for token in &grammar.tokens {
-      writeln!(
-        f,
-        "{}: {}",
-        Self::terminal(token.name.text),
-        token.regex.text
-      )?;
+      let keywords = self.keywords(token);
+
+      if keywords.is_empty() {
+        writeln!(
+          f,
+          "{}: {}",
+          Self::terminal(token.name.text),
+          token.regex.text
+        )?;
+      } else {
+        writeln!(
+          f,
+          "{}: /(?!(?:{})\\b)(?:{})/",
+          Self::terminal(token.name.text),
+          keywords.join("|"),
+          token.regex.contents(),
+        )?;
+      }
     }
 
     for token in grammar.tokens.iter().filter(|token| token.trivia) {
@@ -140,22 +252,25 @@ mod tests {
         grammar foo;
         token name = /[a-z]+/;
         trivia space = /\s+/;
-        Items = Item* eof;
-        Item = | Pair: name '=' name | Quoted: '"' | Empty: eof;
+        Items = Item eof;
+        Item = | Pair: name '=' name | Quoted: '"' | Keyword: 'bar' | Empty: eof;
       "#,
     )
     .unwrap();
 
+    let context = Context::new(&grammar);
+
     assert_eq!(
       LarkGrammar {
-        context: &Context::new(&grammar),
+        context: &context,
+        language: &Language::new(&context).unwrap(),
       }
       .to_string(),
       indoc! {r#"
         start: r_items
-        r_items: (r_item)*
-        r_item: T_NAME "=" T_NAME | "\"" | 
-        T_NAME: /[a-z]+/
+        r_items: r_item
+        r_item: T_NAME "=" T_NAME | "\"" | /bar(?![a-z])/
+        T_NAME: /(?!(?:bar)\b)(?:[a-z]+)/
         T_SPACE: /\s+/
         %ignore T_SPACE
       "#},
