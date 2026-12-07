@@ -13,7 +13,7 @@ use {
   interpreter::Interpreter,
   lexer::Lexer,
   lint::Lint,
-  lookahead::{END, Lookahead, Sequences},
+  lookahead::{END, EOF, Lookahead, Sequences},
   operator::Operator,
   parser::Parser,
   pattern::Pattern,

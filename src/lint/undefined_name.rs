@@ -19,7 +19,9 @@ impl UndefinedNameLint {
       .rules
       .iter()
       .flat_map(Rule::references)
-      .filter(|reference| !symbols.contains(reference.text))
+      .filter(|reference| {
+        reference.text != EOF && !symbols.contains(reference.text)
+      })
       .map(|reference| {
         Diagnostic::new(
           format!("undefined rule or token `{}`", reference.text),
@@ -33,6 +35,11 @@ impl UndefinedNameLint {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn eof() {
+    AnalyzerTest::new("grammar foo; Bar = 'baz' eof;").run();
+  }
 
   #[test]
   fn undefined() {

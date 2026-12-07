@@ -277,6 +277,11 @@ impl<'a> Interpreter<'a> {
           self.recover(&expected);
         }
       }
+      Term::Eof => {
+        if self.nth(0).is_some() {
+          self.error("end of file");
+        }
+      }
       Term::Repetition {
         enter,
         exit,
