@@ -110,9 +110,13 @@ impl Language {
 
   #[must_use]
   pub fn lex(&self, text: &str) -> Vec<Lexeme> {
+    self.lex_mode(text, 0)
+  }
+
+  fn lex_mode(&self, text: &str, mode: usize) -> Vec<Lexeme> {
     let mut lexemes = Vec::new();
 
-    let mut modes = vec![0];
+    let mut modes = vec![mode];
 
     let mut position = 0;
 
@@ -146,10 +150,14 @@ impl Language {
   }
 
   pub(crate) fn lexes_as(&self, text: &str, kind: SyntaxKind) -> bool {
-    matches!(
-      self.lex(text).as_slice(),
-      [lexeme] if self.accepts(lexeme.kind, kind)
-    )
+    let modes = self.modes.active.get(&kind).map_or(&[0][..], Vec::as_slice);
+
+    modes.iter().any(|mode| {
+      matches!(
+        self.lex_mode(text, *mode).as_slice(),
+        [lexeme] if self.accepts(lexeme.kind, kind)
+      )
+    })
   }
 
   #[must_use]
@@ -467,6 +475,21 @@ mod tests {
     case("a b", &["bar@0..1", "quux~@1..2", "bar@2..3"]);
     case("'", &[r"'\''@0..1"]);
     case("é", &["ERROR_TOKEN@0..2"]);
+  }
+
+  #[test]
+  fn lexes_as() {
+    let language = r"
+      grammar foo;
+      mode bar;
+      token open = /</ @push(bar);
+      token baz = /[a-z]+/ @mode(bar);
+      Qux = open baz;
+    "
+    .parse::<Language>()
+    .unwrap();
+
+    assert!(language.lexes_as("foo", language.kind("baz").unwrap()));
   }
 
   #[test]
