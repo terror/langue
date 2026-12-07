@@ -4,6 +4,7 @@ use {
     analyzer::Analyzer,
     annotation::Annotation,
     annotation_kind::AnnotationKind,
+    annotations_ext::AnnotationsExt,
     binding::Binding,
     branch::Branch,
     compiler::Compiler,
@@ -76,6 +77,7 @@ mod analyzer;
 mod analyzer_test;
 mod annotation;
 mod annotation_kind;
+mod annotations_ext;
 mod binding;
 mod branch;
 mod check;

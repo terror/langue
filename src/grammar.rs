@@ -63,12 +63,7 @@ impl<'src> Grammar<'src> {
     self
       .rules
       .iter()
-      .find(|rule| {
-        rule
-          .annotations
-          .iter()
-          .any(|annotation| annotation.kind() == Some(AnnotationKind::Entry))
-      })
+      .find(|rule| rule.annotations.has(AnnotationKind::Entry))
       .or_else(|| self.rules.first())
   }
 }
