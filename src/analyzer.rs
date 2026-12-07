@@ -24,10 +24,14 @@ impl Analyzer {
     analyzer.undefined(&symbols, &grammar.rules);
     analyzer.unused(&grammar.rules);
 
+    analyzer.labels(&grammar.rules);
+
     let nullable = Self::nullable(&grammar.rules);
 
     for rule in &grammar.rules {
-      analyzer.repetitions(&rule.body, &nullable);
+      for alternative in &rule.alternatives {
+        analyzer.repetitions(&alternative.expression, &nullable);
+      }
     }
 
     analyzer.diagnostics
@@ -46,6 +50,32 @@ impl Analyzer {
     }
   }
 
+  fn labels(&mut self, rules: &[Rule]) {
+    for rule in rules {
+      let mut fields = HashMap::new();
+
+      for alternative in &rule.alternatives {
+        let Some(label) = alternative.label else {
+          continue;
+        };
+
+        let expected = fields
+          .entry(label.text)
+          .or_insert_with(|| alternative.expression.fields());
+
+        if *expected != alternative.expression.fields() {
+          self.diagnostics.push(Diagnostic::error(
+            format!(
+              "alternatives labeled `{}` must have the same fields",
+              label.text
+            ),
+            label.range(),
+          ));
+        }
+      }
+    }
+  }
+
   fn nullable<'src>(rules: &[Rule<'src>]) -> HashSet<&'src str> {
     let mut nullable = HashSet::new();
 
@@ -53,7 +83,7 @@ impl Analyzer {
       let count = nullable.len();
 
       for rule in rules {
-        if rule.body.nullable(&nullable) {
+        if rule.nullable(&nullable) {
           nullable.insert(rule.name.text);
         }
       }
@@ -65,28 +95,20 @@ impl Analyzer {
   }
 
   fn repetitions(&mut self, expression: &Expression, nullable: &HashSet<&str>) {
-    match expression {
-      Expression::Atom(_) => {}
-      Expression::Choice(expressions) | Expression::Sequence(expressions) => {
-        for expression in expressions {
-          self.repetitions(expression, nullable);
-        }
-      }
-      Expression::Repetition {
+    expression.walk(&mut |expression| {
+      if let Expression::Repetition {
         expression,
         operator,
-      } => {
-        if operator.kind != TokenKind::Question && expression.nullable(nullable)
-        {
-          self.diagnostics.push(Diagnostic::error(
-            "repeated expression can match empty input",
-            operator.range(),
-          ));
-        }
-
-        self.repetitions(expression, nullable);
+      } = expression
+        && operator.kind != TokenKind::Question
+        && expression.nullable(nullable)
+      {
+        self.diagnostics.push(Diagnostic::error(
+          "repeated expression can match empty input",
+          operator.range(),
+        ));
       }
-    }
+    });
   }
 
   fn undefined(&mut self, symbols: &[Token], rules: &[Rule]) {
@@ -95,7 +117,7 @@ impl Analyzer {
       .map(|symbol| symbol.text)
       .collect::<HashSet<&str>>();
 
-    for reference in rules.iter().flat_map(|rule| rule.body.references()) {
+    for reference in rules.iter().flat_map(Rule::references) {
       if !symbols.contains(reference.text) {
         self.diagnostics.push(Diagnostic::error(
           format!("undefined rule or token `{}`", reference.text),
@@ -120,7 +142,7 @@ impl Analyzer {
     let mut stack = vec![entry];
 
     while let Some(rule) = stack.pop() {
-      for reference in rule.body.references() {
+      for reference in rule.references() {
         if let Some(&referenced) = rules_by_name.get(reference.text)
           && reachable.insert(reference.text)
         {
@@ -191,6 +213,19 @@ mod tests {
       &[Diagnostic::error(
         "repeated expression can match empty input",
         22..23,
+      )],
+    );
+
+    case(
+      "grammar foo; token bar = /baz/; Qux = Quux: corge:bar | Quux: (corge:bar)* bar | Grault: bar;",
+      &[],
+    );
+
+    case(
+      "grammar foo; token bar = /baz/; Qux = Quux: corge:bar | Quux: grault:bar;",
+      &[Diagnostic::error(
+        "alternatives labeled `Quux` must have the same fields",
+        56..60,
       )],
     );
 

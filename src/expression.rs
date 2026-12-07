@@ -4,6 +4,10 @@ use super::*;
 pub(crate) enum Expression<'src> {
   Atom(Token<'src>),
   Choice(Vec<Expression<'src>>),
+  Field {
+    expression: Box<Expression<'src>>,
+    name: Token<'src>,
+  },
   Repetition {
     expression: Box<Expression<'src>>,
     operator: Token<'src>,
@@ -12,6 +16,18 @@ pub(crate) enum Expression<'src> {
 }
 
 impl<'src> Expression<'src> {
+  pub(crate) fn fields(&self) -> BTreeSet<&'src str> {
+    let mut fields = BTreeSet::new();
+
+    self.walk(&mut |expression| {
+      if let Self::Field { name, .. } = expression {
+        fields.insert(name.text);
+      }
+    });
+
+    fields
+  }
+
   pub(crate) fn nullable(&self, rules: &HashSet<&str>) -> bool {
     match self {
       Self::Atom(token) => {
@@ -20,6 +36,7 @@ impl<'src> Expression<'src> {
       Self::Choice(expressions) => expressions
         .iter()
         .any(|expression| expression.nullable(rules)),
+      Self::Field { expression, .. } => expression.nullable(rules),
       Self::Repetition {
         expression,
         operator,
@@ -31,18 +48,32 @@ impl<'src> Expression<'src> {
   }
 
   pub(crate) fn references(&self) -> Vec<Token<'src>> {
+    let mut references = Vec::new();
+
+    self.walk(&mut |expression| {
+      if let Self::Atom(token) = expression
+        && token.kind == TokenKind::Ident
+      {
+        references.push(*token);
+      }
+    });
+
+    references
+  }
+
+  pub(crate) fn walk<'a>(&'a self, f: &mut impl FnMut(&'a Self)) {
+    f(self);
+
     match self {
-      Self::Atom(token) => {
-        if token.kind == TokenKind::Ident {
-          vec![*token]
-        } else {
-          Vec::new()
+      Self::Atom(_) => {}
+      Self::Choice(expressions) | Self::Sequence(expressions) => {
+        for expression in expressions {
+          expression.walk(f);
         }
       }
-      Self::Choice(expressions) | Self::Sequence(expressions) => {
-        expressions.iter().flat_map(Self::references).collect()
+      Self::Field { expression, .. } | Self::Repetition { expression, .. } => {
+        expression.walk(f);
       }
-      Self::Repetition { expression, .. } => expression.references(),
     }
   }
 }

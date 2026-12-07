@@ -1,4 +1,5 @@
 use {
+  alternative::Alternative,
   analyzer::Analyzer,
   expression::Expression,
   grammar::Grammar,
@@ -7,7 +8,7 @@ use {
   regex_syntax::{ast, hir},
   rule::Rule,
   std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     fmt::{self, Display, Formatter},
     ops::Range,
   },
@@ -17,6 +18,7 @@ use {
 
 pub use {check::check, diagnostic::Diagnostic, severity::Severity};
 
+mod alternative;
 mod analyzer;
 mod check;
 mod diagnostic;
