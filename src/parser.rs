@@ -298,11 +298,34 @@ impl<'src> Parser<'src> {
       return None;
     }
 
+    self.validate_regex(regex);
+
     self.annotations()?;
 
     self.expect(TokenKind::Semicolon)?;
 
     Some(())
+  }
+
+  fn validate_regex(&mut self, regex: Token) {
+    let pattern = &regex.text[1..regex.text.len() - 1];
+
+    let error = match ast::parse::Parser::new().parse(pattern) {
+      Ok(ast) => hir::translate::Translator::new()
+        .translate(pattern, &ast)
+        .err()
+        .map(|error| (error.kind().to_string(), *error.span())),
+      Err(error) => Some((error.kind().to_string(), *error.span())),
+    };
+
+    if let Some((message, span)) = error {
+      let offset = regex.offset + 1;
+
+      self.diagnostics.push(Diagnostic {
+        message: format!("invalid regex: {message}"),
+        range: offset + span.start.offset..offset + span.end.offset,
+      });
+    }
   }
 }
 
@@ -375,6 +398,16 @@ mod tests {
     case(
       "grammar foo; token bar = baz;",
       &[("expected regex, found `baz`", 25..28)],
+    );
+
+    case(
+      "grammar foo; token bar = /[baz/;",
+      &[("invalid regex: unclosed character class", 26..27)],
+    );
+
+    case(
+      r"grammar foo; token bar = /\p{Baz}/;",
+      &[("invalid regex: Unicode property not found", 26..33)],
     );
 
     case(

@@ -1,6 +1,7 @@
 use {
   lexer::Lexer,
   parser::Parser,
+  regex_syntax::{ast, hir},
   std::{
     fmt::{self, Display, Formatter},
     ops::Range,
