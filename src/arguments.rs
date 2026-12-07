@@ -12,7 +12,16 @@ use super::*;
     .literal(styling::AnsiColor::Green.on_default().bold())
     .placeholder(styling::AnsiColor::Cyan.on_default()),
 )]
-pub(crate) struct Arguments {}
+pub(crate) struct Arguments {
+  #[clap(subcommand)]
+  subcommand: Subcommand,
+}
+
+impl Arguments {
+  pub(crate) fn run(self) -> Result {
+    self.subcommand.run()
+  }
+}
 
 #[cfg(test)]
 mod tests {
