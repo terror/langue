@@ -458,7 +458,7 @@ mod tests {
     futures_util::{SinkExt, StreamExt},
     lsp_types::{notification, request},
     pretty_assertions::assert_eq,
-    serde_json::Value,
+    serde_json::{Value, json},
     tower_lsp::ClientSocket,
     tower_test::mock::Spawn,
   };
@@ -1790,6 +1790,403 @@ mod tests {
       )
       .run()
       .await;
+  }
+
+  #[hegel::test]
+  fn model(tc: hegel::TestCase) {
+    const GRAMMAR: &str = r"
+      grammar foo;
+      kind bar: hoisted @export;
+      kind baz: sequential;
+      token name = /[a-zé]+/;
+      trivia space = /\s+/;
+      trivia comment = /#[^\n]*/;
+      Items = (Def | Import | Use | Block | Let)*;
+      Def = 'def' name @def(bar);
+      Import = 'import' name @import;
+      Use = 'use' name @ref(bar | baz);
+      Block @scope = '{' Items '}';
+      Let = 'let' name @def(baz) ';';
+    ";
+
+    const PIECES: [&str; 21] = [
+      "def a ",
+      "def b ",
+      "use a ",
+      "use b ",
+      "let c; ",
+      "use c ",
+      "{",
+      "}",
+      "import a ",
+      "import b ",
+      " ",
+      "\n",
+      "\r\n",
+      "\r",
+      "é",
+      "😀",
+      "x",
+      ";",
+      "# 😀\n",
+      "\u{2028}",
+      "\u{85}",
+    ];
+
+    const URIS: [&str; 2] = ["file:///a", "file:///b"];
+
+    async fn call(
+      service: &mut Spawn<LspService<Server>>,
+      socket: &mut ClientSocket,
+      published: &mut BTreeMap<lsp_types::Url, Vec<lsp_types::Diagnostic>>,
+      request: jsonrpc::Request,
+    ) -> Option<jsonrpc::Response> {
+      let response = service.call(request);
+
+      tokio::pin!(response);
+
+      let mut notifications = Vec::new();
+
+      let response = loop {
+        tokio::select! {
+          biased;
+          Some(notification) = socket.next() => notifications.push(notification),
+          response = &mut response => break response.unwrap(),
+        }
+      };
+
+      loop {
+        tokio::select! {
+          biased;
+          Some(notification) = socket.next() => notifications.push(notification),
+          () = async {} => break,
+        }
+      }
+
+      for notification in notifications {
+        let params = serde_json::from_value::<
+          lsp_types::PublishDiagnosticsParams,
+        >(notification.params().unwrap().clone())
+        .unwrap();
+
+        published.insert(params.uri, params.diagnostics);
+      }
+
+      response
+    }
+
+    fn draw(tc: &hegel::TestCase, max: usize) -> usize {
+      tc.draw(hegel::generators::integers::<usize>().max_value(max))
+    }
+
+    fn lines(text: &str) -> Vec<Range<usize>> {
+      let mut lines = Vec::new();
+
+      let mut start = 0;
+
+      let mut chars = text.char_indices().peekable();
+
+      while let Some((i, c)) = chars.next() {
+        if c == '\r' && chars.peek().is_some_and(|&(_, c)| c == '\n') {
+          chars.next();
+          lines.push(start..i);
+          start = i + 2;
+        } else if matches!(c, '\r' | '\n') {
+          lines.push(start..i);
+          start = i + 1;
+        }
+      }
+
+      lines.push(start..text.len());
+
+      lines
+    }
+
+    fn offset(text: &str, position: lsp_types::Position) -> usize {
+      let Some(line) = lines(text).get(position.line as usize).cloned() else {
+        return text.len();
+      };
+
+      let mut units = 0;
+
+      for (i, c) in text[line.clone()].char_indices() {
+        units += c.len_utf16();
+
+        if units > position.character as usize {
+          return line.start + i;
+        }
+      }
+
+      line.end
+    }
+
+    fn pieces(tc: &hegel::TestCase, max: usize) -> String {
+      (0..draw(tc, max))
+        .map(|_| PIECES[draw(tc, PIECES.len() - 1)])
+        .collect()
+    }
+
+    fn position(tc: &hegel::TestCase, text: &str) -> lsp_types::Position {
+      let lines = lines(text);
+
+      let line = draw(tc, lines.len() + 1);
+
+      let width = lines
+        .get(line)
+        .map_or(0, |line| text[line.clone()].encode_utf16().count());
+
+      lsp_types::Position::new(
+        u32::try_from(line).unwrap(),
+        u32::try_from(draw(tc, width + 2)).unwrap(),
+      )
+    }
+
+    tokio::runtime::Builder::new_current_thread()
+      .build()
+      .unwrap()
+      .block_on(async {
+        let language = GRAMMAR.parse::<Language>().unwrap();
+
+        let (service, mut socket) = LspService::new(|client| {
+          Server::new(client, GRAMMAR.parse::<Language>().unwrap(), ())
+        });
+
+        let mut service = Spawn::new(service);
+
+        let mut published = BTreeMap::new();
+
+        let mut model = BTreeMap::<lsp_types::Url, (String, i32)>::new();
+
+        call(
+          &mut service,
+          &mut socket,
+          &mut published,
+          jsonrpc::Request::build("initialize")
+            .params(json!({"capabilities": {}}))
+            .id(0)
+            .finish(),
+        )
+        .await;
+
+        call(
+          &mut service,
+          &mut socket,
+          &mut published,
+          jsonrpc::Request::build("initialized")
+            .params(json!({}))
+            .finish(),
+        )
+        .await;
+
+        for id in 1..=draw(&tc, 11) + 1 {
+          let uri = URIS[draw(&tc, URIS.len() - 1)]
+            .parse::<lsp_types::Url>()
+            .unwrap();
+
+          let text = model.get(&uri).map_or_default(|(text, _)| text.clone());
+
+          let request = match draw(&tc, 5) {
+            0 => {
+              let text = pieces(&tc, 8);
+
+              let request = jsonrpc::Request::build("textDocument/didOpen")
+                .params(json!({
+                  "textDocument": {
+                    "uri": uri,
+                    "languageId": "foo",
+                    "version": 1,
+                    "text": text,
+                  },
+                }))
+                .finish();
+
+              model.insert(uri, (text, 1));
+
+              request
+            }
+            1 => {
+              model.remove(&uri);
+
+              jsonrpc::Request::build("textDocument/didClose")
+                .params(json!({"textDocument": {"uri": uri}}))
+                .finish()
+            }
+            2 | 3 => {
+              let mut text = text;
+
+              let mut changes = Vec::new();
+
+              for _ in 0..=draw(&tc, 2) {
+                let insert = pieces(&tc, 3);
+
+                if draw(&tc, 9) == 0 {
+                  changes.push(json!({"text": insert}));
+                  text = insert;
+                  continue;
+                }
+
+                let a = position(&tc, &text);
+
+                let b = position(&tc, &text);
+
+                let (start, end) = if offset(&text, a) <= offset(&text, b) {
+                  (a, b)
+                } else {
+                  (b, a)
+                };
+
+                text.replace_range(
+                  offset(&text, start)..offset(&text, end),
+                  &insert,
+                );
+
+                changes.push(json!({
+                  "range": {"start": start, "end": end},
+                  "text": insert,
+                }));
+              }
+
+              let version =
+                model.get(&uri).map_or(0, |(_, version)| version + 1);
+
+              let request = jsonrpc::Request::build("textDocument/didChange")
+                .params(json!({
+                  "textDocument": {"uri": uri, "version": version},
+                  "contentChanges": changes,
+                }))
+                .finish();
+
+              if model.contains_key(&uri) {
+                model.insert(uri, (text, version));
+              }
+
+              request
+            }
+            _ => {
+              let document = json!({"uri": uri});
+
+              let position = position(&tc, &text);
+
+              let (method, params) = match draw(&tc, 11) {
+                0 => (
+                  "textDocument/completion",
+                  json!({"textDocument": document, "position": position}),
+                ),
+                1 => (
+                  "textDocument/definition",
+                  json!({"textDocument": document, "position": position}),
+                ),
+                2 => (
+                  "textDocument/documentHighlight",
+                  json!({"textDocument": document, "position": position}),
+                ),
+                3 => (
+                  "textDocument/documentSymbol",
+                  json!({"textDocument": document}),
+                ),
+                4 => (
+                  "textDocument/foldingRange",
+                  json!({"textDocument": document}),
+                ),
+                5 => (
+                  "textDocument/formatting",
+                  json!({
+                    "textDocument": document,
+                    "options": {"tabSize": 2, "insertSpaces": true},
+                  }),
+                ),
+                6 => (
+                  "textDocument/hover",
+                  json!({"textDocument": document, "position": position}),
+                ),
+                7 => (
+                  "textDocument/prepareRename",
+                  json!({"textDocument": document, "position": position}),
+                ),
+                8 => (
+                  "textDocument/references",
+                  json!({
+                    "textDocument": document,
+                    "position": position,
+                    "context": {"includeDeclaration": true},
+                  }),
+                ),
+                9 => (
+                  "textDocument/rename",
+                  json!({
+                    "textDocument": document,
+                    "position": position,
+                    "newName": "foo",
+                  }),
+                ),
+                10 => (
+                  "textDocument/selectionRange",
+                  json!({"textDocument": document, "positions": [position]}),
+                ),
+                _ => (
+                  "textDocument/semanticTokens/full",
+                  json!({"textDocument": document}),
+                ),
+              };
+
+              jsonrpc::Request::build(method)
+                .params(params)
+                .id(i64::try_from(id).unwrap())
+                .finish()
+            }
+          };
+
+          let response =
+            call(&mut service, &mut socket, &mut published, request).await;
+
+          assert!(response.is_none_or(|response| response.is_ok()));
+
+          let workspace = service.get_ref().inner().workspace.read().unwrap();
+
+          let documents = model
+            .iter()
+            .map(|(uri, (text, _))| (uri, Document::new(&language, text)))
+            .collect::<Vec<(&lsp_types::Url, Document)>>();
+
+          let exports = Exports::new(
+            &language,
+            documents.iter().map(|(uri, document)| (*uri, document)),
+          );
+
+          for (uri, document) in &documents {
+            let entry = workspace.entry(uri).unwrap();
+
+            assert_eq!(entry.version, model[*uri].1);
+
+            assert_eq!(entry.document.parse, document.parse);
+
+            let diagnostics =
+              document.diagnostics(&language, &(), uri, &exports);
+
+            assert_eq!(entry.diagnostics, diagnostics);
+
+            assert_eq!(published.get(*uri), Some(&diagnostics));
+
+            assert_eq!(
+              entry.document.semantic_tokens(
+                &language,
+                uri,
+                workspace.exports()
+              ),
+              document.semantic_tokens(&language, uri, &exports),
+            );
+          }
+
+          for uri in URIS {
+            let uri = uri.parse::<lsp_types::Url>().unwrap();
+
+            if !model.contains_key(&uri) {
+              assert!(workspace.entry(&uri).is_none());
+              assert!(published.get(&uri).is_none_or(Vec::is_empty));
+            }
+          }
+        }
+      });
   }
 
   #[tokio::test]
