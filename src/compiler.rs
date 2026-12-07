@@ -156,13 +156,13 @@ impl<'a, 'src> Compiler<'a, 'src> {
 
   fn highlights(&self) -> Highlights {
     let literals = self.patterns.iter().filter_map(|(kind, pattern)| {
-      let Pattern::Literal(text) = pattern else {
+      let Pattern::Literal(_) = pattern else {
         return None;
       };
 
       Some((
         *kind,
-        if text.chars().all(|c| c.is_alphanumeric() || c == '_') {
+        if pattern.keyword().is_some() {
           "keyword"
         } else {
           "operator"
