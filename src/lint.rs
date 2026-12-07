@@ -1,0 +1,44 @@
+use super::*;
+
+macro_rules! define_lint {
+  (
+    $name:ident {
+      severity: $severity:ident
+      $(,)?
+    }
+  ) => {
+    struct $name;
+
+    impl Lint for $name {
+      fn run(&self, context: &Context) -> Vec<Diagnostic> {
+        Self::run(context)
+      }
+
+      fn severity(&self) -> Severity {
+        Severity::$severity
+      }
+    }
+
+    inventory::submit!(&$name as &dyn Lint);
+  };
+}
+
+inventory::collect!(&'static dyn Lint);
+
+mod ambiguous_alternatives;
+mod ambiguous_repetition;
+mod duplicate_definition;
+mod inconsistent_label_fields;
+mod invalid_precedence;
+mod left_recursion;
+mod nullable_repetition;
+mod undefined_kind;
+mod undefined_name;
+mod unknown_annotation;
+mod unused_rule;
+
+pub(crate) trait Lint: Sync {
+  fn run(&self, context: &Context) -> Vec<Diagnostic>;
+
+  fn severity(&self) -> Severity;
+}

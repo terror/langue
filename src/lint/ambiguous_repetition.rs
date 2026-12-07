@@ -1,0 +1,90 @@
+use super::*;
+
+define_lint! {
+  AmbiguousRepetitionLint {
+    severity: Error,
+  }
+}
+
+impl AmbiguousRepetitionLint {
+  fn run(context: &Context) -> Vec<Diagnostic> {
+    let lookahead = context.lookahead();
+
+    let mut diagnostics = Vec::new();
+
+    for rule in &context.grammar().rules {
+      if !context.well_formed(rule) {
+        continue;
+      }
+
+      let continuation = lookahead.continuation(rule);
+
+      for alternative in &rule.alternatives {
+        lookahead.walk(
+          &alternative.expression,
+          &continuation,
+          &mut |expression, continuation| {
+            let Expression::Repetition {
+              expression: inner,
+              operator,
+            } = expression
+            else {
+              return;
+            };
+
+            let repeat = if operator.kind == TokenKind::Question {
+              continuation.clone()
+            } else {
+              Lookahead::concat(&lookahead.first(expression), continuation)
+            };
+
+            let matching = Lookahead::concat(&lookahead.first(inner), &repeat);
+
+            if let Some(example) = Lookahead::overlap(&matching, continuation) {
+              diagnostics.push(Diagnostic::new(
+                format!(
+                  "ambiguous `{}`: matching and skipping can both begin with `{}`",
+                  operator.text,
+                  example.join(" "),
+                ),
+                expression.range(),
+              ));
+            }
+          },
+        );
+      }
+    }
+
+    diagnostics
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn optional() {
+    AnalyzerTest::new("grammar foo; Bar = ('baz'?)? 'qux' 'quux';")
+      .error(
+        "ambiguous `?`: matching and skipping can both begin with `'qux' 'quux'`",
+        20..28,
+      )
+      .run();
+  }
+
+  #[test]
+  fn star() {
+    AnalyzerTest::new("grammar foo; Bar = ('baz' 'qux')* 'baz' 'qux';")
+      .error(
+        "ambiguous `*`: matching and skipping can both begin with `'baz' 'qux'`",
+        20..33,
+      )
+      .run();
+  }
+
+  #[test]
+  fn distinguished_by_second_token() {
+    AnalyzerTest::new("grammar foo; Bar = 'baz'* 'baz' 'qux';").run();
+  }
+}

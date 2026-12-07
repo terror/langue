@@ -2,9 +2,11 @@ use {
   alternative::Alternative,
   analyzer::Analyzer,
   annotation::Annotation,
+  context::Context,
   expression::Expression,
   grammar::Grammar,
   lexer::Lexer,
+  lint::Lint,
   lookahead::{Lookahead, Sequences},
   parser::Parser,
   regex_syntax::{ast, hir},
@@ -21,18 +23,22 @@ use {
 };
 
 #[cfg(test)]
-use tree::Tree;
+use {analyzer_test::AnalyzerTest, tree::Tree};
 
 pub use {check::check, diagnostic::Diagnostic, severity::Severity};
 
 mod alternative;
 mod analyzer;
+#[cfg(test)]
+mod analyzer_test;
 mod annotation;
 mod check;
+mod context;
 mod diagnostic;
 mod expression;
 mod grammar;
 mod lexer;
+mod lint;
 mod lookahead;
 mod parser;
 mod rule;

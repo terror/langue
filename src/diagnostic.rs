@@ -8,22 +8,11 @@ pub struct Diagnostic {
 }
 
 impl Diagnostic {
-  pub(crate) fn error(message: impl Into<String>, range: Range<usize>) -> Self {
+  pub(crate) fn new(message: impl Into<String>, range: Range<usize>) -> Self {
     Self {
       message: message.into(),
       range,
       severity: Severity::Error,
-    }
-  }
-
-  pub(crate) fn warning(
-    message: impl Into<String>,
-    range: Range<usize>,
-  ) -> Self {
-    Self {
-      message: message.into(),
-      range,
-      severity: Severity::Warning,
     }
   }
 }

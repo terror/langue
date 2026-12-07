@@ -205,7 +205,7 @@ impl<'src> Parser<'src> {
       None => ("end of file".into(), self.end..self.end),
     };
 
-    self.diagnostics.push(Diagnostic::error(
+    self.diagnostics.push(Diagnostic::new(
       format!("expected {expected}, found {found}"),
       range,
     ));
@@ -416,7 +416,7 @@ impl<'src> Parser<'src> {
     if let Some((message, span)) = error {
       let offset = regex.offset + 1;
 
-      self.diagnostics.push(Diagnostic::error(
+      self.diagnostics.push(Diagnostic::new(
         format!("invalid regex: {message}"),
         offset + span.start.offset..offset + span.end.offset,
       ));
@@ -449,7 +449,7 @@ mod tests {
     } => {
       #[test]
       fn $name() {
-        error($text, &[$(Diagnostic::error($message, $range)),*]);
+        error($text, &[$(Diagnostic::new($message, $range)),*]);
       }
     };
   }
