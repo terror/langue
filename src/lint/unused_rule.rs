@@ -8,9 +8,11 @@ define_lint! {
 
 impl UnusedRuleLint {
   fn run(context: &Context) -> Vec<Diagnostic> {
-    let rules = &context.grammar().rules;
+    let grammar = context.grammar();
 
-    let Some(entry) = rules.first() else {
+    let rules = &grammar.rules;
+
+    let Some(entry) = grammar.entry() else {
       return Vec::new();
     };
 
@@ -49,6 +51,13 @@ impl UnusedRuleLint {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn entry() {
+    AnalyzerTest::new("grammar foo; Bar = 'baz'; Qux @entry = 'quux';")
+      .warning("unused rule `Bar`", 13..16)
+      .run();
+  }
 
   #[test]
   fn reachable() {
