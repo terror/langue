@@ -10,11 +10,13 @@ use {
     branch::Branch,
     compiler::Compiler,
     context::Context,
+    declaration::Declaration,
     definition::Definition,
     directive::Directive,
     document::Document,
     expression::Expression,
     fixity::Fixity,
+    generator::Generator,
     grammar::Grammar,
     highlights::Highlights,
     index::Index,
@@ -71,6 +73,7 @@ pub use self::{
   checker::Checker,
   diagnostic::Diagnostic,
   display_tree::DisplayTree,
+  generate::generate,
   hooks::Hooks,
   label::Label,
   language::Language,
@@ -96,6 +99,7 @@ mod check;
 mod checker;
 mod compiler;
 mod context;
+mod declaration;
 mod definition;
 mod diagnostic;
 mod directive;
@@ -103,6 +107,8 @@ mod display_tree;
 mod document;
 mod expression;
 mod fixity;
+mod generate;
+mod generator;
 mod grammar;
 mod highlights;
 mod hooks;
