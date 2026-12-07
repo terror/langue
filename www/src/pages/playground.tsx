@@ -16,6 +16,7 @@ import {
 } from '@/lib/share';
 import { find, nodeAt } from '@/lib/tree';
 import type { Diagnostic } from '@/lib/types';
+import { useCopied } from '@/lib/use-copied';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { use, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -52,17 +53,14 @@ const initial = Promise.all([ready, decode(location.hash.slice(1))]).then(
 );
 
 const ShareButton = ({ state }: { state: State }) => {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopied();
 
   const share = async () => {
     const hash = await encode(state);
 
     history.replaceState(null, '', `#${hash}`);
 
-    await navigator.clipboard.writeText(location.href);
-
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1600);
+    await copy(location.href);
   };
 
   return (
