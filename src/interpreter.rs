@@ -65,17 +65,14 @@ impl<'a> Interpreter<'a> {
       return;
     }
 
-    let (found, range) = match self.peek() {
-      Some(lexeme) => (
-        format!("`{}`", &self.text[lexeme.range.clone()]),
-        lexeme.range.clone(),
-      ),
-      None => ("end of file".into(), self.text.len()..self.text.len()),
+    let found = match self.peek() {
+      Some(lexeme) => format!("`{}`", &self.text[lexeme.range.clone()]),
+      None => "end of file".into(),
     };
 
     self.errors.push(Diagnostic::new(
       format!("expected {expected}, found {found}"),
-      range,
+      self.found(),
     ));
   }
 
@@ -112,6 +109,11 @@ impl<'a> Interpreter<'a> {
       [expected] => expected.clone(),
       expected => format!("one of {}", expected.join(", ")),
     }
+  }
+
+  fn found(&self) -> Range<usize> {
+    let end = self.text.len();
+    self.peek().map_or(end..end, |lexeme| lexeme.range.clone())
   }
 
   fn node(&mut self, kind: Option<SyntaxKind>, f: impl FnOnce(&mut Self)) {
@@ -158,17 +160,7 @@ impl<'a> Interpreter<'a> {
 
     if interpreter.peek().is_some() {
       interpreter.error("end of file");
-
-      interpreter.builder.start_node(SyntaxKind::ERROR.into());
-
-      while let Some(lexeme) =
-        interpreter.lexemes.get(interpreter.position).cloned()
-      {
-        interpreter.token(&lexeme);
-        interpreter.position += 1;
-      }
-
-      interpreter.builder.finish_node();
+      interpreter.rest();
     }
 
     interpreter.builder.finish_node();
@@ -270,6 +262,17 @@ impl<'a> Interpreter<'a> {
     first.is_none() || self.recovery.iter().any(|follow| follow.begins(first))
   }
 
+  fn rest(&mut self) {
+    self.builder.start_node(SyntaxKind::ERROR.into());
+
+    while let Some(lexeme) = self.lexemes.get(self.position).cloned() {
+      self.token(&lexeme);
+      self.position += 1;
+    }
+
+    self.builder.finish_node();
+  }
+
   fn rule(&mut self, index: usize) {
     if self.aborted {
       return;
@@ -278,24 +281,14 @@ impl<'a> Interpreter<'a> {
     if self.recovery.len() == MAX_DEPTH {
       self.trivia();
 
-      let end = self.text.len();
-
-      let range = self.peek().map_or(end..end, |lexeme| lexeme.range.clone());
-
-      self
-        .errors
-        .push(Diagnostic::new("maximum nesting depth exceeded", range));
+      self.errors.push(Diagnostic::new(
+        "maximum nesting depth exceeded",
+        self.found(),
+      ));
 
       self.aborted = true;
 
-      self.builder.start_node(SyntaxKind::ERROR.into());
-
-      while let Some(lexeme) = self.lexemes.get(self.position).cloned() {
-        self.token(&lexeme);
-        self.position += 1;
-      }
-
-      self.builder.finish_node();
+      self.rest();
 
       return;
     }
@@ -379,11 +372,9 @@ impl<'a> Interpreter<'a> {
       Term::Token(kind) => {
         self.expect([*kind]);
 
-        let first = self.nth(0);
-
-        if first == Some(*kind)
-          || first.and_then(|first| self.language.contextual(first))
-            == Some(*kind)
+        if self
+          .nth(0)
+          .is_some_and(|first| self.language.accepts(first, *kind))
         {
           self.advance(Some(*kind));
         } else {
