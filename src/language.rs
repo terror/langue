@@ -2,14 +2,105 @@ use super::*;
 
 #[derive(Debug)]
 pub struct Language {
+  pub(crate) entry: Option<usize>,
+  kinds: HashMap<String, SyntaxKind>,
   names: Vec<String>,
   patterns: Vec<(SyntaxKind, Pattern)>,
+  pub(crate) productions: Vec<Production>,
   trivia: HashSet<SyntaxKind>,
 }
 
 impl Language {
+  fn branch(
+    &self,
+    expression: &Expression,
+    continuation: &Sequences,
+    lookahead: &Lookahead,
+    rules: &HashMap<&str, usize>,
+  ) -> Branch {
+    Branch {
+      expression: self.compile(expression, continuation, lookahead, rules),
+      prefixes: self.prefixes(&Lookahead::concat(
+        &lookahead.first(expression),
+        continuation,
+      )),
+    }
+  }
+
+  fn compile(
+    &self,
+    expression: &Expression,
+    continuation: &Sequences,
+    lookahead: &Lookahead,
+    rules: &HashMap<&str, usize>,
+  ) -> Expr {
+    match expression {
+      Expression::Annotated { expression, .. }
+      | Expression::Field { expression, .. } => {
+        self.compile(expression, continuation, lookahead, rules)
+      }
+      Expression::Atom(token) => match rules.get(token.text) {
+        Some(&index) if token.kind == TokenKind::Ident => Expr::Rule(index),
+        _ => Expr::Token(self.kinds[token.text]),
+      },
+      Expression::Choice(expressions) => Expr::Choice(
+        expressions
+          .iter()
+          .map(|expression| {
+            self.branch(expression, continuation, lookahead, rules)
+          })
+          .collect(),
+      ),
+      Expression::Repetition {
+        expression: inner,
+        operator,
+      } => {
+        let repeat = if operator.kind == TokenKind::Question {
+          continuation.clone()
+        } else {
+          Lookahead::concat(&lookahead.first(expression), continuation)
+        };
+
+        Expr::Repetition {
+          enter: self
+            .prefixes(&Lookahead::concat(&lookahead.first(inner), &repeat)),
+          exit: self.prefixes(continuation),
+          expression: Box::new(self.compile(inner, &repeat, lookahead, rules)),
+          operator: operator.kind,
+        }
+      }
+      Expression::Sequence(expressions) => {
+        let mut continuations = Vec::new();
+
+        let mut continuation = continuation.clone();
+
+        for expression in expressions.iter().rev() {
+          let next =
+            Lookahead::concat(&lookahead.first(expression), &continuation);
+          continuations.push(continuation);
+          continuation = next;
+        }
+
+        Expr::Sequence(
+          expressions
+            .iter()
+            .zip(continuations.iter().rev())
+            .map(|(expression, continuation)| {
+              self.compile(expression, continuation, lookahead, rules)
+            })
+            .collect(),
+        )
+      }
+    }
+  }
+
   fn kind(&mut self, name: &str) -> SyntaxKind {
+    if let Some(kind) = self.kinds.get(name) {
+      return *kind;
+    }
+
     let kind = SyntaxKind(u16::try_from(self.names.len()).unwrap_or(u16::MAX));
+    self.kinds.insert(name.into(), kind);
     self.names.push(name.into());
     kind
   }
@@ -54,8 +145,83 @@ impl Language {
   }
 
   #[must_use]
+  pub fn parse(&self, text: &str) -> Parse {
+    Interpreter::parse(self, text)
+  }
+
+  fn prefixes(&self, sequences: &Sequences) -> Prefixes {
+    Prefixes(
+      sequences
+        .iter()
+        .map(|sequence| {
+          sequence
+            .iter()
+            .map(|terminal| (*terminal != END).then(|| self.kinds[*terminal]))
+            .collect()
+        })
+        .collect(),
+    )
+  }
+
+  #[must_use]
+  pub fn tree(&self, parse: &Parse) -> String {
+    let mut lines = Vec::new();
+
+    self.write_node(&mut lines, &parse.green, 0, 0);
+
+    lines.extend(parse.errors.iter().map(|error| {
+      format!(
+        "error@{}..{}: {}",
+        error.range.start, error.range.end, error.message
+      )
+    }));
+
+    let mut tree = lines.join("\n");
+    tree.push('\n');
+    tree
+  }
+
+  #[must_use]
   pub fn trivia(&self, kind: SyntaxKind) -> bool {
     self.trivia.contains(&kind)
+  }
+
+  fn write_node(
+    &self,
+    lines: &mut Vec<String>,
+    node: &GreenNodeData,
+    offset: usize,
+    depth: usize,
+  ) {
+    lines.push(format!(
+      "{:indent$}{}@{}..{}",
+      "",
+      self.name(SyntaxKind(node.kind().0)),
+      offset,
+      offset + usize::from(node.text_len()),
+      indent = depth * 2,
+    ));
+
+    let mut offset = offset;
+
+    for child in node.children() {
+      match child {
+        NodeOrToken::Node(node) => {
+          self.write_node(lines, node, offset, depth + 1);
+        }
+        NodeOrToken::Token(token) => lines.push(format!(
+          "{:indent$}{}@{}..{} {:?}",
+          "",
+          self.name(SyntaxKind(token.kind().0)),
+          offset,
+          offset + usize::from(token.text_len()),
+          token.text(),
+          indent = (depth + 1) * 2,
+        )),
+      }
+
+      offset += usize::from(child.text_len());
+    }
   }
 }
 
@@ -75,8 +241,11 @@ impl FromStr for Language {
     }
 
     let mut language = Self {
+      entry: None,
+      kinds: HashMap::new(),
       names: vec!["ROOT".into(), "ERROR".into(), "ERROR_TOKEN".into()],
       patterns: Vec::new(),
+      productions: Vec::new(),
       trivia: HashSet::new(),
     };
 
@@ -124,13 +293,70 @@ impl FromStr for Language {
       language.patterns.push((kind, Pattern::Regex(regex)));
     }
 
+    let rules = grammar
+      .rules
+      .iter()
+      .enumerate()
+      .map(|(index, rule)| (rule.name.text, index))
+      .collect::<HashMap<&str, usize>>();
+
+    for rule in &grammar.rules {
+      language.kind(rule.name.text);
+
+      for label in rule
+        .alternatives
+        .iter()
+        .filter_map(|alternative| alternative.label)
+      {
+        language.kind(label.text);
+      }
+    }
+
+    let lookahead = Lookahead::new(&grammar);
+
+    let productions = grammar
+      .rules
+      .iter()
+      .map(|rule| {
+        let continuation = lookahead.continuation(rule);
+
+        let kind = language.kinds[rule.name.text];
+
+        Production {
+          branches: rule
+            .alternatives
+            .iter()
+            .filter(|alternative| alternative.annotations.is_empty())
+            .map(|alternative| {
+              (
+                alternative
+                  .label
+                  .map_or(kind, |label| language.kinds[label.text]),
+                language.branch(
+                  &alternative.expression,
+                  &continuation,
+                  &lookahead,
+                  &rules,
+                ),
+              )
+            })
+            .collect(),
+          kind,
+        }
+      })
+      .collect();
+
+    language.productions = productions;
+
+    language.entry = grammar.entry().map(|rule| rules[rule.name.text]);
+
     Ok(language)
   }
 }
 
 #[cfg(test)]
 mod tests {
-  use {super::*, pretty_assertions::assert_eq};
+  use {super::*, indoc::indoc, pretty_assertions::assert_eq};
 
   #[test]
   fn invalid() {
@@ -183,5 +409,70 @@ mod tests {
     case("a b", &["bar@0..1", "quux~@1..2", "bar@2..3"]);
     case("'", &[r"'\''@0..1"]);
     case("é", &["ERROR_TOKEN@0..2"]);
+  }
+
+  #[test]
+  fn parse() {
+    #[track_caller]
+    fn case(text: &str, expected: &str) {
+      let language = r"
+        grammar foo;
+        token bar = /[a-z]+/;
+        trivia space = /\s+/;
+        Baz = Qux*;
+        Qux = Corge: '(' bar ')' | Grault: bar;
+      "
+      .parse::<Language>()
+      .unwrap();
+
+      assert_eq!(language.tree(&language.parse(text)), expected);
+    }
+
+    case(
+      "( a ) b",
+      indoc! {r#"
+        ROOT@0..7
+          Baz@0..7
+            Corge@0..5
+              '('@0..1 "("
+              space@1..2 " "
+              bar@2..3 "a"
+              space@3..4 " "
+              ')'@4..5 ")"
+            space@5..6 " "
+            Grault@6..7
+              bar@6..7 "b"
+      "#},
+    );
+
+    case(
+      "( a b",
+      indoc! {r#"
+        ROOT@0..5
+          Baz@0..5
+            Corge@0..3
+              '('@0..1 "("
+              space@1..2 " "
+              bar@2..3 "a"
+            space@3..4 " "
+            Grault@4..5
+              bar@4..5 "b"
+        error@4..5: expected `')'`, found `b`
+      "#},
+    );
+
+    case(
+      "a )",
+      indoc! {r#"
+        ROOT@0..3
+          Baz@0..1
+            Grault@0..1
+              bar@0..1 "a"
+          space@1..2 " "
+          ERROR@2..3
+            ')'@2..3 ")"
+        error@2..3: expected end of file, found `)`
+      "#},
+    );
   }
 }

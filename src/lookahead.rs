@@ -2,7 +2,7 @@ use super::*;
 
 pub(crate) type Sequences<'src> = BTreeSet<Vec<&'src str>>;
 
-const END: &str = "end of file";
+pub(crate) const END: &str = "end of file";
 
 pub(crate) struct Lookahead<'src> {
   first: HashMap<&'src str, Sequences<'src>>,

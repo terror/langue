@@ -2,16 +2,22 @@ use {
   alternative::Alternative,
   analyzer::Analyzer,
   annotation::Annotation,
+  branch::Branch,
   context::Context,
+  expr::Expr,
   expression::Expression,
   grammar::Grammar,
+  interpreter::Interpreter,
   lexer::Lexer,
   lint::Lint,
-  lookahead::{Lookahead, Sequences},
+  lookahead::{END, Lookahead, Sequences},
   parser::Parser,
   pattern::Pattern,
+  prefixes::Prefixes,
+  production::Production,
   regex::Regex,
   regex_syntax::{ast, hir},
+  rowan::{GreenNode, GreenNodeBuilder, GreenNodeData, NodeOrToken},
   rule::Rule,
   std::{
     cmp::Reverse,
@@ -31,7 +37,7 @@ use {analyzer_test::AnalyzerTest, tree::Tree};
 
 pub use {
   check::check, diagnostic::Diagnostic, label::Label, language::Language,
-  lexeme::Lexeme, severity::Severity, syntax_kind::SyntaxKind,
+  lexeme::Lexeme, parse::Parse, severity::Severity, syntax_kind::SyntaxKind,
 };
 
 mod alternative;
@@ -39,19 +45,25 @@ mod analyzer;
 #[cfg(test)]
 mod analyzer_test;
 mod annotation;
+mod branch;
 mod check;
 mod context;
 mod diagnostic;
+mod expr;
 mod expression;
 mod grammar;
+mod interpreter;
 mod label;
 mod language;
 mod lexeme;
 mod lexer;
 mod lint;
 mod lookahead;
+mod parse;
 mod parser;
 mod pattern;
+mod prefixes;
+mod production;
 mod rule;
 mod severity;
 mod syntax_kind;
