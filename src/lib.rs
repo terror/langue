@@ -64,7 +64,10 @@ use {
   aho_corasick::AhoCorasick,
   regex::Regex,
   regex_syntax::{ast, hir},
-  rowan::{GreenNode, GreenNodeBuilder, NodeOrToken, TextSize, WalkEvent},
+  rowan::{
+    GreenNode, GreenNodeBuilder, GreenToken, NodeOrToken, TextRange, TextSize,
+    WalkEvent,
+  },
   std::{
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -90,6 +93,7 @@ pub use self::{
   checker::Checker,
   diagnostic::Diagnostic,
   display_tree::DisplayTree,
+  edit::Edit,
   generate::generate,
   hooks::Hooks,
   label::Label,
@@ -128,6 +132,7 @@ mod diagnostic;
 mod directive;
 mod display_tree;
 mod document;
+mod edit;
 mod entry;
 mod expression;
 mod fixity;

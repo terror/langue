@@ -121,7 +121,16 @@ impl Language {
 
   #[must_use]
   pub fn parse(&self, text: &str) -> Parse {
-    Interpreter::parse(self, text)
+    Interpreter::parse(self, text, self.lex(text))
+  }
+
+  #[must_use]
+  pub fn reparse(&self, parse: &Parse, edit: &Edit, text: &str) -> Parse {
+    let lexemes = self.lex(text);
+
+    parse
+      .relex(edit, &lexemes, text)
+      .unwrap_or_else(|| Interpreter::parse(self, text, lexemes))
   }
 
   pub(crate) fn scope(&self, kind: SyntaxKind) -> bool {

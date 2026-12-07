@@ -137,7 +137,11 @@ impl<'a> Interpreter<'a> {
       .map(|lexeme| lexeme.kind)
   }
 
-  pub(crate) fn parse(language: &'a Language, text: &'a str) -> Parse {
+  pub(crate) fn parse(
+    language: &'a Language,
+    text: &'a str,
+    lexemes: Vec<Lexeme>,
+  ) -> Parse {
     let mut interpreter = Self {
       aborted: false,
       bindings: HashMap::new(),
@@ -145,7 +149,7 @@ impl<'a> Interpreter<'a> {
       errors: Vec::new(),
       expected: BTreeSet::new(),
       language,
-      lexemes: language.lex(text),
+      lexemes,
       position: 0,
       recovery: Vec::new(),
       text,
@@ -171,6 +175,7 @@ impl<'a> Interpreter<'a> {
       errors: interpreter.errors,
       expected: interpreter.expected,
       green: interpreter.builder.finish(),
+      lexemes: interpreter.lexemes,
     }
   }
 
