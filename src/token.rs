@@ -23,7 +23,7 @@ impl<'src> Token<'src> {
     Some(Diagnostic::new(message, self.range()))
   }
 
-  pub(crate) fn keyword(self) -> Option<&'src str> {
+  pub(crate) fn ident(self) -> Option<&'src str> {
     (self.kind == TokenKind::Ident).then_some(self.text)
   }
 
