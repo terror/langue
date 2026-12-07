@@ -54,6 +54,7 @@ default = ["cli"]
 cli = ["dep:ariadne", "dep:clap"]
 
 [dev-dependencies]
+criterion = "0.8.2"
 executable-path = "1.0.1"
 futures-util = "0.3.34"
 indoc = "2.0.8"
@@ -61,3 +62,7 @@ pretty_assertions = "1.4.1"
 serde_json = "1.0.157"
 tempfile = "3.27.0"
 tower-test = "0.4.0"
+
+[[bench]]
+name = "parse"
+harness = false
