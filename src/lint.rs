@@ -43,6 +43,7 @@ mod undefined_kind;
 mod undefined_mode;
 mod undefined_name;
 mod unknown_annotation;
+mod unproductive_rule;
 mod unused_rule;
 
 pub(crate) trait Lint: Sync {
