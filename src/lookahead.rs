@@ -80,7 +80,9 @@ impl<'src> Lookahead<'src> {
     }
   }
 
-  pub(crate) fn new(rules: &[Rule<'src>]) -> Self {
+  pub(crate) fn new(grammar: &Grammar<'src>) -> Self {
+    let rules = &grammar.rules;
+
     let mut lookahead = Self {
       first: rules
         .iter()
@@ -110,7 +112,7 @@ impl<'src> Lookahead<'src> {
       }
     }
 
-    if let Some(entry) = rules.first() {
+    if let Some(entry) = grammar.entry() {
       lookahead
         .follow
         .insert(entry.name.text, BTreeSet::from([END]));

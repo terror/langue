@@ -98,7 +98,7 @@ impl<'a, 'src> Context<'a, 'src> {
     Self {
       grammar,
       left_recursive: Self::find_left_recursive(&grammar.rules, &nullable),
-      lookahead: Lookahead::new(&grammar.rules),
+      lookahead: Lookahead::new(grammar),
       nullable,
       symbols,
     }

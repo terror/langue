@@ -35,4 +35,25 @@ impl<'src> Grammar<'src> {
 
     annotations
   }
+
+  pub(crate) fn entries(&self) -> impl Iterator<Item = &Annotation<'src>> {
+    self
+      .rules
+      .iter()
+      .flat_map(|rule| &rule.annotations)
+      .filter(|annotation| annotation.name.text == "entry")
+  }
+
+  pub(crate) fn entry(&self) -> Option<&Rule<'src>> {
+    self
+      .rules
+      .iter()
+      .find(|rule| {
+        rule
+          .annotations
+          .iter()
+          .any(|annotation| annotation.name.text == "entry")
+      })
+      .or_else(|| self.rules.first())
+  }
 }

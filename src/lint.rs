@@ -29,6 +29,7 @@ mod ambiguous_alternatives;
 mod ambiguous_repetition;
 mod annotation_placement;
 mod duplicate_definition;
+mod duplicate_entry;
 mod inconsistent_label_fields;
 mod invalid_annotation_arguments;
 mod invalid_precedence;
