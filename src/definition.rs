@@ -9,3 +9,10 @@ pub(crate) struct Definition {
   pub(crate) scope: usize,
   pub(crate) token: SyntaxKind,
 }
+
+impl Definition {
+  pub(crate) fn visible(&self, language: &Language, offset: usize) -> bool {
+    language.kinds[self.kind].visibility == Visibility::Hoisted
+      || self.node.end <= offset
+  }
+}
