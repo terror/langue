@@ -27,6 +27,7 @@ impl<'src> Annotation<'src> {
       (AnnotationKind::Highlight, [highlight]) => Some(Directive::Highlight {
         name: name(highlight)?,
       }),
+      (AnnotationKind::Inline, []) => Some(Directive::Inline),
       (AnnotationKind::Prec, [precedence, fixity]) => {
         let [precedence] = precedence.as_slice() else {
           return None;

@@ -38,22 +38,19 @@ impl<'a> Interpreter<'a> {
     self.trivia();
 
     if let Some((kind, branch)) = branch {
-      self.builder.start_node((*kind).into());
-      self.term(&branch.term);
+      self.node(*kind, |interpreter| interpreter.term(&branch.term));
     } else {
-      self.builder.start_node(production.kind.into());
+      self.node(production.kind, |interpreter| {
+        let expected = interpreter.expected(
+          production
+            .branches
+            .iter()
+            .map(|(_, branch)| &branch.prefixes),
+        );
 
-      let expected = self.expected(
-        production
-          .branches
-          .iter()
-          .map(|(_, branch)| &branch.prefixes),
-      );
-
-      self.recover(&expected);
+        interpreter.recover(&expected);
+      });
     }
-
-    self.builder.finish_node();
   }
 
   fn choose(&self, options: &[&Prefixes]) -> Option<usize> {
@@ -115,6 +112,18 @@ impl<'a> Interpreter<'a> {
     match expected.as_slice() {
       [expected] => expected.clone(),
       expected => format!("one of {}", expected.join(", ")),
+    }
+  }
+
+  fn node(&mut self, kind: Option<SyntaxKind>, f: impl FnOnce(&mut Self)) {
+    if let Some(kind) = kind {
+      self.builder.start_node(kind.into());
+    }
+
+    f(self);
+
+    if kind.is_some() {
+      self.builder.finish_node();
     }
   }
 
@@ -195,9 +204,7 @@ impl<'a> Interpreter<'a> {
     match self.choose(&options) {
       Some(index) if index < production.branches.len() => {
         let (kind, branch) = &production.branches[index];
-        self.builder.start_node((*kind).into());
-        self.term(&branch.term);
-        self.builder.finish_node();
+        self.node(*kind, |interpreter| interpreter.term(&branch.term));
       }
       Some(index) => {
         let operator = prefix[index - production.branches.len()];
@@ -207,10 +214,10 @@ impl<'a> Interpreter<'a> {
         self.builder.finish_node();
       }
       None => {
-        self.builder.start_node(production.kind.into());
-        let expected = self.expected(options.into_iter());
-        self.recover(&expected);
-        self.builder.finish_node();
+        self.node(production.kind, |interpreter| {
+          let expected = interpreter.expected(options.into_iter());
+          interpreter.recover(&expected);
+        });
       }
     }
 

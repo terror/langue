@@ -152,6 +152,22 @@ mod tests {
   }
 
   #[test]
+  fn inline() {
+    let language = "grammar foo; Bar @inline = Baz; Baz = 'qux';"
+      .parse::<Language>()
+      .unwrap();
+
+    assert_eq!(
+      language.tree(&language.parse("qux")).to_string(),
+      indoc! {r#"
+        ROOT@0..3
+          Baz@0..3
+            'qux'@0..3 "qux"
+      "#},
+    );
+  }
+
+  #[test]
   fn invalid() {
     assert_eq!(
       "grammar foo; Bar = baz;".parse::<Language>().unwrap_err(),

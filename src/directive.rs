@@ -11,6 +11,7 @@ pub(crate) enum Directive<'src> {
   Highlight {
     name: Token<'src>,
   },
+  Inline,
   Prec {
     fixity: Fixity,
     precedence: u32,
