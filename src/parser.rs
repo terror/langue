@@ -225,8 +225,7 @@ impl<'src> Parser<'src> {
   }
 
   fn header(&mut self) -> Option<()> {
-    self
-      .expect_with("`grammar`", |token| token.keyword() == Some("grammar"))?;
+    self.expect_with("`grammar`", |token| token.ident() == Some("grammar"))?;
     self.grammar.name = Some(self.expect(TokenKind::Ident)?);
     self.expect(TokenKind::Semicolon)?;
     Some(())
@@ -240,7 +239,7 @@ impl<'src> Parser<'src> {
   }
 
   fn item(&mut self) -> Option<()> {
-    if self.peek()?.keyword().is_none() {
+    if self.peek()?.ident().is_none() {
       self.error("item");
       return None;
     }
@@ -254,7 +253,7 @@ impl<'src> Parser<'src> {
   }
 
   fn keyword(&self) -> Option<Keyword> {
-    self.peek()?.keyword()?.parse().ok()
+    self.peek()?.ident()?.parse().ok()
   }
 
   fn kind_declaration(&mut self) -> Option<()> {
@@ -266,7 +265,7 @@ impl<'src> Parser<'src> {
     let visibility = self
       .expect_with("`hoisted` or `sequential`", |token| {
         token
-          .keyword()
+          .ident()
           .is_some_and(|keyword| keyword.parse::<Visibility>().is_ok())
       })?
       .text

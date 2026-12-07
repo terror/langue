@@ -6,9 +6,9 @@ pub(crate) struct Interpreter<'a> {
   aborted: bool,
   bindings: HashMap<usize, Binding>,
   builder: GreenNodeBuilder<'static>,
+  completions: BTreeSet<SyntaxKind>,
   depth: usize,
   errors: Vec<Diagnostic>,
-  expected: BTreeSet<SyntaxKind>,
   language: &'a Language,
   lexemes: Vec<Lexeme>,
   position: usize,
@@ -39,7 +39,7 @@ impl<'a> Interpreter<'a> {
   }
 
   fn choose(&mut self, options: &[&Prefixes]) -> Option<usize> {
-    self.expect(
+    self.complete(
       options
         .iter()
         .flat_map(|prefixes| prefixes.firsts())
@@ -69,6 +69,20 @@ impl<'a> Interpreter<'a> {
       })
   }
 
+  fn complete(&mut self, kinds: impl IntoIterator<Item = SyntaxKind>) {
+    let end = self.text.len();
+
+    if !self.aborted
+      && self.nth(0).is_none()
+      && self
+        .errors
+        .last()
+        .is_none_or(|error| error.range.start < end)
+    {
+      self.completions.extend(kinds);
+    }
+  }
+
   fn error(&mut self, expected: &str) {
     if self.aborted {
       return;
@@ -83,20 +97,6 @@ impl<'a> Interpreter<'a> {
       format!("expected {expected}, found {found}"),
       self.found(),
     ));
-  }
-
-  fn expect(&mut self, kinds: impl IntoIterator<Item = SyntaxKind>) {
-    let end = self.text.len();
-
-    if !self.aborted
-      && self.nth(0).is_none()
-      && self
-        .errors
-        .last()
-        .is_none_or(|error| error.range.start < end)
-    {
-      self.expected.extend(kinds);
-    }
   }
 
   fn expected<'b>(
@@ -183,7 +183,7 @@ impl<'a> Interpreter<'a> {
       bindings: HashMap::new(),
       builder: GreenNodeBuilder::new(),
       errors: Vec::new(),
-      expected: BTreeSet::new(),
+      completions: BTreeSet::new(),
       language,
       lexemes,
       position: 0,
@@ -209,7 +209,7 @@ impl<'a> Interpreter<'a> {
     Parse {
       bindings: interpreter.bindings,
       errors: interpreter.errors,
-      expected: interpreter.expected,
+      completions: interpreter.completions,
       green: interpreter.builder.finish(),
       lexemes: interpreter.lexemes,
     }
@@ -396,7 +396,7 @@ impl<'a> Interpreter<'a> {
         }
       }
       Term::Token(kind) => {
-        self.expect([*kind]);
+        self.complete([*kind]);
 
         if self
           .nth(0)

@@ -3,8 +3,8 @@ use super::*;
 #[derive(Debug, PartialEq)]
 pub struct Parse {
   pub(crate) bindings: HashMap<usize, Binding>,
+  pub(crate) completions: BTreeSet<SyntaxKind>,
   pub errors: Vec<Diagnostic>,
-  pub(crate) expected: BTreeSet<SyntaxKind>,
   pub green: GreenNode,
   pub(crate) lexemes: Vec<Lexeme>,
 }
@@ -77,7 +77,7 @@ impl Parse {
           ..error.clone()
         })
         .collect(),
-      expected: self.expected.clone(),
+      completions: self.completions.clone(),
       green: token.replace_with(GreenToken::new(
         token.kind().into(),
         &text[lexeme.range.start..end],

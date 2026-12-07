@@ -49,7 +49,7 @@ impl Document {
 
     let keywords = language
       .parse(prefix)
-      .expected
+      .completions
       .into_iter()
       .filter_map(|kind| language.keyword(kind))
       .map(|keyword| lsp_types::CompletionItem {
