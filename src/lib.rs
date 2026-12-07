@@ -86,8 +86,8 @@ use {
 #[cfg(feature = "server")]
 use {
   self::{
-    document::Document, entry::Entry, exports::Exports, rope_ext::RopeExt,
-    source::Source, symbol::Symbol, workspace::Workspace,
+    document::Document, entry::Entry, exports::Exports, outline::Outline,
+    rope_ext::RopeExt, source::Source, symbol::Symbol, workspace::Workspace,
   },
   ropey::Rope,
   std::sync::{
@@ -184,6 +184,8 @@ mod lint;
 mod lookahead;
 mod modes;
 mod operator;
+#[cfg(feature = "server")]
+mod outline;
 mod parse;
 mod parser;
 mod pattern;
