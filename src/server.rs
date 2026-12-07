@@ -284,8 +284,16 @@ impl LanguageServer for Server {
 
   async fn initialize(
     &self,
-    _params: lsp_types::InitializeParams,
+    params: lsp_types::InitializeParams,
   ) -> jsonrpc::Result<lsp_types::InitializeResult> {
+    self.workspace.write().unwrap().add_folders(
+      params
+        .workspace_folders
+        .into_iter()
+        .flatten()
+        .filter_map(|folder| folder.uri.to_file_path().ok()),
+    );
+
     Ok(lsp_types::InitializeResult {
       capabilities: Self::capabilities(&self.language),
       server_info: Some(lsp_types::ServerInfo {
@@ -484,10 +492,20 @@ mod tests {
     }
 
     fn initialize(self) -> Self {
+      self.initialize_folders(Vec::new())
+    }
+
+    fn initialize_folders(
+      self,
+      folders: Vec<lsp_types::WorkspaceFolder>,
+    ) -> Self {
       let capabilities = self.capabilities.clone();
 
       self.request::<request::Initialize>(
-        lsp_types::InitializeParams::default(),
+        lsp_types::InitializeParams {
+          workspace_folders: Some(folders),
+          ..lsp_types::InitializeParams::default()
+        },
         lsp_types::InitializeResult {
           capabilities,
           server_info: Some(lsp_types::ServerInfo {
@@ -765,6 +783,45 @@ mod tests {
           ..lsp_types::Diagnostic::default()
         }],
       )
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
+  async fn exports_scan() {
+    let dir = tempfile::tempdir().unwrap();
+
+    fs::write(dir.path().join("foo.baz"), "def a").unwrap();
+
+    let foo =
+      lsp_types::Url::from_file_path(dir.path().join("foo.baz")).unwrap();
+
+    let bar =
+      lsp_types::Url::from_file_path(dir.path().join("bar.baz")).unwrap();
+
+    Test::new(&NAMES.replace("hoisted", "hoisted @export"))
+      .initialize_folders(vec![lsp_types::WorkspaceFolder {
+        name: "foo".into(),
+        uri: lsp_types::Url::from_file_path(dir.path()).unwrap(),
+      }])
+      .open_at(bar.clone(), "use a")
+      .diagnostics_at(bar.clone(), Some(1), Vec::new())
+      .open_at(foo.clone(), "def b")
+      .diagnostics_at(foo.clone(), Some(1), Vec::new())
+      .diagnostics_at(
+        bar.clone(),
+        Some(1),
+        vec![lsp_types::Diagnostic {
+          message: "undefined bar `a`".into(),
+          range: Test::range(4, 5),
+          severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+          source: Some("langue".into()),
+          ..lsp_types::Diagnostic::default()
+        }],
+      )
+      .close_at(foo.clone())
+      .diagnostics_at(foo, None, Vec::new())
+      .diagnostics_at(bar, Some(1), Vec::new())
       .run()
       .await;
   }
