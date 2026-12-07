@@ -87,7 +87,7 @@ use {
 use {
   self::{
     document::Document, entry::Entry, exports::Exports, rope_ext::RopeExt,
-    symbol::Symbol, workspace::Workspace,
+    source::Source, symbol::Symbol, workspace::Workspace,
   },
   ropey::Rope,
   std::sync::{
@@ -202,6 +202,8 @@ mod sequence;
 #[cfg(feature = "server")]
 mod server;
 mod severity;
+#[cfg(feature = "server")]
+mod source;
 #[cfg(feature = "server")]
 mod symbol;
 mod syntax;
