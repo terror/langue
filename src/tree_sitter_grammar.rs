@@ -1,12 +1,10 @@
 use super::*;
 
 pub(crate) struct TreeSitterGrammar<'a, 'src> {
-  grammar: &'a Grammar<'src>,
-  nullable: HashSet<&'src str>,
-  rules: HashMap<&'src str, &'a Rule<'src>>,
+  pub(crate) context: &'a Context<'a, 'src>,
 }
 
-impl<'a, 'src> TreeSitterGrammar<'a, 'src> {
+impl<'src> TreeSitterGrammar<'_, 'src> {
   fn alternative(&self, alternative: &Alternative<'src>) -> Option<String> {
     let expression = self.nonempty(&alternative.expression)?;
 
@@ -48,7 +46,7 @@ impl<'a, 'src> TreeSitterGrammar<'a, 'src> {
   }
 
   fn conflicts(&self) -> Vec<String> {
-    let lookahead = Lookahead::new(self.grammar);
+    let lookahead = self.context.lookahead();
 
     let firsts = |sequences: &Sequences<'src>| {
       sequences
@@ -59,7 +57,7 @@ impl<'a, 'src> TreeSitterGrammar<'a, 'src> {
 
     let mut conflicts = Vec::new();
 
-    for rule in &self.grammar.rules {
+    for rule in &self.context.grammar().rules {
       let continuation = lookahead.continuation(rule);
 
       for alternative in &rule.alternatives {
@@ -114,7 +112,9 @@ impl<'a, 'src> TreeSitterGrammar<'a, 'src> {
       Expression::Annotated { expression, .. } => self.expression(expression),
       Expression::Eof(_) => "blank()".into(),
       Expression::Literal(token) => Self::string(&token.unescape()),
-      Expression::Name(token) if self.nullable.contains(token.text) => {
+      Expression::Name(token)
+        if self.context.nullable().contains(token.text) =>
+      {
         format!("optional($.{})", self.reference(token.text))
       }
       Expression::Name(token) => format!("$.{}", self.reference(token.text)),
@@ -133,7 +133,7 @@ impl<'a, 'src> TreeSitterGrammar<'a, 'src> {
         operator,
       } => match self.nonempty(expression) {
         Some(inner) => match operator.kind {
-          TokenKind::Plus if !expression.nullable(&self.nullable) => {
+          TokenKind::Plus if !expression.nullable(self.context.nullable()) => {
             format!("repeat1({inner})")
           }
           TokenKind::Question => format!("optional({inner})"),
@@ -155,36 +155,8 @@ impl<'a, 'src> TreeSitterGrammar<'a, 'src> {
     rule.inline() || rule.labeled()
   }
 
-  pub(crate) fn new(grammar: &'a Grammar<'src>) -> Self {
-    let mut nullable = HashSet::new();
-
-    loop {
-      let before = nullable.len();
-
-      for rule in &grammar.rules {
-        if rule.nullable(&nullable) {
-          nullable.insert(rule.name.text);
-        }
-      }
-
-      if nullable.len() == before {
-        break;
-      }
-    }
-
-    Self {
-      grammar,
-      nullable,
-      rules: grammar
-        .rules
-        .iter()
-        .map(|rule| (rule.name.text, rule))
-        .collect(),
-    }
-  }
-
   fn nonempty(&self, expression: &Expression<'src>) -> Option<String> {
-    if !expression.nullable(&self.nullable) {
+    if !expression.nullable(self.context.nullable()) {
       return Some(self.expression(expression));
     }
 
@@ -239,7 +211,7 @@ impl<'a, 'src> TreeSitterGrammar<'a, 'src> {
   }
 
   fn reference(&self, name: &str) -> String {
-    match self.rules.get(name) {
+    match self.context.rule(name) {
       Some(rule) if Self::hidden(rule) => format!("_{name}"),
       _ => name.into(),
     }
@@ -279,7 +251,7 @@ impl<'a, 'src> TreeSitterGrammar<'a, 'src> {
 
 impl Display for TreeSitterGrammar<'_, '_> {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-    let grammar = self.grammar;
+    let grammar = self.context.grammar();
 
     writeln!(f, "module.exports = grammar({{")?;
 
@@ -325,7 +297,7 @@ impl Display for TreeSitterGrammar<'_, '_> {
       writeln!(
         f,
         "    source_file: $ => {},",
-        if self.nullable.contains(entry.name.text) {
+        if self.context.nullable().contains(entry.name.text) {
           format!("optional($.{})", self.reference(entry.name.text))
         } else {
           format!("$.{}", self.reference(entry.name.text))
