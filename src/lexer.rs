@@ -105,87 +105,173 @@ impl<'src> Iterator for Lexer<'src> {
 mod tests {
   use {super::*, pretty_assertions::assert_eq};
 
-  #[test]
-  fn lex() {
-    #[track_caller]
-    fn case(source: &str, expected: &[(TokenKind, &str)]) {
-      let mut offset = 0;
+  macro_rules! test {
+    {
+      name: $name:ident,
+      text: $text:expr,
+      tokens: ($($kind:ident $(: $lexeme:literal)?),* $(,)?) $(,)?
+    } => {
+      #[test]
+      fn $name() {
+        test($text, &[$((kind!($kind), lexeme!($kind $(, $lexeme)?)),)*]);
+      }
+    };
+  }
 
-      let expected = expected
-        .iter()
-        .map(|&(kind, text)| {
-          let token = Token { kind, offset, text };
-          offset += text.len();
-          token
-        })
-        .collect::<Vec<Token>>();
+  macro_rules! kind {
+    (Literal) => {
+      TokenKind::Literal { terminated: true }
+    };
+    (Regex) => {
+      TokenKind::Regex { terminated: true }
+    };
+    (UnterminatedLiteral) => {
+      TokenKind::Literal { terminated: false }
+    };
+    (UnterminatedRegex) => {
+      TokenKind::Regex { terminated: false }
+    };
+    ($kind:ident) => {
+      TokenKind::$kind
+    };
+  }
 
-      assert_eq!(Lexer::new(source).collect::<Vec<Token>>(), expected);
-    }
+  macro_rules! lexeme {
+    ($kind:ident, $lexeme:literal) => {
+      $lexeme
+    };
+    (At) => {
+      "@"
+    };
+    (Colon) => {
+      ":"
+    };
+    (Comma) => {
+      ","
+    };
+    (Equals) => {
+      "="
+    };
+    (LeftParen) => {
+      "("
+    };
+    (Pipe) => {
+      "|"
+    };
+    (Plus) => {
+      "+"
+    };
+    (Question) => {
+      "?"
+    };
+    (RightParen) => {
+      ")"
+    };
+    (Semicolon) => {
+      ";"
+    };
+    (Star) => {
+      "*"
+    };
+  }
 
-    case("", &[]);
+  #[track_caller]
+  fn test(text: &str, expected: &[(TokenKind, &str)]) {
+    let mut offset = 0;
 
-    case(
-      "@:,=(|+?);*",
-      &[
-        (TokenKind::At, "@"),
-        (TokenKind::Colon, ":"),
-        (TokenKind::Comma, ","),
-        (TokenKind::Equals, "="),
-        (TokenKind::LeftParen, "("),
-        (TokenKind::Pipe, "|"),
-        (TokenKind::Plus, "+"),
-        (TokenKind::Question, "?"),
-        (TokenKind::RightParen, ")"),
-        (TokenKind::Semicolon, ";"),
-        (TokenKind::Star, "*"),
-      ],
-    );
+    let expected = expected
+      .iter()
+      .map(|&(kind, text)| {
+        let token = Token { kind, offset, text };
+        offset += text.len();
+        token
+      })
+      .collect::<Vec<Token>>();
 
-    case("_foo_bar1", &[(TokenKind::Ident, "_foo_bar1")]);
+    assert_eq!(Lexer::new(text).collect::<Vec<Token>>(), expected);
+  }
 
-    case("123", &[(TokenKind::Number, "123")]);
+  test! {
+    name: empty,
+    text: "",
+    tokens: (),
+  }
 
-    case(" \t\n", &[(TokenKind::Whitespace, " \t\n")]);
+  test! {
+    name: punctuation,
+    text: "@:,=(|+?);*",
+    tokens: (
+      At,
+      Colon,
+      Comma,
+      Equals,
+      LeftParen,
+      Pipe,
+      Plus,
+      Question,
+      RightParen,
+      Semicolon,
+      Star,
+    ),
+  }
 
-    case(
-      "// foo\nbar",
-      &[
-        (TokenKind::Comment, "// foo"),
-        (TokenKind::Whitespace, "\n"),
-        (TokenKind::Ident, "bar"),
-      ],
-    );
+  test! {
+    name: ident,
+    text: "_foo_bar1",
+    tokens: (Ident:"_foo_bar1"),
+  }
 
-    case(
-      r"'foo\''",
-      &[(TokenKind::Literal { terminated: true }, r"'foo\''")],
-    );
+  test! {
+    name: number,
+    text: "123",
+    tokens: (Number:"123"),
+  }
 
-    case(
-      "'foo\nbar",
-      &[
-        (TokenKind::Literal { terminated: false }, "'foo"),
-        (TokenKind::Whitespace, "\n"),
-        (TokenKind::Ident, "bar"),
-      ],
-    );
+  test! {
+    name: whitespace,
+    text: " \t\n",
+    tokens: (Whitespace:" \t\n"),
+  }
 
-    case(
-      "'\\\n",
-      &[
-        (TokenKind::Literal { terminated: false }, "'\\"),
-        (TokenKind::Whitespace, "\n"),
-      ],
-    );
+  test! {
+    name: comment,
+    text: "// foo\nbar",
+    tokens: (Comment:"// foo", Whitespace:"\n", Ident:"bar"),
+  }
 
-    case(
-      r"/foo\/bar/",
-      &[(TokenKind::Regex { terminated: true }, r"/foo\/bar/")],
-    );
+  test! {
+    name: literal,
+    text: r"'foo\''",
+    tokens: (Literal:r"'foo\''"),
+  }
 
-    case("/foo", &[(TokenKind::Regex { terminated: false }, "/foo")]);
+  test! {
+    name: literal_unterminated_at_newline,
+    text: "'foo\nbar",
+    tokens: (UnterminatedLiteral:"'foo", Whitespace:"\n", Ident:"bar"),
+  }
 
-    case("$é", &[(TokenKind::Error, "$"), (TokenKind::Error, "é")]);
+  test! {
+    name: literal_unterminated_after_escape,
+    text: "'\\\n",
+    tokens: (UnterminatedLiteral:"'\\", Whitespace:"\n"),
+  }
+
+  test! {
+    name: regex,
+    text: r"/foo\/bar/",
+    tokens: (Regex:r"/foo\/bar/"),
+  }
+
+  test! {
+    name: regex_unterminated,
+    text: "/foo",
+    tokens: (UnterminatedRegex:"/foo"),
+  }
+
+  test! {
+    name: unexpected_characters,
+    text: "$é",
+    tokens: (Error:"$", Error:"é"),
   }
 }

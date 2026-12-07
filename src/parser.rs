@@ -428,159 +428,281 @@ impl<'src> Parser<'src> {
 mod tests {
   use {super::*, indoc::indoc, pretty_assertions::assert_eq};
 
-  #[test]
-  fn parse() {
-    #[track_caller]
-    fn case(source: &str, expected: &[(&str, Range<usize>)]) {
-      assert_eq!(
-        Parser::parse(source).err().unwrap_or_default(),
-        expected
-          .iter()
-          .map(|(message, range)| Diagnostic::error(*message, range.clone()))
-          .collect::<Vec<Diagnostic>>(),
-      );
-    }
+  macro_rules! test {
+    {
+      name: $name:ident,
+      text: $text:expr,
+      tree: $tree:expr $(,)?
+    } => {
+      #[test]
+      fn $name() {
+        test($text, $tree);
+      }
+    };
+  }
 
-    case(
-      indoc! {"
-        // foo
-        grammar bar;
-        kind baz: hoisted;
-        kind qux: sequential;
-        token quux = /corge/;
-        trivia grault = /garply/ @waldo @fred(plugh, 1 | xyzzy);
-        Thud = quux 'corge' Thud;
-        Garply @waldo = fred;
-        Plugh = xyzzy | 'thud' Thud;
-        Xyzzy =
-          | foo
-          | bar;
-        Waldo = (foo | 'bar' (baz)?)* qux+ quux?;
-        Fred = foo:bar @baz(qux) quux:(corge | 'grault')* @garply;
-        Plugh = Foo: bar | Baz: qux:quux @corge;
-      "},
-      &[],
-    );
+  macro_rules! error {
+    {
+      name: $name:ident,
+      text: $text:expr,
+      diagnostics: [$(($message:expr, $range:expr)),* $(,)?] $(,)?
+    } => {
+      #[test]
+      fn $name() {
+        error($text, &[$(Diagnostic::error($message, $range)),*]);
+      }
+    };
+  }
 
-    case("", &[("expected `grammar`, found end of file", 0..0)]);
+  #[track_caller]
+  fn error(text: &str, expected: &[Diagnostic]) {
+    assert_eq!(Parser::parse(text).unwrap_err(), expected);
+  }
 
-    case(
-      "token foo = /bar/;",
-      &[("expected `grammar`, found `token`", 0..5)],
-    );
+  #[track_caller]
+  fn test(text: &str, expected: &str) {
+    assert_eq!(Parser::parse(text).unwrap().tree(), expected);
+  }
 
-    case("grammar ;", &[("expected identifier, found `;`", 8..9)]);
+  test! {
+    name: header,
+    text: "grammar foo;",
+    tree: "(grammar)",
+  }
 
-    case(
-      indoc! {"
-        grammar foo;
-        token bar = /baz/
-        token qux = /quux/;
-      "},
-      &[("expected `;`, found `token`", 31..36)],
-    );
+  test! {
+    name: comment,
+    text: "// foo\ngrammar bar;",
+    tree: "(grammar)",
+  }
 
-    case(
-      "grammar foo; token bar /baz/;",
-      &[("expected `=`, found `/baz/`", 23..28)],
-    );
+  test! {
+    name: kind,
+    text: "grammar foo; kind bar: hoisted; kind baz: sequential;",
+    tree: "(grammar (kind bar) (kind baz))",
+  }
 
-    case(
-      "grammar foo; token bar = baz;",
-      &[("expected regex, found `baz`", 25..28)],
-    );
+  test! {
+    name: token,
+    text: "grammar foo; token bar = /baz/; trivia qux = /quux/;",
+    tree: "(grammar (token bar) (token qux))",
+  }
 
-    case(
-      "grammar foo; token bar = /[baz/;",
-      &[("invalid regex: unclosed character class", 26..27)],
-    );
+  test! {
+    name: token_annotations,
+    text: "grammar foo; token bar = /baz/ @qux @quux(corge, 1 | grault);",
+    tree: "(grammar (token bar @qux @quux(corge, 1 | grault)))",
+  }
 
-    case(
-      r"grammar foo; token bar = /\p{Baz}/;",
-      &[("invalid regex: Unicode property not found", 26..33)],
-    );
+  test! {
+    name: sequence,
+    text: "grammar foo; Bar = baz 'qux' Quux;",
+    tree: "(grammar (rule Bar (baz 'qux' Quux)))",
+  }
 
-    case(
-      "grammar foo; token bar = /baz/ @;",
-      &[("expected identifier, found `;`", 32..33)],
-    );
+  test! {
+    name: rule_annotations,
+    text: "grammar foo; Bar @baz @qux(quux) = corge;",
+    tree: "(grammar (rule Bar @baz @qux(quux) corge))",
+  }
 
-    case(
-      "grammar foo; token bar = /baz/ @qux(;",
-      &[("expected identifier or number, found `;`", 36..37)],
-    );
+  test! {
+    name: alternatives,
+    text: "grammar foo; Bar = baz | 'qux' Quux;",
+    tree: "(grammar (rule Bar (| baz ('qux' Quux))))",
+  }
 
-    case(
-      "grammar foo; token bar = /baz/ @qux(quux;",
-      &[("expected `)`, found `;`", 40..41)],
-    );
+  test! {
+    name: leading_pipe,
+    text: indoc! {"
+      grammar foo;
+      Bar =
+        | baz
+        | qux;
+    "},
+    tree: "(grammar (rule Bar (| baz qux)))",
+  }
 
-    case(
-      "grammar foo; kind bar: baz;",
-      &[("expected `hoisted` or `sequential`, found `baz`", 23..26)],
-    );
+  test! {
+    name: repetitions,
+    text: "grammar foo; Bar = (baz | 'qux' (quux)?)* corge+ grault?;",
+    tree: "(grammar (rule Bar ((* (| baz ('qux' (? quux)))) (+ corge) (? grault))))",
+  }
 
-    case(
-      "grammar foo; Bar = ;",
-      &[("expected identifier, literal, or `(`, found `;`", 19..20)],
-    );
+  test! {
+    name: fields,
+    text: "grammar foo; Bar = baz:qux @quux(corge) grault:(garply | 'waldo')* @fred;",
+    tree: "(grammar (rule Bar (baz:(@quux(corge) qux) grault:(@fred (* (| garply 'waldo'))))))",
+  }
 
-    case(
-      "grammar foo; Bar = baz | ;",
-      &[("expected identifier, literal, or `(`, found `;`", 25..26)],
-    );
+  test! {
+    name: labels,
+    text: "grammar foo; Bar = Baz: qux | Quux: corge:grault;",
+    tree: "(grammar (rule Bar (| Baz:qux Quux:corge:grault)))",
+  }
 
-    case(
-      "grammar foo; Bar = baz: ;",
-      &[("expected identifier, literal, or `(`, found `;`", 24..25)],
-    );
+  test! {
+    name: nested_label_is_field,
+    text: "grammar foo; Bar = (Baz: qux);",
+    tree: "(grammar (rule Bar Baz:qux))",
+  }
 
-    case(
-      "grammar foo; Bar = (baz;",
-      &[("expected `)`, found `;`", 23..24)],
-    );
+  test! {
+    name: precedence,
+    text: "grammar foo; Bar = Baz: Bar '+' Bar @prec(1, left) @qux;",
+    tree: "(grammar (rule Bar Baz:(@prec(1, left) (Bar '+' (@qux Bar)))))",
+  }
 
-    case(
-      indoc! {"
-        grammar foo;
-        Bar = baz
-        Qux = quux;
-      "},
-      &[("expected `;`, found `=`", 27..28)],
-    );
+  error! {
+    name: missing_header,
+    text: "",
+    diagnostics: [("expected `grammar`, found end of file", 0..0)],
+  }
 
-    case(
-      "grammar foo; Bar = 'baz;",
-      &[("unterminated literal", 19..24)],
-    );
+  error! {
+    name: header_not_first,
+    text: "token foo = /bar/;",
+    diagnostics: [("expected `grammar`, found `token`", 0..5)],
+  }
 
-    case(
-      "grammar foo; Bar kind baz: hoisted;",
-      &[("expected `=`, found `kind`", 17..21)],
-    );
+  error! {
+    name: header_missing_name,
+    text: "grammar ;",
+    diagnostics: [("expected identifier, found `;`", 8..9)],
+  }
 
-    case(
-      "grammar foo; Bar baz; token qux = /quux/;",
-      &[("expected `=`, found `baz`", 17..20)],
-    );
+  error! {
+    name: token_missing_semicolon,
+    text: indoc! {"
+      grammar foo;
+      token bar = /baz/
+      token qux = /quux/;
+    "},
+    diagnostics: [("expected `;`, found `token`", 31..36)],
+  }
 
-    case(
-      indoc! {"
-        grammar foo;
-        token bar = /baz;
-        token qux = /quux/;
-      "},
-      &[("unterminated regex", 25..30)],
-    );
+  error! {
+    name: token_missing_equals,
+    text: "grammar foo; token bar /baz/;",
+    diagnostics: [("expected `=`, found `/baz/`", 23..28)],
+  }
 
-    case("grammar foo; $", &[("unexpected character `$`", 13..14)]);
+  error! {
+    name: token_missing_regex,
+    text: "grammar foo; token bar = baz;",
+    diagnostics: [("expected regex, found `baz`", 25..28)],
+  }
 
-    case(
-      "grammar foo; 'bar",
-      &[
-        ("unterminated literal", 13..17),
-        ("expected item, found `'bar`", 13..17),
-      ],
-    );
+  error! {
+    name: invalid_regex,
+    text: "grammar foo; token bar = /[baz/;",
+    diagnostics: [("invalid regex: unclosed character class", 26..27)],
+  }
+
+  error! {
+    name: invalid_regex_translation,
+    text: r"grammar foo; token bar = /\p{Baz}/;",
+    diagnostics: [("invalid regex: Unicode property not found", 26..33)],
+  }
+
+  error! {
+    name: annotation_missing_name,
+    text: "grammar foo; token bar = /baz/ @;",
+    diagnostics: [("expected identifier, found `;`", 32..33)],
+  }
+
+  error! {
+    name: annotation_missing_argument,
+    text: "grammar foo; token bar = /baz/ @qux(;",
+    diagnostics: [("expected identifier or number, found `;`", 36..37)],
+  }
+
+  error! {
+    name: annotation_unclosed,
+    text: "grammar foo; token bar = /baz/ @qux(quux;",
+    diagnostics: [("expected `)`, found `;`", 40..41)],
+  }
+
+  error! {
+    name: kind_invalid_visibility,
+    text: "grammar foo; kind bar: baz;",
+    diagnostics: [("expected `hoisted` or `sequential`, found `baz`", 23..26)],
+  }
+
+  error! {
+    name: rule_empty,
+    text: "grammar foo; Bar = ;",
+    diagnostics: [("expected identifier, literal, or `(`, found `;`", 19..20)],
+  }
+
+  error! {
+    name: alternative_empty,
+    text: "grammar foo; Bar = baz | ;",
+    diagnostics: [("expected identifier, literal, or `(`, found `;`", 25..26)],
+  }
+
+  error! {
+    name: field_missing_atom,
+    text: "grammar foo; Bar = baz: ;",
+    diagnostics: [("expected identifier, literal, or `(`, found `;`", 24..25)],
+  }
+
+  error! {
+    name: group_unclosed,
+    text: "grammar foo; Bar = (baz;",
+    diagnostics: [("expected `)`, found `;`", 23..24)],
+  }
+
+  error! {
+    name: rule_missing_semicolon,
+    text: indoc! {"
+      grammar foo;
+      Bar = baz
+      Qux = quux;
+    "},
+    diagnostics: [("expected `;`, found `=`", 27..28)],
+  }
+
+  error! {
+    name: unterminated_literal,
+    text: "grammar foo; Bar = 'baz;",
+    diagnostics: [("unterminated literal", 19..24)],
+  }
+
+  error! {
+    name: recover_at_kind,
+    text: "grammar foo; Bar kind baz: hoisted;",
+    diagnostics: [("expected `=`, found `kind`", 17..21)],
+  }
+
+  error! {
+    name: recover_at_semicolon,
+    text: "grammar foo; Bar baz; token qux = /quux/;",
+    diagnostics: [("expected `=`, found `baz`", 17..20)],
+  }
+
+  error! {
+    name: unterminated_regex,
+    text: indoc! {"
+      grammar foo;
+      token bar = /baz;
+      token qux = /quux/;
+    "},
+    diagnostics: [("unterminated regex", 25..30)],
+  }
+
+  error! {
+    name: unexpected_character,
+    text: "grammar foo; $",
+    diagnostics: [("unexpected character `$`", 13..14)],
+  }
+
+  error! {
+    name: unterminated_literal_item,
+    text: "grammar foo; 'bar",
+    diagnostics: [
+      ("unterminated literal", 13..17),
+      ("expected item, found `'bar`", 13..17),
+    ],
   }
 }
