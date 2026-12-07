@@ -59,7 +59,7 @@ impl Server {
   async fn update(&self, uri: lsp_types::Url, text: String, version: i32) {
     let document = Document::new(&self.language, text);
 
-    let diagnostics = document.diagnostics();
+    let diagnostics = document.diagnostics(&self.language);
 
     self
       .documents

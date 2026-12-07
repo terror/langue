@@ -13,7 +13,7 @@ impl UndefinedKindLint {
     let kinds = grammar
       .kinds
       .iter()
-      .map(|kind| kind.text)
+      .map(|kind| kind.name.text)
       .collect::<HashSet<&str>>();
 
     grammar
