@@ -20,6 +20,10 @@ impl Language {
     self.contextual.get(kind)
   }
 
+  pub fn format(&self, text: &str) -> Result<String, Vec<Diagnostic>> {
+    Printer::format(self, text)
+  }
+
   pub(crate) fn keyword(&self, kind: SyntaxKind) -> Option<&str> {
     self.patterns.iter().find_map(|(k, pattern)| match pattern {
       Pattern::Literal(text)
