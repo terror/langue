@@ -3,6 +3,7 @@ use super::*;
 pub(crate) struct Parser<'src> {
   diagnostics: Vec<Diagnostic>,
   end: usize,
+  grammar: Grammar<'src>,
   position: usize,
   tokens: Vec<Token<'src>>,
 }
@@ -206,7 +207,7 @@ impl<'src> Parser<'src> {
   fn kind_declaration(&mut self) -> Option<()> {
     self.position += 1;
 
-    self.expect(TokenKind::Ident)?;
+    let name = self.expect(TokenKind::Ident)?;
     self.expect(TokenKind::Colon)?;
 
     self.expect_with("`hoisted` or `sequential`", |token| {
@@ -215,10 +216,14 @@ impl<'src> Parser<'src> {
 
     self.expect(TokenKind::Semicolon)?;
 
+    self.grammar.kinds.push(name);
+
     Some(())
   }
 
-  pub(crate) fn parse(source: &'src str) -> Vec<Diagnostic> {
+  pub(crate) fn parse(
+    source: &'src str,
+  ) -> Result<Grammar<'src>, Vec<Diagnostic>> {
     let tokens = Lexer::new(source).collect::<Vec<Token>>();
 
     let mut parser = Self {
@@ -228,6 +233,7 @@ impl<'src> Parser<'src> {
         .filter_map(Token::diagnostic)
         .collect(),
       end: source.len(),
+      grammar: Grammar::default(),
       position: 0,
       tokens: tokens
         .into_iter()
@@ -242,7 +248,11 @@ impl<'src> Parser<'src> {
 
     parser.file();
 
-    parser.diagnostics
+    if parser.diagnostics.is_empty() {
+      Ok(parser.grammar)
+    } else {
+      Err(parser.diagnostics)
+    }
   }
 
   fn peek(&self) -> Option<Token<'src>> {
@@ -264,12 +274,16 @@ impl<'src> Parser<'src> {
   }
 
   fn rule(&mut self) -> Option<()> {
+    let name = self.peek()?;
+
     self.position += 1;
 
     self.annotations()?;
     self.expect(TokenKind::Equals)?;
     self.choice()?;
     self.expect(TokenKind::Semicolon)?;
+
+    self.grammar.rules.push(name);
 
     Some(())
   }
@@ -287,7 +301,7 @@ impl<'src> Parser<'src> {
   fn token_declaration(&mut self) -> Option<()> {
     self.position += 1;
 
-    self.expect(TokenKind::Ident)?;
+    let name = self.expect(TokenKind::Ident)?;
     self.expect(TokenKind::Equals)?;
 
     let regex = self.expect_with("regex", |token| {
@@ -303,6 +317,8 @@ impl<'src> Parser<'src> {
     self.annotations()?;
 
     self.expect(TokenKind::Semicolon)?;
+
+    self.grammar.tokens.push(name);
 
     Some(())
   }
@@ -338,7 +354,7 @@ mod tests {
     #[track_caller]
     fn case(source: &str, expected: &[(&str, Range<usize>)]) {
       assert_eq!(
-        Parser::parse(source),
+        Parser::parse(source).err().unwrap_or_default(),
         expected
           .iter()
           .map(|(message, range)| Diagnostic {
