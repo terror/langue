@@ -1,6 +1,7 @@
 use {
   self::{
     accessor::Accessor,
+    accessors::Accessors,
     action::Action,
     alternative::Alternative,
     analyzer::Analyzer,
@@ -29,6 +30,7 @@ use {
     kind::Kind,
     kind_declaration::KindDeclaration,
     kind_map::KindMap,
+    kind_pattern::KindPattern,
     lexer::Lexer,
     lint::Lint,
     lookahead::{EOF, Lookahead, Sequences},
@@ -99,6 +101,7 @@ pub use self::{
 };
 
 mod accessor;
+mod accessors;
 mod action;
 mod alternative;
 mod analyzer;
@@ -136,6 +139,7 @@ mod keyword;
 mod kind;
 mod kind_declaration;
 mod kind_map;
+mod kind_pattern;
 mod label;
 mod language;
 mod lexeme;
