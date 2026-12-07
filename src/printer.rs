@@ -11,13 +11,16 @@ pub(crate) struct Printer<'a> {
 }
 
 impl<'a> Printer<'a> {
-  fn finish(mut self) -> Result<String, Vec<Diagnostic>> {
+  fn finish(mut self, lexemes: &[Lexeme]) -> Result<String, Vec<Diagnostic>> {
     if matches!(self.gap, Gap::Lines(_)) && !self.output.is_empty() {
       self.output.push('\n');
     }
 
-    if self.significant(self.text) != self.significant(&self.output)
-      || !self.language.parse(&self.output).errors.is_empty()
+    let formatted = self.language.parse(&self.output);
+
+    if self.significant(self.text, lexemes)
+      != self.significant(&self.output, &formatted.lexemes)
+      || !formatted.errors.is_empty()
     {
       return Err(vec![Diagnostic::new(
         "formatting would change the meaning of the text",
@@ -73,7 +76,7 @@ impl<'a> Printer<'a> {
       printer.token(&token);
     }
 
-    printer.finish()
+    printer.finish(&parse.lexemes)
   }
 
   fn indent(&mut self, token: &SyntaxToken) -> usize {
@@ -172,12 +175,14 @@ impl<'a> Printer<'a> {
     regions
   }
 
-  fn significant<'t>(&self, text: &'t str) -> Vec<(SyntaxKind, &'t str)> {
-    self
-      .language
-      .lex(text)
-      .into_iter()
-      .map(|lexeme| (lexeme.kind, &text[lexeme.range]))
+  fn significant<'t>(
+    &self,
+    text: &'t str,
+    lexemes: &[Lexeme],
+  ) -> Vec<(SyntaxKind, &'t str)> {
+    lexemes
+      .iter()
+      .map(|lexeme| (lexeme.kind, &text[lexeme.range.clone()]))
       .filter(|(kind, text)| !self.whitespace(*kind, text))
       .collect()
   }
