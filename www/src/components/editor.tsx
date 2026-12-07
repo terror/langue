@@ -39,7 +39,6 @@ type Props = {
   mark?: Range;
   onChange?: (value: string) => void;
   onFormat?: () => void;
-  readOnly?: boolean;
   ref?: Ref<EditorHandle>;
   value: string;
 };
@@ -163,7 +162,6 @@ export const Editor = ({
   mark,
   onChange,
   onFormat,
-  readOnly = false,
   ref,
   value,
 }: Props) => {
@@ -183,7 +181,6 @@ export const Editor = ({
           lineNumbers(),
           history(),
           drawSelection(),
-          EditorState.readOnly.of(readOnly),
           EditorState.tabSize.of(2),
           EditorView.contentAttributes.of({ 'aria-label': label }),
           keymap.of([
@@ -219,7 +216,7 @@ export const Editor = ({
     view.current = editor;
 
     return () => editor.destroy();
-  }, [label, readOnly]);
+  }, [label]);
 
   useEffect(() => {
     const editor = view.current;
