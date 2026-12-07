@@ -249,13 +249,6 @@ fn format_invalid() {
          │ ┬\x20\x20
          │ ╰── expected `'baz'`, found `q`
       ───╯
-      error: expected end of file, found `q`
-         ╭─[ <stdin>:1:1 ]
-         │
-       1 │ qux
-         │ ┬\x20\x20
-         │ ╰── expected end of file, found `q`
-      ───╯
       error: failed to format `<stdin>`
     "})
     .run();

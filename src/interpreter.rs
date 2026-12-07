@@ -73,9 +73,15 @@ impl<'a> Interpreter<'a> {
       None => "end of file".into(),
     };
 
+    let range = self.found();
+
+    if self.errors.last().is_some_and(|error| error.range == range) {
+      return;
+    }
+
     self.errors.push(Diagnostic::new(
       format!("expected {expected}, found {found}"),
-      self.found(),
+      range,
     ));
   }
 
