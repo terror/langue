@@ -1,0 +1,56 @@
+grammar just;
+
+kind recipe: hoisted;
+kind variable: hoisted;
+kind parameter: sequential;
+
+token name = /[A-Za-z_][A-Za-z0-9_-]*/;
+token string = /'[^']*'|"([^"\\]|\\.)*"/ @highlight(string);
+token backtick = /`[^`]*`/ @highlight(string);
+token line = /(\r?\n[ \t]*)*\r?\n[ \t]+\S[^\n]*/;
+token newline = /(\r?\n[ \t]*)+/;
+trivia whitespace = /[ \t]+/;
+trivia comment = /#[^\n]*/ @highlight(comment);
+
+Justfile =
+  (Alias | Assignment | Attribute | Import | Module | Recipe | Setting | newline)*;
+
+Alias = 'alias' name:name @def(recipe) ':=' target:name @ref(recipe) newline;
+Assignment = 'export'? name:name @def(variable) ':=' value:Expression newline;
+Attribute = '[' names:name (',' name)* ']' newline;
+Import = 'import' '?'? path:string newline;
+Module = 'mod' '?'? name:name path:string? newline;
+Setting =
+  'set' name:name (':=' value:(Expression | '[' Arguments? ']'))? newline;
+
+Recipe @scope =
+  '@'? name:name @def(recipe, outer) parameters:Parameter* ':'
+  dependencies:Dependency* ('&&' Dependency*)?
+  body:line* newline;
+
+Parameter =
+  ('+' | '*')? '$'? name:name @def(parameter) ('=' default:Expression)?;
+
+Dependency =
+  | name:name @ref(recipe)
+  | '(' name:name @ref(recipe) arguments:Argument* ')';
+
+Argument =
+  | string
+  | backtick
+  | name @ref(variable | parameter)
+  | '(' Expression ')';
+
+Expression =
+  | Concat: lhs:Expression op:'+' rhs:Expression @prec(1, left)
+  | Join: lhs:Expression op:'/' rhs:Expression @prec(1, left)
+  | Conditional:
+    'if' lhs:Expression op:('==' | '!=' | '=~') rhs:Expression
+    '{' then:Expression '}' 'else' '{' otherwise:Expression '}'
+  | Call: function:name '(' arguments:Arguments? ')'
+  | Variable: name @ref(variable | parameter)
+  | String: string
+  | Backtick: backtick
+  | Group: '(' Expression ')';
+
+Arguments = Expression (',' Expression)*;
