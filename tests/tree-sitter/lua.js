@@ -43,7 +43,7 @@ module.exports = grammar({
 
     Do: $ => seq('do', field('body', optional($.Block)), 'end'),
 
-    Break: $ => 'break',
+    Break: $ => prec(0, 'break'),
 
     ExprStat: $ => seq(field('targets', $.ExprList), optional(seq('=', field('values', $.ExprList)))),
 
@@ -77,13 +77,13 @@ module.exports = grammar({
 
     String: $ => $.string,
 
-    Nil: $ => 'nil',
+    Nil: $ => prec(0, 'nil'),
 
-    True: $ => 'true',
+    True: $ => prec(0, 'true'),
 
-    False: $ => 'false',
+    False: $ => prec(0, 'false'),
 
-    Vararg: $ => '...',
+    Vararg: $ => prec(0, '...'),
 
     Lambda: $ => seq('function', field('body', $.FuncBody)),
 

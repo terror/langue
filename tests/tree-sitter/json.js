@@ -24,11 +24,11 @@ module.exports = grammar({
 
     Number: $ => $.number,
 
-    True: $ => 'true',
+    True: $ => prec(0, 'true'),
 
-    False: $ => 'false',
+    False: $ => prec(0, 'false'),
 
-    Null: $ => 'null',
+    Null: $ => prec(0, 'null'),
 
     string: $ => /"([^"\\]|\\.)*"/,
 

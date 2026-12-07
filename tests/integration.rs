@@ -13,6 +13,7 @@ use {
 
 struct Test {
   arguments: Vec<&'static str>,
+  expected_files: Vec<(&'static str, &'static str)>,
   expected_status: i32,
   expected_stderr: &'static str,
   expected_stdout: &'static str,
@@ -24,6 +25,16 @@ impl Test {
   fn arguments(self, arguments: &[&'static str]) -> Self {
     Self {
       arguments: arguments.to_vec(),
+      ..self
+    }
+  }
+
+  fn expected_files(
+    self,
+    expected_files: &[(&'static str, &'static str)],
+  ) -> Self {
+    Self {
+      expected_files: expected_files.to_vec(),
       ..self
     }
   }
@@ -57,6 +68,7 @@ impl Test {
   fn new() -> Self {
     Self {
       arguments: Vec::new(),
+      expected_files: Vec::new(),
       expected_status: 0,
       expected_stderr: "",
       expected_stdout: "",
@@ -102,6 +114,13 @@ impl Test {
       self.expected_stdout
     );
     assert_eq!(output.status.code(), Some(self.expected_status));
+
+    for (path, expected) in self.expected_files {
+      assert_eq!(
+        fs::read_to_string(tempdir.path().join(path)).unwrap(),
+        expected,
+      );
+    }
   }
 
   fn stdin(self, stdin: &'static str) -> Self {
@@ -241,6 +260,34 @@ fn generate_invalid_grammar() {
       ───╯
       error: invalid grammar `foo.langue`
     "})
+    .run();
+}
+
+#[test]
+fn tree_sitter() {
+  Test::new()
+    .file("foo.langue", "grammar foo; Bar = 'baz';")
+    .arguments(&["tree-sitter", "foo.langue", "qux"])
+    .expected_files(&[
+      (
+        "qux/grammar.js",
+        indoc! {"
+          module.exports = grammar({
+            name: 'foo',
+
+            extras: $ => [
+            ],
+
+            rules: {
+              source_file: $ => $.Bar,
+
+              Bar: $ => prec(0, 'baz'),
+            },
+          });
+        "},
+      ),
+      ("qux/queries/highlights.scm", "\"baz\" @keyword\n"),
+    ])
     .run();
 }
 

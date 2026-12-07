@@ -256,6 +256,18 @@ impl<'a, 'src> TreeSitterGrammar<'a, 'src> {
     }
   }
 
+  fn rule(f: &mut Formatter, name: &str, choices: Vec<String>) -> fmt::Result {
+    let body = Self::call("choice", choices);
+
+    writeln!(f)?;
+
+    if body.starts_with('\'') {
+      writeln!(f, "    {name}: $ => prec(0, {body}),")
+    } else {
+      writeln!(f, "    {name}: $ => {body},")
+    }
+  }
+
   fn string(text: &str) -> String {
     let mut string = String::from("'");
 
@@ -354,13 +366,7 @@ impl Display for TreeSitterGrammar<'_, '_> {
         }
       }
 
-      writeln!(f)?;
-      writeln!(
-        f,
-        "    {}: $ => {},",
-        self.reference(rule.name.text),
-        Self::call("choice", choices),
-      )?;
+      Self::rule(f, &self.reference(rule.name.text), choices)?;
     }
 
     for label in labels {
@@ -374,8 +380,7 @@ impl Display for TreeSitterGrammar<'_, '_> {
         .filter_map(|alternative| self.alternative(alternative))
         .collect();
 
-      writeln!(f)?;
-      writeln!(f, "    {label}: $ => {},", Self::call("choice", choices))?;
+      Self::rule(f, label, choices)?;
     }
 
     for token in &grammar.tokens {
