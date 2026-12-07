@@ -16,28 +16,34 @@ Stat =
   | Local
   | LocalFunction
   | Function
-  | Assign
-  | CallStat
   | If
   | While
+  | Repeat
   | For
-  | Do;
+  | Do
+  | Break
+  | ExprStat
+  | ';';
 
 Local = 'local' names:NameList ('=' values:ExprList)?;
 LocalFunction = 'local' 'function' name:name @def(function) body:FuncBody;
-Function = 'function' name:name @def(function) body:FuncBody;
-FuncBody @scope = '(' params:NameList? ')' body:Block 'end';
-Assign = target:name @ref(variable) '=' value:Expr;
-CallStat = callee:name @ref(function | variable) '(' args:ExprList? ')';
+Function =
+  'function' name:name @def(function) ('.' name)* (':' name)? body:FuncBody;
+FuncBody @scope = '(' params:ParamList? ')' body:Block 'end';
+ParamList = NameList (',' '...')? | '...';
 If = 'if' condition:Expr 'then' body:Block ElseIf* Else? 'end';
 ElseIf = 'elseif' condition:Expr 'then' body:Block;
 Else = 'else' body:Block;
 While = 'while' condition:Expr 'do' body:Block 'end';
+Repeat = 'repeat' body:Block 'until' condition:Expr;
 For @scope =
-  'for' name:name @def(variable) '=' start:Expr ',' stop:Expr
+  'for' names:NameList
+  ('=' start:Expr ',' stop:Expr (',' step:Expr)? | 'in' iterators:ExprList)
   'do' body:Block 'end';
 Do = 'do' body:Block 'end';
-Return = 'return' values:ExprList?;
+Break = 'break';
+ExprStat = targets:ExprList ('=' values:ExprList)?;
+Return = 'return' values:ExprList? ';'?;
 
 NameList = name @def(variable) (',' name @def(variable))*;
 ExprList = Expr (',' Expr)*;
@@ -49,19 +55,25 @@ Expr =
   | Binary: lhs:Expr op:'..' rhs:Expr @prec(4, right)
   | Binary: lhs:Expr op:('+' | '-') rhs:Expr @prec(5, left)
   | Binary: lhs:Expr op:('*' | '/' | '%') rhs:Expr @prec(6, left)
-  | Binary: lhs:Expr op:'^' rhs:Expr @prec(7, right)
-  | Call: callee:name @ref(function | variable) '(' args:ExprList? ')'
+  | Unary: op:('not' | '-' | '#') operand:Expr @prec(7, prefix)
+  | Binary: lhs:Expr op:'^' rhs:Expr @prec(8, right)
+  | Call: callee:Expr '(' args:ExprList? ')' @prec(9, postfix)
+  | Method: receiver:Expr ':' method:name '(' args:ExprList? ')' @prec(9, postfix)
+  | Index: target:Expr '[' key:Expr ']' @prec(9, postfix)
+  | Member: target:Expr '.' field:name @prec(9, postfix)
   | Name: name @ref(function | variable)
   | Number: number
   | String: string
   | Nil: 'nil'
   | True: 'true'
   | False: 'false'
+  | Vararg: '...'
   | Lambda: 'function' body:FuncBody
   | Table: '{' fields:FieldList? '}'
   | Paren: '(' Expr ')';
 
 FieldList = Field (',' Field)*;
 Field =
+  | Computed: '[' key:Expr ']' '=' value:Expr
   | Keyed: key:name '=' value:Expr
   | Positional: value:Expr;

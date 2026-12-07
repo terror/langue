@@ -8,7 +8,7 @@ pub(crate) const EOF: &str = "eof";
 
 pub(crate) struct Lookahead<'src> {
   first: HashMap<&'src str, Sequences<'src>>,
-  follow: HashMap<&'src str, BTreeSet<&'src str>>,
+  follow: HashMap<&'src str, Sequences<'src>>,
 }
 
 impl<'src> Lookahead<'src> {
@@ -34,13 +34,7 @@ impl<'src> Lookahead<'src> {
   }
 
   pub(crate) fn continuation(&self, rule: &Rule<'src>) -> Sequences<'src> {
-    self
-      .follow
-      .get(rule.name.text)
-      .into_iter()
-      .flatten()
-      .map(|terminal| vec![*terminal])
-      .collect()
+    self.follow.get(rule.name.text).cloned().unwrap_or_default()
   }
 
   pub(crate) fn first(&self, expression: &Expression<'src>) -> Sequences<'src> {
@@ -120,7 +114,7 @@ impl<'src> Lookahead<'src> {
     if let Some(entry) = grammar.entry() {
       lookahead
         .follow
-        .insert(entry.name.text, BTreeSet::from([END]));
+        .insert(entry.name.text, BTreeSet::from([vec![END]]));
     }
 
     loop {
@@ -139,9 +133,7 @@ impl<'src> Lookahead<'src> {
                 && lookahead.first.contains_key(token.text)
               {
                 for sequence in continuation {
-                  if let Some(terminal) = sequence.first() {
-                    additions.push((token.text, *terminal));
-                  }
+                  additions.push((token.text, sequence.clone()));
                 }
               }
             },
@@ -151,8 +143,8 @@ impl<'src> Lookahead<'src> {
 
       let mut changed = false;
 
-      for (name, terminal) in additions {
-        changed |= lookahead.follow.entry(name).or_default().insert(terminal);
+      for (name, sequence) in additions {
+        changed |= lookahead.follow.entry(name).or_default().insert(sequence);
       }
 
       if !changed {

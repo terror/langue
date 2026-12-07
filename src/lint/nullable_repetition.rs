@@ -39,7 +39,7 @@ mod tests {
     AnalyzerTest::new("grammar foo; Bar = Baz+; Baz = 'qux'?;")
       .error("repeated expression can match empty input", 22..23)
       .error(
-        "ambiguous `?`: matching and skipping can both begin with `'qux'`",
+        "ambiguous `?`: matching and skipping can both begin with `'qux' 'qux'`",
         31..37,
       )
       .run();

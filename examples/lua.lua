@@ -10,15 +10,30 @@ local function fib(n)
 end
 
 local greeting, count = "hello" .. " " .. "world", 0
-local point = { x = 1, y = 2 ^ 3 ^ 2, { 4, 5 } }
+local point = { x = 1, y = -2 ^ 3 ^ 2, [1 + 1] = { 4, 5 } }
 
-for i = 1, 10 do
+function point.move(self, dx, ...)
+  self.x = self.x + dx
+  return self
+end
+
+for i = 1, 10, 2 do
   count = count + fib(i) * 2 % 3
 end
 
-while count > 0 and not_done do
-  count = count - 1
+for key, value in pairs(point) do
+  print(key, value)
 end
 
+while count > 0 and not done do
+  count = count - 1
+  if #point == 0 then break end
+end
+
+repeat
+  count = count + 1
+until count >= 3;
+
 local square = function(x) return x * x end
+point:move(1)[1].x = square(count)
 print(greeting, square(count), nil, true, false)
