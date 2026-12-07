@@ -55,64 +55,16 @@ impl Language {
   }
 
   #[must_use]
-  pub fn tree(&self, parse: &Parse) -> String {
-    let mut lines = Vec::new();
-
-    self.write_node(&mut lines, &parse.green, 0, 0);
-
-    lines.extend(parse.errors.iter().map(|error| {
-      format!(
-        "error@{}..{}: {}",
-        error.range.start, error.range.end, error.message
-      )
-    }));
-
-    let mut tree = lines.join("\n");
-    tree.push('\n');
-    tree
+  pub fn tree<'a>(&'a self, parse: &'a Parse) -> DisplayTree<'a> {
+    DisplayTree {
+      language: self,
+      parse,
+    }
   }
 
   #[must_use]
   pub fn trivia(&self, kind: SyntaxKind) -> bool {
     self.trivia.contains(&kind)
-  }
-
-  fn write_node(
-    &self,
-    lines: &mut Vec<String>,
-    node: &GreenNodeData,
-    offset: usize,
-    depth: usize,
-  ) {
-    lines.push(format!(
-      "{:indent$}{}@{}..{}",
-      "",
-      self.name(SyntaxKind(node.kind().0)),
-      offset,
-      offset + usize::from(node.text_len()),
-      indent = depth * 2,
-    ));
-
-    let mut offset = offset;
-
-    for child in node.children() {
-      match child {
-        NodeOrToken::Node(node) => {
-          self.write_node(lines, node, offset, depth + 1);
-        }
-        NodeOrToken::Token(token) => lines.push(format!(
-          "{:indent$}{}@{}..{} {:?}",
-          "",
-          self.name(SyntaxKind(token.kind().0)),
-          offset,
-          offset + usize::from(token.text_len()),
-          token.text(),
-          indent = (depth + 1) * 2,
-        )),
-      }
-
-      offset += usize::from(child.text_len());
-    }
   }
 }
 
@@ -206,7 +158,7 @@ mod tests {
       .parse::<Language>()
       .unwrap();
 
-      assert_eq!(language.tree(&language.parse(text)), expected);
+      assert_eq!(language.tree(&language.parse(text)).to_string(), expected);
     }
 
     case(
@@ -293,7 +245,7 @@ mod tests {
       .parse::<Language>()
       .unwrap();
 
-      assert_eq!(language.tree(&language.parse(text)), expected);
+      assert_eq!(language.tree(&language.parse(text)).to_string(), expected);
     }
 
     case(
