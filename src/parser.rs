@@ -65,6 +65,18 @@ impl<'src> Parser<'src> {
     (atom.kind != (TokenKind::Literal { terminated: false })).then_some(())
   }
 
+  fn choice(&mut self) -> Option<()> {
+    self.accept(TokenKind::Pipe);
+
+    self.sequence()?;
+
+    while self.accept(TokenKind::Pipe) {
+      self.sequence()?;
+    }
+
+    Some(())
+  }
+
   fn error(&mut self, expected: impl Display) {
     let (found, range) = match self.peek() {
       Some(token) => (format!("`{}`", token.text), token.range()),
@@ -199,7 +211,7 @@ impl<'src> Parser<'src> {
 
     self.annotations()?;
     self.expect(TokenKind::Equals)?;
-    self.sequence()?;
+    self.choice()?;
     self.expect(TokenKind::Semicolon)?;
 
     Some(())
@@ -267,6 +279,10 @@ mod tests {
         trivia grault = /garply/ @waldo @fred(plugh, 1 | xyzzy);
         Thud = quux 'corge' Thud;
         Garply @waldo = fred;
+        Plugh = xyzzy | 'thud' Thud;
+        Xyzzy =
+          | foo
+          | bar;
       "},
       &[],
     );
@@ -322,6 +338,11 @@ mod tests {
     case(
       "grammar foo; Bar = ;",
       &[("expected identifier or literal, found `;`", 19..20)],
+    );
+
+    case(
+      "grammar foo; Bar = baz | ;",
+      &[("expected identifier or literal, found `;`", 25..26)],
     );
 
     case(
