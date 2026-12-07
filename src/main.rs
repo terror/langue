@@ -1,5 +1,5 @@
 use {
-  arguments::Arguments,
+  self::{arguments::Arguments, subcommand::Subcommand},
   ariadne::{Color, Config, IndexType, Label, Report, ReportKind, Source},
   clap::{Parser, builder::styling},
   langue::{Diagnostic, Language, Server, Severity},
@@ -11,7 +11,6 @@ use {
     path::{Path, PathBuf},
     process::ExitCode,
   },
-  subcommand::Subcommand,
 };
 
 mod arguments;
