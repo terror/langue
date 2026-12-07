@@ -140,7 +140,7 @@ impl<'src> LarkGrammar<'_, 'src> {
   fn literal(&self, text: &str) -> String {
     self
       .bounded(text)
-      .map_or_else(|| Self::string(text), |pattern| format!("/{pattern}/"))
+      .map_or_else(|| quote(text, '"'), |pattern| format!("/{pattern}/"))
   }
 
   fn name(&self, name: &str) -> String {
@@ -153,27 +153,6 @@ impl<'src> LarkGrammar<'_, 'src> {
 
   fn rule(name: &str) -> String {
     format!("r_{}", name.to_ascii_lowercase())
-  }
-
-  fn string(text: &str) -> String {
-    let mut string = String::from('"');
-
-    for character in text.chars() {
-      match character {
-        '"' | '\\' => {
-          string.push('\\');
-          string.push(character);
-        }
-        '\n' => string.push_str("\\n"),
-        '\r' => string.push_str("\\r"),
-        '\t' => string.push_str("\\t"),
-        _ => string.push(character),
-      }
-    }
-
-    string.push('"');
-
-    string
   }
 
   fn terminal(name: &str) -> String {

@@ -108,7 +108,7 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
     match expression {
       Expression::Annotated { expression, .. } => self.expression(expression),
       Expression::Eof(_) => "blank()".into(),
-      Expression::Literal(token) => Self::string(&token.unescape()),
+      Expression::Literal(token) => quote(&token.unescape(), '\''),
       Expression::Name(token)
         if self.context.nullable().contains(token.text) =>
       {
@@ -224,25 +224,6 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
     } else {
       writeln!(f, "    {name}: $ => {body},")
     }
-  }
-
-  fn string(text: &str) -> String {
-    let mut string = String::from("'");
-
-    for character in text.chars() {
-      match character {
-        '\\' => string.push_str("\\\\"),
-        '\'' => string.push_str("\\'"),
-        '\n' => string.push_str("\\n"),
-        '\r' => string.push_str("\\r"),
-        '\t' => string.push_str("\\t"),
-        _ => string.push(character),
-      }
-    }
-
-    string.push('\'');
-
-    string
   }
 }
 

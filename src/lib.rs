@@ -46,6 +46,7 @@ use {
     prefixes::Prefixes,
     printer::Printer,
     production::Production,
+    quote::quote,
     range_ext::RangeExt,
     reference::Reference,
     rule::Rule,
@@ -193,6 +194,7 @@ mod position;
 mod prefixes;
 mod printer;
 mod production;
+mod quote;
 mod range_ext;
 mod reference;
 #[cfg(feature = "server")]
