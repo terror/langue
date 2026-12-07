@@ -1,7 +1,8 @@
 use {
   arguments::Arguments,
+  ariadne::{Color, Config, IndexType, Label, Report, ReportKind, Source},
   clap::{Parser, builder::styling},
-  snafu::{ErrorCompat, ResultExt, Snafu},
+  snafu::{ErrorCompat, ResultExt, Snafu, ensure},
   std::{
     backtrace::{Backtrace, BacktraceStatus},
     fs, io,
