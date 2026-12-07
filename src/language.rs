@@ -31,6 +31,15 @@ impl Language {
     })
   }
 
+  pub(crate) fn kind(&self, name: &str) -> Option<SyntaxKind> {
+    self
+      .names
+      .iter()
+      .position(|other| other == name)
+      .and_then(|index| u16::try_from(index).ok())
+      .map(SyntaxKind)
+  }
+
   #[must_use]
   pub fn lex(&self, text: &str) -> Vec<Lexeme> {
     let mut lexemes = Vec::new();

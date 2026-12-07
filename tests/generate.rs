@@ -1,0 +1,62 @@
+use {
+  langue::{Language, generate},
+  pretty_assertions::assert_eq,
+  std::fs,
+};
+
+#[allow(dead_code)]
+pub mod graphql {
+  include!("generated/graphql.rs");
+}
+
+#[allow(dead_code)]
+pub mod json {
+  include!("generated/json.rs");
+}
+
+#[allow(dead_code)]
+pub mod just {
+  include!("generated/just.rs");
+}
+
+#[allow(dead_code)]
+pub mod grammar {
+  include!("generated/langue.rs");
+}
+
+#[allow(dead_code)]
+pub mod lua {
+  include!("generated/lua.rs");
+}
+
+#[test]
+fn cast() {
+  let language = include_str!("../examples/json.langue")
+    .parse::<Language>()
+    .unwrap();
+
+  let node = language.parse("[]").syntax().first_child().unwrap();
+
+  assert_eq!(
+    json::Value::cast(node.clone()),
+    Some(json::Value::Array(json::Array::cast(node).unwrap())),
+  );
+}
+
+#[test]
+fn generated() {
+  #[track_caller]
+  fn case(name: &str) {
+    assert_eq!(
+      generate(&fs::read_to_string(format!("examples/{name}.langue")).unwrap())
+        .unwrap(),
+      fs::read_to_string(format!("tests/generated/{name}.rs")).unwrap(),
+    );
+  }
+
+  case("graphql");
+  case("json");
+  case("just");
+  case("langue");
+  case("lua");
+}

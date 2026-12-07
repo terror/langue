@@ -1,0 +1,215 @@
+pub mod token {
+  pub const STRING: ::langue::SyntaxKind = ::langue::SyntaxKind(12);
+  pub const NUMBER: ::langue::SyntaxKind = ::langue::SyntaxKind(13);
+  pub const WHITESPACE: ::langue::SyntaxKind = ::langue::SyntaxKind(14);
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum Value {
+  Array(Array),
+  False(False),
+  Null(Null),
+  Number(Number),
+  Object(Object),
+  String(String),
+  True(True),
+}
+
+impl Value {
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    match node.kind() {
+      Array::KIND => Array::cast(node).map(Self::Array),
+      False::KIND => False::cast(node).map(Self::False),
+      Null::KIND => Null::cast(node).map(Self::Null),
+      Number::KIND => Number::cast(node).map(Self::Number),
+      Object::KIND => Object::cast(node).map(Self::Object),
+      String::KIND => String::cast(node).map(Self::String),
+      True::KIND => True::cast(node).map(Self::True),
+      _ => None,
+    }
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    match self {
+      Self::Array(node) => node.syntax(),
+      Self::False(node) => node.syntax(),
+      Self::Null(node) => node.syntax(),
+      Self::Number(node) => node.syntax(),
+      Self::Object(node) => node.syntax(),
+      Self::String(node) => node.syntax(),
+      Self::True(node) => node.syntax(),
+    }
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Object(::langue::SyntaxNode);
+
+impl Object {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(16);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Array(::langue::SyntaxNode);
+
+impl Array {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(17);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct String(::langue::SyntaxNode);
+
+impl String {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(18);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Number(::langue::SyntaxNode);
+
+impl Number {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(19);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct True(::langue::SyntaxNode);
+
+impl True {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(20);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct False(::langue::SyntaxNode);
+
+impl False {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(21);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Null(::langue::SyntaxNode);
+
+impl Null {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(22);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct MemberList(::langue::SyntaxNode);
+
+impl MemberList {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(23);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Member(::langue::SyntaxNode);
+
+impl Member {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(24);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct ElementList(::langue::SyntaxNode);
+
+impl ElementList {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(25);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
