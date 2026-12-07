@@ -1,6 +1,7 @@
-use {super::*, check::Check, parse::Parse, serve::Serve};
+use {super::*, check::Check, generate::Generate, parse::Parse, serve::Serve};
 
 mod check;
+mod generate;
 mod parse;
 mod serve;
 
@@ -8,6 +9,8 @@ mod serve;
 pub(crate) enum Subcommand {
   #[clap(about = "Check a grammar for errors")]
   Check(Check),
+  #[clap(about = "Generate a typed syntax tree API for a grammar")]
+  Generate(Generate),
   #[clap(about = "Parse a file and print its syntax tree")]
   Parse(Parse),
   #[clap(about = "Run a language server for a grammar")]
@@ -18,6 +21,7 @@ impl Subcommand {
   pub(crate) fn run(self) -> Result {
     match self {
       Self::Check(check) => check.run(),
+      Self::Generate(generate) => generate.run(),
       Self::Parse(parse) => parse.run(),
       Self::Serve(serve) => serve.run(),
     }

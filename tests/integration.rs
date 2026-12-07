@@ -187,6 +187,55 @@ fn check_warning() {
 }
 
 #[test]
+fn generate() {
+  Test::new()
+    .file("foo.langue", "grammar foo; token bar = /b/; Baz = bar;")
+    .arguments(&["generate", "foo.langue"])
+    .expected_stdout(indoc! {"
+      pub mod token {
+        pub const BAR: ::langue::SyntaxKind = ::langue::SyntaxKind(3);
+      }
+
+      #[derive(Clone, Debug, Eq, Hash, PartialEq)]
+      pub struct Baz(::langue::SyntaxNode);
+
+      impl Baz {
+        pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(4);
+
+        #[must_use]
+        pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+          (node.kind() == Self::KIND).then_some(Self(node))
+        }
+
+        #[must_use]
+        pub fn syntax(&self) -> &::langue::SyntaxNode {
+          &self.0
+        }
+      }
+    "})
+    .run();
+}
+
+#[test]
+fn generate_invalid_grammar() {
+  Test::new()
+    .file("foo.langue", "grammar foo; Bar = Baz: 'baz' | 'qux';")
+    .arguments(&["generate", "foo.langue"])
+    .expected_status(1)
+    .expected_stderr(indoc! {"
+      error: cannot generate `Bar`: rule mixes labeled and unlabeled alternatives
+         ╭─[ foo.langue:1:14 ]
+         │
+       1 │ grammar foo; Bar = Baz: 'baz' | 'qux';
+         │              ─┬─\x20\x20
+         │               ╰─── cannot generate `Bar`: rule mixes labeled and unlabeled alternatives
+      ───╯
+      error: invalid grammar `foo.langue`
+    "})
+    .run();
+}
+
+#[test]
 fn parse() {
   Test::new()
     .file(
