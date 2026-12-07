@@ -205,13 +205,11 @@ impl<'a, 'src> Compiler<'a, 'src> {
     let mut literals = Vec::new();
 
     for rule in &self.grammar.rules {
-      for alternative in &rule.alternatives {
-        alternative.expression.walk(&mut |expression| {
-          if let Expression::Literal(token) = expression {
-            literals.push(*token);
-          }
-        });
-      }
+      rule.walk(&mut |expression| {
+        if let Expression::Literal(token) = expression {
+          literals.push(*token);
+        }
+      });
     }
 
     for literal in literals {

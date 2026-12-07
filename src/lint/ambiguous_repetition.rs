@@ -15,19 +15,17 @@ impl AmbiguousRepetitionLint {
     let mut greedy = HashSet::new();
 
     for rule in &context.grammar().rules {
-      for alternative in &rule.alternatives {
-        alternative.expression.walk(&mut |expression| {
-          if let Expression::Annotated {
-            annotations,
-            expression,
-          } = expression
-            && annotations.has(AnnotationKind::Greedy)
-            && let Expression::Repetition { operator, .. } = &**expression
-          {
-            greedy.insert(operator.offset);
-          }
-        });
-      }
+      rule.walk(&mut |expression| {
+        if let Expression::Annotated {
+          annotations,
+          expression,
+        } = expression
+          && annotations.has(AnnotationKind::Greedy)
+          && let Expression::Repetition { operator, .. } = &**expression
+        {
+          greedy.insert(operator.offset);
+        }
+      });
     }
 
     for rule in &context.grammar().rules {
