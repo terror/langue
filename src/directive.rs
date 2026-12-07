@@ -15,9 +15,16 @@ pub(crate) enum Directive<'src> {
     name: Token<'src>,
   },
   Inline,
+  Mode {
+    modes: Vec<Token<'src>>,
+  },
+  Pop,
   Prec {
     fixity: Fixity,
     precedence: u32,
+  },
+  Push {
+    mode: Token<'src>,
   },
   Ref {
     kinds: Vec<Token<'src>>,

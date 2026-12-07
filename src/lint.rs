@@ -38,6 +38,7 @@ mod nullable_repetition;
 mod outer_without_scope;
 mod reserved_name;
 mod undefined_kind;
+mod undefined_mode;
 mod undefined_name;
 mod unknown_annotation;
 mod unused_rule;

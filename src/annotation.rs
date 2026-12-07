@@ -38,6 +38,10 @@ impl<'src> Annotation<'src> {
         name: name(highlight)?,
       }),
       (AnnotationKind::Inline, []) => Some(Directive::Inline),
+      (AnnotationKind::Mode, [modes]) => Some(Directive::Mode {
+        modes: names(modes)?,
+      }),
+      (AnnotationKind::Pop, []) => Some(Directive::Pop),
       (AnnotationKind::Prec, [precedence, fixity]) => {
         let [precedence] = precedence.as_slice() else {
           return None;
@@ -51,6 +55,9 @@ impl<'src> Annotation<'src> {
           fixity: name(fixity)?.text.parse().ok()?,
           precedence: precedence.text.parse().ok()?,
         })
+      }
+      (AnnotationKind::Push, [mode]) => {
+        Some(Directive::Push { mode: name(mode)? })
       }
       (AnnotationKind::Ref, [kinds]) => Some(Directive::Ref {
         kinds: names(kinds)?,
