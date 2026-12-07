@@ -19,6 +19,8 @@ impl<'src> Grammar<'src> {
       annotations.extend(&rule.annotations);
 
       for alternative in &rule.alternatives {
+        annotations.extend(&alternative.annotations);
+
         alternative.expression.walk(&mut |expression| {
           if let Expression::Annotated {
             annotations: expression_annotations,

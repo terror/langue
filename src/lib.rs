@@ -11,6 +11,7 @@ use {
   std::{
     collections::{BTreeSet, HashMap, HashSet},
     fmt::{self, Display, Formatter},
+    mem,
     ops::Range,
   },
   token::Token,

@@ -1,6 +1,7 @@
 use super::*;
 
 pub(crate) struct Parser<'src> {
+  alternative_annotations: Vec<Annotation<'src>>,
   diagnostics: Vec<Diagnostic>,
   end: usize,
   grammar: Grammar<'src>,
@@ -20,6 +21,8 @@ impl<'src> Parser<'src> {
   }
 
   fn alternative(&mut self) -> Option<Alternative<'src>> {
+    self.alternative_annotations.clear();
+
     let label = if self.at_label() {
       let label = self.peek();
       self.position += 2;
@@ -28,8 +31,11 @@ impl<'src> Parser<'src> {
       None
     };
 
+    let expression = self.sequence()?;
+
     Some(Alternative {
-      expression: self.sequence()?,
+      annotations: mem::take(&mut self.alternative_annotations),
+      expression,
       label,
     })
   }
@@ -166,7 +172,14 @@ impl<'src> Parser<'src> {
 
     let expression = self.atom()?;
 
-    let annotations = self.annotations()?;
+    let (alternative_annotations, annotations) = self
+      .annotations()?
+      .into_iter()
+      .partition::<Vec<Annotation>, _>(|annotation| {
+        annotation.name.text == "prec"
+      });
+
+    self.alternative_annotations.extend(alternative_annotations);
 
     let expression = if annotations.is_empty() {
       expression
@@ -281,6 +294,7 @@ impl<'src> Parser<'src> {
     let tokens = Lexer::new(source).collect::<Vec<Token>>();
 
     let mut parser = Self {
+      alternative_annotations: Vec::new(),
       diagnostics: tokens
         .iter()
         .copied()
