@@ -16,9 +16,7 @@ impl Check {
     report(&self.grammar, &source, &diagnostics)?;
 
     ensure!(
-      diagnostics
-        .iter()
-        .all(|diagnostic| diagnostic.severity != Severity::Error),
+      !diagnostics.iter().any(Diagnostic::is_error),
       error::Invalid { path: self.grammar }
     );
 

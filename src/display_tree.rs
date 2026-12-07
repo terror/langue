@@ -27,20 +27,16 @@ impl Display for DisplayTree<'_> {
           if let NodeOrToken::Token(token) = element {
             write!(f, " {:?}", token.text())?;
 
-            let kinds = |kinds: &[usize]| {
-              kinds
-                .iter()
-                .map(|kind| self.language.kinds[*kind].name.as_str())
-                .collect::<Vec<&str>>()
-                .join(" | ")
-            };
-
             match self.parse.bindings.get(&usize::from(range.start())) {
               Some(Binding::Definition { kind, .. }) => {
-                write!(f, " [def {}]", kinds(slice::from_ref(kind)))?;
+                write!(
+                  f,
+                  " [def {}]",
+                  self.language.kind_names(slice::from_ref(kind), " | ")
+                )?;
               }
-              Some(Binding::Reference { kinds: references }) => {
-                write!(f, " [ref {}]", kinds(references))?;
+              Some(Binding::Reference { kinds }) => {
+                write!(f, " [ref {}]", self.language.kind_names(kinds, " | "))?;
               }
               None => {}
             }
