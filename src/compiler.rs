@@ -305,21 +305,19 @@ impl<'a, 'src> Compiler<'a, 'src> {
   }
 
   fn prefixes(&self, sequences: &Sequences) -> Prefixes {
-    Prefixes(
-      sequences
-        .iter()
-        .map(|sequence| {
-          sequence
-            .0
-            .iter()
-            .map(|terminal| match terminal {
-              Terminal::End => None,
-              Terminal::Token(name) => Some(self.kinds[name]),
-            })
-            .collect()
-        })
-        .collect(),
-    )
+    sequences
+      .iter()
+      .map(|sequence| {
+        sequence
+          .0
+          .iter()
+          .map(|terminal| match terminal {
+            Terminal::End => None,
+            Terminal::Token(name) => Some(self.kinds[name]),
+          })
+          .collect()
+      })
+      .collect()
   }
 
   fn production(&self, rule: &Rule<'src>) -> Production {
