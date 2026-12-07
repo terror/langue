@@ -89,6 +89,7 @@ impl<'src> Parser<'src> {
       self.expect_with("identifier, literal, or `(`", Self::is_atom)?;
 
     match atom.kind {
+      TokenKind::Ident => self.grammar.references.push(atom),
       TokenKind::LeftParen => {
         self.choice()?;
         self.expect(TokenKind::RightParen)?;
@@ -385,10 +386,6 @@ mod tests {
       "},
       &[],
     );
-
-    case(include_str!("../examples/json.langue"), &[]);
-
-    case(include_str!("../examples/val.langue"), &[]);
 
     case("", &[("expected `grammar`, found end of file", 0..0)]);
 

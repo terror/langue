@@ -10,8 +10,6 @@ impl Analyzer {
       diagnostics: Vec::new(),
     };
 
-    analyzer.duplicates(grammar.kinds.clone());
-
     let mut symbols = grammar
       .rules
       .iter()
@@ -21,12 +19,14 @@ impl Analyzer {
 
     symbols.sort_by_key(|symbol| symbol.offset);
 
-    analyzer.duplicates(symbols);
+    analyzer.duplicates(&grammar.kinds);
+    analyzer.duplicates(&symbols);
+    analyzer.undefined(&symbols, &grammar.references);
 
     analyzer.diagnostics
   }
 
-  fn duplicates(&mut self, names: Vec<Token>) {
+  fn duplicates(&mut self, names: &[Token]) {
     let mut seen = HashSet::new();
 
     for name in names {
@@ -34,6 +34,22 @@ impl Analyzer {
         self.diagnostics.push(Diagnostic {
           message: format!("duplicate definition of `{}`", name.text),
           range: name.range(),
+        });
+      }
+    }
+  }
+
+  fn undefined(&mut self, symbols: &[Token], references: &[Token]) {
+    let symbols = symbols
+      .iter()
+      .map(|symbol| symbol.text)
+      .collect::<HashSet<&str>>();
+
+    for reference in references {
+      if !symbols.contains(reference.text) {
+        self.diagnostics.push(Diagnostic {
+          message: format!("undefined rule or token `{}`", reference.text),
+          range: reference.range(),
         });
       }
     }
@@ -61,8 +77,13 @@ mod tests {
     }
 
     case(
-      "grammar foo; kind bar: hoisted; token bar = /baz/; Qux = bar;",
+      "grammar foo; kind bar: hoisted; token bar = /baz/; Qux = Quux: corge:bar @grault(garply);",
       &[],
+    );
+
+    case(
+      "grammar foo; Bar = baz;",
+      &[("undefined rule or token `baz`", 19..22)],
     );
 
     case(
@@ -76,7 +97,7 @@ mod tests {
     );
 
     case(
-      "grammar foo; token Bar = /baz/; Bar = qux;",
+      "grammar foo; token Bar = /baz/; Bar = Bar;",
       &[("duplicate definition of `Bar`", 32..35)],
     );
   }
