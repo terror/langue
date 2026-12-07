@@ -25,6 +25,7 @@ use {
     grammar::Grammar,
     highlights::Highlights,
     index::Index,
+    indexer::Indexer,
     interpreter::Interpreter,
     keyword::Keyword,
     kind::Kind,
@@ -134,6 +135,7 @@ mod grammar;
 mod highlights;
 mod hooks;
 mod index;
+mod indexer;
 mod interpreter;
 mod keyword;
 mod kind;
