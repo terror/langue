@@ -598,6 +598,53 @@ mod tests {
     Use = 'use' name @ref(bar);
   ";
 
+  #[test]
+  fn capabilities() {
+    assert_eq!(
+      Server::capabilities(&NAMES.parse::<Language>().unwrap()),
+      lsp_types::ServerCapabilities {
+        completion_provider: Some(lsp_types::CompletionOptions::default()),
+        definition_provider: Some(lsp_types::OneOf::Left(true)),
+        document_formatting_provider: Some(lsp_types::OneOf::Left(true)),
+        document_highlight_provider: Some(lsp_types::OneOf::Left(true)),
+        document_symbol_provider: Some(lsp_types::OneOf::Left(true)),
+        folding_range_provider: Some(
+          lsp_types::FoldingRangeProviderCapability::Simple(true),
+        ),
+        hover_provider: Some(lsp_types::HoverProviderCapability::Simple(true)),
+        references_provider: Some(lsp_types::OneOf::Left(true)),
+        rename_provider: Some(lsp_types::OneOf::Right(
+          lsp_types::RenameOptions {
+            prepare_provider: Some(true),
+            work_done_progress_options:
+              lsp_types::WorkDoneProgressOptions::default(),
+          },
+        )),
+        selection_range_provider: Some(
+          lsp_types::SelectionRangeProviderCapability::Simple(true),
+        ),
+        semantic_tokens_provider: Some(
+          lsp_types::SemanticTokensServerCapabilities::SemanticTokensOptions(
+            lsp_types::SemanticTokensOptions {
+              full: Some(lsp_types::SemanticTokensFullOptions::Bool(true)),
+              legend: lsp_types::SemanticTokensLegend {
+                token_modifiers: vec![
+                  lsp_types::SemanticTokenModifier::DECLARATION,
+                ],
+                token_types: vec!["bar".into(), "keyword".into()],
+              },
+              ..lsp_types::SemanticTokensOptions::default()
+            },
+          ),
+        ),
+        text_document_sync: Some(lsp_types::TextDocumentSyncCapability::Kind(
+          lsp_types::TextDocumentSyncKind::INCREMENTAL,
+        )),
+        ..lsp_types::ServerCapabilities::default()
+      },
+    );
+  }
+
   #[tokio::test]
   async fn completion() {
     fn params(character: u32) -> lsp_types::CompletionParams {
@@ -1113,6 +1160,50 @@ mod tests {
             token(0, 6, 1, 3),
             token(1, 0, 1, 2),
             token(0, 2, 3, 0),
+          ],
+          result_id: None,
+        },
+      )),
+    )
+    .run()
+    .await;
+  }
+
+  #[tokio::test]
+  async fn semantic_tokens_multiline() {
+    Test::new(
+      r#"
+      grammar foo;
+      token bar = /"[^"]*"/ @highlight(string);
+      Baz = bar;
+    "#,
+    )
+    .initialize()
+    .open("\"a\nb\"")
+    .diagnostics(Some(1), Vec::new())
+    .request::<request::SemanticTokensFullRequest>(
+      lsp_types::SemanticTokensParams {
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        text_document: lsp_types::TextDocumentIdentifier::new(Test::uri()),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Some(lsp_types::SemanticTokensResult::Tokens(
+        lsp_types::SemanticTokens {
+          data: vec![
+            lsp_types::SemanticToken {
+              delta_line: 0,
+              delta_start: 0,
+              length: 2,
+              token_modifiers_bitset: 0,
+              token_type: 0,
+            },
+            lsp_types::SemanticToken {
+              delta_line: 1,
+              delta_start: 0,
+              length: 2,
+              token_modifiers_bitset: 0,
+              token_type: 0,
+            },
           ],
           result_id: None,
         },
