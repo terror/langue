@@ -29,12 +29,12 @@ impl Diagnostic {
 
   pub(crate) fn lsp(
     self,
-    text: &Text,
+    rope: &Rope,
     uri: &lsp_types::Url,
   ) -> lsp_types::Diagnostic {
     lsp_types::Diagnostic {
       message: self.message,
-      range: text.range(self.range),
+      range: rope.lsp_range(self.range),
       related_information: (!self.labels.is_empty()).then(|| {
         self
           .labels
@@ -42,7 +42,7 @@ impl Diagnostic {
           .map(|label| lsp_types::DiagnosticRelatedInformation {
             location: lsp_types::Location::new(
               uri.clone(),
-              text.range(label.range),
+              rope.lsp_range(label.range),
             ),
             message: label.message,
           })

@@ -4,19 +4,37 @@ use super::*;
 pub(crate) struct Document {
   index: Index,
   parse: Parse,
-  text: Text,
+  rope: Rope,
 }
 
 impl Document {
+  pub(crate) fn change(
+    &mut self,
+    language: &Language,
+    changes: Vec<lsp_types::TextDocumentContentChangeEvent>,
+  ) {
+    for change in changes {
+      let edit = self.rope.edit(change);
+
+      self.rope.apply(&edit);
+
+      self.parse = language.reparse(&self.parse, &edit, &self.rope.to_string());
+    }
+
+    self.index = Index::new(language, &self.parse);
+  }
+
   pub(crate) fn completions(
     &self,
     language: &Language,
     position: lsp_types::Position,
   ) -> Vec<lsp_types::CompletionItem> {
-    let offset = self.text.offset(position);
+    let offset = self.rope.lsp_position_to_byte(position);
 
-    let prefix = self.text.as_str()[..offset]
-      .trim_end_matches(|c: char| c.is_alphanumeric() || c == '_');
+    let prefix = self.rope.byte_slice(..offset).to_string();
+
+    let prefix =
+      prefix.trim_end_matches(|c: char| c.is_alphanumeric() || c == '_');
 
     let names =
       self
@@ -47,12 +65,14 @@ impl Document {
     &self,
     position: lsp_types::Position,
   ) -> Option<lsp_types::Range> {
-    let definition = self.index.definition_at(self.text.offset(position))?;
+    let definition = self
+      .index
+      .definition_at(self.rope.lsp_position_to_byte(position))?;
 
     Some(
       self
-        .text
-        .range(self.index.definitions[definition].range.clone()),
+        .rope
+        .lsp_range(self.index.definitions[definition].range.clone()),
     )
   }
 
@@ -74,7 +94,7 @@ impl Document {
 
     diagnostics
       .into_iter()
-      .map(|diagnostic| diagnostic.lsp(&self.text, uri))
+      .map(|diagnostic| diagnostic.lsp(&self.rope, uri))
       .collect()
   }
 
@@ -93,7 +113,7 @@ impl Document {
             .and_then(NodeOrToken::into_token)
             .is_some_and(|token| matches!(token.text(), "(" | "[" | "{"))
       })
-      .map(|node| self.text.range(node.text_range().into()))
+      .map(|node| self.rope.lsp_range(node.text_range().into()))
       .filter(|range| range.start.line < range.end.line)
       .map(|range| (range.start.line, range.end.line))
       .collect::<BTreeSet<(u32, u32)>>()
@@ -110,16 +130,16 @@ impl Document {
     &self,
     language: &Language,
   ) -> Option<Vec<lsp_types::TextEdit>> {
-    let text = self.text.as_str();
+    let text = self.rope.to_string();
 
-    let formatted = language.format(text).ok()?;
+    let formatted = language.format(&text).ok()?;
 
     Some(if formatted == text {
       Vec::new()
     } else {
       vec![lsp_types::TextEdit {
         new_text: formatted,
-        range: self.text.range(0..text.len()),
+        range: self.rope.lsp_range(0..text.len()),
       }]
     })
   }
@@ -149,7 +169,7 @@ impl Document {
     hooks: &dyn Hooks,
     position: lsp_types::Position,
   ) -> Option<lsp_types::Hover> {
-    let offset = self.text.offset(position);
+    let offset = self.rope.lsp_position_to_byte(position);
 
     let (range, value) =
       if let Some((range, definition)) = self.index.occurrence_at(offset) {
@@ -179,17 +199,17 @@ impl Document {
         kind: lsp_types::MarkupKind::PlainText,
         value,
       }),
-      range: Some(self.text.range(range)),
+      range: Some(self.rope.lsp_range(range)),
     })
   }
 
-  pub(crate) fn new(language: &Language, text: String) -> Self {
-    let parse = language.parse(&text);
+  pub(crate) fn new(language: &Language, text: &str) -> Self {
+    let parse = language.parse(text);
 
     Self {
       index: Index::new(language, &parse),
       parse,
-      text: Text::new(text),
+      rope: Rope::from_str(text),
     }
   }
 
@@ -198,7 +218,9 @@ impl Document {
     position: lsp_types::Position,
     include_definition: bool,
   ) -> Vec<lsp_types::Range> {
-    let Some(definition) = self.index.definition_at(self.text.offset(position))
+    let Some(definition) = self
+      .index
+      .definition_at(self.rope.lsp_position_to_byte(position))
     else {
       return Vec::new();
     };
@@ -212,7 +234,7 @@ impl Document {
           .references_to(definition)
           .map(|reference| &reference.range),
       )
-      .map(|range| self.text.range(range.clone()))
+      .map(|range| self.rope.lsp_range(range.clone()))
       .collect()
   }
 
@@ -220,8 +242,10 @@ impl Document {
     &self,
     position: lsp_types::Position,
   ) -> Option<lsp_types::Range> {
-    let (range, _) = self.index.occurrence_at(self.text.offset(position))?;
-    Some(self.text.range(range))
+    let (range, _) = self
+      .index
+      .occurrence_at(self.rope.lsp_position_to_byte(position))?;
+    Some(self.rope.lsp_range(range))
   }
 
   pub(crate) fn rename(
@@ -230,7 +254,9 @@ impl Document {
     position: lsp_types::Position,
     name: &str,
   ) -> jsonrpc::Result<Option<Vec<lsp_types::TextEdit>>> {
-    let Some(definition) = self.index.definition_at(self.text.offset(position))
+    let Some(definition) = self
+      .index
+      .definition_at(self.rope.lsp_position_to_byte(position))
     else {
       return Ok(None);
     };
@@ -300,8 +326,8 @@ impl Document {
         detail: None,
         kind: definition.kind(language).symbol_kind(),
         name: definition.name.clone(),
-        range: self.text.range(definition.node.clone()),
-        selection_range: self.text.range(definition.range.clone()),
+        range: self.rope.lsp_range(definition.node.clone()),
+        selection_range: self.rope.lsp_range(definition.range.clone()),
         tags: None,
       });
     }
@@ -315,7 +341,8 @@ impl Document {
     &self,
     position: lsp_types::Position,
   ) -> Option<lsp_types::SelectionRange> {
-    let offset = TextSize::try_from(self.text.offset(position)).ok()?;
+    let offset =
+      TextSize::try_from(self.rope.lsp_position_to_byte(position)).ok()?;
 
     let token = self.parse.syntax().token_at_offset(offset).right_biased()?;
 
@@ -330,7 +357,7 @@ impl Document {
     ranges.into_iter().rev().fold(None, |parent, range| {
       Some(lsp_types::SelectionRange {
         parent: parent.map(Box::new),
-        range: self.text.range(range.into()),
+        range: self.rope.lsp_range(range.into()),
       })
     })
   }
@@ -381,7 +408,7 @@ impl Document {
       for line in token.text().split_inclusive('\n') {
         let text = line.trim_end_matches('\n');
 
-        let position = self.text.position(start);
+        let position = self.rope.byte_to_lsp_position(start);
 
         start += line.len();
 

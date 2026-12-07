@@ -46,6 +46,7 @@ use {
     printer::Printer,
     production::Production,
     reference::Reference,
+    rope_ext::RopeExt,
     rule::Rule,
     scanner::Scanner,
     scope::Scope,
@@ -53,7 +54,6 @@ use {
     target::Target,
     term::Term,
     terminal::Terminal,
-    text::Text,
     token::Token,
     token_declaration::TokenDeclaration,
     token_kind::TokenKind,
@@ -64,6 +64,7 @@ use {
   aho_corasick::AhoCorasick,
   regex::Regex,
   regex_syntax::{ast, hir},
+  ropey::Rope,
   rowan::{
     GreenNode, GreenNodeBuilder, GreenToken, NodeOrToken, TextRange, TextSize,
     WalkEvent,
@@ -169,6 +170,7 @@ mod prefixes;
 mod printer;
 mod production;
 mod reference;
+mod rope_ext;
 mod rule;
 mod scanner;
 mod scope;
@@ -180,7 +182,6 @@ mod syntax_kind;
 mod target;
 mod term;
 mod terminal;
-mod text;
 mod token;
 mod token_declaration;
 mod token_kind;
