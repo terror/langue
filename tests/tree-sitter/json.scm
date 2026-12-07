@@ -1,0 +1,11 @@
+"{" @operator
+"}" @operator
+"[" @operator
+"]" @operator
+"true" @keyword
+"false" @keyword
+"null" @keyword
+"," @operator
+":" @operator
+(string) @string
+(number) @number

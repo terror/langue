@@ -19,6 +19,12 @@ impl Highlights {
     &self.legend
   }
 
+  pub(crate) fn name(&self, kind: SyntaxKind) -> Option<&str> {
+    self
+      .get(kind)
+      .map(|index| self.legend[usize::try_from(index).unwrap()].as_str())
+  }
+
   pub(crate) fn new<'a>(
     tokens: impl IntoIterator<Item = (SyntaxKind, &'a str)>,
     names: impl IntoIterator<Item = &'a str>,

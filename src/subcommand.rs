@@ -1,9 +1,13 @@
-use {super::*, check::Check, generate::Generate, parse::Parse, serve::Serve};
+use {
+  super::*, check::Check, generate::Generate, parse::Parse, serve::Serve,
+  tree_sitter::TreeSitter,
+};
 
 mod check;
 mod generate;
 mod parse;
 mod serve;
+mod tree_sitter;
 
 #[derive(Debug, Parser)]
 pub(crate) enum Subcommand {
@@ -15,6 +19,8 @@ pub(crate) enum Subcommand {
   Parse(Parse),
   #[clap(about = "Run a language server for a grammar")]
   Serve(Serve),
+  #[clap(about = "Export a tree-sitter grammar and highlight queries")]
+  TreeSitter(TreeSitter),
 }
 
 impl Subcommand {
@@ -24,6 +30,7 @@ impl Subcommand {
       Self::Generate(generate) => generate.run(),
       Self::Parse(parse) => parse.run(),
       Self::Serve(serve) => serve.run(),
+      Self::TreeSitter(tree_sitter) => tree_sitter.run(),
     }
   }
 }
