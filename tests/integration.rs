@@ -83,6 +83,25 @@ fn check() {
 }
 
 #[test]
+fn check_invalid_grammar() {
+  Test::new()
+    .file("foo.langue", "bar 'baz")
+    .arguments(&["check", "foo.langue"])
+    .expected_status(1)
+    .expected_stderr(indoc! {"
+      error: unterminated literal
+         ╭─[ foo.langue:1:5 ]
+         │
+       1 │ bar 'baz
+         │     ──┬─\x20\x20
+         │       ╰─── unterminated literal
+      ───╯
+      error: invalid grammar `foo.langue`
+    "})
+    .run();
+}
+
+#[test]
 fn check_missing_grammar() {
   Test::new()
     .arguments(&["check", "foo.langue"])

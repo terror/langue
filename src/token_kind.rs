@@ -1,0 +1,21 @@
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum TokenKind {
+  At,
+  Colon,
+  Comma,
+  Comment,
+  Equals,
+  Error,
+  Ident,
+  LeftParen,
+  Literal { terminated: bool },
+  Number,
+  Pipe,
+  Plus,
+  Question,
+  Regex { terminated: bool },
+  RightParen,
+  Semicolon,
+  Star,
+  Whitespace,
+}
