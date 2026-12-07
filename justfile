@@ -46,9 +46,17 @@ fuzz target='check' *args:
   CC=clang CFLAGS='-fsanitize-coverage=inline-8bit-counters,pc-table,trace-cmp' \
     cargo +nightly fuzz run --sanitizer none {{ target }} {{ args }}
 
+[group: 'test']
+mutants *args:
+  cargo mutants {{ args }}
+
 [group: 'dev']
 run *args:
   cargo run {{ args }}
+
+[group: 'check']
+spec:
+  npx --yes everystate specs/Server.tla
 
 [group: 'test']
 test:

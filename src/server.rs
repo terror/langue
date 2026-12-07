@@ -2,9 +2,10 @@ use super::*;
 
 pub struct Server {
   client: Client,
-  documents: RwLock<HashMap<lsp_types::Url, Document>>,
+  documents: RwLock<HashMap<lsp_types::Url, Entry>>,
   hooks: Box<dyn Hooks>,
   language: Language,
+  publishing: tokio::sync::Mutex<()>,
 }
 
 impl Server {
@@ -62,7 +63,12 @@ impl Server {
     uri: &lsp_types::Url,
     f: impl FnOnce(&Document) -> T,
   ) -> Option<T> {
-    self.documents.read().unwrap().get(uri).map(f)
+    self
+      .documents
+      .read()
+      .unwrap()
+      .get(uri)
+      .map(|entry| f(&entry.document))
   }
 
   fn new(client: Client, language: Language, hooks: impl Hooks) -> Self {
@@ -71,7 +77,24 @@ impl Server {
       documents: RwLock::new(HashMap::new()),
       hooks: Box::new(hooks),
       language,
+      publishing: tokio::sync::Mutex::new(()),
     }
+  }
+
+  async fn publish(&self, uri: lsp_types::Url) {
+    let _publishing = self.publishing.lock().await;
+
+    let (diagnostics, version) = self
+      .documents
+      .read()
+      .unwrap()
+      .get(&uri)
+      .map_or_default(|entry| (entry.diagnostics.clone(), Some(entry.version)));
+
+    self
+      .client
+      .publish_diagnostics(uri, diagnostics, version)
+      .await;
   }
 
   pub async fn run(language: Language, hooks: impl Hooks) {
@@ -88,16 +111,16 @@ impl Server {
 
     let diagnostics = document.diagnostics(&self.language, &*self.hooks, &uri);
 
-    self
-      .documents
-      .write()
-      .unwrap()
-      .insert(uri.clone(), document);
+    self.documents.write().unwrap().insert(
+      uri.clone(),
+      Entry {
+        diagnostics,
+        document,
+        version,
+      },
+    );
 
-    self
-      .client
-      .publish_diagnostics(uri, diagnostics, Some(version))
-      .await;
+    self.publish(uri).await;
   }
 }
 
@@ -136,7 +159,7 @@ impl LanguageServer for Server {
 
     self.documents.write().unwrap().remove(&uri);
 
-    self.client.publish_diagnostics(uri, Vec::new(), None).await;
+    self.publish(uri).await;
   }
 
   async fn did_open(&self, params: lsp_types::DidOpenTextDocumentParams) {

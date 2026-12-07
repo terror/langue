@@ -16,6 +16,7 @@ use {
     definition::Definition,
     directive::Directive,
     document::Document,
+    entry::Entry,
     expression::Expression,
     fixity::Fixity,
     gap::Gap,
@@ -119,6 +120,7 @@ mod diagnostic;
 mod directive;
 mod display_tree;
 mod document;
+mod entry;
 mod expression;
 mod fixity;
 mod gap;
