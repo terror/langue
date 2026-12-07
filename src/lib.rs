@@ -32,6 +32,7 @@ use {
     production::Production,
     reference::Reference,
     rule::Rule,
+    scanner::Scanner,
     scope::Scope,
     sequence::Sequence,
     target::Target,
@@ -43,6 +44,7 @@ use {
     token_kind::TokenKind,
     visibility::Visibility,
   },
+  aho_corasick::AhoCorasick,
   regex::Regex,
   regex_syntax::{ast, hir},
   rowan::{GreenNode, GreenNodeBuilder, NodeOrToken, TextSize, WalkEvent},
@@ -118,6 +120,7 @@ mod prefixes;
 mod production;
 mod reference;
 mod rule;
+mod scanner;
 mod scope;
 mod sequence;
 mod server;
