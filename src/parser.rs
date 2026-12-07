@@ -370,6 +370,8 @@ mod tests {
       &[],
     );
 
+    case(include_str!("../examples/json.langue"), &[]);
+
     case(include_str!("../examples/val.langue"), &[]);
 
     case("", &[("expected `grammar`, found end of file", 0..0)]);
