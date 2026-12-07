@@ -11,6 +11,7 @@ impl Server {
     lsp_types::ServerCapabilities {
       definition_provider: Some(lsp_types::OneOf::Left(true)),
       document_highlight_provider: Some(lsp_types::OneOf::Left(true)),
+      hover_provider: Some(lsp_types::HoverProviderCapability::Simple(true)),
       folding_range_provider: Some(
         lsp_types::FoldingRangeProviderCapability::Simple(true),
       ),
@@ -165,6 +166,24 @@ impl LanguageServer for Server {
             range,
           ))
         }),
+    )
+  }
+
+  async fn hover(
+    &self,
+    params: lsp_types::HoverParams,
+  ) -> jsonrpc::Result<Option<lsp_types::Hover>> {
+    let lsp_types::TextDocumentPositionParams {
+      position,
+      text_document,
+    } = params.text_document_position_params;
+
+    Ok(
+      self
+        .document(&text_document.uri, |document| {
+          document.hover(&self.language, position)
+        })
+        .flatten(),
     )
   }
 
@@ -625,6 +644,32 @@ mod tests {
           lsp_types::Location::new(Test::uri(), Test::range(10, 11)),
           lsp_types::Location::new(Test::uri(), Test::range(16, 17)),
         ]),
+      )
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
+  async fn hover() {
+    Test::new(NAMES)
+      .initialize()
+      .open("def a use a")
+      .diagnostics(Some(1), Vec::new())
+      .request::<request::HoverRequest>(
+        lsp_types::HoverParams {
+          text_document_position_params: Test::position(10),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(lsp_types::Hover {
+          contents: lsp_types::HoverContents::Markup(
+            lsp_types::MarkupContent {
+              kind: lsp_types::MarkupKind::PlainText,
+              value: "bar a".into(),
+            },
+          ),
+          range: Some(Test::range(10, 11)),
+        }),
       )
       .run()
       .await;

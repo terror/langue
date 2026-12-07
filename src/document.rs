@@ -88,6 +88,28 @@ impl Document {
       .collect()
   }
 
+  pub(crate) fn hover(
+    &self,
+    language: &Language,
+    position: lsp_types::Position,
+  ) -> Option<lsp_types::Hover> {
+    let (range, definition) =
+      self.index.occurrence_at(self.text.offset(position))?;
+
+    let definition = &self.index.definitions[definition];
+
+    Some(lsp_types::Hover {
+      contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
+        kind: lsp_types::MarkupKind::PlainText,
+        value: format!(
+          "{} {}",
+          language.kinds[definition.kind].name, definition.name
+        ),
+      }),
+      range: Some(self.text.range(range)),
+    })
+  }
+
   pub(crate) fn new(language: &Language, text: String) -> Self {
     let parse = language.parse(&text);
 
