@@ -1,5 +1,6 @@
 use {
   self::{
+    action::Action,
     alternative::Alternative,
     analyzer::Analyzer,
     annotation::Annotation,
@@ -23,6 +24,7 @@ use {
     lexer::Lexer,
     lint::Lint,
     lookahead::{EOF, Lookahead, Sequences},
+    modes::{DEFAULT_MODE, Modes},
     operator::Operator,
     parser::Parser,
     pattern::Pattern,
@@ -75,6 +77,7 @@ pub use self::{
   syntax_kind::SyntaxKind,
 };
 
+mod action;
 mod alternative;
 mod analyzer;
 #[cfg(test)]
@@ -106,6 +109,7 @@ mod lexeme;
 mod lexer;
 mod lint;
 mod lookahead;
+mod modes;
 mod operator;
 mod parse;
 mod parser;

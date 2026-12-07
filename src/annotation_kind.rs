@@ -9,7 +9,10 @@ pub(crate) enum AnnotationKind {
   Entry,
   Highlight,
   Inline,
+  Mode,
+  Pop,
   Prec,
+  Push,
   Ref,
   Scope,
 }
@@ -20,7 +23,11 @@ impl AnnotationKind {
       Self::Builtin => Target::Kind,
       Self::Def | Self::Ref => Target::Item,
       Self::Entry | Self::Inline | Self::Scope => Target::Rule,
-      Self::Contextual | Self::Highlight => Target::Token,
+      Self::Contextual
+      | Self::Highlight
+      | Self::Mode
+      | Self::Pop
+      | Self::Push => Target::Token,
       Self::Prec => Target::Alternative,
     }
   }
@@ -33,9 +40,12 @@ impl AnnotationKind {
       Self::Entry => "`@entry` takes no arguments",
       Self::Highlight => "`@highlight` expects a highlight name",
       Self::Inline => "`@inline` takes no arguments",
+      Self::Mode => "`@mode` expects modes separated by `|`",
+      Self::Pop => "`@pop` takes no arguments",
       Self::Prec => {
         "`@prec` expects a precedence and `left`, `right`, `prefix` or `postfix`"
       }
+      Self::Push => "`@push` expects a mode",
       Self::Ref => "`@ref` expects kinds separated by `|`",
       Self::Scope => "`@scope` takes no arguments",
     }

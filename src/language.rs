@@ -6,6 +6,7 @@ pub struct Language {
   pub(crate) entry: Option<usize>,
   pub(crate) highlights: Highlights,
   pub(crate) kinds: Vec<Kind>,
+  pub(crate) modes: Modes,
   pub(crate) names: Vec<String>,
   pub(crate) patterns: Vec<(SyntaxKind, Pattern)>,
   pub(crate) productions: Vec<Production>,
@@ -33,15 +34,20 @@ impl Language {
   pub fn lex(&self, text: &str) -> Vec<Lexeme> {
     let mut lexemes = Vec::new();
 
+    let mut modes = vec![0];
+
     let mut position = 0;
 
     while let Some(character) = text[position..].chars().next() {
       let rest = &text[position..];
 
+      let mode = modes.last().copied().unwrap_or_default();
+
       let (kind, length) = self
         .patterns
         .iter()
         .enumerate()
+        .filter(|(_, (kind, _))| self.modes.active(*kind, mode))
         .filter_map(|(i, (kind, pattern))| {
           let length = pattern.match_length(rest)?;
           (length > 0).then_some((length, Reverse(i), *kind))
@@ -51,6 +57,14 @@ impl Language {
           (SyntaxKind::ERROR_TOKEN, character.len_utf8()),
           |(length, _, kind)| (kind, length),
         );
+
+      match self.modes.action(kind) {
+        Some(Action::Pop) if modes.len() > 1 => {
+          modes.pop();
+        }
+        Some(Action::Push(mode)) => modes.push(mode),
+        Some(Action::Pop) | None => {}
+      }
 
       lexemes.push(Lexeme {
         kind,
@@ -245,6 +259,34 @@ mod tests {
     case("a b", &["bar@0..1", "quux~@1..2", "bar@2..3"]);
     case("'", &[r"'\''@0..1"]);
     case("é", &["ERROR_TOKEN@0..2"]);
+  }
+
+  #[test]
+  fn modes() {
+    let language = r"
+      grammar foo;
+      mode bar;
+      token baz = /[a-z]+/;
+      token open = /</ @push(bar);
+      token close = />/ @mode(bar) @pop;
+      token qux = /[^>]+/ @mode(bar);
+      Quux = (baz | open qux close)*;
+    "
+    .parse::<Language>()
+    .unwrap();
+
+    assert_eq!(
+      language.tree(&language.parse("a<b c>d")).to_string(),
+      indoc! {r#"
+        ROOT@0..7
+          Quux@0..7
+            baz@0..1 "a"
+            open@1..2 "<"
+            qux@2..5 "b c"
+            close@5..6 ">"
+            baz@6..7 "d"
+      "#},
+    );
   }
 
   #[test]

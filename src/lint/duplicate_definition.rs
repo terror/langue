@@ -31,6 +31,7 @@ impl DuplicateDefinitionLint {
         .map(|kind| kind.name)
         .collect::<Vec<Token>>(),
     );
+    diagnostics.extend(Self::duplicates(&context.grammar().modes));
     diagnostics.extend(Self::duplicates(context.symbols()));
     diagnostics
   }

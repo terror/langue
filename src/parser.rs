@@ -86,7 +86,7 @@ impl<'src> Parser<'src> {
 
   fn at_item(&self) -> bool {
     self.peek().is_some_and(|token| {
-      matches!(token.keyword(), Some("kind" | "token" | "trivia"))
+      matches!(token.keyword(), Some("kind" | "mode" | "token" | "trivia"))
     })
   }
 
@@ -242,6 +242,7 @@ impl<'src> Parser<'src> {
   fn item(&mut self) -> Option<()> {
     match self.peek()?.keyword() {
       Some("kind") => self.kind_declaration(),
+      Some("mode") => self.mode_declaration(),
       Some("token" | "trivia") => self.token_declaration(),
       Some(_) => self.rule(),
       None => {
@@ -276,6 +277,17 @@ impl<'src> Parser<'src> {
       name,
       visibility,
     });
+
+    Some(())
+  }
+
+  fn mode_declaration(&mut self) -> Option<()> {
+    self.position += 1;
+
+    let name = self.expect(TokenKind::Ident)?;
+    self.expect(TokenKind::Semicolon)?;
+
+    self.grammar.modes.push(name);
 
     Some(())
   }
@@ -490,6 +502,12 @@ mod tests {
     name: kind,
     text: "grammar foo; kind bar: hoisted; kind baz: sequential;",
     tree: "(grammar (kind bar hoisted) (kind baz sequential))",
+  }
+
+  test! {
+    name: mode,
+    text: "grammar foo; mode bar;",
+    tree: "(grammar (mode bar))",
   }
 
   test! {

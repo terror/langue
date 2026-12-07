@@ -70,6 +70,12 @@ impl Tree for Grammar<'_> {
     let mut items = vec!["grammar".to_owned()];
 
     items.extend(self.kinds.iter().map(Tree::tree));
+    items.extend(
+      self
+        .modes
+        .iter()
+        .map(|mode| format!("(mode {})", mode.text)),
+    );
     items.extend(self.tokens.iter().map(Tree::tree));
     items.extend(self.rules.iter().map(Tree::tree));
 

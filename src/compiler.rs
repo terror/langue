@@ -84,6 +84,8 @@ impl<'a, 'src> Compiler<'a, 'src> {
 
     let highlights = compiler.highlights();
 
+    let modes = compiler.modes();
+
     Ok(Language {
       contextual,
       entry: grammar.entry().map(|rule| compiler.rules[rule.name.text]),
@@ -105,6 +107,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
           visibility: kind.visibility,
         })
         .collect(),
+      modes,
       names: compiler.names,
       patterns: compiler.patterns,
       productions,
@@ -218,6 +221,40 @@ impl<'a, 'src> Compiler<'a, 'src> {
           .push((kind, Pattern::Literal(literal.unescape())));
       }
     }
+  }
+
+  fn modes(&self) -> Modes {
+    let indices = iter::once(DEFAULT_MODE)
+      .chain(self.grammar.modes.iter().map(|mode| mode.text))
+      .enumerate()
+      .map(|(index, mode)| (mode, index))
+      .collect::<HashMap<&str, usize>>();
+
+    let mut modes = Modes::default();
+
+    for token in &self.grammar.tokens {
+      let kind = self.kinds[token.name.text];
+
+      for directive in token.annotations.directives() {
+        match directive {
+          Directive::Mode { modes: names } => {
+            modes.active.insert(
+              kind,
+              names.iter().map(|name| indices[name.text]).collect(),
+            );
+          }
+          Directive::Pop => {
+            modes.actions.insert(kind, Action::Pop);
+          }
+          Directive::Push { mode } => {
+            modes.actions.insert(kind, Action::Push(indices[mode.text]));
+          }
+          _ => {}
+        }
+      }
+    }
+
+    modes
   }
 
   fn nodes(&mut self) {
