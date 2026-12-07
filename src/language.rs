@@ -348,6 +348,7 @@ impl FromStr for Language {
               )
             })
             .collect(),
+          follow: language.prefixes(&continuation),
           kind,
           operators: operators
             .into_iter()
@@ -461,7 +462,7 @@ mod tests {
         grammar foo;
         token bar = /[a-z]+/;
         trivia space = /\s+/;
-        Baz = Qux*;
+        Baz = Qux* ';';
         Qux = Corge: '(' bar ')' | Grault: bar;
       "
       .parse::<Language>()
@@ -471,49 +472,67 @@ mod tests {
     }
 
     case(
-      "( a ) b",
+      "(a) b;",
       indoc! {r#"
-        ROOT@0..7
-          Baz@0..7
-            Corge@0..5
-              '('@0..1 "("
-              space@1..2 " "
-              bar@2..3 "a"
-              space@3..4 " "
-              ')'@4..5 ")"
-            space@5..6 " "
-            Grault@6..7
-              bar@6..7 "b"
-      "#},
-    );
-
-    case(
-      "( a b",
-      indoc! {r#"
-        ROOT@0..5
-          Baz@0..5
+        ROOT@0..6
+          Baz@0..6
             Corge@0..3
               '('@0..1 "("
-              space@1..2 " "
-              bar@2..3 "a"
+              bar@1..2 "a"
+              ')'@2..3 ")"
             space@3..4 " "
             Grault@4..5
               bar@4..5 "b"
-        error@4..5: expected `')'`, found `b`
+            ';'@5..6 ";"
       "#},
     );
 
     case(
-      "a )",
+      "(a b;",
       indoc! {r#"
-        ROOT@0..3
-          Baz@0..1
+        ROOT@0..5
+          Baz@0..5
+            Corge@0..2
+              '('@0..1 "("
+              bar@1..2 "a"
+            space@2..3 " "
+            Grault@3..4
+              bar@3..4 "b"
+            ';'@4..5 ";"
+        error@3..4: expected `')'`, found `b`
+      "#},
+    );
+
+    case(
+      "a ) b;",
+      indoc! {r#"
+        ROOT@0..6
+          Baz@0..6
             Grault@0..1
               bar@0..1 "a"
-          space@1..2 " "
-          ERROR@2..3
-            ')'@2..3 ")"
-        error@2..3: expected end of file, found `)`
+            space@1..2 " "
+            ERROR@2..3
+              ')'@2..3 ")"
+            space@3..4 " "
+            Grault@4..5
+              bar@4..5 "b"
+            ';'@5..6 ";"
+        error@2..3: expected one of `';'`, `'('`, `bar`, found `)`
+      "#},
+    );
+
+    case(
+      "a; b",
+      indoc! {r#"
+        ROOT@0..4
+          Baz@0..2
+            Grault@0..1
+              bar@0..1 "a"
+            ';'@1..2 ";"
+          space@2..3 " "
+          ERROR@3..4
+            bar@3..4 "b"
+        error@3..4: expected end of file, found `b`
       "#},
     );
   }
@@ -553,6 +572,7 @@ mod tests {
                 bar@4..5 "c"
       "#},
     );
+
     case(
       "a+b+c",
       indoc! {r#"
@@ -569,6 +589,7 @@ mod tests {
               bar@4..5 "c"
       "#},
     );
+
     case(
       "a^b^c",
       indoc! {r#"

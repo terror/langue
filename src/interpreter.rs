@@ -6,6 +6,7 @@ pub(crate) struct Interpreter<'a> {
   language: &'a Language,
   lexemes: Vec<Lexeme>,
   position: usize,
+  recovery: Vec<&'a Prefixes>,
   text: &'a str,
 }
 
@@ -47,7 +48,7 @@ impl<'a> Interpreter<'a> {
           .map(|(_, branch)| &branch.prefixes),
       );
 
-      self.error(&expected);
+      self.recover(&expected);
     }
 
     self.builder.finish_node();
@@ -97,14 +98,15 @@ impl<'a> Interpreter<'a> {
     &self,
     prefixes: impl Iterator<Item = &'b Prefixes>,
   ) -> String {
-    let expected = prefixes
+    let kinds = prefixes
       .flat_map(Prefixes::firsts)
-      .collect::<BTreeSet<Option<SyntaxKind>>>()
-      .into_iter()
-      .map(|kind| match kind {
-        Some(kind) => format!("`{}`", self.language.name(kind)),
-        None => "end of file".into(),
-      })
+      .collect::<BTreeSet<Option<SyntaxKind>>>();
+
+    let expected = kinds
+      .iter()
+      .flatten()
+      .map(|kind| format!("`{}`", self.language.name(*kind)))
+      .chain(kinds.contains(&None).then(|| "end of file".into()))
       .collect::<Vec<String>>();
 
     match expected.as_slice() {
@@ -125,7 +127,7 @@ impl<'a> Interpreter<'a> {
           self.expression(&branches[index].expression);
         } else {
           let expected = self.expected(options.into_iter());
-          self.error(&expected);
+          self.recover(&expected);
         }
       }
       Expr::Repetition {
@@ -138,13 +140,22 @@ impl<'a> Interpreter<'a> {
           self.expression(expression);
         }
 
-        while self.choose(&[enter, exit]) == Some(0) {
-          let start = self.position;
+        loop {
+          match self.choose(&[enter, exit]) {
+            Some(0) => {
+              let start = self.position;
 
-          self.expression(expression);
+              self.expression(expression);
 
-          if *operator == TokenKind::Question || self.position == start {
-            break;
+              if *operator == TokenKind::Question || self.position == start {
+                break;
+              }
+            }
+            None if *operator != TokenKind::Question && !self.recovering() => {
+              let expected = self.expected([enter, exit].into_iter());
+              self.recover(&expected);
+            }
+            _ => break,
           }
         }
       }
@@ -179,6 +190,7 @@ impl<'a> Interpreter<'a> {
       language,
       lexemes: language.lex(text),
       position: 0,
+      recovery: Vec::new(),
       text,
     };
 
@@ -240,14 +252,35 @@ impl<'a> Interpreter<'a> {
     }
   }
 
+  fn recover(&mut self, expected: &str) {
+    self.error(expected);
+
+    if !self.recovering() {
+      self.trivia();
+      self.builder.start_node(SyntaxKind::ERROR.into());
+      self.advance();
+      self.builder.finish_node();
+    }
+  }
+
+  fn recovering(&self) -> bool {
+    let first = self.nth(0);
+
+    first.is_none() || self.recovery.iter().any(|follow| follow.begins(first))
+  }
+
   fn rule(&mut self, index: usize) {
     let production = &self.language.productions[index];
+
+    self.recovery.push(&production.follow);
 
     if production.operators.is_empty() {
       self.alternative(production);
     } else {
       self.pratt(production, 0);
     }
+
+    self.recovery.pop();
   }
 
   fn token(&mut self, lexeme: &Lexeme) {
