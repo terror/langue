@@ -498,6 +498,31 @@ mod tests {
   }
 
   #[test]
+  fn operator_lookahead() {
+    let language = "
+      grammar foo;
+      token bar = /[a-z]+/;
+      Baz =
+        | Qux: Baz '?' Baz ':' Baz @prec(1, right)
+        | Quux: Baz '?' @prec(2, postfix)
+        | Corge: bar;
+    "
+    .parse::<Language>()
+    .unwrap();
+
+    assert_eq!(
+      language.tree(&language.parse("a?")).to_string(),
+      indoc! {r#"
+        ROOT@0..2
+          Quux@0..2
+            Corge@0..1
+              bar@0..1 "a"
+            '?'@1..2 "?"
+      "#},
+    );
+  }
+
+  #[test]
   fn parse() {
     #[track_caller]
     fn case(text: &str, expected: &str) {
