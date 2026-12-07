@@ -9,17 +9,14 @@ impl<'src> LarkGrammar<'_, 'src> {
   fn bounded(&self, text: &str) -> Option<String> {
     let followers = (' '..='~')
       .chain(['\t', '\n'])
-      .filter(|&follower| {
-        let extended = format!("{text}{follower}");
-        self
-          .language
-          .lex(&extended)
-          .first()
-          .is_some_and(|lexeme| lexeme.range.end > text.len())
-      })
+      .filter(|&follower| self.continues(text, follower))
       .collect::<Vec<char>>();
 
-    if followers.is_empty() {
+    let unicode = ['\u{a0}', 'ä', 'π', '—', '一']
+      .into_iter()
+      .any(|follower| self.continues(text, follower));
+
+    if followers.is_empty() && !unicode {
       return None;
     }
 
@@ -49,7 +46,20 @@ impl<'src> LarkGrammar<'_, 'src> {
       i += 1;
     }
 
+    if unicode {
+      class.push_str("\\x80-\\U0010ffff");
+    }
+
     Some(format!("{}(?![{class}])", Self::escaped(text)))
+  }
+
+  fn continues(&self, text: &str, follower: char) -> bool {
+    let extended = format!("{text}{follower}");
+    self
+      .language
+      .lex(&extended)
+      .first()
+      .is_some_and(|lexeme| lexeme.range.end > text.len())
   }
 
   fn escape(character: char) -> String {
@@ -257,6 +267,25 @@ impl Display for LarkGrammar<'_, '_> {
 #[cfg(test)]
 mod tests {
   use {super::*, indoc::indoc, pretty_assertions::assert_eq};
+
+  #[test]
+  fn bounded() {
+    let grammar =
+      Parser::parse(r"grammar foo; token foo = /\w+/; Bar = 'bar' foo;")
+        .unwrap();
+
+    let context = Context::new(&grammar);
+
+    assert_eq!(
+      LarkGrammar {
+        context: &context,
+        language: &Language::new(&context).unwrap(),
+      }
+      .bounded("bar")
+      .unwrap(),
+      r"bar(?![0-9A-Z\_a-z\x80-\U0010ffff])",
+    );
+  }
 
   #[test]
   fn display() {
