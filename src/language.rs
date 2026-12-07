@@ -138,6 +138,31 @@ mod tests {
   use {super::*, indoc::indoc, pretty_assertions::assert_eq};
 
   #[test]
+  fn bindings() {
+    let language = r"
+      grammar foo;
+      kind bar: hoisted;
+      kind baz: hoisted;
+      token qux = /[a-z]+/;
+      trivia space = /\s+/;
+      Quux = qux @def(bar) qux @ref(bar | baz);
+    "
+    .parse::<Language>()
+    .unwrap();
+
+    assert_eq!(
+      language.tree(&language.parse("a a")).to_string(),
+      indoc! {r#"
+        ROOT@0..3
+          Quux@0..3
+            qux@0..1 "a" [def bar]
+            space@1..2 " "
+            qux@2..3 "a" [ref bar | baz]
+      "#},
+    );
+  }
+
+  #[test]
   fn contextual() {
     let language = r"
       grammar foo;
