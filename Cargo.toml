@@ -59,6 +59,7 @@ cli = ["dep:ariadne", "dep:clap"]
 criterion = "0.8.2"
 executable-path = "1.0.1"
 futures-util = "0.3.34"
+hegeltest = "0.54.3"
 indoc = "2.0.8"
 pretty_assertions = "1.4.1"
 serde_json = "1.0.157"
