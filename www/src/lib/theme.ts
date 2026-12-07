@@ -12,3 +12,10 @@ export const initializeTheme = () => {
   apply();
   media.addEventListener('change', apply);
 };
+
+export const isDark = () => document.documentElement.classList.contains('dark');
+
+export const toggleTheme = () => {
+  localStorage.setItem('theme', isDark() ? 'light' : 'dark');
+  apply();
+};
