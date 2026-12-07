@@ -89,12 +89,12 @@ fn check_invalid_grammar() {
     .arguments(&["check", "foo.langue"])
     .expected_status(1)
     .expected_stderr(indoc! {"
-      error: expected regex, but found identifier
+      error: expected regex, found `qux`
          ╭─[ foo.langue:2:13 ]
          │
        2 │ token baz = qux;
          │             ─┬─\x20\x20
-         │              ╰─── expected regex, but found identifier
+         │              ╰─── expected regex, found `qux`
       ───╯
       error: invalid grammar `foo.langue`
     "})
