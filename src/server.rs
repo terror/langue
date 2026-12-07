@@ -124,14 +124,12 @@ impl Server {
 
   async fn update(
     &self,
-    uri: lsp_types::Url,
-    f: impl FnOnce(Option<Entry>) -> Option<Entry>,
+    f: impl FnOnce(&mut Workspace, &Language, &dyn Hooks) -> Vec<lsp_types::Url>,
   ) {
-    let uris = self.workspace.write().unwrap().update(
+    let uris = f(
+      &mut self.workspace.write().unwrap(),
       &self.language,
       &*self.hooks,
-      &uri,
-      f,
     );
 
     for uri in uris {
@@ -164,14 +162,14 @@ impl LanguageServer for Server {
 
   async fn did_change(&self, params: lsp_types::DidChangeTextDocumentParams) {
     self
-      .update(params.text_document.uri, |entry| {
-        entry.map(|mut entry| {
-          entry
-            .document
-            .change(&self.language, params.content_changes);
-          entry.version = params.text_document.version;
-          entry
-        })
+      .update(|workspace, language, hooks| {
+        workspace.change(
+          language,
+          hooks,
+          &params.text_document.uri,
+          params.content_changes,
+          params.text_document.version,
+        )
       })
       .await;
   }
@@ -192,19 +190,25 @@ impl LanguageServer for Server {
   }
 
   async fn did_close(&self, params: lsp_types::DidCloseTextDocumentParams) {
-    self.update(params.text_document.uri, |_| None).await;
+    self
+      .update(|workspace, language, hooks| {
+        workspace.close(language, hooks, &params.text_document.uri)
+      })
+      .await;
   }
 
   async fn did_open(&self, params: lsp_types::DidOpenTextDocumentParams) {
     let document = params.text_document;
 
     self
-      .update(document.uri, |_| {
-        Some(Entry {
-          diagnostics: Vec::new(),
-          document: Document::new(&self.language, &document.text),
-          version: document.version,
-        })
+      .update(|workspace, language, hooks| {
+        workspace.open(
+          language,
+          hooks,
+          &document.uri,
+          &document.text,
+          document.version,
+        )
       })
       .await;
   }
