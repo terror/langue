@@ -32,6 +32,32 @@ impl<'src> Expression<'src> {
     fields
   }
 
+  pub(crate) fn leftmost(&self, nullable: &HashSet<&str>) -> Vec<Token<'src>> {
+    match self {
+      Self::Annotated { expression, .. }
+      | Self::Field { expression, .. }
+      | Self::Repetition { expression, .. } => expression.leftmost(nullable),
+      Self::Atom(_) => self.reference().into_iter().collect(),
+      Self::Choice(expressions) => expressions
+        .iter()
+        .flat_map(|expression| expression.leftmost(nullable))
+        .collect(),
+      Self::Sequence(expressions) => {
+        let mut leftmost = Vec::new();
+
+        for expression in expressions {
+          leftmost.extend(expression.leftmost(nullable));
+
+          if !expression.nullable(nullable) {
+            break;
+          }
+        }
+
+        leftmost
+      }
+    }
+  }
+
   pub(crate) fn nullable(&self, rules: &HashSet<&str>) -> bool {
     match self {
       Self::Atom(token) => {

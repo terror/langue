@@ -30,6 +30,8 @@ impl Analyzer {
 
     let nullable = Self::nullable(&grammar.rules);
 
+    analyzer.left_recursion(&grammar.rules, &nullable);
+
     for rule in &grammar.rules {
       for alternative in &rule.alternatives {
         analyzer.repetitions(&alternative.expression, &nullable);
@@ -108,6 +110,46 @@ impl Analyzer {
             ),
             label.range(),
           ));
+        }
+      }
+    }
+  }
+
+  fn left_recursion(&mut self, rules: &[Rule], nullable: &HashSet<&str>) {
+    let edges = rules
+      .iter()
+      .map(|rule| {
+        (
+          rule.name.text,
+          rule
+            .alternatives
+            .iter()
+            .filter(|alternative| alternative.annotations.is_empty())
+            .flat_map(|alternative| alternative.expression.leftmost(nullable))
+            .map(|reference| reference.text)
+            .collect::<Vec<&str>>(),
+        )
+      })
+      .collect::<HashMap<&str, Vec<&str>>>();
+
+    for rule in rules {
+      let mut visited = HashSet::new();
+
+      let mut stack = edges.get(rule.name.text).cloned().unwrap_or_default();
+
+      while let Some(name) = stack.pop() {
+        if name == rule.name.text {
+          self.diagnostics.push(Diagnostic::error(
+            format!("rule `{name}` is left-recursive"),
+            rule.name.range(),
+          ));
+          break;
+        }
+
+        if visited.insert(name)
+          && let Some(next) = edges.get(name)
+        {
+          stack.extend(next);
         }
       }
     }
@@ -282,7 +324,7 @@ mod tests {
     );
 
     case(
-      "grammar foo; token Bar = /baz/; Bar = Bar;",
+      "grammar foo; token Bar = /baz/; Bar = 'qux';",
       &[Diagnostic::error("duplicate definition of `Bar`", 32..35)],
     );
 
@@ -367,7 +409,20 @@ mod tests {
     );
 
     case(
-      "grammar foo; Bar = 'baz'; Qux = Qux;",
+      "grammar foo; Bar = Bar 'baz' | 'qux';",
+      &[Diagnostic::error("rule `Bar` is left-recursive", 13..16)],
+    );
+
+    case(
+      "grammar foo; Bar = 'baz'? Qux; Qux = Bar 'quux';",
+      &[
+        Diagnostic::error("rule `Bar` is left-recursive", 13..16),
+        Diagnostic::error("rule `Qux` is left-recursive", 31..34),
+      ],
+    );
+
+    case(
+      "grammar foo; Bar = 'baz'; Qux = 'quux';",
       &[Diagnostic::warning("unused rule `Qux`", 26..29)],
     );
   }
