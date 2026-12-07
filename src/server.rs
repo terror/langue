@@ -134,6 +134,10 @@ impl Server {
       self.publish(uri).await;
     }
   }
+
+  fn workspace<T>(&self, f: impl FnOnce(&Workspace) -> T) -> T {
+    f(&self.workspace.read().unwrap())
+  }
 }
 
 #[tower_lsp::async_trait]
@@ -195,10 +199,9 @@ impl LanguageServer for Server {
       text_document,
     } = params.text_document_position_params;
 
-    Ok(
-      self
-        .document(&text_document.uri, |document| document.highlights(position)),
-    )
+    Ok(Some(self.workspace(|workspace| {
+      workspace.highlights(&text_document.uri, position)
+    })))
   }
 
   async fn document_symbol(
@@ -246,10 +249,12 @@ impl LanguageServer for Server {
     Ok(
       self
         .document_with_exports(&text_document.uri, |document, exports| {
-          document.definition(position, &text_document.uri, exports)
+          document.symbol(position, &text_document.uri, exports)
         })
         .flatten()
-        .map(lsp_types::GotoDefinitionResponse::Scalar),
+        .map(|symbol| {
+          lsp_types::GotoDefinitionResponse::Scalar(symbol.location)
+        }),
     )
   }
 
@@ -296,9 +301,16 @@ impl LanguageServer for Server {
   ) -> jsonrpc::Result<Option<lsp_types::PrepareRenameResponse>> {
     Ok(
       self
-        .document(&params.text_document.uri, |document| {
-          document.prepare_rename(params.position)
-        })
+        .document_with_exports(
+          &params.text_document.uri,
+          |document, exports| {
+            document.prepare_rename(
+              params.position,
+              &params.text_document.uri,
+              exports,
+            )
+          },
+        )
         .flatten()
         .map(lsp_types::PrepareRenameResponse::Range),
     )
@@ -313,13 +325,13 @@ impl LanguageServer for Server {
       text_document,
     } = params.text_document_position;
 
-    Ok(self.document(&text_document.uri, |document| {
-      document
-        .occurrences(position, params.context.include_declaration)
-        .into_iter()
-        .map(|range| lsp_types::Location::new(text_document.uri.clone(), range))
-        .collect()
-    }))
+    Ok(Some(self.workspace(|workspace| {
+      workspace.occurrences(
+        &text_document.uri,
+        position,
+        params.context.include_declaration,
+      )
+    })))
   }
 
   async fn rename(
@@ -331,16 +343,14 @@ impl LanguageServer for Server {
       text_document,
     } = params.text_document_position;
 
-    let edits = self
-      .document(&text_document.uri, |document| {
-        document.rename(&self.language, position, &params.new_name)
-      })
-      .transpose()?
-      .flatten();
-
-    Ok(edits.map(|edits| {
-      lsp_types::WorkspaceEdit::new(HashMap::from([(text_document.uri, edits)]))
-    }))
+    self.workspace(|workspace| {
+      workspace.rename(
+        &self.language,
+        &text_document.uri,
+        position,
+        &params.new_name,
+      )
+    })
   }
 
   async fn selection_range(
@@ -829,6 +839,66 @@ mod tests {
             result_id: None,
           },
         )),
+      )
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
+  async fn exports_references() {
+    let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
+
+    let position = lsp_types::TextDocumentPositionParams {
+      position: lsp_types::Position::new(0, 4),
+      text_document: lsp_types::TextDocumentIdentifier::new(bar.clone()),
+    };
+
+    Test::new(&NAMES.replace("hoisted", "hoisted @export"))
+      .initialize()
+      .open("def a use a")
+      .diagnostics(Some(1), Vec::new())
+      .open_at(bar.clone(), "use a")
+      .diagnostics_at(bar.clone(), Some(1), Vec::new())
+      .request::<request::References>(
+        lsp_types::ReferenceParams {
+          context: lsp_types::ReferenceContext {
+            include_declaration: true,
+          },
+          partial_result_params: lsp_types::PartialResultParams::default(),
+          text_document_position: position.clone(),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(vec![
+          lsp_types::Location::new(Test::uri(), Test::range(4, 5)),
+          lsp_types::Location::new(bar.clone(), Test::range(4, 5)),
+          lsp_types::Location::new(Test::uri(), Test::range(10, 11)),
+        ]),
+      )
+      .request::<request::PrepareRenameRequest>(
+        position.clone(),
+        Some(lsp_types::PrepareRenameResponse::Range(Test::range(4, 5))),
+      )
+      .request::<request::Rename>(
+        lsp_types::RenameParams {
+          new_name: "b".into(),
+          text_document_position: position,
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(lsp_types::WorkspaceEdit::new(HashMap::from([
+          (
+            Test::uri(),
+            vec![
+              lsp_types::TextEdit::new(Test::range(4, 5), "b".into()),
+              lsp_types::TextEdit::new(Test::range(10, 11), "b".into()),
+            ],
+          ),
+          (
+            bar,
+            vec![lsp_types::TextEdit::new(Test::range(4, 5), "b".into())],
+          ),
+        ]))),
       )
       .run()
       .await;

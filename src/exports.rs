@@ -1,7 +1,7 @@
 use super::*;
 
 #[derive(Debug, Default)]
-pub(crate) struct Exports(HashMap<String, Vec<Export>>);
+pub(crate) struct Exports(HashMap<String, Vec<Symbol>>);
 
 impl Exports {
   pub(crate) fn new(
@@ -16,13 +16,7 @@ impl Exports {
           .0
           .entry(definition.name.clone())
           .or_default()
-          .push(Export {
-            kind: definition.kind,
-            location: lsp_types::Location::new(
-              uri.clone(),
-              entry.document.lsp_range(definition.range.clone()),
-            ),
-          });
+          .push(entry.document.symbol_of(definition, uri));
       }
     }
 
@@ -33,7 +27,7 @@ impl Exports {
     &self,
     uri: &lsp_types::Url,
     reference: &Reference,
-  ) -> Option<&Export> {
+  ) -> Option<&Symbol> {
     self.0.get(&reference.name)?.iter().find(|export| {
       export.location.uri != *uri && reference.kinds.contains(&export.kind)
     })
@@ -52,9 +46,10 @@ mod tests {
 
       let exports = Exports(HashMap::from([(
         "a".into(),
-        vec![Export {
+        vec![Symbol {
           kind: 0,
           location: lsp_types::Location::new(foo, lsp_types::Range::default()),
+          token: SyntaxKind::ROOT,
         }],
       )]));
 

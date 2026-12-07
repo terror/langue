@@ -18,7 +18,6 @@ use {
     directive::Directive,
     document::Document,
     entry::Entry,
-    export::Export,
     exports::Exports,
     expression::Expression,
     fixity::Fixity,
@@ -53,6 +52,7 @@ use {
     scanner::Scanner,
     scope::Scope,
     sequence::Sequence,
+    symbol::Symbol,
     target::Target,
     term::Term,
     terminal::Terminal,
@@ -138,7 +138,6 @@ mod display_tree;
 mod document;
 mod edit;
 mod entry;
-mod export;
 mod exports;
 mod expression;
 mod fixity;
@@ -182,6 +181,7 @@ mod scope;
 mod sequence;
 mod server;
 mod severity;
+mod symbol;
 mod syntax;
 mod syntax_kind;
 mod target;

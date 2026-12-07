@@ -61,26 +61,6 @@ impl Document {
     names.chain(keywords).collect()
   }
 
-  pub(crate) fn definition(
-    &self,
-    position: lsp_types::Position,
-    uri: &lsp_types::Url,
-    exports: &Exports,
-  ) -> Option<lsp_types::Location> {
-    let offset = self.rope.lsp_position_to_byte(position);
-
-    if let Some(definition) = self.index.definition_at(offset) {
-      return Some(lsp_types::Location::new(
-        uri.clone(),
-        self.lsp_range(self.index.definitions[definition].range.clone()),
-      ));
-    }
-
-    let reference = self.index.reference_at(offset)?;
-
-    Some(exports.resolve(uri, reference)?.location.clone())
-  }
-
   pub(crate) fn diagnostics(
     &self,
     language: &Language,
@@ -163,25 +143,6 @@ impl Document {
     })
   }
 
-  pub(crate) fn highlights(
-    &self,
-    position: lsp_types::Position,
-  ) -> Vec<lsp_types::DocumentHighlight> {
-    self
-      .occurrences(position, true)
-      .into_iter()
-      .enumerate()
-      .map(|(i, range)| lsp_types::DocumentHighlight {
-        kind: Some(if i == 0 {
-          lsp_types::DocumentHighlightKind::WRITE
-        } else {
-          lsp_types::DocumentHighlightKind::READ
-        }),
-        range,
-      })
-      .collect()
-  }
-
   pub(crate) fn hover(
     &self,
     language: &Language,
@@ -251,70 +212,62 @@ impl Document {
     }
   }
 
-  pub(crate) fn occurrences(
-    &self,
-    position: lsp_types::Position,
-    include_definition: bool,
-  ) -> Vec<lsp_types::Range> {
-    let Some(definition) = self
-      .index
-      .definition_at(self.rope.lsp_position_to_byte(position))
-    else {
-      return Vec::new();
-    };
-
-    include_definition
-      .then(|| &self.index.definitions[definition].range)
-      .into_iter()
-      .chain(
-        self
-          .index
-          .references_to(definition)
-          .map(|reference| &reference.range),
-      )
-      .map(|range| self.rope.lsp_range(range.clone()))
-      .collect()
-  }
-
   pub(crate) fn prepare_rename(
     &self,
     position: lsp_types::Position,
+    uri: &lsp_types::Url,
+    exports: &Exports,
   ) -> Option<lsp_types::Range> {
-    let (range, _) = self
-      .index
-      .occurrence_at(self.rope.lsp_position_to_byte(position))?;
+    let offset = self.rope.lsp_position_to_byte(position);
+
+    let range = self.index.occurrence_at(offset).map_or_else(
+      || {
+        let reference = self.index.reference_at(offset)?;
+        exports.resolve(uri, reference)?;
+        Some(reference.range.clone())
+      },
+      |(range, _)| Some(range),
+    )?;
+
     Some(self.rope.lsp_range(range))
   }
 
-  pub(crate) fn rename(
+  pub(crate) fn references(
     &self,
-    language: &Language,
-    position: lsp_types::Position,
-    name: &str,
-  ) -> jsonrpc::Result<Option<Vec<lsp_types::TextEdit>>> {
-    let Some(definition) = self
+    target: &lsp_types::Location,
+    uri: &lsp_types::Url,
+    exports: &Exports,
+  ) -> Vec<lsp_types::Location> {
+    self
       .index
-      .definition_at(self.rope.lsp_position_to_byte(position))
-    else {
-      return Ok(None);
-    };
+      .references
+      .iter()
+      .filter(|reference| {
+        self
+          .resolve(reference, uri, exports)
+          .is_some_and(|symbol| symbol.location == *target)
+      })
+      .map(|reference| {
+        lsp_types::Location::new(
+          uri.clone(),
+          self.lsp_range(reference.range.clone()),
+        )
+      })
+      .collect()
+  }
 
-    let token = self.index.definitions[definition].token;
-
-    if !language.lexes_as(name, token) {
-      return Err(jsonrpc::Error::invalid_params(format!(
-        "`{name}` is not a valid `{}`",
-        language.name(token),
-      )));
+  fn resolve(
+    &self,
+    reference: &Reference,
+    uri: &lsp_types::Url,
+    exports: &Exports,
+  ) -> Option<Symbol> {
+    match reference.resolved {
+      Some(definition) => {
+        Some(self.symbol_of(&self.index.definitions[definition], uri))
+      }
+      None => exports.resolve(uri, reference).cloned(),
     }
-
-    Ok(Some(
-      self
-        .occurrences(position, true)
-        .into_iter()
-        .map(|range| lsp_types::TextEdit::new(range, name.into()))
-        .collect(),
-    ))
   }
 
   fn scope_symbols(
@@ -475,6 +428,36 @@ impl Document {
     }
 
     tokens
+  }
+
+  pub(crate) fn symbol(
+    &self,
+    position: lsp_types::Position,
+    uri: &lsp_types::Url,
+    exports: &Exports,
+  ) -> Option<Symbol> {
+    let offset = self.rope.lsp_position_to_byte(position);
+
+    if let Some(definition) = self.index.definition_at(offset) {
+      return Some(self.symbol_of(&self.index.definitions[definition], uri));
+    }
+
+    self.resolve(self.index.reference_at(offset)?, uri, exports)
+  }
+
+  pub(crate) fn symbol_of(
+    &self,
+    definition: &Definition,
+    uri: &lsp_types::Url,
+  ) -> Symbol {
+    Symbol {
+      kind: definition.kind,
+      location: lsp_types::Location::new(
+        uri.clone(),
+        self.lsp_range(definition.range.clone()),
+      ),
+      token: definition.token,
+    }
   }
 
   pub(crate) fn symbols(
