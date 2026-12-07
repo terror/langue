@@ -93,6 +93,19 @@ impl Language {
     &self.names[usize::from(kind.0)]
   }
 
+  pub(crate) fn new(context: &Context) -> Result<Self, Vec<Diagnostic>> {
+    let diagnostics = Analyzer::analyze(context);
+
+    if diagnostics
+      .iter()
+      .any(|diagnostic| diagnostic.severity == Severity::Error)
+    {
+      return Err(diagnostics);
+    }
+
+    Compiler::compile(context)
+  }
+
   #[must_use]
   pub fn parse(&self, text: &str) -> Parse {
     Interpreter::parse(self, text)
@@ -120,20 +133,7 @@ impl FromStr for Language {
   type Err = Vec<Diagnostic>;
 
   fn from_str(source: &str) -> Result<Self, Self::Err> {
-    let grammar = Parser::parse(source)?;
-
-    let context = Context::new(&grammar);
-
-    let diagnostics = Analyzer::analyze(&context);
-
-    if diagnostics
-      .iter()
-      .any(|diagnostic| diagnostic.severity == Severity::Error)
-    {
-      return Err(diagnostics);
-    }
-
-    Compiler::compile(&context)
+    Self::new(&Context::new(&Parser::parse(source)?))
   }
 }
 

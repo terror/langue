@@ -1,9 +1,8 @@
 use super::*;
 
 pub(crate) struct Generator<'a, 'src> {
-  grammar: &'a Grammar<'src>,
+  context: &'a Context<'a, 'src>,
   language: &'a Language,
-  rules: HashMap<&'src str, &'a Rule<'src>>,
 }
 
 impl<'a, 'src> Generator<'a, 'src> {
@@ -12,7 +11,7 @@ impl<'a, 'src> Generator<'a, 'src> {
 
     let mut unnamed = BTreeMap::<&'src str, Option<Accessor<'src>>>::new();
 
-    for alternative in self.grammar.rules.iter().flat_map(|rule| {
+    for alternative in self.context.grammar().rules.iter().flat_map(|rule| {
       rule
         .alternatives
         .iter()
@@ -115,7 +114,7 @@ impl<'a, 'src> Generator<'a, 'src> {
     match expression {
       Expression::Annotated { expression, .. } => self.child(expression),
       Expression::Literal(token) | Expression::Name(token) => {
-        match self.rules.get(token.text) {
+        match self.context.rule(token.text) {
           Some(rule) => {
             self.typed(rule).then_some((Child::Node(token.text), false))
           }
@@ -128,7 +127,7 @@ impl<'a, 'src> Generator<'a, 'src> {
         for expression in expressions {
           match expression {
             Expression::Literal(token) | Expression::Name(token)
-              if !self.rules.contains_key(token.text) =>
+              if self.context.rule(token.text).is_none() =>
             {
               kinds.push(self.kind(token.text));
             }
@@ -202,18 +201,12 @@ impl<'a, 'src> Generator<'a, 'src> {
   }
 
   pub(crate) fn generate(
-    grammar: &'a Grammar<'src>,
+    context: &'a Context<'a, 'src>,
     language: &'a Language,
   ) -> Result<String, Vec<Diagnostic>> {
-    let generator = Self {
-      grammar,
-      language,
-      rules: grammar
-        .rules
-        .iter()
-        .map(|rule| (rule.name.text, rule))
-        .collect(),
-    };
+    let grammar = context.grammar();
+
+    let generator = Self { context, language };
 
     let mut declarations = vec![Declaration::Tokens(
       grammar
@@ -268,7 +261,7 @@ impl<'a, 'src> Generator<'a, 'src> {
   }
 
   fn leaves(&self, name: &'src str) -> Vec<&'src str> {
-    let Some(rule) = self.rules.get(name) else {
+    let Some(rule) = self.context.rule(name) else {
       return vec![name];
     };
 
@@ -352,7 +345,7 @@ impl<'a, 'src> Generator<'a, 'src> {
       }
       Expression::Eof(_) => Some(0),
       Expression::Literal(token) | Expression::Name(token) => {
-        match self.rules.get(token.text) {
+        match self.context.rule(token.text) {
           Some(rule) if rule.inline() => {
             if stack.contains(&token.text) {
               return None;
@@ -523,7 +516,8 @@ impl<'a, 'src> Generator<'a, 'src> {
         return None;
       }
 
-      if self.rules.contains_key(token.text) && !variants.contains(&token.text)
+      if self.context.rule(token.text).is_some()
+        && !variants.contains(&token.text)
       {
         variants.push(token.text);
       }

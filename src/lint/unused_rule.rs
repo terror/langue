@@ -16,18 +16,13 @@ impl UnusedRuleLint {
       return Vec::new();
     };
 
-    let rules_by_name = rules
-      .iter()
-      .map(|rule| (rule.name.text, rule))
-      .collect::<HashMap<&str, &Rule>>();
-
     let mut reachable = HashSet::from([entry.name.text]);
 
     let mut stack = vec![entry];
 
     while let Some(rule) = stack.pop() {
       for reference in rule.references() {
-        if let Some(&referenced) = rules_by_name.get(reference.text)
+        if let Some(referenced) = context.rule(reference.text)
           && reachable.insert(reference.text)
         {
           stack.push(referenced);

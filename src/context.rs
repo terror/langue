@@ -5,6 +5,7 @@ pub(crate) struct Context<'a, 'src> {
   left_recursive: HashSet<&'src str>,
   lookahead: Lookahead<'src>,
   nullable: HashSet<&'src str>,
+  rules: HashMap<&'src str, &'a Rule<'src>>,
   symbols: Vec<Token<'src>>,
 }
 
@@ -100,8 +101,17 @@ impl<'a, 'src> Context<'a, 'src> {
       left_recursive: Self::find_left_recursive(&grammar.rules, &nullable),
       lookahead: Lookahead::new(grammar),
       nullable,
+      rules: grammar
+        .rules
+        .iter()
+        .map(|rule| (rule.name.text, rule))
+        .collect(),
       symbols,
     }
+  }
+
+  pub(crate) fn nullable(&self) -> &HashSet<&'src str> {
+    &self.nullable
   }
 
   pub(crate) fn nullable_repetitions(
@@ -125,6 +135,10 @@ impl<'a, 'src> Context<'a, 'src> {
     }
 
     operators
+  }
+
+  pub(crate) fn rule(&self, name: &str) -> Option<&'a Rule<'src>> {
+    self.rules.get(name).copied()
   }
 
   pub(crate) fn symbols(&self) -> &[Token<'src>] {

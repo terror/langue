@@ -1,11 +1,11 @@
 use super::*;
 
 pub fn generate(source: &str) -> Result<String, Vec<Diagnostic>> {
-  let language = source.parse::<Language>()?;
-
   let grammar = Parser::parse(source)?;
 
-  Generator::generate(&grammar, &language)
+  let context = Context::new(&grammar);
+
+  Generator::generate(&context, &Language::new(&context)?)
 }
 
 #[cfg(test)]

@@ -7,12 +7,14 @@ pub struct TreeSitter {
 }
 
 pub fn tree_sitter(source: &str) -> Result<TreeSitter, Vec<Diagnostic>> {
-  let language = source.parse::<Language>()?;
-
   let grammar = Parser::parse(source)?;
 
+  let context = Context::new(&grammar);
+
+  let language = Language::new(&context)?;
+
   Ok(TreeSitter {
-    grammar: TreeSitterGrammar::new(&grammar).to_string(),
+    grammar: TreeSitterGrammar { context: &context }.to_string(),
     highlights: TreeSitterHighlights {
       grammar: &grammar,
       language: &language,
