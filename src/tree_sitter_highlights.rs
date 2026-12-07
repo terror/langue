@@ -10,7 +10,7 @@ impl Display for TreeSitterHighlights<'_, '_> {
     let mut patterns = Vec::new();
 
     for rule in &self.grammar.rules {
-      if rule.annotations.has(AnnotationKind::Inline) {
+      if rule.inline() {
         continue;
       }
 

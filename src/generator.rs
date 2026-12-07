@@ -14,7 +14,7 @@ impl<'a, 'src> Generator<'a, 'src> {
 
     for alternative in self.grammar.rules.iter().flat_map(|rule| {
       rule.alternatives.iter().filter(move |alternative| {
-        alternative.label.map_or(rule.name.text, |label| label.text) == name
+        alternative.label.unwrap_or(rule.name).text == name
       })
     }) {
       let mut targets = Vec::new();
@@ -158,7 +158,7 @@ impl<'a, 'src> Generator<'a, 'src> {
   ) -> Result<Option<Declaration<'src>>, Diagnostic> {
     let name = rule.name.text;
 
-    if rule.annotations.has(AnnotationKind::Inline) {
+    if rule.inline() {
       return Ok(self.variants(rule).map(
         |variants| match variants.as_slice() {
           [target] => Declaration::Alias { name, target },
@@ -167,15 +167,11 @@ impl<'a, 'src> Generator<'a, 'src> {
       ));
     }
 
-    let labels = Self::labels(rule);
+    let labels = rule.labels();
 
     if labels.is_empty() {
       Ok(Some(self.structure(name)))
-    } else if rule
-      .alternatives
-      .iter()
-      .all(|alternative| alternative.label.is_some())
-    {
+    } else if rule.labeled() {
       Ok(Some(self.enumeration(name, labels)))
     } else {
       Err(Diagnostic::new(
@@ -235,7 +231,7 @@ impl<'a, 'src> Generator<'a, 'src> {
         Err(error) => errors.push(error),
       }
 
-      for label in Self::labels(rule) {
+      for label in rule.labels() {
         if structures.insert(label) {
           declarations.push(generator.structure(label));
         }
@@ -269,38 +265,20 @@ impl<'a, 'src> Generator<'a, 'src> {
     }
   }
 
-  fn labels(rule: &Rule<'src>) -> Vec<&'src str> {
-    let mut labels = Vec::new();
-
-    for alternative in &rule.alternatives {
-      if let Some(label) = alternative.label
-        && !labels.contains(&label.text)
-      {
-        labels.push(label.text);
-      }
-    }
-
-    labels
-  }
-
   fn leaves(&self, name: &'src str) -> Vec<&'src str> {
     let Some(rule) = self.rules.get(name) else {
       return vec![name];
     };
 
-    if rule.annotations.has(AnnotationKind::Inline) {
+    if rule.inline() {
       self
         .variants(rule)
         .unwrap_or_default()
         .into_iter()
         .flat_map(|variant| self.leaves(variant))
         .collect()
-    } else if rule
-      .alternatives
-      .iter()
-      .all(|alternative| alternative.label.is_some())
-    {
-      Self::labels(rule)
+    } else if rule.labeled() {
+      rule.labels()
     } else {
       vec![name]
     }
@@ -372,7 +350,7 @@ impl<'a, 'src> Generator<'a, 'src> {
       }
       Expression::Atom(token) if token.text == EOF => Some(0),
       Expression::Atom(token) => match self.rules.get(token.text) {
-        Some(rule) if rule.annotations.has(AnnotationKind::Inline) => {
+        Some(rule) if rule.inline() => {
           if stack.contains(&token.text) {
             return None;
           }
@@ -515,7 +493,7 @@ impl<'a, 'src> Generator<'a, 'src> {
   }
 
   fn typed(&self, rule: &Rule<'src>) -> bool {
-    !rule.annotations.has(AnnotationKind::Inline)
+    !rule.inline()
       || self
         .variants(rule)
         .is_some_and(|variants| !variants.is_empty())
