@@ -11,6 +11,7 @@ pub(crate) enum Directive<'src> {
     outer: Option<Token<'src>>,
   },
   Entry,
+  Export,
   Greedy,
   Highlight {
     name: Token<'src>,

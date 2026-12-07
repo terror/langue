@@ -66,6 +66,12 @@ mod tests {
     );
 
     case(
+      "grammar foo; kind bar: hoisted @export(baz);",
+      "`@export` takes no arguments",
+      32..38,
+    );
+
+    case(
       "grammar foo; Bar @entry(baz) = 'qux';",
       "`@entry` takes no arguments",
       18..23,

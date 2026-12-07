@@ -7,6 +7,7 @@ pub(crate) enum AnnotationKind {
   Contextual,
   Def,
   Entry,
+  Export,
   Greedy,
   Highlight,
   Inline,
@@ -21,7 +22,7 @@ pub(crate) enum AnnotationKind {
 impl AnnotationKind {
   pub(crate) fn target(self) -> Target {
     match self {
-      Self::Builtin => Target::Kind,
+      Self::Builtin | Self::Export => Target::Kind,
       Self::Def | Self::Ref => Target::Item,
       Self::Entry | Self::Inline | Self::Scope => Target::Rule,
       Self::Greedy => Target::Repetition,
@@ -40,6 +41,7 @@ impl AnnotationKind {
       Self::Contextual => "`@contextual` takes no arguments",
       Self::Def => "`@def` expects a kind and optionally `outer`",
       Self::Entry => "`@entry` takes no arguments",
+      Self::Export => "`@export` takes no arguments",
       Self::Greedy => "`@greedy` takes no arguments",
       Self::Highlight => "`@highlight` expects a highlight name",
       Self::Inline => "`@inline` takes no arguments",
