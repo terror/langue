@@ -17,6 +17,14 @@ impl Workspace {
     self.folders.extend(folders);
   }
 
+  fn document(&self, uri: &lsp_types::Url) -> Option<&Document> {
+    self
+      .entries
+      .get(uri)
+      .map(|entry| &entry.document)
+      .or_else(|| self.files.get(uri))
+  }
+
   fn documents(&self) -> impl Iterator<Item = (&lsp_types::Url, &Document)> {
     self
       .entries
@@ -222,17 +230,11 @@ impl Workspace {
     uri: &lsp_types::Url,
     f: impl FnOnce(Option<Entry>) -> Option<Entry>,
   ) -> Vec<lsp_types::Url> {
-    let entry = self.entries.remove(uri);
+    let before = self
+      .document(uri)
+      .map_or_default(|document| document.exports(language));
 
-    let before = entry
-      .as_ref()
-      .map_or_default(|entry| entry.document.exports(language));
-
-    let entry = f(entry);
-
-    let after = entry
-      .as_ref()
-      .map_or_default(|entry| entry.document.exports(language));
+    let entry = f(self.entries.remove(uri));
 
     let scanned = if let Some(entry) = entry {
       self.files.remove(uri);
@@ -244,6 +246,10 @@ impl Workspace {
       }
       false
     };
+
+    let after = self
+      .document(uri)
+      .map_or_default(|document| document.exports(language));
 
     let changed = before != after || scanned;
 
