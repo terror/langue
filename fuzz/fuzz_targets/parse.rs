@@ -1,0 +1,23 @@
+#![no_main]
+
+use {langue::Language, libfuzzer_sys::fuzz_target, std::sync::LazyLock};
+
+static LANGUAGES: LazyLock<Vec<Language>> = LazyLock::new(|| {
+  [
+    include_str!("../../examples/graphql.langue"),
+    include_str!("../../examples/json.langue"),
+    include_str!("../../examples/just.langue"),
+    include_str!("../../examples/lua.langue"),
+  ]
+  .into_iter()
+  .map(|grammar| grammar.parse().unwrap())
+  .collect()
+});
+
+fuzz_target!(|input: (u8, &str)| {
+  let (index, text) = input;
+
+  let language = &LANGUAGES[usize::from(index) % LANGUAGES.len()];
+
+  assert_eq!(language.parse(text).green.to_string(), text);
+});
