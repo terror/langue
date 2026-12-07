@@ -8,29 +8,18 @@ pub(crate) struct Format {
 
 impl Format {
   pub(crate) fn run(self) -> Result {
-    let language = language(&self.grammar)?;
+    let language = grammar(&self.grammar, str::parse::<Language>)?;
 
-    let text = match &self.input {
-      Some(path) => fs::read_to_string(path).context(error::Input { path })?,
-      None => io::read_to_string(io::stdin()).context(error::Stdin)?,
-    };
+    let text = input(self.input.as_deref())?;
 
     let path = self.input.unwrap_or_else(|| PathBuf::from("<stdin>"));
 
-    let formatted = match language.format(&text) {
-      Ok(formatted) => formatted,
+    match language.format(&text) {
+      Ok(formatted) => print(formatted),
       Err(diagnostics) => {
         report(&path, &text, &diagnostics)?;
-        return error::Format { path }.fail();
+        error::Format { path }.fail()
       }
-    };
-
-    if let Err(source) = write!(io::stdout(), "{formatted}")
-      && source.kind() != io::ErrorKind::BrokenPipe
-    {
-      return Err(error::Stdout.into_error(source));
     }
-
-    Ok(())
   }
 }

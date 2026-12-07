@@ -10,11 +10,13 @@ impl Serve {
     let runtime = tokio::runtime::Runtime::new().context(error::Runtime)?;
 
     match self.grammar {
-      Some(grammar) => runtime.block_on(Server::run(language(&grammar)?, ())),
+      Some(path) => runtime
+        .block_on(Server::run(grammar(&path, str::parse::<Language>)?, ())),
       None => runtime.block_on(Server::run(
         compile(
           Path::new("langue.langue"),
           include_str!("../../examples/langue.langue"),
+          str::parse::<Language>,
         )?,
         Checker,
       )),

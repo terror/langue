@@ -8,17 +8,7 @@ pub(crate) struct TreeSitter {
 
 impl TreeSitter {
   pub(crate) fn run(self) -> Result {
-    let source = fs::read_to_string(&self.grammar).context(error::Read {
-      path: &self.grammar,
-    })?;
-
-    let tree_sitter = match langue::tree_sitter(&source) {
-      Ok(tree_sitter) => tree_sitter,
-      Err(diagnostics) => {
-        report(&self.grammar, &source, &diagnostics)?;
-        return error::Invalid { path: self.grammar }.fail();
-      }
-    };
+    let tree_sitter = grammar(&self.grammar, langue::tree_sitter)?;
 
     let queries = self.output.join("queries");
 
