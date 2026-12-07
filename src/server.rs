@@ -1799,7 +1799,7 @@ mod tests {
     "#,
     )
     .initialize()
-    .open("\"a\nb\"")
+    .open("\"a\r\nb\rc\"")
     .diagnostics(Some(1), Vec::new())
     .request::<request::SemanticTokensFullRequest>(
       lsp_types::SemanticTokensParams {
@@ -1814,6 +1814,13 @@ mod tests {
               delta_line: 0,
               delta_start: 0,
               length: 2,
+              token_modifiers_bitset: 0,
+              token_type: 0,
+            },
+            lsp_types::SemanticToken {
+              delta_line: 1,
+              delta_start: 0,
+              length: 1,
               token_modifiers_bitset: 0,
               token_type: 0,
             },
