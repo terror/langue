@@ -105,11 +105,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
         .map(|kind| Kind {
           builtins: kind
             .annotations
-            .directives()
-            .flat_map(|directive| match directive {
-              Directive::Builtin { names } => names,
-              _ => Vec::new(),
-            })
+            .builtins()
             .map(|name| name.text.into())
             .collect(),
           name: kind.name.text.into(),
@@ -172,11 +168,8 @@ impl<'a, 'src> Compiler<'a, 'src> {
     let tokens = self.grammar.tokens.iter().filter_map(|token| {
       let highlight = token
         .annotations
-        .directives()
-        .find_map(|directive| match directive {
-          Directive::Highlight { name } => Some(name.text),
-          _ => None,
-        })
+        .highlight()
+        .map(|name| name.text)
         .or_else(|| {
           (token.trivia && token.name.text.contains("comment"))
             .then_some("comment")
