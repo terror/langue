@@ -121,8 +121,10 @@ impl Index {
     language: &Language,
     offset: usize,
   ) -> Vec<&Definition> {
-    let Some(scope) =
-      self.scopes.iter().rposition(|scope| scope.contains(offset))
+    let Some(scope) = self
+      .scopes
+      .iter()
+      .rposition(|scope| scope.parent.is_none() || scope.contains(offset))
     else {
       return Vec::new();
     };
@@ -289,6 +291,7 @@ mod tests {
     case(0, &["b"]);
     case(13, &["a", "b"]);
     case(21, &["d", "a", "b"]);
+    case(22, &["a", "b"]);
     case(29, &["a", "b", "c"]);
   }
 }
