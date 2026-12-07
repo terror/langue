@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+
+set -euxo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+cargo build \
+  --package langue-wasm \
+  --target wasm32-unknown-unknown \
+  --release \
+  --locked
+
+wasm-bindgen \
+  --target web \
+  --out-dir www/src/lib/langue-wasm \
+  target/wasm32-unknown-unknown/release/langue_wasm.wasm
+
+RUST_LOG=warn typeshare \
+  -l typescript \
+  -o www/src/lib/types.ts \
+  crates/langue-wasm
