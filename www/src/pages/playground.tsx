@@ -6,6 +6,7 @@ import { Pane, PaneAction } from '@/components/pane';
 import { TreeView } from '@/components/tree-view';
 import { type Example, examples } from '@/lib/examples';
 import { Session, hasErrors, highlighter, ready } from '@/lib/langue';
+import { rust } from '@/lib/rust';
 import {
   type State,
   type Tab,
@@ -14,6 +15,7 @@ import {
   encode,
   serialize,
 } from '@/lib/share';
+import { spans } from '@/lib/spans';
 import { find, nodeAt } from '@/lib/tree';
 import type { Diagnostic } from '@/lib/types';
 import { useCopied } from '@/lib/use-copied';
@@ -124,6 +126,14 @@ export const PlaygroundPage = () => {
         ? undefined
         : Session.generate(validGrammar, tab),
     [tab, validGrammar]
+  );
+
+  const rustHighlights = useMemo(
+    () =>
+      generated?.artifacts.map((artifact) =>
+        artifact.path.endsWith('.rs') ? rust(artifact.contents) : undefined
+      ),
+    [generated]
   );
 
   const stale = validGrammar !== undefined && hasErrors(grammarDiagnostics);
@@ -299,12 +309,25 @@ export const PlaygroundPage = () => {
               )
             : generated && (
                 <div className='h-full overflow-auto p-5 font-mono text-xs leading-5'>
-                  {generated.artifacts.map((artifact) => (
+                  {generated.artifacts.map((artifact, index) => (
                     <div className='mb-6' key={artifact.path}>
                       {generated.artifacts.length > 1 && (
                         <div className='text-text-3 mb-2'>{artifact.path}</div>
                       )}
-                      <pre>{artifact.contents}</pre>
+                      <pre>
+                        {rustHighlights?.[index]
+                          ? spans(artifact.contents, rustHighlights[index]).map(
+                              (span, key) => (
+                                <span
+                                  className={span.name && `hl-${span.name}`}
+                                  key={key}
+                                >
+                                  {span.text}
+                                </span>
+                              )
+                            )
+                          : artifact.contents}
+                      </pre>
                     </div>
                   ))}
                 </div>
