@@ -6,6 +6,52 @@ pub(crate) struct LarkGrammar<'a, 'src> {
 }
 
 impl<'src> LarkGrammar<'_, 'src> {
+  fn bounded(&self, text: &str) -> Option<String> {
+    let followers = (' '..='~')
+      .chain(['\t', '\n'])
+      .filter(|&follower| {
+        let extended = format!("{text}{follower}");
+        self
+          .language
+          .lex(&extended)
+          .first()
+          .is_some_and(|lexeme| lexeme.range.end > text.len())
+      })
+      .collect::<Vec<char>>();
+
+    if followers.is_empty() {
+      return None;
+    }
+
+    let mut class = String::new();
+
+    let mut i = 0;
+
+    while i < followers.len() {
+      let start = followers[i];
+
+      let mut end = start;
+
+      while i + 1 < followers.len()
+        && u32::from(followers[i + 1]) == u32::from(end) + 1
+      {
+        i += 1;
+        end = followers[i];
+      }
+
+      class.push_str(&Self::escape(start));
+
+      if end != start {
+        class.push('-');
+        class.push_str(&Self::escape(end));
+      }
+
+      i += 1;
+    }
+
+    Some(format!("{}(?![{class}])", Self::escaped(text)))
+  }
+
   fn escape(character: char) -> String {
     match character {
       '\t' => "\\t".into(),
@@ -13,6 +59,10 @@ impl<'src> LarkGrammar<'_, 'src> {
       c if c.is_ascii_alphanumeric() => c.into(),
       c => format!("\\{c}"),
     }
+  }
+
+  fn escaped(text: &str) -> String {
+    text.chars().map(Self::escape).collect()
   }
 
   fn expression(
@@ -88,52 +138,9 @@ impl<'src> LarkGrammar<'_, 'src> {
   }
 
   fn literal(&self, text: &str) -> String {
-    let followers = (' '..='~')
-      .chain(['\t', '\n'])
-      .filter(|&follower| {
-        let extended = format!("{text}{follower}");
-        self
-          .language
-          .lex(&extended)
-          .first()
-          .is_some_and(|lexeme| lexeme.range.end > text.len())
-      })
-      .collect::<Vec<char>>();
-
-    if followers.is_empty() {
-      return Self::string(text);
-    }
-
-    let mut class = String::new();
-
-    let mut i = 0;
-
-    while i < followers.len() {
-      let start = followers[i];
-
-      let mut end = start;
-
-      while i + 1 < followers.len()
-        && u32::from(followers[i + 1]) == u32::from(end) + 1
-      {
-        i += 1;
-        end = followers[i];
-      }
-
-      class.push_str(&Self::escape(start));
-
-      if end != start {
-        class.push('-');
-        class.push_str(&Self::escape(end));
-      }
-
-      i += 1;
-    }
-
-    format!(
-      "/{}(?![{class}])/",
-      text.chars().map(Self::escape).collect::<String>()
-    )
+    self
+      .bounded(text)
+      .map_or_else(|| Self::string(text), |pattern| format!("/{pattern}/"))
   }
 
   fn name(&self, name: &str) -> String {
@@ -244,9 +251,17 @@ impl Display for LarkGrammar<'_, '_> {
       } else {
         writeln!(
           f,
-          "{}: /(?!(?:{})\\b)(?:{})/",
+          "{}: /(?!{})(?:{})/",
           Self::terminal(token.name.text),
-          keywords.join("|"),
+          keywords
+            .iter()
+            .map(|keyword| {
+              self
+                .bounded(keyword)
+                .unwrap_or_else(|| Self::escaped(keyword))
+            })
+            .collect::<Vec<String>>()
+            .join("|"),
           token.regex.contents(),
         )?;
       }
@@ -269,7 +284,7 @@ mod tests {
     let grammar = Parser::parse(
       r#"
         grammar foo;
-        token name = /[a-z]+/;
+        token name = /[a-z-]+/;
         trivia space = /\s+/;
         Items = Item eof;
         Item = | Pair: name '=' name | Quoted: '"' | Keyword: 'bar' | Empty: eof;
@@ -288,8 +303,8 @@ mod tests {
       indoc! {r#"
         start: r_items
         r_items: r_item
-        r_item: T_NAME "=" T_NAME | "\"" | /bar(?![a-z])/
-        T_NAME: /(?!(?:bar)\b)(?:[a-z]+)/
+        r_item: T_NAME "=" T_NAME | "\"" | /bar(?![\-a-z])/
+        T_NAME: /(?!bar(?![\-a-z]))(?:[a-z-]+)/
         T_SPACE: /\s+/
         %ignore T_SPACE
       "#},
