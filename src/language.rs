@@ -214,22 +214,43 @@ mod tests {
 
   #[test]
   fn contextual_lookahead() {
-    let language = r"
-      grammar foo;
-      token bar = /[a-z]+/ @contextual;
-      trivia space = /\s+/;
-      Baz = | Qux: 'qux' bar | Quux: bar ':';
-    "
-    .parse::<Language>()
-    .unwrap();
+    #[track_caller]
+    fn case(rule: &str, text: &str, expected: &str) {
+      let language = format!(
+        r"
+          grammar foo;
+          token bar = /[a-z]+/ @contextual;
+          trivia space = /\s+/;
+          {rule}
+        "
+      )
+      .parse::<Language>()
+      .unwrap();
 
-    assert_eq!(
-      language.tree(&language.parse("qux:")).to_string(),
+      assert_eq!(language.tree(&language.parse(text)).to_string(), expected);
+    }
+
+    case(
+      "Baz = | Qux: 'qux' bar | Quux: bar ':';",
+      "qux:",
       indoc! {r#"
         ROOT@0..4
           Quux@0..4
             bar@0..3 "qux"
             ':'@3..4 ":"
+      "#},
+    );
+
+    case(
+      "Baz = | Qux: bar ';' | Quux: bar bar ';' | Corge: 'qux' ';';",
+      "a qux;",
+      indoc! {r#"
+        ROOT@0..6
+          Quux@0..6
+            bar@0..1 "a"
+            space@1..2 " "
+            bar@2..5 "qux"
+            ';'@5..6 ";"
       "#},
     );
   }
