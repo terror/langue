@@ -32,8 +32,28 @@ impl DuplicateDefinitionLint {
         .collect::<Vec<Token>>(),
     );
     diagnostics.extend(Self::duplicates(&context.grammar().modes));
-    diagnostics.extend(Self::duplicates(context.symbols()));
+    diagnostics.extend(Self::duplicates(&Self::symbols(context)));
     diagnostics
+  }
+
+  fn symbols<'src>(context: &Context<'_, 'src>) -> Vec<Token<'src>> {
+    let mut labels = HashSet::new();
+
+    let mut symbols = context.symbols().to_vec();
+
+    symbols.extend(
+      context
+        .grammar()
+        .rules
+        .iter()
+        .flat_map(|rule| &rule.alternatives)
+        .filter_map(|alternative| alternative.label)
+        .filter(|label| labels.insert(label.text)),
+    );
+
+    symbols.sort_by_key(|symbol| symbol.offset);
+
+    symbols
   }
 }
 
@@ -54,6 +74,27 @@ mod tests {
       "grammar foo; kind bar: hoisted; token bar = /baz/; Qux = bar;",
     )
     .run();
+  }
+
+  #[test]
+  fn label() {
+    #[track_caller]
+    fn case(text: &str, name: &str, range: Range<usize>) {
+      AnalyzerTest::new(text)
+        .error(&format!("duplicate definition of `{name}`"), range)
+        .run();
+    }
+
+    case(
+      "grammar foo; token Bar = /baz/; Qux = Bar: 'quux' | Corge: Bar;",
+      "Bar",
+      38..41,
+    );
+    case(
+      "grammar foo; Bar = Baz: 'qux' | Quux: 'corge' Baz; Baz = 'grault';",
+      "Baz",
+      51..54,
+    );
   }
 
   #[test]
