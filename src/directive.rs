@@ -32,3 +32,21 @@ pub(crate) enum Directive<'src> {
   },
   Scope,
 }
+
+impl<'src> Directive<'src> {
+  pub(crate) fn kinds(self) -> Vec<Token<'src>> {
+    match self {
+      Self::Def { kind, .. } => vec![kind],
+      Self::Ref { kinds } => kinds,
+      _ => Vec::new(),
+    }
+  }
+
+  pub(crate) fn modes(self) -> Vec<Token<'src>> {
+    match self {
+      Self::Mode { modes } => modes,
+      Self::Push { mode } => vec![mode],
+      _ => Vec::new(),
+    }
+  }
+}

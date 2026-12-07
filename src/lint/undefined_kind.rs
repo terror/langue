@@ -19,11 +19,8 @@ impl UndefinedKindLint {
     grammar
       .annotations()
       .into_iter()
-      .flat_map(|(_, annotation)| match annotation.directive() {
-        Some(Directive::Def { kind, .. }) => vec![kind],
-        Some(Directive::Ref { kinds }) => kinds,
-        _ => Vec::new(),
-      })
+      .filter_map(|(_, annotation)| annotation.directive())
+      .flat_map(Directive::kinds)
       .filter(|kind| !kinds.contains(kind.text))
       .map(|kind| {
         Diagnostic::new(format!("undefined kind `{}`", kind.text), kind.range())

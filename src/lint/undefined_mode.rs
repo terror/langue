@@ -17,11 +17,8 @@ impl UndefinedModeLint {
     grammar
       .annotations()
       .into_iter()
-      .flat_map(|(_, annotation)| match annotation.directive() {
-        Some(Directive::Mode { modes }) => modes,
-        Some(Directive::Push { mode }) => vec![mode],
-        _ => Vec::new(),
-      })
+      .filter_map(|(_, annotation)| annotation.directive())
+      .flat_map(Directive::modes)
       .filter(|mode| !modes.contains(mode.text))
       .map(|mode| {
         Diagnostic::new(format!("undefined mode `{}`", mode.text), mode.range())
