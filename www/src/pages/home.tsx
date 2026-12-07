@@ -235,7 +235,7 @@ export const HomePage = () => (
         <PlaygroundButton />
       </section>
     </main>
-    <footer className='border-border border-t'>
+    <footer>
       <div className='text-text-3 mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-4 px-[clamp(20px,3vw,32px)] py-8 text-[13px]'>
         <span>langue is dedicated to the public domain under CC0.</span>
         <nav className='flex gap-6'>

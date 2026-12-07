@@ -135,7 +135,7 @@ export const DocsPage = () => {
   return (
     <div className='bg-bg text-text min-h-dvh text-base'>
       <Header wide />
-      <div className='border-border border-b px-5 py-2 md:hidden'>
+      <div className='px-5 py-2 md:hidden'>
         <button
           aria-expanded={menu}
           className='text-text-2 text-sm font-medium'
