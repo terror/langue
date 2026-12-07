@@ -47,5 +47,6 @@ cli = ["dep:clap"]
 
 [dev-dependencies]
 executable-path = "1.0.1"
+indoc = "2.0.8"
 pretty_assertions = "1.4.1"
 tempfile = "3.27.0"

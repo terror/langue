@@ -1,5 +1,6 @@
 use {
   executable_path::executable_path,
+  indoc::indoc,
   pretty_assertions::assert_eq,
   std::{fs, process::Command, str},
   tempfile::TempDir,
@@ -86,8 +87,9 @@ fn check_missing_grammar() {
   Test::new()
     .arguments(&["check", "foo.langue"])
     .expected_status(1)
-    .expected_stderr(
-      "error: failed to read grammar `foo.langue`\n       └─ No such file or directory (os error 2)\n",
-    )
+    .expected_stderr(indoc! {"
+      error: failed to read grammar `foo.langue`
+             └─ No such file or directory (os error 2)
+    "})
     .run();
 }
