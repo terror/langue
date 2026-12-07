@@ -338,8 +338,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
         |alternative| !alternative.annotations.is_empty(),
       );
 
-    let kind = (!rule.annotations.has(AnnotationKind::Inline))
-      .then(|| self.kinds[rule.name.text]);
+    let kind = (!rule.inline()).then(|| self.kinds[rule.name.text]);
 
     Production {
       branches: branches

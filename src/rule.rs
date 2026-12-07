@@ -8,6 +8,31 @@ pub(crate) struct Rule<'src> {
 }
 
 impl<'src> Rule<'src> {
+  pub(crate) fn inline(&self) -> bool {
+    self.annotations.has(AnnotationKind::Inline)
+  }
+
+  pub(crate) fn labeled(&self) -> bool {
+    self
+      .alternatives
+      .iter()
+      .all(|alternative| alternative.label.is_some())
+  }
+
+  pub(crate) fn labels(&self) -> Vec<&'src str> {
+    let mut labels = Vec::new();
+
+    for alternative in &self.alternatives {
+      if let Some(label) = alternative.label
+        && !labels.contains(&label.text)
+      {
+        labels.push(label.text);
+      }
+    }
+
+    labels
+  }
+
   pub(crate) fn nullable(&self, rules: &HashSet<&str>) -> bool {
     self
       .alternatives

@@ -159,11 +159,7 @@ impl<'a, 'src> TreeSitterGrammar<'a, 'src> {
   }
 
   fn hidden(rule: &Rule) -> bool {
-    rule.annotations.has(AnnotationKind::Inline)
-      || rule
-        .alternatives
-        .iter()
-        .all(|alternative| alternative.label.is_some())
+    rule.inline() || rule.labeled()
   }
 
   pub(crate) fn new(grammar: &'a Grammar<'src>) -> Self {
