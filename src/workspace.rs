@@ -72,9 +72,13 @@ impl Workspace {
   ) -> Option<Document> {
     let path = uri.to_file_path().ok()?;
 
-    (self.extensions.contains(path.extension()?.to_str()?)
-      && self.walked(&path))
-    .then(|| Self::read(language, &path))?
+    let extension = path.extension()?.to_str()?;
+
+    if !self.extensions.contains(extension) || !self.walked(&path) {
+      return None;
+    }
+
+    Self::read(language, &path)
   }
 
   pub(crate) fn occurrences(
