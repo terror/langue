@@ -39,5 +39,7 @@ fn examples() {
   case("examples/graphql.langue", "examples/graphql.graphql");
   case("examples/json.langue", "examples/json.json");
   case("examples/just.langue", "examples/just.just");
+  case("examples/langue.langue", "examples/langue.langue");
+  case("examples/langue.langue", "examples/lua.langue");
   case("examples/lua.langue", "examples/lua.lua");
 }
