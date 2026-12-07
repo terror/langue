@@ -1,0 +1,7 @@
+# foo
+fn bar(baz, qux) {
+  let quux = baz + qux * 2;
+  quux;
+}
+
+let corge = bar(1, 2.5) - (3 / corge);

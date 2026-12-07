@@ -1,0 +1,4 @@
+{
+  "foo": [1, -2.5e3, true, false, null],
+  "bar": {"baz": "qux \"quux\""}
+}
