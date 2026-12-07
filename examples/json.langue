@@ -1,0 +1,17 @@
+grammar json;
+
+token string = /"([^"\\]|\\.)*"/ @highlight(string);
+token number = /-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/ @highlight(number);
+trivia whitespace = /\s+/;
+
+Value =
+  | Object: '{' members:MemberList? '}'
+  | Array: '[' elements:ElementList? ']'
+  | String: string
+  | Number: number
+  | True: 'true'
+  | False: 'false'
+  | Null: 'null';
+MemberList = Member (',' Member)*;
+Member = key:string ':' value:Value;
+ElementList = Value (',' Value)*;
