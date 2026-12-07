@@ -1,0 +1,47 @@
+grammar graphql;
+
+kind type: hoisted;
+
+token name = /[_A-Za-z][_0-9A-Za-z]*/;
+token string = /"([^"\\]|\\.)*"/ @highlight(string);
+token number = /-?[0-9]+(\.[0-9]+)?/ @highlight(number);
+trivia whitespace = /[\s,]+/;
+trivia comment = /#[^\n]*/ @highlight(comment);
+
+Document = Definition*;
+
+Definition =
+  | Schema: 'schema' '{' operations:OperationType* '}'
+  | Scalar: 'scalar' name:name @def(type)
+  | Object:
+    'type' name:name @def(type) interfaces:Implements?
+    '{' fields:FieldDefinition* '}'
+  | Interface:
+    'interface' name:name @def(type) interfaces:Implements?
+    '{' fields:FieldDefinition* '}'
+  | Union: 'union' name:name @def(type) '=' '|'? members:UnionMembers
+  | Enum: 'enum' name:name @def(type) '{' values:name* '}'
+  | Input: 'input' name:name @def(type) '{' fields:InputValue* '}';
+
+OperationType = operation:name ':' type:name @ref(type);
+Implements = 'implements' '&'? name @ref(type) ('&' name @ref(type))*;
+UnionMembers = name @ref(type) ('|' name @ref(type))*;
+FieldDefinition = name:name arguments:Arguments? ':' type:Type;
+Arguments = '(' InputValue* ')';
+InputValue = name:name ':' type:Type ('=' default:Value)?;
+
+Type =
+  | ListType: '[' item:Type ']' '!'?
+  | NamedType: name @ref(type) '!'?;
+
+Value =
+  | String: string
+  | Number: number
+  | True: 'true'
+  | False: 'false'
+  | Null: 'null'
+  | EnumValue: name
+  | List: '[' Value* ']'
+  | ObjectValue: '{' ObjectField* '}';
+
+ObjectField = name:name ':' value:Value;
