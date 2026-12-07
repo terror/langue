@@ -3,6 +3,12 @@ use super::*;
 #[derive(Debug, Snafu)]
 #[snafu(context(suffix(false)), visibility(pub(crate)))]
 pub(crate) enum Error {
+  #[snafu(display("failed to read input `{}`", path.display()))]
+  Input {
+    backtrace: Option<Backtrace>,
+    path: PathBuf,
+    source: io::Error,
+  },
   #[snafu(display("invalid grammar `{}`", path.display()))]
   Invalid {
     backtrace: Option<Backtrace>,
@@ -17,6 +23,11 @@ pub(crate) enum Error {
   Read {
     backtrace: Option<Backtrace>,
     path: PathBuf,
+    source: io::Error,
+  },
+  #[snafu(display("failed to read standard input"))]
+  Stdin {
+    backtrace: Option<Backtrace>,
     source: io::Error,
   },
 }

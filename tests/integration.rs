@@ -2,7 +2,12 @@ use {
   executable_path::executable_path,
   indoc::indoc,
   pretty_assertions::assert_eq,
-  std::{fs, process::Command, str},
+  std::{
+    fs,
+    io::Write,
+    process::{Command, Stdio},
+    str,
+  },
   tempfile::TempDir,
 };
 
@@ -10,7 +15,9 @@ struct Test {
   arguments: Vec<&'static str>,
   expected_status: i32,
   expected_stderr: &'static str,
+  expected_stdout: &'static str,
   files: Vec<(&'static str, &'static str)>,
+  stdin: &'static str,
 }
 
 impl Test {
@@ -35,6 +42,13 @@ impl Test {
     }
   }
 
+  fn expected_stdout(self, expected_stdout: &'static str) -> Self {
+    Self {
+      expected_stdout,
+      ..self
+    }
+  }
+
   fn file(mut self, path: &'static str, contents: &'static str) -> Self {
     self.files.push((path, contents));
     self
@@ -45,7 +59,9 @@ impl Test {
       arguments: Vec::new(),
       expected_status: 0,
       expected_stderr: "",
+      expected_stdout: "",
       files: Vec::new(),
+      stdin: "",
     }
   }
 
@@ -57,20 +73,39 @@ impl Test {
       fs::write(tempdir.path().join(path), contents).unwrap();
     }
 
-    let output = Command::new(executable_path("langue"))
+    let mut child = Command::new(executable_path("langue"))
       .current_dir(tempdir.path())
       .env_remove("RUST_BACKTRACE")
       .env_remove("RUST_LIB_BACKTRACE")
       .args(self.arguments)
-      .output()
+      .stdin(Stdio::piped())
+      .stdout(Stdio::piped())
+      .stderr(Stdio::piped())
+      .spawn()
       .unwrap();
+
+    child
+      .stdin
+      .take()
+      .unwrap()
+      .write_all(self.stdin.as_bytes())
+      .unwrap();
+
+    let output = child.wait_with_output().unwrap();
 
     assert_eq!(
       str::from_utf8(&output.stderr).unwrap(),
       self.expected_stderr
     );
-    assert_eq!(str::from_utf8(&output.stdout).unwrap(), "");
+    assert_eq!(
+      str::from_utf8(&output.stdout).unwrap(),
+      self.expected_stdout
+    );
     assert_eq!(output.status.code(), Some(self.expected_status));
+  }
+
+  fn stdin(self, stdin: &'static str) -> Self {
+    Self { stdin, ..self }
   }
 }
 
@@ -148,5 +183,58 @@ fn check_warning() {
          │   ╰─── unused rule `Quux`
       ───╯
     "})
+    .run();
+}
+
+#[test]
+fn parse() {
+  Test::new()
+    .file(
+      "foo.langue",
+      "grammar foo;\ntoken bar = /[a-z]+/;\nBaz = bar;",
+    )
+    .file("qux", "qux")
+    .arguments(&["parse", "foo.langue", "qux"])
+    .expected_stdout(indoc! {r#"
+      ROOT@0..3
+        Baz@0..3
+          bar@0..3 "qux"
+    "#})
+    .run();
+}
+
+#[test]
+fn parse_invalid_grammar() {
+  Test::new()
+    .file("foo.langue", "grammar foo;\nBar = baz;")
+    .arguments(&["parse", "foo.langue"])
+    .expected_status(1)
+    .expected_stderr(indoc! {"
+      error: undefined rule or token `baz`
+         ╭─[ foo.langue:2:7 ]
+         │
+       2 │ Bar = baz;
+         │       ─┬─\x20\x20
+         │        ╰─── undefined rule or token `baz`
+      ───╯
+      error: invalid grammar `foo.langue`
+    "})
+    .run();
+}
+
+#[test]
+fn parse_stdin() {
+  Test::new()
+    .file(
+      "foo.langue",
+      "grammar foo;\ntoken bar = /[a-z]+/;\nBaz = bar;",
+    )
+    .arguments(&["parse", "foo.langue"])
+    .stdin("qux")
+    .expected_stdout(indoc! {r#"
+      ROOT@0..3
+        Baz@0..3
+          bar@0..3 "qux"
+    "#})
     .run();
 }
