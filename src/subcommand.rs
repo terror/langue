@@ -24,16 +24,20 @@ impl Subcommand {
   }
 }
 
-pub(crate) fn language(path: &Path) -> Result<Language> {
-  let source = fs::read_to_string(path).context(error::Read { path })?;
-
+pub(crate) fn compile(path: &Path, source: &str) -> Result<Language> {
   match source.parse::<Language>() {
     Ok(language) => Ok(language),
     Err(diagnostics) => {
-      report(path, &source, &diagnostics)?;
+      report(path, source, &diagnostics)?;
       error::Invalid { path }.fail()
     }
   }
+}
+
+pub(crate) fn language(path: &Path) -> Result<Language> {
+  let source = fs::read_to_string(path).context(error::Read { path })?;
+
+  compile(path, &source)
 }
 
 pub(crate) fn report(

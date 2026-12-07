@@ -2,16 +2,23 @@ use super::*;
 
 #[derive(Debug, Parser)]
 pub(crate) struct Serve {
-  grammar: PathBuf,
+  grammar: Option<PathBuf>,
 }
 
 impl Serve {
   pub(crate) fn run(self) -> Result {
-    let language = language(&self.grammar)?;
+    let runtime = tokio::runtime::Runtime::new().context(error::Runtime)?;
 
-    tokio::runtime::Runtime::new()
-      .context(error::Runtime)?
-      .block_on(Server::run(language, ()));
+    match self.grammar {
+      Some(grammar) => runtime.block_on(Server::run(language(&grammar)?, ())),
+      None => runtime.block_on(Server::run(
+        compile(
+          Path::new("langue.langue"),
+          include_str!("../../examples/langue.langue"),
+        )?,
+        Checker,
+      )),
+    }
 
     Ok(())
   }

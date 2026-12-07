@@ -847,6 +847,25 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn checker() {
+    Test::hooks(include_str!("../examples/langue.langue"), Checker)
+      .initialize()
+      .open("grammar foo; Bar = baz;")
+      .diagnostics(
+        Some(1),
+        vec![lsp_types::Diagnostic {
+          message: "undefined rule or token `baz`".into(),
+          range: Test::range(19, 22),
+          severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+          source: Some(env!("CARGO_PKG_NAME").into()),
+          ..lsp_types::Diagnostic::default()
+        }],
+      )
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
   async fn hooks() {
     struct Foo;
 

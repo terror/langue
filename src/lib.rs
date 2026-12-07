@@ -68,6 +68,7 @@ use self::{analyzer_test::AnalyzerTest, tree::Tree};
 
 pub use self::{
   check::check,
+  checker::Checker,
   diagnostic::Diagnostic,
   display_tree::DisplayTree,
   hooks::Hooks,
@@ -92,6 +93,7 @@ mod annotations_ext;
 mod binding;
 mod branch;
 mod check;
+mod checker;
 mod compiler;
 mod context;
 mod definition;
