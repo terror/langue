@@ -5,12 +5,23 @@ import { Pane, PaneAction } from '@/components/pane';
 import { TreeView } from '@/components/tree-view';
 import { type Example, examples, langue } from '@/lib/examples';
 import { Session, hasErrors, ready } from '@/lib/langue';
-import { type State, decode, encode } from '@/lib/share';
+import {
+  type State,
+  decode,
+  deserialize,
+  encode,
+  serialize,
+} from '@/lib/share';
 import { find, nodeAt } from '@/lib/tree';
 import type { Diagnostic } from '@/lib/types';
 import { useMediaQuery } from '@/lib/use-media-query';
-import { use, useMemo, useRef, useState } from 'react';
-import { Group, Panel, Separator } from 'react-resizable-panels';
+import { use, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Group,
+  Panel,
+  Separator,
+  useDefaultLayout,
+} from 'react-resizable-panels';
 import { Link } from 'react-router';
 
 const tabs = [
@@ -24,9 +35,14 @@ const panes = ['grammar', 'input', 'output'] as const;
 
 type PaneName = (typeof panes)[number];
 
+const key = 'playground';
+
+const stored = () => deserialize(localStorage.getItem(key) ?? '');
+
 const initial = Promise.all([ready, decode(location.hash.slice(1))]).then(
   ([, state]): State =>
-    state ?? {
+    state ??
+    stored() ?? {
       grammar: examples[0].grammar,
       input: examples[0].input,
       tab: 'tree',
@@ -87,6 +103,14 @@ export const PlaygroundPage = () => {
   const inputEditor = useRef<EditorHandle>(null);
 
   const narrow = useMediaQuery('(max-width: 767px)');
+
+  const columns = useDefaultLayout({ id: 'columns', storage: localStorage });
+
+  const rows = useDefaultLayout({ id: 'rows', storage: localStorage });
+
+  useEffect(() => {
+    localStorage.setItem(key, serialize({ grammar, input, tab }));
+  }, [grammar, input, tab]);
 
   const grammarHighlights = useMemo(
     () => meta.analyze(grammar)?.highlights ?? [],
@@ -334,18 +358,28 @@ export const PlaygroundPage = () => {
           <main className='min-h-0 flex-1'>{contents[pane]}</main>
         </>
       ) : (
-        <Group className='min-h-0 flex-1' orientation='horizontal'>
-          <Panel defaultSize='50' minSize='20'>
+        <Group
+          className='min-h-0 flex-1'
+          defaultLayout={columns.defaultLayout}
+          onLayoutChanged={columns.onLayoutChanged}
+          orientation='horizontal'
+        >
+          <Panel defaultSize='50' id='grammar' minSize='20'>
             {grammarPane}
           </Panel>
           <Separator className='bg-border hover:bg-accent data-[separator=active]:bg-accent w-px transition-colors' />
-          <Panel defaultSize='50' minSize='20'>
-            <Group className='h-full' orientation='vertical'>
-              <Panel defaultSize='50' minSize='15'>
+          <Panel defaultSize='50' id='right' minSize='20'>
+            <Group
+              className='h-full'
+              defaultLayout={rows.defaultLayout}
+              onLayoutChanged={rows.onLayoutChanged}
+              orientation='vertical'
+            >
+              <Panel defaultSize='50' id='input' minSize='15'>
                 {inputPane}
               </Panel>
               <Separator className='bg-border hover:bg-accent data-[separator=active]:bg-accent h-px transition-colors' />
-              <Panel defaultSize='50' minSize='15'>
+              <Panel defaultSize='50' id='output' minSize='15'>
                 {outputPane}
               </Panel>
             </Group>
