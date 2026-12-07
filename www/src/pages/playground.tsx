@@ -11,6 +11,7 @@ import type { Diagnostic } from '@/lib/types';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { use, useMemo, useRef, useState } from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
+import { Link } from 'react-router';
 
 const tabs = [
   { label: 'Tree', value: 'tree' },
@@ -291,9 +292,9 @@ export const PlaygroundPage = () => {
   return (
     <div className='bg-bg text-text flex h-dvh flex-col text-[13px]'>
       <header className='border-border flex h-12 shrink-0 items-center gap-3 border-b pr-3 pl-5 max-md:h-[52px]'>
-        <a className='text-[15px] font-semibold tracking-[-0.01em]' href='/'>
+        <Link className='text-[15px] font-semibold tracking-[-0.01em]' to='/'>
           langue
-        </a>
+        </Link>
         <ExamplesMenu
           current={currentExample}
           examples={examples}
