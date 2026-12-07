@@ -75,25 +75,24 @@ impl Index {
     &self,
     offset: usize,
   ) -> Option<(Range<usize>, usize)> {
-    let at = |range: &Range<usize>| (range.start..=range.end).contains(&offset);
-
-    self
+    if let Some(definition) = self
       .definitions
       .iter()
-      .position(|definition| at(&definition.range))
-      .map(|definition| {
-        (self.definitions[definition].range.clone(), definition)
-      })
-      .or_else(|| {
-        let reference = self.reference_at(offset)?;
-        Some((reference.range.clone(), reference.resolved?))
-      })
+      .position(|definition| definition.range.touches(offset))
+    {
+      return Some((self.definitions[definition].range.clone(), definition));
+    }
+
+    let reference = self.reference_at(offset)?;
+
+    Some((reference.range.clone(), reference.resolved?))
   }
 
   pub(crate) fn reference_at(&self, offset: usize) -> Option<&Reference> {
-    self.references.iter().find(|reference| {
-      (reference.range.start..=reference.range.end).contains(&offset)
-    })
+    self
+      .references
+      .iter()
+      .find(|reference| reference.range.touches(offset))
   }
 
   pub(crate) fn visible(
