@@ -71,10 +71,6 @@ impl Server {
       .map(|entry| f(&entry.document))
   }
 
-  fn workspace<T>(&self, f: impl FnOnce(&Workspace) -> T) -> T {
-    f(&self.workspace.read().unwrap())
-  }
-
   fn document_with_exports<T>(
     &self,
     uri: &lsp_types::Url,
@@ -137,6 +133,10 @@ impl Server {
     for uri in uris {
       self.publish(uri).await;
     }
+  }
+
+  fn workspace<T>(&self, f: impl FnOnce(&Workspace) -> T) -> T {
+    f(&self.workspace.read().unwrap())
   }
 }
 
@@ -839,6 +839,66 @@ mod tests {
             result_id: None,
           },
         )),
+      )
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
+  async fn exports_references() {
+    let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
+
+    let position = lsp_types::TextDocumentPositionParams {
+      position: lsp_types::Position::new(0, 4),
+      text_document: lsp_types::TextDocumentIdentifier::new(bar.clone()),
+    };
+
+    Test::new(&NAMES.replace("hoisted", "hoisted @export"))
+      .initialize()
+      .open("def a use a")
+      .diagnostics(Some(1), Vec::new())
+      .open_at(bar.clone(), "use a")
+      .diagnostics_at(bar.clone(), Some(1), Vec::new())
+      .request::<request::References>(
+        lsp_types::ReferenceParams {
+          context: lsp_types::ReferenceContext {
+            include_declaration: true,
+          },
+          partial_result_params: lsp_types::PartialResultParams::default(),
+          text_document_position: position.clone(),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(vec![
+          lsp_types::Location::new(Test::uri(), Test::range(4, 5)),
+          lsp_types::Location::new(bar.clone(), Test::range(4, 5)),
+          lsp_types::Location::new(Test::uri(), Test::range(10, 11)),
+        ]),
+      )
+      .request::<request::PrepareRenameRequest>(
+        position.clone(),
+        Some(lsp_types::PrepareRenameResponse::Range(Test::range(4, 5))),
+      )
+      .request::<request::Rename>(
+        lsp_types::RenameParams {
+          new_name: "b".into(),
+          text_document_position: position,
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(lsp_types::WorkspaceEdit::new(HashMap::from([
+          (
+            Test::uri(),
+            vec![
+              lsp_types::TextEdit::new(Test::range(4, 5), "b".into()),
+              lsp_types::TextEdit::new(Test::range(10, 11), "b".into()),
+            ],
+          ),
+          (
+            bar,
+            vec![lsp_types::TextEdit::new(Test::range(4, 5), "b".into())],
+          ),
+        ]))),
       )
       .run()
       .await;
