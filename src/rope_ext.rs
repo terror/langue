@@ -36,8 +36,9 @@ impl RopeExt for Rope {
   fn edit(&self, change: lsp_types::TextDocumentContentChangeEvent) -> Edit {
     Edit {
       range: change.range.map_or(0..self.len_bytes(), |range| {
-        self.lsp_position_to_byte(range.start)
-          ..self.lsp_position_to_byte(range.end)
+        let start = self.lsp_position_to_byte(range.start);
+        let end = self.lsp_position_to_byte(range.end);
+        start.min(end)..start.max(end)
       }),
       text: change.text,
     }
@@ -112,6 +113,14 @@ mod tests {
       Some(lsp_types::Range::new(
         lsp_types::Position::new(0, 1),
         lsp_types::Position::new(0, 3),
+      )),
+      1..5,
+      "acb",
+    );
+    case(
+      Some(lsp_types::Range::new(
+        lsp_types::Position::new(0, 3),
+        lsp_types::Position::new(0, 1),
       )),
       1..5,
       "acb",
