@@ -3,7 +3,7 @@ use super::*;
 pub(crate) struct Compiler<'a, 'src> {
   grammar: &'a Grammar<'src>,
   kinds: HashMap<&'src str, SyntaxKind>,
-  lookahead: Lookahead<'src>,
+  lookahead: &'a Lookahead<'src>,
   name_kinds: HashMap<&'src str, usize>,
   names: Vec<String>,
   patterns: Vec<(SyntaxKind, Pattern)>,
@@ -43,12 +43,14 @@ impl<'a, 'src> Compiler<'a, 'src> {
   }
 
   pub(crate) fn compile(
-    grammar: &'a Grammar<'src>,
+    context: &'a Context<'_, 'src>,
   ) -> Result<Language, Vec<Diagnostic>> {
+    let grammar = context.grammar();
+
     let mut compiler = Self {
       grammar,
       kinds: HashMap::new(),
-      lookahead: Lookahead::new(grammar),
+      lookahead: context.lookahead(),
       name_kinds: grammar
         .kinds
         .iter()
