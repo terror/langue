@@ -5,6 +5,7 @@ pub(crate) struct Parser<'src> {
   end: usize,
   grammar: Grammar<'src>,
   position: usize,
+  references: Vec<Token<'src>>,
   tokens: Vec<Token<'src>>,
 }
 
@@ -89,7 +90,7 @@ impl<'src> Parser<'src> {
       self.expect_with("identifier, literal, or `(`", Self::is_atom)?;
 
     match atom.kind {
-      TokenKind::Ident => self.grammar.references.push(atom),
+      TokenKind::Ident => self.references.push(atom),
       TokenKind::LeftParen => {
         self.choice()?;
         self.expect(TokenKind::RightParen)?;
@@ -139,10 +140,10 @@ impl<'src> Parser<'src> {
       None => ("end of file".into(), self.end..self.end),
     };
 
-    self.diagnostics.push(Diagnostic {
-      message: format!("expected {expected}, found {found}"),
+    self.diagnostics.push(Diagnostic::error(
+      format!("expected {expected}, found {found}"),
       range,
-    });
+    ));
   }
 
   fn expect(&mut self, kind: TokenKind) -> Option<Token<'src>> {
@@ -236,6 +237,7 @@ impl<'src> Parser<'src> {
       end: source.len(),
       grammar: Grammar::default(),
       position: 0,
+      references: Vec::new(),
       tokens: tokens
         .into_iter()
         .filter(|token| {
@@ -279,12 +281,17 @@ impl<'src> Parser<'src> {
 
     self.position += 1;
 
+    self.references.clear();
+
     self.annotations()?;
     self.expect(TokenKind::Equals)?;
     self.choice()?;
     self.expect(TokenKind::Semicolon)?;
 
-    self.grammar.rules.push(name);
+    self.grammar.rules.push(Rule {
+      name,
+      references: mem::take(&mut self.references),
+    });
 
     Some(())
   }
@@ -338,10 +345,10 @@ impl<'src> Parser<'src> {
     if let Some((message, span)) = error {
       let offset = regex.offset + 1;
 
-      self.diagnostics.push(Diagnostic {
-        message: format!("invalid regex: {message}"),
-        range: offset + span.start.offset..offset + span.end.offset,
-      });
+      self.diagnostics.push(Diagnostic::error(
+        format!("invalid regex: {message}"),
+        offset + span.start.offset..offset + span.end.offset,
+      ));
     }
   }
 }
@@ -358,10 +365,7 @@ mod tests {
         Parser::parse(source).err().unwrap_or_default(),
         expected
           .iter()
-          .map(|(message, range)| Diagnostic {
-            message: (*message).into(),
-            range: range.clone(),
-          })
+          .map(|(message, range)| Diagnostic::error(*message, range.clone()))
           .collect::<Vec<Diagnostic>>(),
       );
     }

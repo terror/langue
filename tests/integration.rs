@@ -112,3 +112,20 @@ fn check_missing_grammar() {
     "})
     .run();
 }
+
+#[test]
+fn check_warning() {
+  Test::new()
+    .file("foo.langue", "grammar bar;\nBaz = 'qux';\nQuux = 'corge';")
+    .arguments(&["check", "foo.langue"])
+    .expected_stderr(indoc! {"
+      warning: unused rule `Quux`
+         ╭─[ foo.langue:3:1 ]
+         │
+       3 │ Quux = 'corge';
+         │ ──┬─\x20\x20
+         │   ╰─── unused rule `Quux`
+      ───╯
+    "})
+    .run();
+}

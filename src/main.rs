@@ -2,6 +2,7 @@ use {
   arguments::Arguments,
   ariadne::{Color, Config, IndexType, Label, Report, ReportKind, Source},
   clap::{Parser, builder::styling},
+  langue::Severity,
   snafu::{ErrorCompat, ResultExt, Snafu, ensure},
   std::{
     backtrace::{Backtrace, BacktraceStatus},
