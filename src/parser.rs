@@ -20,16 +20,22 @@ impl<'src> Parser<'src> {
     accepted
   }
 
+  fn accept_field(&mut self, at: fn(&Self) -> bool) -> Option<Token<'src>> {
+    if !at(self) {
+      return None;
+    }
+
+    let name = self.peek();
+
+    self.position += 2;
+
+    name
+  }
+
   fn alternative(&mut self) -> Option<Alternative<'src>> {
     self.alternative_annotations.clear();
 
-    let label = if self.at_label() {
-      let label = self.peek();
-      self.position += 2;
-      label
-    } else {
-      None
-    };
+    let label = self.accept_field(Self::at_label);
 
     let expression = self.sequence()?;
 
@@ -85,9 +91,7 @@ impl<'src> Parser<'src> {
   }
 
   fn at_item(&self) -> bool {
-    self.peek().is_some_and(|token| {
-      matches!(token.keyword(), Some("kind" | "mode" | "token" | "trivia"))
-    })
+    self.keyword().is_some()
   }
 
   fn at_label(&self) -> bool {
@@ -144,13 +148,7 @@ impl<'src> Parser<'src> {
   }
 
   fn element(&mut self) -> Option<Expression<'src>> {
-    let name = if self.at_field() {
-      let name = self.peek();
-      self.position += 2;
-      name
-    } else {
-      None
-    };
+    let name = self.accept_field(Self::at_field);
 
     let expression = self.atom()?;
 
@@ -242,16 +240,21 @@ impl<'src> Parser<'src> {
   }
 
   fn item(&mut self) -> Option<()> {
-    match self.peek()?.keyword() {
-      Some("kind") => self.kind_declaration(),
-      Some("mode") => self.mode_declaration(),
-      Some("token" | "trivia") => self.token_declaration(),
-      Some(_) => self.rule(),
-      None => {
-        self.error("item");
-        None
-      }
+    if self.peek()?.keyword().is_none() {
+      self.error("item");
+      return None;
     }
+
+    match self.keyword() {
+      Some(Keyword::Kind) => self.kind_declaration(),
+      Some(Keyword::Mode) => self.mode_declaration(),
+      Some(Keyword::Token | Keyword::Trivia) => self.token_declaration(),
+      None => self.rule(),
+    }
+  }
+
+  fn keyword(&self) -> Option<Keyword> {
+    self.peek()?.keyword()?.parse().ok()
   }
 
   fn kind_declaration(&mut self) -> Option<()> {
@@ -395,7 +398,7 @@ impl<'src> Parser<'src> {
   }
 
   fn token_declaration(&mut self) -> Option<()> {
-    let trivia = self.peek()?.keyword() == Some("trivia");
+    let trivia = self.keyword() == Some(Keyword::Trivia);
 
     self.position += 1;
 

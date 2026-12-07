@@ -25,6 +25,7 @@ use {
     highlights::Highlights,
     index::Index,
     interpreter::Interpreter,
+    keyword::Keyword,
     kind::Kind,
     kind_declaration::KindDeclaration,
     kind_map::KindMap,
@@ -131,6 +132,7 @@ mod highlights;
 mod hooks;
 mod index;
 mod interpreter;
+mod keyword;
 mod kind;
 mod kind_declaration;
 mod kind_map;
