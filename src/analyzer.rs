@@ -7,14 +7,9 @@ pub(crate) struct Analyzer {
 impl Analyzer {
   fn ambiguous(&mut self, alternatives: &[(Range<usize>, Sequences)]) {
     for (i, (range, later)) in alternatives.iter().enumerate() {
-      let example = alternatives[..i].iter().find_map(|(_, earlier)| {
-        earlier.iter().find_map(|a| {
-          later
-            .iter()
-            .find(|b| a.starts_with(b) || b.starts_with(a))
-            .map(|b| if a.len() < b.len() { a } else { b })
-        })
-      });
+      let example = alternatives[..i]
+        .iter()
+        .find_map(|(_, earlier)| Self::overlap(earlier, later));
 
       if let Some(example) = example {
         self.diagnostics.push(Diagnostic::error(
@@ -138,21 +133,48 @@ impl Analyzer {
           &alternative.expression,
           &continuation,
           &mut |expression, continuation| {
-            if let Expression::Choice(expressions) = expression {
-              let alternatives = expressions
-                .iter()
-                .map(|expression| {
-                  (
-                    expression.range(),
-                    Lookahead::concat(
-                      &lookahead.first(expression),
-                      continuation,
-                    ),
-                  )
-                })
-                .collect::<Vec<(Range<usize>, Sequences)>>();
+            match expression {
+              Expression::Choice(expressions) => {
+                let alternatives = expressions
+                  .iter()
+                  .map(|expression| {
+                    (
+                      expression.range(),
+                      Lookahead::concat(
+                        &lookahead.first(expression),
+                        continuation,
+                      ),
+                    )
+                  })
+                  .collect::<Vec<(Range<usize>, Sequences)>>();
 
-              self.ambiguous(&alternatives);
+                self.ambiguous(&alternatives);
+              }
+              Expression::Repetition {
+                expression: inner,
+                operator,
+              } => {
+                let repeat = if operator.kind == TokenKind::Question {
+                  continuation.clone()
+                } else {
+                  Lookahead::concat(&lookahead.first(expression), continuation)
+                };
+
+                let matching =
+                  Lookahead::concat(&lookahead.first(inner), &repeat);
+
+                if let Some(example) = Self::overlap(&matching, continuation) {
+                  self.diagnostics.push(Diagnostic::error(
+                    format!(
+                      "ambiguous `{}`: matching and skipping can both begin with `{}`",
+                      operator.text,
+                      example.join(" "),
+                    ),
+                    expression.range(),
+                  ));
+                }
+              }
+              _ => {}
             }
           },
         );
@@ -255,6 +277,17 @@ impl Analyzer {
         return nullable;
       }
     }
+  }
+
+  fn overlap<'a, 'src>(
+    a: &'a Sequences<'src>,
+    b: &'a Sequences<'src>,
+  ) -> Option<&'a Vec<&'src str>> {
+    a.iter().find_map(|a| {
+      b.iter()
+        .find(|b| a.starts_with(b) || b.starts_with(a))
+        .map(|b| if a.len() < b.len() { a } else { b })
+    })
   }
 
   fn precedence(&mut self, rules: &[Rule]) {
@@ -393,7 +426,7 @@ mod tests {
     }
 
     case(
-      "grammar foo; kind bar: hoisted; token bar = /baz/; Qux = Quux: corge:bar* @ref(bar) (bar?)?;",
+      "grammar foo; kind bar: hoisted; token bar = /baz/; Qux = Quux: corge:bar* @ref(bar) 'grault'?;",
       &[],
     );
 
@@ -523,6 +556,22 @@ mod tests {
       &[Diagnostic::error(
         "ambiguous alternatives: both can begin with `'baz' 'qux'`",
         28..33,
+      )],
+    );
+
+    case(
+      "grammar foo; Bar = ('baz'?)? 'qux' 'quux';",
+      &[Diagnostic::error(
+        "ambiguous `?`: matching and skipping can both begin with `'qux' 'quux'`",
+        20..28,
+      )],
+    );
+
+    case(
+      "grammar foo; Bar = ('baz' 'qux')* 'baz' 'qux';",
+      &[Diagnostic::error(
+        "ambiguous `*`: matching and skipping can both begin with `'baz' 'qux'`",
+        20..33,
       )],
     );
 
