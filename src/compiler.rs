@@ -205,7 +205,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
     rule: &Rule<'src>,
     alternative: &Alternative<'src>,
   ) -> SyntaxKind {
-    self.kinds[alternative.label.unwrap_or(rule.name).text]
+    self.kinds[alternative.node(rule).text]
   }
 
   fn literals(&mut self) {
@@ -268,16 +268,8 @@ impl<'a, 'src> Compiler<'a, 'src> {
   fn nodes(&mut self) {
     let grammar = self.grammar;
 
-    for rule in &grammar.rules {
-      self.kind(rule.name.text);
-
-      for label in rule
-        .alternatives
-        .iter()
-        .filter_map(|alternative| alternative.label)
-      {
-        self.kind(label.text);
-      }
+    for name in grammar.rules.iter().flat_map(Rule::nodes) {
+      self.kind(name.text);
     }
   }
 
@@ -287,11 +279,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
     alternative: &Alternative<'src>,
     continuation: &Sequences<'src>,
   ) -> Option<Operator> {
-    let Some(Directive::Prec { fixity, precedence }) =
-      alternative.annotations.first()?.directive()
-    else {
-      return None;
-    };
+    let (fixity, precedence) = alternative.precedence()?;
 
     let elements = alternative.expression.elements();
 
@@ -331,10 +319,10 @@ impl<'a, 'src> Compiler<'a, 'src> {
   fn production(&self, rule: &Rule<'src>) -> Production {
     let continuation = self.lookahead.continuation(rule);
 
-    let (operators, branches) =
-      rule.alternatives.iter().partition::<Vec<&Alternative>, _>(
-        |alternative| !alternative.annotations.is_empty(),
-      );
+    let (operators, branches) = rule
+      .alternatives
+      .iter()
+      .partition::<Vec<&Alternative>, _>(|alternative| alternative.operator());
 
     let kind = (!rule.inline()).then(|| self.kinds[rule.name.text]);
 
@@ -367,14 +355,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
       .rules
       .iter()
       .filter(|rule| rule.annotations.has(AnnotationKind::Scope))
-      .flat_map(|rule| {
-        iter::once(rule.name).chain(
-          rule
-            .alternatives
-            .iter()
-            .filter_map(|alternative| alternative.label),
-        )
-      })
+      .flat_map(Rule::nodes)
       .map(|name| self.kinds[name.text])
       .collect()
   }

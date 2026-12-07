@@ -10,12 +10,7 @@ impl<'a, 'src> TreeSitterGrammar<'a, 'src> {
   fn alternative(&self, alternative: &Alternative<'src>) -> Option<String> {
     let expression = self.nonempty(&alternative.expression)?;
 
-    match alternative.annotations.directives().find_map(|directive| {
-      match directive {
-        Directive::Prec { fixity, precedence } => Some((fixity, precedence)),
-        _ => None,
-      }
-    }) {
+    match alternative.precedence() {
       Some((Fixity::Left | Fixity::Postfix, precedence)) => {
         Some(format!("prec.left({precedence}, {expression})"))
       }

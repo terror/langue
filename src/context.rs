@@ -21,7 +21,7 @@ impl<'a, 'src> Context<'a, 'src> {
           rule
             .alternatives
             .iter()
-            .filter(|alternative| alternative.annotations.is_empty())
+            .filter(|alternative| !alternative.operator())
             .flat_map(|alternative| alternative.expression.leftmost(nullable))
             .map(|reference| reference.text)
             .collect::<Vec<&str>>(),
