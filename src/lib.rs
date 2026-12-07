@@ -32,6 +32,7 @@ use {
     scope::Scope,
     target::Target,
     term::Term,
+    text::Text,
     token::Token,
     token_declaration::TokenDeclaration,
     token_kind::TokenKind,
@@ -116,6 +117,7 @@ mod syntax;
 mod syntax_kind;
 mod target;
 mod term;
+mod text;
 mod token;
 mod token_declaration;
 mod token_kind;
