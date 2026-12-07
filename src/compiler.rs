@@ -47,6 +47,8 @@ impl<'a, 'src> Compiler<'a, 'src> {
     compiler.tokens()?;
     compiler.nodes();
 
+    let contextual = compiler.contextual();
+
     let productions = grammar
       .rules
       .iter()
@@ -54,12 +56,44 @@ impl<'a, 'src> Compiler<'a, 'src> {
       .collect();
 
     Ok(Language {
+      contextual,
       entry: grammar.entry().map(|rule| compiler.rules[rule.name.text]),
       names: compiler.names,
       patterns: compiler.patterns,
       productions,
       trivia: compiler.trivia,
     })
+  }
+
+  fn contextual(&self) -> HashMap<SyntaxKind, SyntaxKind> {
+    let mut contextual = HashMap::new();
+
+    for token in &self.grammar.tokens {
+      if !token
+        .annotations
+        .iter()
+        .any(|annotation| annotation.directive() == Some(Directive::Contextual))
+      {
+        continue;
+      }
+
+      let kind = self.kinds[token.name.text];
+
+      let Some((_, regex)) = self.patterns.iter().find(|(k, _)| *k == kind)
+      else {
+        continue;
+      };
+
+      for (literal, pattern) in &self.patterns {
+        if let Pattern::Literal(text) = pattern
+          && regex.match_length(text) == Some(text.len())
+        {
+          contextual.entry(*literal).or_insert(kind);
+        }
+      }
+    }
+
+    contextual
   }
 
   fn kind(&mut self, name: &'src str) -> SyntaxKind {

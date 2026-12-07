@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum Directive<'src> {
+  Contextual,
   Def {
     kind: Token<'src>,
     outer: Option<Token<'src>>,

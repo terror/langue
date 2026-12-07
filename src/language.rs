@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Debug)]
 pub struct Language {
+  pub(crate) contextual: HashMap<SyntaxKind, SyntaxKind>,
   pub(crate) entry: Option<usize>,
   pub(crate) names: Vec<String>,
   pub(crate) patterns: Vec<(SyntaxKind, Pattern)>,
@@ -10,6 +11,10 @@ pub struct Language {
 }
 
 impl Language {
+  pub(crate) fn contextual(&self, kind: SyntaxKind) -> Option<SyntaxKind> {
+    self.contextual.get(&kind).copied()
+  }
+
   #[must_use]
   pub fn lex(&self, text: &str) -> Vec<Lexeme> {
     let mut lexemes = Vec::new();
@@ -90,6 +95,29 @@ impl FromStr for Language {
 #[cfg(test)]
 mod tests {
   use {super::*, indoc::indoc, pretty_assertions::assert_eq};
+
+  #[test]
+  fn contextual() {
+    let language = r"
+      grammar foo;
+      token bar = /[a-z]+/ @contextual;
+      trivia space = /\s+/;
+      Baz = ('qux' bar)*;
+    "
+    .parse::<Language>()
+    .unwrap();
+
+    assert_eq!(
+      language.tree(&language.parse("qux qux")).to_string(),
+      indoc! {r#"
+        ROOT@0..7
+          Baz@0..7
+            'qux'@0..3 "qux"
+            space@3..4 " "
+            bar@4..7 "qux"
+      "#},
+    );
+  }
 
   #[test]
   fn eof() {
