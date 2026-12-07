@@ -91,6 +91,37 @@ impl Language {
       .and_then(|(_, pattern)| pattern.keyword())
   }
 
+  pub(crate) fn keywords(&self, token: &TokenDeclaration) -> Vec<&str> {
+    if token.annotations.has(AnnotationKind::Contextual) {
+      return Vec::new();
+    }
+
+    let Some(regex @ Pattern::Regex(_)) =
+      self.kind(token.name.text).and_then(|kind| {
+        self
+          .patterns
+          .iter()
+          .find(|(other, _)| *other == kind)
+          .map(|(_, pattern)| pattern)
+      })
+    else {
+      return Vec::new();
+    };
+
+    self
+      .patterns
+      .iter()
+      .filter_map(|(_, pattern)| match pattern {
+        Pattern::Literal(text)
+          if regex.match_length(text) == Some(text.len()) =>
+        {
+          Some(text.as_str())
+        }
+        _ => None,
+      })
+      .collect()
+  }
+
   pub(crate) fn kind(&self, name: &str) -> Option<SyntaxKind> {
     self
       .names

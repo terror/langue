@@ -2,6 +2,7 @@ use super::*;
 
 pub(crate) struct TreeSitterGrammar<'a, 'src> {
   pub(crate) context: &'a Context<'a, 'src>,
+  pub(crate) language: &'a Language,
 }
 
 impl<'src> TreeSitterGrammar<'_, 'src> {
@@ -233,7 +234,7 @@ impl Emit for TreeSitterGrammar<'_, '_> {
     language: &Language,
   ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
     Ok(vec![
-      Artifact::new("grammar.js", TreeSitterGrammar { context }),
+      Artifact::new("grammar.js", TreeSitterGrammar { context, language }),
       Artifact::new(
         "queries/highlights.scm",
         TreeSitterHighlights {
@@ -284,6 +285,29 @@ impl Display for TreeSitterGrammar<'_, '_> {
     {
       writeln!(f)?;
       writeln!(f, "  word: $ => $.{},", word.name.text)?;
+    } else if let Some((word, keywords)) =
+      grammar.tokens.iter().find_map(|token| {
+        let keywords = self
+          .language
+          .keywords(token)
+          .into_iter()
+          .filter(|keyword| Pattern::word(keyword))
+          .collect::<Vec<&str>>();
+        (!keywords.is_empty()).then_some((token, keywords))
+      })
+    {
+      writeln!(f)?;
+      writeln!(f, "  word: $ => $.{},", word.name.text)?;
+      writeln!(f)?;
+      writeln!(f, "  reserved: {{")?;
+      writeln!(f, "    global: $ => [")?;
+
+      for keyword in keywords {
+        writeln!(f, "      {},", quote(keyword, '\''))?;
+      }
+
+      writeln!(f, "    ],")?;
+      writeln!(f, "  }},")?;
     }
 
     writeln!(f)?;
