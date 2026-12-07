@@ -45,13 +45,10 @@ impl AmbiguousAlternativesLint {
       let alternatives = rule
         .alternatives
         .iter()
-        .filter(|alternative| alternative.annotations.is_empty())
+        .filter(|alternative| !alternative.operator())
         .map(|alternative| {
-          let range = alternative.expression.range();
-
           (
-            alternative.label.map_or(range.start, |label| label.offset)
-              ..range.end,
+            alternative.range(),
             Lookahead::concat(
               &lookahead.first(&alternative.expression),
               &continuation,

@@ -15,7 +15,7 @@ impl Display for TreeSitterHighlights<'_, '_> {
       }
 
       for alternative in &rule.alternatives {
-        let node = alternative.label.unwrap_or(rule.name).text;
+        let node = alternative.node(rule).text;
 
         alternative.expression.walk(&mut |expression| {
           let Expression::Field { expression, name } = expression else {

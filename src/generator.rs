@@ -13,9 +13,10 @@ impl<'a, 'src> Generator<'a, 'src> {
     let mut unnamed = BTreeMap::<&'src str, Option<Accessor<'src>>>::new();
 
     for alternative in self.grammar.rules.iter().flat_map(|rule| {
-      rule.alternatives.iter().filter(move |alternative| {
-        alternative.label.unwrap_or(rule.name).text == name
-      })
+      rule
+        .alternatives
+        .iter()
+        .filter(move |alternative| alternative.node(rule).text == name)
     }) {
       let mut targets = Vec::new();
 

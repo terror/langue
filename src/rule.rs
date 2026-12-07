@@ -33,6 +33,15 @@ impl<'src> Rule<'src> {
     labels
   }
 
+  pub(crate) fn nodes(&self) -> impl Iterator<Item = Token<'src>> {
+    iter::once(self.name).chain(
+      self
+        .alternatives
+        .iter()
+        .filter_map(|alternative| alternative.label),
+    )
+  }
+
   pub(crate) fn nullable(&self, rules: &HashSet<&str>) -> bool {
     self
       .alternatives
