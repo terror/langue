@@ -81,13 +81,16 @@ impl Document {
     language: &Language,
     hooks: &dyn Hooks,
     uri: &lsp_types::Url,
+    exports: &Exports,
   ) -> Vec<lsp_types::Diagnostic> {
     let mut diagnostics = self
       .parse
       .errors
       .iter()
       .cloned()
-      .chain(self.index.diagnostics(language))
+      .chain(self.index.diagnostics(language, |reference| {
+        exports.resolve(uri, reference).is_some()
+      }))
       .collect::<Vec<Diagnostic>>();
 
     hooks.validate(&self.parse.syntax(), &mut diagnostics);
@@ -95,6 +98,17 @@ impl Document {
     diagnostics
       .into_iter()
       .map(|diagnostic| diagnostic.lsp(&self.rope, uri))
+      .collect()
+  }
+
+  pub(crate) fn exports(
+    &self,
+    language: &Language,
+  ) -> BTreeSet<(String, usize)> {
+    self
+      .index
+      .exports(language)
+      .map(|definition| (definition.name.clone(), definition.kind))
       .collect()
   }
 
@@ -201,6 +215,10 @@ impl Document {
       }),
       range: Some(self.rope.lsp_range(range)),
     })
+  }
+
+  pub(crate) fn index(&self) -> &Index {
+    &self.index
   }
 
   pub(crate) fn new(language: &Language, text: &str) -> Self {

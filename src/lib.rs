@@ -18,6 +18,8 @@ use {
     directive::Directive,
     document::Document,
     entry::Entry,
+    export::Export,
+    exports::Exports,
     expression::Expression,
     fixity::Fixity,
     gap::Gap,
@@ -135,6 +137,8 @@ mod display_tree;
 mod document;
 mod edit;
 mod entry;
+mod export;
+mod exports;
 mod expression;
 mod fixity;
 mod gap;

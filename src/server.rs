@@ -2,7 +2,7 @@ use super::*;
 
 pub struct Server {
   client: Client,
-  documents: RwLock<HashMap<lsp_types::Url, Entry>>,
+  documents: RwLock<BTreeMap<lsp_types::Url, Entry>>,
   hooks: Box<dyn Hooks>,
   language: Language,
   publishing: tokio::sync::Mutex<()>,
@@ -74,7 +74,7 @@ impl Server {
   fn new(client: Client, language: Language, hooks: impl Hooks) -> Self {
     Self {
       client,
-      documents: RwLock::new(HashMap::new()),
+      documents: RwLock::new(BTreeMap::new()),
       hooks: Box::new(hooks),
       language,
       publishing: tokio::sync::Mutex::new(()),
@@ -106,21 +106,58 @@ impl Server {
       .await;
   }
 
-  async fn update(&self, uri: lsp_types::Url, text: String, version: i32) {
-    let document = Document::new(&self.language, &text);
+  async fn update(
+    &self,
+    uri: lsp_types::Url,
+    f: impl FnOnce(Option<Entry>) -> Option<Entry>,
+  ) {
+    let uris = {
+      let mut documents = self.documents.write().unwrap();
 
-    let diagnostics = document.diagnostics(&self.language, &*self.hooks, &uri);
+      let entry = documents.remove(&uri);
 
-    self.documents.write().unwrap().insert(
-      uri.clone(),
-      Entry {
-        diagnostics,
-        document,
-        version,
-      },
-    );
+      let before = entry
+        .as_ref()
+        .map_or_default(|entry| entry.document.exports(&self.language));
 
-    self.publish(uri).await;
+      let entry = f(entry);
+
+      let after = entry
+        .as_ref()
+        .map_or_default(|entry| entry.document.exports(&self.language));
+
+      if let Some(entry) = entry {
+        documents.insert(uri.clone(), entry);
+      }
+
+      let uris = iter::once(uri.clone())
+        .chain(
+          documents
+            .keys()
+            .filter(|other| before != after && **other != uri)
+            .cloned(),
+        )
+        .collect::<Vec<lsp_types::Url>>();
+
+      let exports = Exports::new(&self.language, &documents);
+
+      for uri in &uris {
+        if let Some(entry) = documents.get_mut(uri) {
+          entry.diagnostics = entry.document.diagnostics(
+            &self.language,
+            &*self.hooks,
+            uri,
+            &exports,
+          );
+        }
+      }
+
+      uris
+    };
+
+    for uri in uris {
+      self.publish(uri).await;
+    }
   }
 }
 
@@ -143,34 +180,34 @@ impl LanguageServer for Server {
   }
 
   async fn did_change(&self, params: lsp_types::DidChangeTextDocumentParams) {
-    let uri = params.text_document.uri;
-
-    if let Some(entry) = self.documents.write().unwrap().get_mut(&uri) {
-      entry
-        .document
-        .change(&self.language, params.content_changes);
-      entry.diagnostics =
-        entry
-          .document
-          .diagnostics(&self.language, &*self.hooks, &uri);
-      entry.version = params.text_document.version;
-    }
-
-    self.publish(uri).await;
+    self
+      .update(params.text_document.uri, |entry| {
+        entry.map(|mut entry| {
+          entry
+            .document
+            .change(&self.language, params.content_changes);
+          entry.version = params.text_document.version;
+          entry
+        })
+      })
+      .await;
   }
 
   async fn did_close(&self, params: lsp_types::DidCloseTextDocumentParams) {
-    let uri = params.text_document.uri;
-
-    self.documents.write().unwrap().remove(&uri);
-
-    self.publish(uri).await;
+    self.update(params.text_document.uri, |_| None).await;
   }
 
   async fn did_open(&self, params: lsp_types::DidOpenTextDocumentParams) {
     let document = params.text_document;
+
     self
-      .update(document.uri, document.text, document.version)
+      .update(document.uri, |_| {
+        Some(Entry {
+          diagnostics: Vec::new(),
+          document: Document::new(&self.language, &document.text),
+          version: document.version,
+        })
+      })
       .await;
   }
 
@@ -401,15 +438,28 @@ mod tests {
     }
 
     fn close(self) -> Self {
+      self.close_at(Self::uri())
+    }
+
+    fn close_at(self, uri: lsp_types::Url) -> Self {
       self.notification::<notification::DidCloseTextDocument>(
         lsp_types::DidCloseTextDocumentParams {
-          text_document: lsp_types::TextDocumentIdentifier::new(Self::uri()),
+          text_document: lsp_types::TextDocumentIdentifier::new(uri),
         },
       )
     }
 
     fn diagnostics(
+      self,
+      version: Option<i32>,
+      diagnostics: Vec<lsp_types::Diagnostic>,
+    ) -> Self {
+      self.diagnostics_at(Self::uri(), version, diagnostics)
+    }
+
+    fn diagnostics_at(
       mut self,
+      uri: lsp_types::Url,
       version: Option<i32>,
       diagnostics: Vec<lsp_types::Diagnostic>,
     ) -> Self {
@@ -417,7 +467,7 @@ mod tests {
         Self::message::<notification::PublishDiagnostics>(
           lsp_types::PublishDiagnosticsParams {
             diagnostics,
-            uri: Self::uri(),
+            uri,
             version,
           },
         )
@@ -483,10 +533,14 @@ mod tests {
     }
 
     fn open(self, text: &str) -> Self {
+      self.open_at(Self::uri(), text)
+    }
+
+    fn open_at(self, uri: lsp_types::Url, text: &str) -> Self {
       self.notification::<notification::DidOpenTextDocument>(
         lsp_types::DidOpenTextDocumentParams {
           text_document: lsp_types::TextDocumentItem::new(
-            Self::uri(),
+            uri,
             "foo".into(),
             1,
             text.into(),
@@ -694,6 +748,33 @@ mod tests {
       .diagnostics(Some(2), Vec::new())
       .close()
       .diagnostics(None, Vec::new())
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
+  async fn exports() {
+    let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
+
+    Test::new(&NAMES.replace("hoisted", "hoisted @export"))
+      .initialize()
+      .open("def a")
+      .diagnostics(Some(1), Vec::new())
+      .open_at(bar.clone(), "use a")
+      .diagnostics_at(bar.clone(), Some(1), Vec::new())
+      .change(2, Test::range(4, 5), "b")
+      .diagnostics(Some(2), Vec::new())
+      .diagnostics_at(
+        bar,
+        Some(1),
+        vec![lsp_types::Diagnostic {
+          message: "undefined bar `a`".into(),
+          range: Test::range(4, 5),
+          severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+          source: Some("langue".into()),
+          ..lsp_types::Diagnostic::default()
+        }],
+      )
       .run()
       .await;
   }
