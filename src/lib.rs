@@ -1,5 +1,6 @@
 use {
   analyzer::Analyzer,
+  expression::Expression,
   grammar::Grammar,
   lexer::Lexer,
   parser::Parser,
@@ -8,7 +9,6 @@ use {
   std::{
     collections::{HashMap, HashSet},
     fmt::{self, Display, Formatter},
-    mem,
     ops::Range,
   },
   token::Token,
@@ -20,6 +20,7 @@ pub use {check::check, diagnostic::Diagnostic, severity::Severity};
 mod analyzer;
 mod check;
 mod diagnostic;
+mod expression;
 mod grammar;
 mod lexer;
 mod parser;
