@@ -26,6 +26,7 @@ impl Analyzer {
 
     analyzer.annotations(grammar);
     analyzer.labels(&grammar.rules);
+    analyzer.precedence(&grammar.rules);
 
     let nullable = Self::nullable(&grammar.rules);
 
@@ -126,6 +127,62 @@ impl Analyzer {
 
       if nullable.len() == count {
         return nullable;
+      }
+    }
+  }
+
+  fn precedence(&mut self, rules: &[Rule]) {
+    for rule in rules {
+      let recursive = |expression: &Expression| {
+        expression
+          .reference()
+          .is_some_and(|reference| reference.text == rule.name.text)
+      };
+
+      for alternative in &rule.alternatives {
+        for annotation in &alternative.annotations {
+          if alternative.label.is_none() {
+            self.diagnostics.push(Diagnostic::error(
+              "`@prec` alternative must be labeled",
+              annotation.name.range(),
+            ));
+          }
+
+          let arguments = match annotation.arguments.as_slice() {
+            [precedence, associativity] => matches!(
+              (precedence.as_slice(), associativity.as_slice()),
+              ([precedence], [associativity])
+                if precedence.kind == TokenKind::Number
+                  && matches!(associativity.keyword(), Some("left" | "right"))
+            ),
+            _ => false,
+          };
+
+          if !arguments {
+            self.diagnostics.push(Diagnostic::error(
+              "`@prec` arguments must be a precedence and `left` or `right`",
+              annotation.name.range(),
+            ));
+          }
+
+          let infix = match &alternative.expression {
+            Expression::Sequence(elements) => matches!(
+              elements.as_slice(),
+              [lhs, _, rhs] if recursive(lhs) && recursive(rhs)
+            ),
+            _ => false,
+          };
+
+          if !infix {
+            self.diagnostics.push(Diagnostic::error(
+              format!(
+                "`@prec` alternative must have the form `{0} operator {0}`",
+                rule.name.text
+              ),
+              annotation.name.range(),
+            ));
+          }
+        }
       }
     }
   }
@@ -277,6 +334,35 @@ mod tests {
       &[Diagnostic::error(
         "alternatives labeled `Quux` must have the same fields",
         56..60,
+      )],
+    );
+
+    case(
+      "grammar foo; Bar = Baz: Bar '+' Bar @prec(1, left) | Qux: 'quux';",
+      &[],
+    );
+
+    case(
+      "grammar foo; Bar = Bar '+' Bar @prec(1, left) | 'baz';",
+      &[Diagnostic::error(
+        "`@prec` alternative must be labeled",
+        32..36,
+      )],
+    );
+
+    case(
+      "grammar foo; Bar = Baz: Bar '+' Bar @prec(left) | 'qux';",
+      &[Diagnostic::error(
+        "`@prec` arguments must be a precedence and `left` or `right`",
+        37..41,
+      )],
+    );
+
+    case(
+      "grammar foo; Bar = Baz: '+' Bar @prec(1, left) | 'qux';",
+      &[Diagnostic::error(
+        "`@prec` alternative must have the form `Bar operator Bar`",
+        33..37,
       )],
     );
 

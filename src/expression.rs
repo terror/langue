@@ -53,6 +53,16 @@ impl<'src> Expression<'src> {
     }
   }
 
+  pub(crate) fn reference(&self) -> Option<Token<'src>> {
+    match self {
+      Self::Annotated { expression, .. } | Self::Field { expression, .. } => {
+        expression.reference()
+      }
+      Self::Atom(token) if token.kind == TokenKind::Ident => Some(*token),
+      _ => None,
+    }
+  }
+
   pub(crate) fn references(&self) -> Vec<Token<'src>> {
     let mut references = Vec::new();
 
