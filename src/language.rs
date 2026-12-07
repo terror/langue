@@ -389,6 +389,21 @@ mod tests {
   }
 
   #[test]
+  fn plus() {
+    let language = r"
+      grammar foo;
+      token bar = /[a-z]+/;
+      trivia space = /\s+/;
+      Baz = Qux+ ';';
+      Qux = (bar ':')* bar;
+    "
+    .parse::<Language>()
+    .unwrap();
+
+    assert_eq!(language.parse("a b;").errors, Vec::new());
+  }
+
+  #[test]
   fn precedence() {
     #[track_caller]
     fn case(text: &str, expected: &str) {

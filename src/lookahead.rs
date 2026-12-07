@@ -171,7 +171,9 @@ impl<'src> Lookahead<'src> {
       Expression::Repetition { operator, .. }
         if operator.kind != TokenKind::Question =>
       {
-        Self::concat(&self.first(repetition), continuation)
+        let mut first = self.first(repetition);
+        first.insert(Sequence::default());
+        Self::concat(&first, continuation)
       }
       _ => continuation.clone(),
     }
