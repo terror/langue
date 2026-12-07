@@ -16,8 +16,8 @@ impl<'src> Lookahead<'src> {
   ) -> Sequences<'src> {
     let mut heads = suffixes
       .iter()
-      .map(|suffix| suffix.0.first())
-      .collect::<Vec<Option<&Terminal>>>();
+      .map(|suffix| suffix.as_slice().first().copied())
+      .collect::<Vec<Option<Terminal>>>();
 
     heads.dedup();
 
@@ -25,13 +25,12 @@ impl<'src> Lookahead<'src> {
 
     for prefix in prefixes {
       if prefix.complete() {
-        sequences.insert(prefix.clone());
-      } else if prefix.0.is_empty() {
-        sequences.extend(suffixes.iter().cloned());
+        sequences.insert(*prefix);
+      } else if prefix.as_slice().is_empty() {
+        sequences.extend(suffixes.iter().copied());
       } else {
         for head in &heads {
-          sequences
-            .insert(Sequence(prefix.0.iter().chain(*head).copied().collect()));
+          sequences.insert(head.map_or(*prefix, |head| prefix.push(head)));
         }
       }
     }
@@ -145,7 +144,7 @@ impl<'src> Lookahead<'src> {
                 && lookahead.first.contains_key(token.text)
               {
                 for sequence in continuation {
-                  additions.push((token.text, sequence.clone()));
+                  additions.push((token.text, *sequence));
                 }
               }
             },
@@ -168,9 +167,13 @@ impl<'src> Lookahead<'src> {
     b: &'a Sequences<'src>,
   ) -> Option<&'a Sequence<'src>> {
     a.iter().find_map(|a| {
-      b.iter()
-        .find(|b| a.overlaps(b))
-        .map(|b| if a.0.len() < b.0.len() { a } else { b })
+      b.iter().find(|b| a.overlaps(b)).map(|b| {
+        if a.as_slice().len() < b.as_slice().len() {
+          a
+        } else {
+          b
+        }
+      })
     })
   }
 
@@ -255,12 +258,11 @@ mod tests {
     sequences
       .iter()
       .map(|sequence| {
-        Sequence(
-          sequence
-            .iter()
-            .map(|&token| Terminal::Token(token))
-            .collect(),
-        )
+        sequence
+          .iter()
+          .fold(Sequence::default(), |sequence, &token| {
+            sequence.push(Terminal::Token(token))
+          })
       })
       .collect()
   }

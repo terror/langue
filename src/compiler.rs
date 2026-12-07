@@ -296,7 +296,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
       .iter()
       .map(|sequence| {
         sequence
-          .0
+          .as_slice()
           .iter()
           .map(|terminal| match terminal {
             Terminal::End => None,
