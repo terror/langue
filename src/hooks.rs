@@ -5,9 +5,7 @@ pub trait Hooks: Send + Sync + 'static {
     None
   }
 
-  fn validate(&self, _root: &SyntaxNode) -> Vec<Diagnostic> {
-    Vec::new()
-  }
+  fn validate(&self, _root: &SyntaxNode, _diagnostics: &mut Vec<Diagnostic>) {}
 }
 
 impl Hooks for () {}

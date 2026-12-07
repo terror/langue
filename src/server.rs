@@ -855,13 +855,13 @@ mod tests {
         Some(token.text().into())
       }
 
-      fn validate(&self, root: &SyntaxNode) -> Vec<Diagnostic> {
-        vec![Diagnostic {
+      fn validate(&self, root: &SyntaxNode, diagnostics: &mut Vec<Diagnostic>) {
+        diagnostics.push(Diagnostic {
           labels: Vec::new(),
           message: root.to_string(),
           range: 0..1,
           severity: Severity::Warning,
-        }]
+        });
       }
     }
 

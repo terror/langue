@@ -61,13 +61,18 @@ impl Document {
     language: &Language,
     hooks: &dyn Hooks,
   ) -> Vec<lsp_types::Diagnostic> {
-    self
+    let mut diagnostics = self
       .parse
       .errors
       .iter()
       .cloned()
       .chain(self.index.diagnostics(language))
-      .chain(hooks.validate(&self.parse.syntax()))
+      .collect::<Vec<Diagnostic>>();
+
+    hooks.validate(&self.parse.syntax(), &mut diagnostics);
+
+    diagnostics
+      .into_iter()
       .map(|diagnostic| lsp_types::Diagnostic {
         message: diagnostic.message,
         range: self.text.range(diagnostic.range),
