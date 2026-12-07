@@ -1,0 +1,20 @@
+use {
+  criterion::{Criterion, criterion_group, criterion_main},
+  langue::Language,
+  std::hint::black_box,
+};
+
+fn benchmarks(c: &mut Criterion) {
+  let language = include_str!("../examples/lua.langue")
+    .parse::<Language>()
+    .unwrap();
+
+  let text = include_str!("../examples/lua.lua").repeat(250);
+
+  c.bench_function("lex", |b| b.iter(|| language.lex(black_box(&text))));
+
+  c.bench_function("parse", |b| b.iter(|| language.parse(black_box(&text))));
+}
+
+criterion_group!(benches, benchmarks);
+criterion_main!(benches);
