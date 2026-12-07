@@ -8,10 +8,6 @@ impl Sequence<'_> {
     self.0.len() >= 2 || self.0.last() == Some(&Terminal::End)
   }
 
-  pub(crate) fn concat(&self, suffix: &Self) -> Self {
-    Self(self.0.iter().chain(&suffix.0).take(2).copied().collect())
-  }
-
   pub(crate) fn overlaps(&self, other: &Self) -> bool {
     self.0.starts_with(&other.0) || other.0.starts_with(&self.0)
   }

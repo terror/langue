@@ -14,16 +14,25 @@ impl<'src> Lookahead<'src> {
     prefixes: &Sequences<'src>,
     suffixes: &Sequences<'src>,
   ) -> Sequences<'src> {
+    let mut heads = suffixes
+      .iter()
+      .map(|suffix| suffix.0.first())
+      .collect::<Vec<Option<&Terminal>>>();
+
+    heads.dedup();
+
     let mut sequences = BTreeSet::new();
 
     for prefix in prefixes {
       if prefix.complete() {
         sequences.insert(prefix.clone());
-        continue;
-      }
-
-      for suffix in suffixes {
-        sequences.insert(prefix.concat(suffix));
+      } else if prefix.0.is_empty() {
+        sequences.extend(suffixes.iter().cloned());
+      } else {
+        for head in &heads {
+          sequences
+            .insert(Sequence(prefix.0.iter().chain(*head).copied().collect()));
+        }
       }
     }
 
@@ -116,10 +125,15 @@ impl<'src> Lookahead<'src> {
       );
     }
 
-    loop {
+    let mut pending = rules
+      .iter()
+      .map(|rule| rule.name.text)
+      .collect::<BTreeSet<&str>>();
+
+    while let Some(name) = pending.pop_first() {
       let mut additions = Vec::new();
 
-      for rule in rules {
+      for rule in rules.iter().filter(|rule| rule.name.text == name) {
         let continuation = lookahead.continuation(rule);
 
         for alternative in &rule.alternatives {
@@ -139,16 +153,14 @@ impl<'src> Lookahead<'src> {
         }
       }
 
-      let mut changed = false;
-
       for (name, sequence) in additions {
-        changed |= lookahead.follow.entry(name).or_default().insert(sequence);
-      }
-
-      if !changed {
-        return lookahead;
+        if lookahead.follow.entry(name).or_default().insert(sequence) {
+          pending.insert(name);
+        }
       }
     }
+
+    lookahead
   }
 
   pub(crate) fn overlap<'a>(
