@@ -71,6 +71,15 @@ jobs:
     - name: Check /bin scripts
       run: shellcheck bin/*
 
+  spec:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Model Check
+      run: npx --yes everystate specs/Server.tla
+
   test:
     strategy:
       matrix:
