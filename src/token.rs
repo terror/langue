@@ -7,7 +7,7 @@ pub(crate) struct Token<'src> {
   pub(crate) text: &'src str,
 }
 
-impl Token<'_> {
+impl<'src> Token<'src> {
   pub(crate) fn diagnostic(self) -> Option<Diagnostic> {
     let message = match self.kind {
       TokenKind::Error => format!("unexpected character `{}`", self.text),
@@ -22,8 +22,8 @@ impl Token<'_> {
     })
   }
 
-  pub(crate) fn is_keyword(self, keyword: &str) -> bool {
-    self.kind == TokenKind::Ident && self.text == keyword
+  pub(crate) fn keyword(self) -> Option<&'src str> {
+    (self.kind == TokenKind::Ident).then_some(self.text)
   }
 
   pub(crate) fn range(self) -> Range<usize> {

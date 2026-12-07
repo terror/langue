@@ -10,9 +10,7 @@ pub(crate) struct Parser<'src> {
 impl<'src> Parser<'src> {
   fn at_item(&self) -> bool {
     self.peek().is_some_and(|token| {
-      token.is_keyword("kind")
-        || token.is_keyword("token")
-        || token.is_keyword("trivia")
+      matches!(token.keyword(), Some("kind" | "token" | "trivia"))
     })
   }
 
@@ -62,22 +60,21 @@ impl<'src> Parser<'src> {
   }
 
   fn header(&mut self) -> Option<()> {
-    self.expect_with("`grammar`", |token| token.is_keyword("grammar"))?;
+    self
+      .expect_with("`grammar`", |token| token.keyword() == Some("grammar"))?;
     self.expect(TokenKind::Ident)?;
     self.expect(TokenKind::Semicolon)?;
     Some(())
   }
 
   fn item(&mut self) -> Option<()> {
-    let token = self.peek()?;
-
-    if token.is_keyword("kind") {
-      self.kind_declaration()
-    } else if token.is_keyword("token") || token.is_keyword("trivia") {
-      self.token_declaration()
-    } else {
-      self.error("item");
-      None
+    match self.peek()?.keyword() {
+      Some("kind") => self.kind_declaration(),
+      Some("token" | "trivia") => self.token_declaration(),
+      _ => {
+        self.error("item");
+        None
+      }
     }
   }
 
@@ -88,7 +85,7 @@ impl<'src> Parser<'src> {
     self.expect(TokenKind::Colon)?;
 
     self.expect_with("`hoisted` or `sequential`", |token| {
-      token.is_keyword("hoisted") || token.is_keyword("sequential")
+      matches!(token.keyword(), Some("hoisted" | "sequential"))
     })?;
 
     self.expect(TokenKind::Semicolon)?;
