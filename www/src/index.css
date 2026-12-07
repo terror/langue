@@ -70,6 +70,16 @@
   --syntax-comment: #6e6e78;
 }
 
+@layer base {
+  button:not(:disabled),
+  [role='button'],
+  [role='menuitem'],
+  [role='tab'],
+  [role='treeitem'] {
+    cursor: pointer;
+  }
+}
+
 html {
   background: var(--bg);
   color: var(--text);

@@ -116,7 +116,7 @@ export const TreeView = ({ input, onSelect, selected, tree }: Props) => {
           aria-expanded={row.expandable ? row.expanded : undefined}
           aria-level={row.depth + 1}
           aria-selected={row.id === selected}
-          className={`mx-2 flex h-[22px] cursor-default items-center gap-1.5 rounded pr-3 max-md:h-9 ${
+          className={`mx-2 flex h-[22px] items-center gap-1.5 rounded pr-3 max-md:h-9 ${
             row.id === selected ? 'bg-tint' : 'hover:bg-surface'
           }`}
           key={row.id}
