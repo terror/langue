@@ -71,6 +71,10 @@ impl Server {
       .map(|entry| f(&entry.document))
   }
 
+  fn workspace<T>(&self, f: impl FnOnce(&Workspace) -> T) -> T {
+    f(&self.workspace.read().unwrap())
+  }
+
   fn document_with_exports<T>(
     &self,
     uri: &lsp_types::Url,
@@ -195,10 +199,9 @@ impl LanguageServer for Server {
       text_document,
     } = params.text_document_position_params;
 
-    Ok(
-      self
-        .document(&text_document.uri, |document| document.highlights(position)),
-    )
+    Ok(Some(self.workspace(|workspace| {
+      workspace.highlights(&text_document.uri, position)
+    })))
   }
 
   async fn document_symbol(
@@ -246,10 +249,12 @@ impl LanguageServer for Server {
     Ok(
       self
         .document_with_exports(&text_document.uri, |document, exports| {
-          document.definition(position, &text_document.uri, exports)
+          document.symbol(position, &text_document.uri, exports)
         })
         .flatten()
-        .map(lsp_types::GotoDefinitionResponse::Scalar),
+        .map(|symbol| {
+          lsp_types::GotoDefinitionResponse::Scalar(symbol.location)
+        }),
     )
   }
 
@@ -296,9 +301,16 @@ impl LanguageServer for Server {
   ) -> jsonrpc::Result<Option<lsp_types::PrepareRenameResponse>> {
     Ok(
       self
-        .document(&params.text_document.uri, |document| {
-          document.prepare_rename(params.position)
-        })
+        .document_with_exports(
+          &params.text_document.uri,
+          |document, exports| {
+            document.prepare_rename(
+              params.position,
+              &params.text_document.uri,
+              exports,
+            )
+          },
+        )
         .flatten()
         .map(lsp_types::PrepareRenameResponse::Range),
     )
@@ -313,13 +325,13 @@ impl LanguageServer for Server {
       text_document,
     } = params.text_document_position;
 
-    Ok(self.document(&text_document.uri, |document| {
-      document
-        .occurrences(position, params.context.include_declaration)
-        .into_iter()
-        .map(|range| lsp_types::Location::new(text_document.uri.clone(), range))
-        .collect()
-    }))
+    Ok(Some(self.workspace(|workspace| {
+      workspace.occurrences(
+        &text_document.uri,
+        position,
+        params.context.include_declaration,
+      )
+    })))
   }
 
   async fn rename(
@@ -331,16 +343,14 @@ impl LanguageServer for Server {
       text_document,
     } = params.text_document_position;
 
-    let edits = self
-      .document(&text_document.uri, |document| {
-        document.rename(&self.language, position, &params.new_name)
-      })
-      .transpose()?
-      .flatten();
-
-    Ok(edits.map(|edits| {
-      lsp_types::WorkspaceEdit::new(HashMap::from([(text_document.uri, edits)]))
-    }))
+    self.workspace(|workspace| {
+      workspace.rename(
+        &self.language,
+        &text_document.uri,
+        position,
+        &params.new_name,
+      )
+    })
   }
 
   async fn selection_range(

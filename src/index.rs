@@ -95,16 +95,6 @@ impl Index {
     })
   }
 
-  pub(crate) fn references_to(
-    &self,
-    definition: usize,
-  ) -> impl Iterator<Item = &Reference> {
-    self
-      .references
-      .iter()
-      .filter(move |reference| reference.resolved == Some(definition))
-  }
-
   pub(crate) fn visible(
     &self,
     language: &Language,
