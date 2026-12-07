@@ -19,6 +19,7 @@ name = "integration"
 required-features = ["cli"]
 
 [workspace]
+members = [".", "crates/*"]
 
 [workspace.lints.rust]
 unreachable_pub = "deny"

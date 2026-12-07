@@ -61,3 +61,8 @@ spec:
 [group: 'test']
 test:
   cargo test --all --all-targets
+
+[group: 'release']
+update-changelog:
+  echo >> CHANGELOG.md
+  git log --pretty='format:- %s' >> CHANGELOG.md
