@@ -48,6 +48,7 @@ use {
     token::Token,
     token_declaration::TokenDeclaration,
     token_kind::TokenKind,
+    tree_sitter_grammar::TreeSitterGrammar,
     visibility::Visibility,
   },
   aho_corasick::AhoCorasick,
@@ -89,6 +90,7 @@ pub use self::{
   severity::Severity,
   syntax::{Syntax, SyntaxElement, SyntaxNode, SyntaxToken},
   syntax_kind::SyntaxKind,
+  tree_sitter::tree_sitter,
 };
 
 mod accessor;
@@ -158,4 +160,6 @@ mod token_declaration;
 mod token_kind;
 #[cfg(test)]
 mod tree;
+mod tree_sitter;
+mod tree_sitter_grammar;
 mod visibility;

@@ -227,7 +227,7 @@ impl<'src> Parser<'src> {
   fn header(&mut self) -> Option<()> {
     self
       .expect_with("`grammar`", |token| token.keyword() == Some("grammar"))?;
-    self.expect(TokenKind::Ident)?;
+    self.grammar.name = Some(self.expect(TokenKind::Ident)?);
     self.expect(TokenKind::Semicolon)?;
     Some(())
   }

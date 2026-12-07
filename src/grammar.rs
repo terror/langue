@@ -4,6 +4,7 @@ use super::*;
 pub(crate) struct Grammar<'src> {
   pub(crate) kinds: Vec<KindDeclaration<'src>>,
   pub(crate) modes: Vec<Token<'src>>,
+  pub(crate) name: Option<Token<'src>>,
   pub(crate) rules: Vec<Rule<'src>>,
   pub(crate) tokens: Vec<TokenDeclaration<'src>>,
 }
