@@ -1,6 +1,6 @@
 use {
   hegel::{TestCase, generators as gs},
-  langue::{Diagnostic, Language},
+  langue::{Diagnostic, Edit, Language},
   std::{fs, iter, sync::LazyLock},
 };
 
@@ -48,24 +48,28 @@ fn index(tc: &TestCase, min: usize, max: usize) -> usize {
   tc.draw(gs::integers::<usize>().min_value(min).max_value(max))
 }
 
+fn edit(tc: &TestCase, text: &str) -> Edit {
+  let boundaries = text
+    .char_indices()
+    .map(|(i, _)| i)
+    .chain([text.len()])
+    .collect::<Vec<usize>>();
+
+  let start = index(tc, 0, boundaries.len() - 1);
+
+  let end = index(tc, start, boundaries.len() - 1);
+
+  Edit {
+    range: boundaries[start]..boundaries[end],
+    text: tc.draw(gs::text().max_size(8)),
+  }
+}
+
 fn mutate(tc: &TestCase, text: &str) -> String {
   let mut text = text.to_owned();
 
   for _ in 0..index(tc, 0, 4) {
-    let boundaries = text
-      .char_indices()
-      .map(|(i, _)| i)
-      .chain([text.len()])
-      .collect::<Vec<usize>>();
-
-    let start = index(tc, 0, boundaries.len() - 1);
-
-    let end = index(tc, start, boundaries.len() - 1);
-
-    text.replace_range(
-      boundaries[start]..boundaries[end],
-      &tc.draw(gs::text().max_size(8)),
-    );
+    edit(tc, &text).apply(&mut text);
   }
 
   text
@@ -102,6 +106,26 @@ fn parsing_is_lossless(tc: TestCase) {
   assert_eq!(parse.green.to_string(), text);
 
   assert_ranges(&text, &parse.errors);
+}
+
+#[hegel::test]
+fn reparsing_matches_parsing(tc: TestCase) {
+  let (_, language, sample) = example(&tc);
+
+  let text = mutate(&tc, sample);
+
+  let parse = language.parse(&text);
+
+  let edit = edit(&tc, &text);
+
+  let mut text = text;
+
+  edit.apply(&mut text);
+
+  assert_eq!(
+    language.reparse(&parse, &edit, &text),
+    language.parse(&text)
+  );
 }
 
 static GENERATORS: LazyLock<Vec<(usize, gs::LarkGenerator)>> =
