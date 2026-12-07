@@ -15,6 +15,7 @@ use {
     expression::Expression,
     fixity::Fixity,
     grammar::Grammar,
+    highlights::Highlights,
     index::Index,
     interpreter::Interpreter,
     kind::Kind,
@@ -92,6 +93,7 @@ mod document;
 mod expression;
 mod fixity;
 mod grammar;
+mod highlights;
 mod index;
 mod interpreter;
 mod kind;

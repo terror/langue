@@ -104,7 +104,7 @@ impl Document {
       .descendants_with_tokens()
       .filter_map(NodeOrToken::into_token)
     {
-      let Some(highlight) = language.highlight(token.kind()) else {
+      let Some(highlight) = language.highlights.get(token.kind()) else {
         continue;
       };
 

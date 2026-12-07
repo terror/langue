@@ -22,6 +22,7 @@ impl Server {
             legend: lsp_types::SemanticTokensLegend {
               token_modifiers: Vec::new(),
               token_types: language
+                .highlights
                 .legend()
                 .iter()
                 .cloned()
