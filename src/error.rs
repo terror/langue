@@ -30,4 +30,9 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: io::Error,
   },
+  #[snafu(display("failed to write to standard output"))]
+  Stdout {
+    backtrace: Option<Backtrace>,
+    source: io::Error,
+  },
 }
