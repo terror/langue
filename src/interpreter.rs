@@ -37,7 +37,7 @@ impl<'a> Interpreter<'a> {
 
     if let Some((kind, branch)) = branch {
       self.builder.start_node((*kind).into());
-      self.expression(&branch.expression);
+      self.term(&branch.term);
     } else {
       self.builder.start_node(production.kind.into());
 
@@ -112,66 +112,6 @@ impl<'a> Interpreter<'a> {
     match expected.as_slice() {
       [expected] => expected.clone(),
       expected => format!("one of {}", expected.join(", ")),
-    }
-  }
-
-  fn expression(&mut self, expression: &'a Expr) {
-    match expression {
-      Expr::Choice(branches) => {
-        let options = branches
-          .iter()
-          .map(|branch| &branch.prefixes)
-          .collect::<Vec<&Prefixes>>();
-
-        if let Some(index) = self.choose(&options) {
-          self.expression(&branches[index].expression);
-        } else {
-          let expected = self.expected(options.into_iter());
-          self.recover(&expected);
-        }
-      }
-      Expr::Repetition {
-        enter,
-        exit,
-        expression,
-        operator,
-      } => {
-        if *operator == TokenKind::Plus {
-          self.expression(expression);
-        }
-
-        loop {
-          match self.choose(&[enter, exit]) {
-            Some(0) => {
-              let start = self.position;
-
-              self.expression(expression);
-
-              if *operator == TokenKind::Question || self.position == start {
-                break;
-              }
-            }
-            None if *operator != TokenKind::Question && !self.recovering() => {
-              let expected = self.expected([enter, exit].into_iter());
-              self.recover(&expected);
-            }
-            _ => break,
-          }
-        }
-      }
-      Expr::Rule(index) => self.rule(*index),
-      Expr::Sequence(expressions) => {
-        for expression in expressions {
-          self.expression(expression);
-        }
-      }
-      Expr::Token(kind) => {
-        if self.nth(0) == Some(*kind) {
-          self.advance();
-        } else {
-          self.error(&format!("`{}`", self.language.name(*kind)));
-        }
-      }
     }
   }
 
@@ -253,13 +193,13 @@ impl<'a> Interpreter<'a> {
       Some(index) if index < production.branches.len() => {
         let (kind, branch) = &production.branches[index];
         self.builder.start_node((*kind).into());
-        self.expression(&branch.expression);
+        self.term(&branch.term);
         self.builder.finish_node();
       }
       Some(index) => {
         let operator = prefix[index - production.branches.len()];
         self.builder.start_node(operator.kind.into());
-        self.expression(&operator.branch.expression);
+        self.term(&operator.branch.term);
         self.pratt(production, u64::from(operator.precedence));
         self.builder.finish_node();
       }
@@ -277,7 +217,7 @@ impl<'a> Interpreter<'a> {
         && operator.branch.prefixes.begins(self.nth(0))
     }) {
       self.builder.start_node_at(checkpoint, operator.kind.into());
-      self.expression(&operator.branch.expression);
+      self.term(&operator.branch.term);
 
       match operator.fixity {
         Fixity::Left => {
@@ -320,6 +260,66 @@ impl<'a> Interpreter<'a> {
     }
 
     self.recovery.pop();
+  }
+
+  fn term(&mut self, term: &'a Term) {
+    match term {
+      Term::Choice(branches) => {
+        let options = branches
+          .iter()
+          .map(|branch| &branch.prefixes)
+          .collect::<Vec<&Prefixes>>();
+
+        if let Some(index) = self.choose(&options) {
+          self.term(&branches[index].term);
+        } else {
+          let expected = self.expected(options.into_iter());
+          self.recover(&expected);
+        }
+      }
+      Term::Repetition {
+        enter,
+        exit,
+        operator,
+        term,
+      } => {
+        if *operator == TokenKind::Plus {
+          self.term(term);
+        }
+
+        loop {
+          match self.choose(&[enter, exit]) {
+            Some(0) => {
+              let start = self.position;
+
+              self.term(term);
+
+              if *operator == TokenKind::Question || self.position == start {
+                break;
+              }
+            }
+            None if *operator != TokenKind::Question && !self.recovering() => {
+              let expected = self.expected([enter, exit].into_iter());
+              self.recover(&expected);
+            }
+            _ => break,
+          }
+        }
+      }
+      Term::Rule(index) => self.rule(*index),
+      Term::Sequence(terms) => {
+        for term in terms {
+          self.term(term);
+        }
+      }
+      Term::Token(kind) => {
+        if self.nth(0) == Some(*kind) {
+          self.advance();
+        } else {
+          self.error(&format!("`{}`", self.language.name(*kind)));
+        }
+      }
+    }
   }
 
   fn token(&mut self, lexeme: &Lexeme) {

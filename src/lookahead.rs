@@ -167,6 +167,41 @@ impl<'src> Lookahead<'src> {
     })
   }
 
+  pub(crate) fn repeat(
+    &self,
+    repetition: &Expression<'src>,
+    continuation: &Sequences<'src>,
+  ) -> Sequences<'src> {
+    match repetition {
+      Expression::Repetition { operator, .. }
+        if operator.kind != TokenKind::Question =>
+      {
+        Self::concat(&self.first(repetition), continuation)
+      }
+      _ => continuation.clone(),
+    }
+  }
+
+  pub(crate) fn sequence(
+    &self,
+    expressions: &[Expression<'src>],
+    continuation: &Sequences<'src>,
+  ) -> (Sequences<'src>, Vec<Sequences<'src>>) {
+    let mut continuations = Vec::new();
+
+    let mut continuation = continuation.clone();
+
+    for expression in expressions.iter().rev() {
+      let next = Self::concat(&self.first(expression), &continuation);
+      continuations.push(continuation);
+      continuation = next;
+    }
+
+    continuations.reverse();
+
+    (continuation, continuations)
+  }
+
   pub(crate) fn walk(
     &self,
     expression: &Expression<'src>,
@@ -189,30 +224,12 @@ impl<'src> Lookahead<'src> {
         }
       }
       Expression::Repetition {
-        expression: inner,
-        operator,
-      } => {
-        let continuation = if operator.kind == TokenKind::Question {
-          continuation.clone()
-        } else {
-          Self::concat(&self.first(expression), continuation)
-        };
-
-        self.walk(inner, &continuation, f);
-      }
+        expression: inner, ..
+      } => self.walk(inner, &self.repeat(expression, continuation), f),
       Expression::Sequence(expressions) => {
-        let mut continuations = Vec::new();
+        let (_, continuations) = self.sequence(expressions, continuation);
 
-        let mut continuation = continuation.clone();
-
-        for expression in expressions.iter().rev() {
-          let next = Self::concat(&self.first(expression), &continuation);
-          continuations.push(continuation);
-          continuation = next;
-        }
-
-        for (expression, continuation) in
-          expressions.iter().zip(continuations.iter().rev())
+        for (expression, continuation) in expressions.iter().zip(&continuations)
         {
           self.walk(expression, continuation, f);
         }

@@ -4,9 +4,9 @@ use {
   annotation::Annotation,
   annotation_kind::AnnotationKind,
   branch::Branch,
+  compiler::Compiler,
   context::Context,
   directive::Directive,
-  expr::Expr,
   expression::Expression,
   fixity::Fixity,
   grammar::Grammar,
@@ -34,6 +34,7 @@ use {
   },
   strum::{Display, EnumString},
   target::Target,
+  term::Term,
   token::Token,
   token_declaration::TokenDeclaration,
   token_kind::TokenKind,
@@ -55,10 +56,10 @@ mod annotation;
 mod annotation_kind;
 mod branch;
 mod check;
+mod compiler;
 mod context;
 mod diagnostic;
 mod directive;
-mod expr;
 mod expression;
 mod fixity;
 mod grammar;
@@ -79,6 +80,7 @@ mod rule;
 mod severity;
 mod syntax_kind;
 mod target;
+mod term;
 mod token;
 mod token_declaration;
 mod token_kind;

@@ -1,15 +1,15 @@
 use super::*;
 
 #[derive(Debug)]
-pub(crate) enum Expr {
+pub(crate) enum Term {
   Choice(Vec<Branch>),
   Repetition {
     enter: Prefixes,
     exit: Prefixes,
-    expression: Box<Expr>,
     operator: TokenKind,
+    term: Box<Term>,
   },
   Rule(usize),
-  Sequence(Vec<Expr>),
+  Sequence(Vec<Term>),
   Token(SyntaxKind),
 }
