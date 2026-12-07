@@ -61,8 +61,28 @@ impl<'src> Parser<'src> {
   }
 
   fn atom(&mut self) -> Option<()> {
-    let atom = self.expect_with("identifier or literal", Self::is_atom)?;
-    (atom.kind != (TokenKind::Literal { terminated: false })).then_some(())
+    let atom =
+      self.expect_with("identifier, literal, or `(`", Self::is_atom)?;
+
+    match atom.kind {
+      TokenKind::LeftParen => {
+        self.choice()?;
+        self.expect(TokenKind::RightParen)?;
+      }
+      TokenKind::Literal { terminated: false } => return None,
+      _ => {}
+    }
+
+    if self.peek().is_some_and(|token| {
+      matches!(
+        token.kind,
+        TokenKind::Plus | TokenKind::Question | TokenKind::Star
+      )
+    }) {
+      self.position += 1;
+    }
+
+    Some(())
   }
 
   fn choice(&mut self) -> Option<()> {
@@ -131,7 +151,10 @@ impl<'src> Parser<'src> {
   }
 
   fn is_atom(token: Token) -> bool {
-    matches!(token.kind, TokenKind::Ident | TokenKind::Literal { .. })
+    matches!(
+      token.kind,
+      TokenKind::Ident | TokenKind::LeftParen | TokenKind::Literal { .. }
+    )
   }
 
   fn item(&mut self) -> Option<()> {
@@ -283,6 +306,7 @@ mod tests {
         Xyzzy =
           | foo
           | bar;
+        Waldo = (foo | 'bar' (baz)?)* qux+ quux?;
       "},
       &[],
     );
@@ -337,12 +361,17 @@ mod tests {
 
     case(
       "grammar foo; Bar = ;",
-      &[("expected identifier or literal, found `;`", 19..20)],
+      &[("expected identifier, literal, or `(`, found `;`", 19..20)],
     );
 
     case(
       "grammar foo; Bar = baz | ;",
-      &[("expected identifier or literal, found `;`", 25..26)],
+      &[("expected identifier, literal, or `(`, found `;`", 25..26)],
+    );
+
+    case(
+      "grammar foo; Bar = (baz;",
+      &[("expected `)`, found `;`", 23..24)],
     );
 
     case(
