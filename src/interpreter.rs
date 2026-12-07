@@ -1,6 +1,9 @@
 use super::*;
 
+const MAX_DEPTH: usize = 256;
+
 pub(crate) struct Interpreter<'a> {
+  aborted: bool,
   bindings: HashMap<usize, Binding>,
   builder: GreenNodeBuilder<'static>,
   errors: Vec<Diagnostic>,
@@ -58,6 +61,10 @@ impl<'a> Interpreter<'a> {
   }
 
   fn error(&mut self, expected: &str) {
+    if self.aborted {
+      return;
+    }
+
     let (found, range) = match self.peek() {
       Some(lexeme) => (
         format!("`{}`", &self.text[lexeme.range.clone()]),
@@ -75,7 +82,8 @@ impl<'a> Interpreter<'a> {
   fn expect(&mut self, kinds: impl IntoIterator<Item = SyntaxKind>) {
     let end = self.text.len();
 
-    if self.nth(0).is_none()
+    if !self.aborted
+      && self.nth(0).is_none()
       && self
         .errors
         .last()
@@ -128,6 +136,7 @@ impl<'a> Interpreter<'a> {
 
   pub(crate) fn parse(language: &'a Language, text: &'a str) -> Parse {
     let mut interpreter = Self {
+      aborted: false,
       bindings: HashMap::new(),
       builder: GreenNodeBuilder::new(),
       errors: Vec::new(),
@@ -262,6 +271,35 @@ impl<'a> Interpreter<'a> {
   }
 
   fn rule(&mut self, index: usize) {
+    if self.aborted {
+      return;
+    }
+
+    if self.recovery.len() == MAX_DEPTH {
+      self.trivia();
+
+      let end = self.text.len();
+
+      let range = self.peek().map_or(end..end, |lexeme| lexeme.range.clone());
+
+      self
+        .errors
+        .push(Diagnostic::new("maximum nesting depth exceeded", range));
+
+      self.aborted = true;
+
+      self.builder.start_node(SyntaxKind::ERROR.into());
+
+      while let Some(lexeme) = self.lexemes.get(self.position).cloned() {
+        self.token(&lexeme);
+        self.position += 1;
+      }
+
+      self.builder.finish_node();
+
+      return;
+    }
+
     let production = &self.language.productions[index];
 
     self.recovery.push(&production.follow);
