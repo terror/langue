@@ -314,10 +314,10 @@ impl LanguageServer for Server {
       atomic::Ordering::Relaxed,
     );
 
-    let folders = params.workspace_folders.map_or_else(
-      || params.root_uri.into_iter().collect::<Vec<lsp_types::Url>>(),
-      |folders| folders.into_iter().map(|folder| folder.uri).collect(),
-    );
+    let folders = match params.workspace_folders {
+      Some(folders) => folders.into_iter().map(|folder| folder.uri).collect(),
+      None => params.root_uri.into_iter().collect::<Vec<lsp_types::Url>>(),
+    };
 
     self.workspace.write().unwrap().add_folders(
       folders
@@ -1103,6 +1103,39 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn exports_extension() {
+    let dir = tempfile::tempdir().unwrap();
+
+    fs::write(dir.path().join("foo.qux"), "def a").unwrap();
+
+    let bar =
+      lsp_types::Url::from_file_path(dir.path().join("bar.baz")).unwrap();
+
+    Test::new(&NAMES.replace("hoisted", "hoisted @export"))
+      .initialize_with(lsp_types::InitializeParams {
+        workspace_folders: Some(vec![lsp_types::WorkspaceFolder {
+          name: "foo".into(),
+          uri: lsp_types::Url::from_file_path(dir.path()).unwrap(),
+        }]),
+        ..lsp_types::InitializeParams::default()
+      })
+      .open_at(bar.clone(), "use a")
+      .diagnostics_at(
+        bar,
+        Some(1),
+        vec![lsp_types::Diagnostic {
+          message: "undefined bar `a`".into(),
+          range: Test::range(4, 5),
+          severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+          source: Some("langue".into()),
+          ..lsp_types::Diagnostic::default()
+        }],
+      )
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
   async fn exports_ignored() {
     let dir = tempfile::tempdir().unwrap();
 
@@ -1854,8 +1887,17 @@ mod tests {
 
     Test::new(NAMES)
       .initialize()
-      .open("def a use a")
-      .diagnostics(Some(1), Vec::new())
+      .open("def a use a use b")
+      .diagnostics(
+        Some(1),
+        vec![lsp_types::Diagnostic {
+          message: "undefined bar `b`".into(),
+          range: Test::range(16, 17),
+          severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+          source: Some("langue".into()),
+          ..lsp_types::Diagnostic::default()
+        }],
+      )
       .request::<request::SemanticTokensFullRequest>(
         lsp_types::SemanticTokensParams {
           partial_result_params: lsp_types::PartialResultParams::default(),
@@ -1870,6 +1912,7 @@ mod tests {
               token(4, 1, 1, 0),
               token(2, 3, 0, 1),
               token(4, 1, 0, 0),
+              token(2, 3, 0, 1),
             ],
             result_id: None,
           },

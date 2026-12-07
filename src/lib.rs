@@ -47,6 +47,7 @@ use {
     prefixes::Prefixes,
     printer::Printer,
     production::Production,
+    range_ext::RangeExt,
     reference::Reference,
     rope_ext::RopeExt,
     rule::Rule,
@@ -77,7 +78,6 @@ use {
     cmp::{Ordering, Reverse},
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     env,
-    ffi::OsStr,
     fmt::{self, Display, Formatter},
     fs, io, iter, mem,
     ops::Range,
@@ -178,6 +178,7 @@ mod position;
 mod prefixes;
 mod printer;
 mod production;
+mod range_ext;
 mod reference;
 mod rope_ext;
 mod rule;

@@ -7,6 +7,16 @@ pub(crate) struct Exports {
 }
 
 impl Exports {
+  fn imported(&self, uri: &lsp_types::Url, target: &lsp_types::Url) -> bool {
+    let Some(imports) = &self.imports else {
+      return true;
+    };
+
+    imports
+      .get(uri)
+      .is_some_and(|imports| imports.contains(target))
+  }
+
   pub(crate) fn new<'a>(
     language: &Language,
     documents: impl Iterator<Item = (&'a lsp_types::Url, &'a Document)>,
@@ -41,11 +51,7 @@ impl Exports {
     self.symbols.get(&reference.name)?.iter().find(|symbol| {
       symbol.location.uri != *uri
         && reference.kinds.contains(&symbol.kind)
-        && self.imports.as_ref().is_none_or(|imports| {
-          imports
-            .get(uri)
-            .is_some_and(|imports| imports.contains(&symbol.location.uri))
-        })
+        && self.imported(uri, &symbol.location.uri)
     })
   }
 }

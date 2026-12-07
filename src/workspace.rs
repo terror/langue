@@ -41,6 +41,10 @@ impl Workspace {
     &self.exports
   }
 
+  fn extension(path: &Path) -> Option<&str> {
+    path.extension()?.to_str()
+  }
+
   pub(crate) fn highlights(
     &self,
     uri: &lsp_types::Url,
@@ -72,7 +76,7 @@ impl Workspace {
   ) -> Option<Document> {
     let path = uri.to_file_path().ok()?;
 
-    let extension = path.extension()?.to_str()?;
+    let extension = Self::extension(&path)?;
 
     if !self.extensions.contains(extension) || !self.walked(&path) {
       return None;
@@ -186,13 +190,15 @@ impl Workspace {
   }
 
   fn scan(&mut self, language: &Language, uri: &lsp_types::Url) -> bool {
-    let Some(extension) = uri
-      .to_file_path()
-      .ok()
-      .and_then(|path| Some(path.extension()?.to_str()?.to_owned()))
-    else {
+    let Ok(path) = uri.to_file_path() else {
       return false;
     };
+
+    let Some(extension) = Self::extension(&path) else {
+      return false;
+    };
+
+    let extension = extension.to_owned();
 
     if !self.extensions.insert(extension.clone()) {
       return false;
@@ -202,7 +208,7 @@ impl Workspace {
       for entry in ignore::Walk::new(folder).flatten() {
         let path = entry.path();
 
-        if path.extension().and_then(OsStr::to_str) == Some(&extension)
+        if Self::extension(path) == Some(&extension)
           && let Ok(uri) = lsp_types::Url::from_file_path(path)
           && !self.entries.contains_key(&uri)
           && let Some(document) = Self::read(language, path)
@@ -255,16 +261,19 @@ impl Workspace {
       .document(uri)
       .map_or_default(|document| document.exports(language));
 
-    let changed = before != after || scanned;
+    let others = if before != after || scanned {
+      self
+        .entries
+        .keys()
+        .filter(|other| *other != uri)
+        .cloned()
+        .collect()
+    } else {
+      Vec::new()
+    };
 
     let uris = iter::once(uri.clone())
-      .chain(
-        self
-          .entries
-          .keys()
-          .filter(|other| changed && *other != uri)
-          .cloned(),
-      )
+      .chain(others)
       .collect::<Vec<lsp_types::Url>>();
 
     self.refresh(language, hooks, &uris);

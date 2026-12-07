@@ -60,15 +60,7 @@ impl<'a> Indexer<'a> {
   }
 
   fn import(&mut self, token: &SyntaxToken) {
-    let text = token.text();
-
-    self.index.imports.push(
-      ['"', '\'']
-        .into_iter()
-        .find_map(|quote| text.strip_prefix(quote)?.strip_suffix(quote))
-        .unwrap_or(text)
-        .into(),
-    );
+    self.index.imports.push(Self::unquote(token.text()).into());
   }
 
   pub(crate) fn index(language: &'a Language, parse: &Parse) -> Index {
@@ -142,5 +134,18 @@ impl<'a> Indexer<'a> {
 
   fn scope(&self, node: &SyntaxNode) -> bool {
     node.kind() == SyntaxKind::ROOT || self.language.scope(node.kind())
+  }
+
+  fn unquote(text: &str) -> &str {
+    for quote in ['"', '\''] {
+      if let Some(inner) = text
+        .strip_prefix(quote)
+        .and_then(|rest| rest.strip_suffix(quote))
+      {
+        return inner;
+      }
+    }
+
+    text
   }
 }

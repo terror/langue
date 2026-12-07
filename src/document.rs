@@ -232,16 +232,32 @@ impl Document {
   ) -> Option<lsp_types::Range> {
     let offset = self.rope.lsp_position_to_byte(position);
 
-    let range = self.index.occurrence_at(offset).map_or_else(
-      || {
-        let reference = self.index.reference_at(offset)?;
-        exports.resolve(uri, reference)?;
-        Some(reference.range.clone())
-      },
-      |(range, _)| Some(range),
-    )?;
+    if let Some((range, _)) = self.index.occurrence_at(offset) {
+      return Some(self.rope.lsp_range(range));
+    }
 
-    Some(self.rope.lsp_range(range))
+    let reference = self.index.reference_at(offset)?;
+
+    exports.resolve(uri, reference)?;
+
+    Some(self.rope.lsp_range(reference.range.clone()))
+  }
+
+  fn reference_kind(
+    &self,
+    reference: &Reference,
+    uri: &lsp_types::Url,
+    exports: &Exports,
+  ) -> Option<usize> {
+    if let Some(definition) = reference.resolved {
+      return Some(self.index.definitions[definition].kind);
+    }
+
+    if let Some(builtin) = reference.builtin {
+      return Some(builtin);
+    }
+
+    exports.resolve(uri, reference).map(|symbol| symbol.kind)
   }
 
   pub(crate) fn references(
@@ -377,12 +393,7 @@ impl Document {
       .iter()
       .map(|definition| (definition.range.start, (definition.kind, true)))
       .chain(self.index.references.iter().filter_map(|reference| {
-        let kind = reference
-          .resolved
-          .map(|definition| self.index.definitions[definition].kind)
-          .or(reference.builtin)
-          .or_else(|| Some(exports.resolve(uri, reference)?.kind))?;
-
+        let kind = self.reference_kind(reference, uri, exports)?;
         Some((reference.range.start, (kind, false)))
       }))
       .collect::<HashMap<usize, (usize, bool)>>();
