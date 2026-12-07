@@ -8,6 +8,51 @@ pub(crate) struct Accessor<'src> {
   pub(crate) name: String,
 }
 
+impl Accessor<'_> {
+  pub(crate) fn merge(self, other: &Self) -> Option<Self> {
+    if self.index != other.index || self.many != other.many {
+      return None;
+    }
+
+    let child = match (self.child, &other.child) {
+      (Child::Node(a), Child::Node(b)) if a == *b => Child::Node(a),
+      (Child::Tokens(mut a), Child::Tokens(b)) => {
+        a.extend(b);
+        a.sort_unstable();
+        a.dedup();
+        Child::Tokens(a)
+      }
+      _ => return None,
+    };
+
+    Some(Self { child, ..self })
+  }
+
+  pub(crate) fn repeat(self, other: &Self) -> Option<Self> {
+    (self.child == other.child).then_some(Self { many: true, ..self })
+  }
+
+  fn select(
+    &self,
+    f: &mut Formatter,
+    find: &str,
+    filter: &str,
+    argument: &str,
+    separator: &str,
+  ) -> fmt::Result {
+    match (self.many, self.index) {
+      (false, 0) => write!(f, ".{find}({argument})"),
+      (false, index) => {
+        write!(f, ".{filter}({argument}){separator}.nth({index})")
+      }
+      (true, 0) => write!(f, ".{filter}({argument})"),
+      (true, index) => {
+        write!(f, ".{filter}({argument}){separator}.skip({index})")
+      }
+    }
+  }
+}
+
 impl Display for Accessor<'_> {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
     const KEYWORDS: &[&str] = &[
@@ -47,17 +92,13 @@ impl Display for Accessor<'_> {
     match &self.child {
       Child::Node(node) => {
         write!(f, "    self.0.children()")?;
-
-        match (self.many, self.index) {
-          (false, 0) => write!(f, ".find_map({node}::cast)")?,
-          (false, index) => {
-            write!(f, ".filter_map({node}::cast).nth({index})")?;
-          }
-          (true, 0) => write!(f, ".filter_map({node}::cast)")?,
-          (true, index) => {
-            write!(f, ".filter_map({node}::cast).skip({index})")?;
-          }
-        }
+        self.select(
+          f,
+          "find_map",
+          "filter_map",
+          &format!("{node}::cast"),
+          "",
+        )?;
       }
       Child::Tokens(kinds) => {
         writeln!(f, "    self")?;
@@ -65,41 +106,13 @@ impl Display for Accessor<'_> {
         writeln!(f, "      .children_with_tokens()")?;
         writeln!(f, "      .filter_map(::langue::SyntaxElement::into_token)")?;
 
-        let mut runs = Vec::<(u16, u16)>::new();
-
-        for kind in kinds {
-          match runs.last_mut() {
-            Some((_, end)) if *end + 1 == kind.0 => *end = kind.0,
-            _ => runs.push((kind.0, kind.0)),
-          }
-        }
-
-        let pattern = runs
-          .iter()
-          .map(|(start, end)| {
-            if start == end {
-              start.to_string()
-            } else {
-              format!("{start}..={end}")
-            }
-          })
-          .collect::<Vec<String>>()
-          .join(" | ");
-
         let predicate = format!(
-          "|token| matches!(token.kind(), ::langue::SyntaxKind({pattern}))"
+          "|token| matches!(token.kind(), ::langue::SyntaxKind({}))",
+          KindPattern(kinds),
         );
 
-        match (self.many, self.index) {
-          (false, 0) => write!(f, "      .find({predicate})")?,
-          (false, index) => {
-            write!(f, "      .filter({predicate})\n      .nth({index})")?;
-          }
-          (true, 0) => write!(f, "      .filter({predicate})")?,
-          (true, index) => {
-            write!(f, "      .filter({predicate})\n      .skip({index})")?;
-          }
-        }
+        write!(f, "      ")?;
+        self.select(f, "find", "filter", &predicate, "\n      ")?;
       }
     }
 

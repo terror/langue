@@ -7,9 +7,9 @@ pub(crate) struct Generator<'a, 'src> {
 
 impl<'a, 'src> Generator<'a, 'src> {
   fn accessors(&self, name: &str) -> Vec<Accessor<'src>> {
-    let mut fields = BTreeMap::<&'src str, Option<Accessor<'src>>>::new();
+    let mut fields = Accessors::default();
 
-    let mut unnamed = BTreeMap::<&'src str, Option<Accessor<'src>>>::new();
+    let mut unnamed = Accessors::default();
 
     for alternative in self.context.grammar().rules.iter().flat_map(|rule| {
       rule
@@ -17,70 +17,12 @@ impl<'a, 'src> Generator<'a, 'src> {
         .iter()
         .filter(move |alternative| alternative.node(rule).text == name)
     }) {
-      let mut targets = Vec::new();
+      let (alternative_fields, alternative_unnamed) =
+        self.alternative_accessors(alternative);
 
-      Self::targets(&alternative.expression, &mut targets);
+      fields.merge(alternative_fields);
 
-      let mut alternative_fields = BTreeMap::new();
-
-      let mut alternative_unnamed = BTreeMap::new();
-
-      for (field, target, inner) in targets {
-        let (key, accessors) = match field {
-          Some(field) => (field, &mut alternative_fields),
-          None => match inner {
-            Expression::Name(token) => (token.text, &mut alternative_unnamed),
-            _ => continue,
-          },
-        };
-
-        let accessor = self.child(inner).and_then(|(child, many)| {
-          let kinds = self.kinds(&child);
-
-          match self.position(&alternative.expression, target, &kinds) {
-            Position::Found {
-              index: Some(index),
-              many: repeated,
-            } => Some(Accessor {
-              child,
-              index,
-              many: many || repeated,
-              name: key.into(),
-            }),
-            _ => None,
-          }
-        });
-
-        accessors
-          .entry(key)
-          .and_modify(|existing: &mut Option<Accessor<'src>>| {
-            *existing = existing.take().zip(accessor.as_ref()).and_then(
-              |(existing, accessor)| {
-                (existing.child == accessor.child).then_some(Accessor {
-                  many: true,
-                  ..existing
-                })
-              },
-            );
-          })
-          .or_insert(accessor);
-      }
-
-      for (accessors, alternative) in [
-        (&mut fields, alternative_fields),
-        (&mut unnamed, alternative_unnamed),
-      ] {
-        for (key, accessor) in alternative {
-          accessors
-            .entry(key)
-            .and_modify(|existing| {
-              *existing = existing.take().zip(accessor.as_ref()).and_then(
-                |(existing, accessor)| Self::merge(existing, accessor),
-              );
-            })
-            .or_insert(accessor);
-        }
-      }
+      unnamed.merge(alternative_unnamed);
     }
 
     let mut names = ["cast", "crate", "self", "Self", "super", "syntax"]
@@ -90,13 +32,13 @@ impl<'a, 'src> Generator<'a, 'src> {
 
     let mut accessors = Vec::new();
 
-    for accessor in fields.into_values().flatten() {
+    for accessor in fields.into_accessors() {
       if names.insert(accessor.name.clone()) {
         accessors.push(accessor);
       }
     }
 
-    for mut accessor in unnamed.into_values().flatten() {
+    for mut accessor in unnamed.into_accessors() {
       accessor.name = Self::method(&accessor.name, accessor.many);
 
       if names.insert(accessor.name.clone()) {
@@ -105,6 +47,50 @@ impl<'a, 'src> Generator<'a, 'src> {
     }
 
     accessors
+  }
+
+  fn alternative_accessors(
+    &self,
+    alternative: &Alternative<'src>,
+  ) -> (Accessors<'src>, Accessors<'src>) {
+    let mut targets = Vec::new();
+
+    Self::targets(&alternative.expression, &mut targets);
+
+    let mut fields = Accessors::default();
+
+    let mut unnamed = Accessors::default();
+
+    for (field, target, inner) in targets {
+      let (key, accessors) = match field {
+        Some(field) => (field, &mut fields),
+        None => match inner {
+          Expression::Name(token) => (token.text, &mut unnamed),
+          _ => continue,
+        },
+      };
+
+      let accessor = self.child(inner).and_then(|(child, many)| {
+        let kinds = self.kinds(&child);
+
+        match self.position(&alternative.expression, target, &kinds) {
+          Position::Found {
+            index: Some(index),
+            many: repeated,
+          } => Some(Accessor {
+            child,
+            index,
+            many: many || repeated,
+            name: key.into(),
+          }),
+          _ => None,
+        }
+      });
+
+      accessors.insert(key, accessor, Accessor::repeat);
+    }
+
+    (fields, unnamed)
   }
 
   fn child(
@@ -277,28 +263,6 @@ impl<'a, 'src> Generator<'a, 'src> {
     } else {
       vec![name]
     }
-  }
-
-  fn merge(
-    existing: Accessor<'src>,
-    accessor: &Accessor<'src>,
-  ) -> Option<Accessor<'src>> {
-    if existing.index != accessor.index || existing.many != accessor.many {
-      return None;
-    }
-
-    let child = match (existing.child, &accessor.child) {
-      (Child::Node(a), Child::Node(b)) if a == *b => Child::Node(a),
-      (Child::Tokens(mut a), Child::Tokens(b)) => {
-        a.extend(b);
-        a.sort_unstable();
-        a.dedup();
-        Child::Tokens(a)
-      }
-      _ => return None,
-    };
-
-    Some(Accessor { child, ..existing })
   }
 
   fn method(name: &str, many: bool) -> String {
