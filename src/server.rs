@@ -33,7 +33,9 @@ impl Server {
           lsp_types::SemanticTokensOptions {
             full: Some(lsp_types::SemanticTokensFullOptions::Bool(true)),
             legend: lsp_types::SemanticTokensLegend {
-              token_modifiers: Vec::new(),
+              token_modifiers: vec![
+                lsp_types::SemanticTokenModifier::DECLARATION,
+              ],
               token_types: language
                 .highlights
                 .legend()
@@ -966,5 +968,44 @@ mod tests {
     )
     .run()
     .await;
+  }
+
+  #[tokio::test]
+  async fn semantic_tokens_names() {
+    let token = |delta_start, length, token_modifiers_bitset, token_type| {
+      lsp_types::SemanticToken {
+        delta_line: 0,
+        delta_start,
+        length,
+        token_modifiers_bitset,
+        token_type,
+      }
+    };
+
+    Test::new(NAMES)
+      .initialize()
+      .open("def a use a")
+      .diagnostics(Some(1), Vec::new())
+      .request::<request::SemanticTokensFullRequest>(
+        lsp_types::SemanticTokensParams {
+          partial_result_params: lsp_types::PartialResultParams::default(),
+          text_document: lsp_types::TextDocumentIdentifier::new(Test::uri()),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(lsp_types::SemanticTokensResult::Tokens(
+          lsp_types::SemanticTokens {
+            data: vec![
+              token(0, 3, 0, 1),
+              token(4, 1, 1, 0),
+              token(2, 3, 0, 1),
+              token(4, 1, 0, 0),
+            ],
+            result_id: None,
+          },
+        )),
+      )
+      .run()
+      .await;
   }
 }

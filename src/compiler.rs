@@ -163,7 +163,10 @@ impl<'a, 'src> Compiler<'a, 'src> {
       Some((self.kinds[token.name.text], highlight))
     });
 
-    literals.chain(tokens).collect()
+    Highlights::new(
+      literals.chain(tokens),
+      self.grammar.kinds.iter().map(|kind| kind.name.text),
+    )
   }
 
   fn kind(&mut self, name: &'src str) -> SyntaxKind {
