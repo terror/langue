@@ -91,7 +91,7 @@ impl Display for Declaration<'_> {
 
         let mut methods = accessors
           .iter()
-          .map(|accessor| (accessor.name, accessor.to_string()))
+          .map(|accessor| (accessor.name.as_str(), accessor.to_string()))
           .collect::<Vec<(&str, String)>>();
 
         methods.push((

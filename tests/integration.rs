@@ -203,6 +203,15 @@ fn generate() {
         pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(4);
 
         #[must_use]
+        pub fn bar(&self) -> Option<::langue::SyntaxToken> {
+          self
+            .0
+            .children_with_tokens()
+            .filter_map(::langue::SyntaxElement::into_token)
+            .find(|token| matches!(token.kind(), ::langue::SyntaxKind(3)))
+        }
+
+        #[must_use]
         pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
           (node.kind() == Self::KIND).then_some(Self(node))
         }

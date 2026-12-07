@@ -19,6 +19,15 @@ impl File {
   }
 
   #[must_use]
+  pub fn header(&self) -> Option<Header> {
+    self.0.children().find_map(Header::cast)
+  }
+
+  pub fn items(&self) -> impl Iterator<Item = Item> {
+    self.0.children().filter_map(Item::cast)
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
   }
@@ -33,6 +42,15 @@ impl Header {
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn name(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(21)))
   }
 
   #[must_use]
@@ -182,6 +200,10 @@ pub struct Rule(::langue::SyntaxNode);
 impl Rule {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(33);
 
+  pub fn alternatives(&self) -> impl Iterator<Item = Alternative> {
+    self.0.children().filter_map(Alternative::cast)
+  }
+
   pub fn annotations(&self) -> impl Iterator<Item = Annotation> {
     self.0.children().filter_map(Annotation::cast)
   }
@@ -217,6 +239,10 @@ impl Alternative {
     (node.kind() == Self::KIND).then_some(Self(node))
   }
 
+  pub fn elements(&self) -> impl Iterator<Item = Element> {
+    self.0.children().filter_map(Element::cast)
+  }
+
   #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
@@ -241,6 +267,14 @@ impl Element {
   #[must_use]
   pub fn item(&self) -> Option<Primary> {
     self.0.children().find_map(Primary::cast)
+  }
+
+  pub fn names(&self) -> impl Iterator<Item = ::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .filter(|token| matches!(token.kind(), ::langue::SyntaxKind(21)))
   }
 
   #[must_use]
@@ -298,6 +332,15 @@ impl Reference {
   }
 
   #[must_use]
+  pub fn name(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(21)))
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
   }
@@ -315,6 +358,15 @@ impl Literal {
   }
 
   #[must_use]
+  pub fn literal(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(22)))
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
   }
@@ -325,6 +377,10 @@ pub struct Group(::langue::SyntaxNode);
 
 impl Group {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(39);
+
+  pub fn alternatives(&self) -> impl Iterator<Item = Alternative> {
+    self.0.children().filter_map(Alternative::cast)
+  }
 
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
@@ -342,6 +398,10 @@ pub struct Annotation(::langue::SyntaxNode);
 
 impl Annotation {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(40);
+
+  pub fn arguments(&self) -> impl Iterator<Item = Argument> {
+    self.0.children().filter_map(Argument::cast)
+  }
 
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
