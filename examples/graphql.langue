@@ -2,7 +2,7 @@ grammar graphql;
 
 kind type: hoisted;
 
-token name = /[_A-Za-z][_0-9A-Za-z]*/;
+token name = /[_A-Za-z][_0-9A-Za-z]*/ @contextual;
 token string = /"([^"\\]|\\.)*"/ @highlight(string);
 token number = /-?[0-9]+(\.[0-9]+)?/ @highlight(number);
 trivia whitespace = /[\s,]+/;

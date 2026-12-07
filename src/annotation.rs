@@ -14,6 +14,7 @@ impl<'src> Annotation<'src> {
     };
 
     match (self.kind()?, self.arguments.as_slice()) {
+      (AnnotationKind::Contextual, []) => Some(Directive::Contextual),
       (AnnotationKind::Def, [kind]) => Some(Directive::Def {
         kind: name(kind)?,
         outer: None,

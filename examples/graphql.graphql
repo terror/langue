@@ -16,6 +16,8 @@ type Book implements Node & Timestamped {
   author: Author
   tags(first: Int = 10, after: String): [String!]!
   genre: Genre
+  type: String
+  input(enum: Int, union: Boolean): Boolean
 }
 
 type Author implements Node {

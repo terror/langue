@@ -11,11 +11,13 @@ pub(crate) struct Interpreter<'a> {
 }
 
 impl<'a> Interpreter<'a> {
-  fn advance(&mut self) {
+  fn advance(&mut self, kind: Option<SyntaxKind>) {
     self.trivia();
 
     if let Some(lexeme) = self.lexemes.get(self.position).cloned() {
-      self.token(&lexeme);
+      self
+        .builder
+        .token(kind.unwrap_or(lexeme.kind).into(), &self.text[lexeme.range]);
       self.position += 1;
     }
   }
@@ -57,26 +59,27 @@ impl<'a> Interpreter<'a> {
   fn choose(&self, options: &[&Prefixes]) -> Option<usize> {
     let first = self.nth(0);
 
-    let candidates = options
-      .iter()
-      .enumerate()
-      .filter(|(_, prefixes)| prefixes.begins(first))
-      .map(|(index, _)| index)
-      .collect::<Vec<usize>>();
+    let second = self.nth(1);
 
-    match candidates.as_slice() {
-      [] => None,
-      [index] => Some(*index),
-      candidates => {
-        let second = self.nth(1);
+    let contextual = first.and_then(|kind| self.language.contextual(kind));
+
+    [first]
+      .into_iter()
+      .chain(contextual.map(Some))
+      .find_map(|first| {
+        let candidates = options
+          .iter()
+          .enumerate()
+          .filter(|(_, prefixes)| prefixes.begins(first))
+          .map(|(index, _)| index)
+          .collect::<Vec<usize>>();
 
         candidates
           .iter()
           .copied()
           .find(|index| options[*index].matches(first, second))
           .or(candidates.first().copied())
-      }
-    }
+      })
   }
 
   fn error(&mut self, expected: &str) {
@@ -237,7 +240,7 @@ impl<'a> Interpreter<'a> {
     if !self.recovering() {
       self.trivia();
       self.builder.start_node(SyntaxKind::ERROR.into());
-      self.advance();
+      self.advance(None);
       self.builder.finish_node();
     }
   }
@@ -318,8 +321,13 @@ impl<'a> Interpreter<'a> {
         }
       }
       Term::Token(kind) => {
-        if self.nth(0) == Some(*kind) {
-          self.advance();
+        let first = self.nth(0);
+
+        if first == Some(*kind)
+          || first.and_then(|first| self.language.contextual(first))
+            == Some(*kind)
+        {
+          self.advance(Some(*kind));
         } else {
           self.error(&format!("`{}`", self.language.name(*kind)));
         }
