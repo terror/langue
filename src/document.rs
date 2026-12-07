@@ -397,7 +397,9 @@ impl Document {
       .descendants_with_tokens()
       .filter_map(NodeOrToken::into_token)
     {
-      let mut start = usize::from(token.text_range().start());
+      let start = usize::from(token.text_range().start());
+
+      let end = usize::from(token.text_range().end());
 
       let (highlight, modifiers) = match names.get(&start) {
         Some((kind, declaration)) => (
@@ -411,16 +413,18 @@ impl Document {
         continue;
       };
 
-      for line in token.text().split_inclusive('\n') {
-        let text = line.trim_end_matches('\n');
+      for line in self.rope.byte_to_line(start)..=self.rope.byte_to_line(end) {
+        let segment = start.max(self.rope.line_to_byte(line))
+          ..end.min(self.rope.line_to_byte(line + 1));
 
-        let position = self.rope.byte_to_lsp_position(start);
-
-        start += line.len();
+        let text = token.text()[segment.start - start..segment.end - start]
+          .trim_end_matches(['\r', '\n']);
 
         if text.is_empty() {
           continue;
         }
+
+        let position = self.rope.byte_to_lsp_position(segment.start);
 
         tokens.push(lsp_types::SemanticToken {
           delta_line: position.line - previous.line,
