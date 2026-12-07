@@ -99,7 +99,10 @@ impl Tree for Rule<'_> {
 
 impl Tree for TokenDeclaration<'_> {
   fn tree(&self) -> String {
-    let mut items = vec!["token".to_owned(), self.name.text.to_owned()];
+    let mut items = vec![
+      if self.trivia { "trivia" } else { "token" }.to_owned(),
+      self.name.text.to_owned(),
+    ];
 
     items.extend(self.annotations.iter().map(Tree::tree));
 
