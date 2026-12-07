@@ -16,3 +16,5 @@ impl rowan::Language for Syntax {
 }
 
 pub type SyntaxNode = rowan::SyntaxNode<Syntax>;
+
+pub type SyntaxToken = rowan::SyntaxToken<Syntax>;
