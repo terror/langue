@@ -90,13 +90,21 @@ impl Workspace {
   ) -> Vec<lsp_types::DocumentHighlight> {
     let uri = &Self::normalize(uri);
 
-    let Some(symbol) = self.symbol(uri, position) else {
+    let Some(entry) = self.documents.get(uri).and_then(Source::entry) else {
       return Vec::new();
     };
 
-    self
-      .occurrences(uri, position, true)
-      .into_iter()
+    let Some(symbol) = entry.document.symbol(position, uri, &self.exports)
+    else {
+      return Vec::new();
+    };
+
+    iter::once(symbol.location.clone())
+      .chain(
+        entry
+          .document
+          .references(&symbol.location, uri, &self.exports),
+      )
       .filter(|location| location.uri == *uri)
       .map(|location| lsp_types::DocumentHighlight {
         kind: Some(if location == symbol.location {
