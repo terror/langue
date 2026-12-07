@@ -48,14 +48,7 @@ impl Workspace {
 
     let before = self.exported(language, uri);
 
-    match self.load(language, uri) {
-      Some(document) => {
-        self.documents.insert(uri.clone(), Source::Disk(document));
-      }
-      None => {
-        self.documents.remove(uri);
-      }
-    }
+    self.sync(language, uri);
 
     self.settle(language, hooks, uri, &before, false)
   }
@@ -231,17 +224,8 @@ impl Workspace {
     for uri in uris {
       let uri = Self::normalize(&uri);
 
-      if self.is_open(&uri) {
-        continue;
-      }
-
-      match self.load(language, &uri) {
-        Some(document) => {
-          self.documents.insert(uri, Source::Disk(document));
-        }
-        None => {
-          self.documents.remove(&uri);
-        }
+      if !self.is_open(&uri) {
+        self.sync(language, &uri);
       }
     }
 
@@ -354,6 +338,17 @@ impl Workspace {
       uri,
       &self.exports,
     )
+  }
+
+  fn sync(&mut self, language: &Language, uri: &lsp_types::Url) {
+    match self.load(language, uri) {
+      Some(document) => {
+        self.documents.insert(uri.clone(), Source::Disk(document));
+      }
+      None => {
+        self.documents.remove(uri);
+      }
+    }
   }
 
   fn walked(&self, path: &Path) -> bool {

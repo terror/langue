@@ -178,15 +178,15 @@ impl LanguageServer for Server {
     &self,
     params: lsp_types::DidChangeWatchedFilesParams,
   ) {
-    let uris = self.workspace.write().unwrap().reload(
-      &self.language,
-      &*self.hooks,
-      params.changes.into_iter().map(|change| change.uri),
-    );
-
-    for uri in uris {
-      self.publish(uri).await;
-    }
+    self
+      .update(|workspace, language, hooks| {
+        workspace.reload(
+          language,
+          hooks,
+          params.changes.into_iter().map(|change| change.uri),
+        )
+      })
+      .await;
   }
 
   async fn did_close(&self, params: lsp_types::DidCloseTextDocumentParams) {
