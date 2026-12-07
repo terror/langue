@@ -9,9 +9,12 @@ pub struct Server {
 impl Server {
   fn capabilities(language: &Language) -> lsp_types::ServerCapabilities {
     lsp_types::ServerCapabilities {
+      definition_provider: Some(lsp_types::OneOf::Left(true)),
+      document_highlight_provider: Some(lsp_types::OneOf::Left(true)),
       folding_range_provider: Some(
         lsp_types::FoldingRangeProviderCapability::Simple(true),
       ),
+      references_provider: Some(lsp_types::OneOf::Left(true)),
       selection_range_provider: Some(
         lsp_types::SelectionRangeProviderCapability::Simple(true),
       ),
@@ -112,6 +115,21 @@ impl LanguageServer for Server {
       .await;
   }
 
+  async fn document_highlight(
+    &self,
+    params: lsp_types::DocumentHighlightParams,
+  ) -> jsonrpc::Result<Option<Vec<lsp_types::DocumentHighlight>>> {
+    let lsp_types::TextDocumentPositionParams {
+      position,
+      text_document,
+    } = params.text_document_position_params;
+
+    Ok(
+      self
+        .document(&text_document.uri, |document| document.highlights(position)),
+    )
+  }
+
   async fn folding_range(
     &self,
     params: lsp_types::FoldingRangeParams,
@@ -119,6 +137,28 @@ impl LanguageServer for Server {
     Ok(self.document(&params.text_document.uri, |document| {
       document.folding_ranges(&self.language)
     }))
+  }
+
+  async fn goto_definition(
+    &self,
+    params: lsp_types::GotoDefinitionParams,
+  ) -> jsonrpc::Result<Option<lsp_types::GotoDefinitionResponse>> {
+    let lsp_types::TextDocumentPositionParams {
+      position,
+      text_document,
+    } = params.text_document_position_params;
+
+    Ok(
+      self
+        .document(&text_document.uri, |document| document.definition(position))
+        .flatten()
+        .map(|range| {
+          lsp_types::GotoDefinitionResponse::Scalar(lsp_types::Location::new(
+            text_document.uri,
+            range,
+          ))
+        }),
+    )
   }
 
   async fn initialize(
@@ -132,6 +172,24 @@ impl LanguageServer for Server {
         version: Some(env!("CARGO_PKG_VERSION").into()),
       }),
     })
+  }
+
+  async fn references(
+    &self,
+    params: lsp_types::ReferenceParams,
+  ) -> jsonrpc::Result<Option<Vec<lsp_types::Location>>> {
+    let lsp_types::TextDocumentPositionParams {
+      position,
+      text_document,
+    } = params.text_document_position;
+
+    Ok(self.document(&text_document.uri, |document| {
+      document
+        .occurrences(position, params.context.include_declaration)
+        .into_iter()
+        .map(|range| lsp_types::Location::new(text_document.uri.clone(), range))
+        .collect()
+    }))
   }
 
   async fn selection_range(
@@ -297,6 +355,20 @@ mod tests {
       )
     }
 
+    fn position(character: u32) -> lsp_types::TextDocumentPositionParams {
+      lsp_types::TextDocumentPositionParams {
+        position: lsp_types::Position::new(0, character),
+        text_document: lsp_types::TextDocumentIdentifier::new(Self::uri()),
+      }
+    }
+
+    fn range(start: u32, end: u32) -> lsp_types::Range {
+      lsp_types::Range::new(
+        lsp_types::Position::new(0, start),
+        lsp_types::Position::new(0, end),
+      )
+    }
+
     fn request<R: request::Request>(
       mut self,
       params: R::Params,
@@ -368,6 +440,37 @@ mod tests {
     }
   }
 
+  const NAMES: &str = r"
+    grammar foo;
+    kind bar: hoisted;
+    token name = /[a-z]+/;
+    trivia space = /\s+/;
+    Items = (Def | Use)*;
+    Def = 'def' name @def(bar);
+    Use = 'use' name @ref(bar);
+  ";
+
+  #[tokio::test]
+  async fn definition() {
+    Test::new(NAMES)
+      .initialize()
+      .open("def a use a")
+      .diagnostics(Some(1), Vec::new())
+      .request::<request::GotoDefinition>(
+        lsp_types::GotoDefinitionParams {
+          partial_result_params: lsp_types::PartialResultParams::default(),
+          text_document_position_params: Test::position(10),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(lsp_types::GotoDefinitionResponse::Scalar(
+          lsp_types::Location::new(Test::uri(), Test::range(4, 5)),
+        )),
+      )
+      .run()
+      .await;
+  }
+
   #[tokio::test]
   async fn diagnostics() {
     Test::new("grammar foo; token bar = /[a-z]+/; Baz = bar;")
@@ -390,6 +493,34 @@ mod tests {
       .diagnostics(Some(2), Vec::new())
       .close()
       .diagnostics(None, Vec::new())
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
+  async fn document_highlight() {
+    Test::new(NAMES)
+      .initialize()
+      .open("def a use a")
+      .diagnostics(Some(1), Vec::new())
+      .request::<request::DocumentHighlightRequest>(
+        lsp_types::DocumentHighlightParams {
+          partial_result_params: lsp_types::PartialResultParams::default(),
+          text_document_position_params: Test::position(4),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(vec![
+          lsp_types::DocumentHighlight {
+            kind: Some(lsp_types::DocumentHighlightKind::WRITE),
+            range: Test::range(4, 5),
+          },
+          lsp_types::DocumentHighlight {
+            kind: Some(lsp_types::DocumentHighlightKind::READ),
+            range: Test::range(10, 11),
+          },
+        ]),
+      )
       .run()
       .await;
   }
@@ -425,14 +556,32 @@ mod tests {
   }
 
   #[tokio::test]
-  async fn selection_range() {
-    let range = |start, end| {
-      lsp_types::Range::new(
-        lsp_types::Position::new(0, start),
-        lsp_types::Position::new(0, end),
+  async fn references() {
+    Test::new(NAMES)
+      .initialize()
+      .open("def a use a use a")
+      .diagnostics(Some(1), Vec::new())
+      .request::<request::References>(
+        lsp_types::ReferenceParams {
+          context: lsp_types::ReferenceContext {
+            include_declaration: false,
+          },
+          partial_result_params: lsp_types::PartialResultParams::default(),
+          text_document_position: Test::position(11),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(vec![
+          lsp_types::Location::new(Test::uri(), Test::range(10, 11)),
+          lsp_types::Location::new(Test::uri(), Test::range(16, 17)),
+        ]),
       )
-    };
+      .run()
+      .await;
+  }
 
+  #[tokio::test]
+  async fn selection_range() {
     Test::new(
       r"
       grammar foo;
@@ -456,11 +605,11 @@ mod tests {
         parent: Some(Box::new(lsp_types::SelectionRange {
           parent: Some(Box::new(lsp_types::SelectionRange {
             parent: None,
-            range: range(0, 7),
+            range: Test::range(0, 7),
           })),
-          range: range(4, 7),
+          range: Test::range(4, 7),
         })),
-        range: range(5, 6),
+        range: Test::range(5, 6),
       }]),
     )
     .run()
