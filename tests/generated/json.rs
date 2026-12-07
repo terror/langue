@@ -100,6 +100,15 @@ impl String {
   }
 
   #[must_use]
+  pub fn string(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(12)))
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
   }
@@ -114,6 +123,15 @@ impl Number {
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn number(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(13)))
   }
 
   #[must_use]
@@ -184,6 +202,10 @@ impl MemberList {
     (node.kind() == Self::KIND).then_some(Self(node))
   }
 
+  pub fn members(&self) -> impl Iterator<Item = Member> {
+    self.0.children().filter_map(Member::cast)
+  }
+
   #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
@@ -235,5 +257,9 @@ impl ElementList {
   #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
+  }
+
+  pub fn values(&self) -> impl Iterator<Item = Value> {
+    self.0.children().filter_map(Value::cast)
   }
 }

@@ -8,28 +8,38 @@ pub(crate) struct Generator<'a, 'src> {
 
 impl<'a, 'src> Generator<'a, 'src> {
   fn accessors(&self, name: &str) -> Vec<Accessor<'src>> {
-    let mut accessors = BTreeMap::<&'src str, Option<Accessor<'src>>>::new();
+    let mut fields = BTreeMap::<&'src str, Option<Accessor<'src>>>::new();
+
+    let mut unnamed = BTreeMap::<&'src str, Option<Accessor<'src>>>::new();
 
     for alternative in self.grammar.rules.iter().flat_map(|rule| {
       rule.alternatives.iter().filter(move |alternative| {
         alternative.label.map_or(rule.name.text, |label| label.text) == name
       })
     }) {
-      let mut fields = BTreeMap::<&'src str, Option<Accessor<'src>>>::new();
+      let mut targets = Vec::new();
 
-      alternative.expression.walk(&mut |expression| {
-        let Expression::Field {
-          expression: inner,
-          name,
-        } = expression
-        else {
-          return;
+      Self::targets(&alternative.expression, &mut targets);
+
+      let mut alternative_fields = BTreeMap::new();
+
+      let mut alternative_unnamed = BTreeMap::new();
+
+      for (field, target, inner) in targets {
+        let (key, accessors) = match field {
+          Some(field) => (field, &mut alternative_fields),
+          None => match inner {
+            Expression::Atom(token) if token.kind == TokenKind::Ident => {
+              (token.text, &mut alternative_unnamed)
+            }
+            _ => continue,
+          },
         };
 
         let accessor = self.child(inner).and_then(|(child, many)| {
           let kinds = self.kinds(&child);
 
-          match self.position(&alternative.expression, expression, &kinds) {
+          match self.position(&alternative.expression, target, &kinds) {
             Position::Found {
               index: Some(index),
               many: repeated,
@@ -37,15 +47,15 @@ impl<'a, 'src> Generator<'a, 'src> {
               child,
               index,
               many: many || repeated,
-              name: name.text,
+              name: key.into(),
             }),
             _ => None,
           }
         });
 
-        fields
-          .entry(name.text)
-          .and_modify(|existing| {
+        accessors
+          .entry(key)
+          .and_modify(|existing: &mut Option<Accessor<'src>>| {
             *existing = existing.take().zip(accessor.as_ref()).and_then(
               |(existing, accessor)| {
                 (existing.child == accessor.child).then_some(Accessor {
@@ -56,29 +66,47 @@ impl<'a, 'src> Generator<'a, 'src> {
             );
           })
           .or_insert(accessor);
-      });
+      }
 
-      for (name, accessor) in fields {
-        accessors
-          .entry(name)
-          .and_modify(|existing| {
-            *existing = existing
-              .take()
-              .zip(accessor.as_ref())
-              .and_then(|(existing, accessor)| Self::merge(existing, accessor));
-          })
-          .or_insert(accessor);
+      for (accessors, alternative) in [
+        (&mut fields, alternative_fields),
+        (&mut unnamed, alternative_unnamed),
+      ] {
+        for (key, accessor) in alternative {
+          accessors
+            .entry(key)
+            .and_modify(|existing| {
+              *existing = existing.take().zip(accessor.as_ref()).and_then(
+                |(existing, accessor)| Self::merge(existing, accessor),
+              );
+            })
+            .or_insert(accessor);
+        }
+      }
+    }
+
+    let mut names = ["cast", "crate", "self", "Self", "super", "syntax"]
+      .into_iter()
+      .map(String::from)
+      .collect::<HashSet<String>>();
+
+    let mut accessors = Vec::new();
+
+    for accessor in fields.into_values().flatten() {
+      if names.insert(accessor.name.clone()) {
+        accessors.push(accessor);
+      }
+    }
+
+    for mut accessor in unnamed.into_values().flatten() {
+      accessor.name = Self::method(&accessor.name, accessor.many);
+
+      if names.insert(accessor.name.clone()) {
+        accessors.push(accessor);
       }
     }
 
     accessors
-      .into_values()
-      .flatten()
-      .filter(|accessor| {
-        !["cast", "crate", "self", "Self", "super", "syntax"]
-          .contains(&accessor.name)
-      })
-      .collect()
   }
 
   fn child(
@@ -300,6 +328,37 @@ impl<'a, 'src> Generator<'a, 'src> {
     Some(Accessor { child, ..existing })
   }
 
+  fn method(name: &str, many: bool) -> String {
+    let mut method = String::new();
+
+    for (i, character) in name.chars().enumerate() {
+      if character.is_uppercase() {
+        if i > 0 {
+          method.push('_');
+        }
+
+        method.extend(character.to_lowercase());
+      } else {
+        method.push(character);
+      }
+    }
+
+    if !many {
+      method
+    } else if let Some(stem) = method.strip_suffix('y')
+      && !stem.ends_with(['a', 'e', 'i', 'o', 'u'])
+    {
+      format!("{stem}ies")
+    } else if method.ends_with(['s', 'x'])
+      || method.ends_with("ch")
+      || method.ends_with("sh")
+    {
+      format!("{method}es")
+    } else {
+      format!("{method}s")
+    }
+  }
+
   fn occurrences(
     &self,
     expression: &Expression<'src>,
@@ -422,6 +481,36 @@ impl<'a, 'src> Generator<'a, 'src> {
       accessors: self.accessors(name),
       kind: self.kind(name),
       name,
+    }
+  }
+
+  fn targets<'e>(
+    expression: &'e Expression<'src>,
+    targets: &mut Vec<(
+      Option<&'src str>,
+      &'e Expression<'src>,
+      &'e Expression<'src>,
+    )>,
+  ) {
+    match expression {
+      Expression::Annotated {
+        expression: inner, ..
+      }
+      | Expression::Repetition {
+        expression: inner, ..
+      } => {
+        Self::targets(inner, targets);
+      }
+      Expression::Atom(_) => targets.push((None, expression, expression)),
+      Expression::Choice(expressions) | Expression::Sequence(expressions) => {
+        for expression in expressions {
+          Self::targets(expression, targets);
+        }
+      }
+      Expression::Field {
+        expression: inner,
+        name,
+      } => targets.push((Some(name.text), expression, inner)),
     }
   }
 

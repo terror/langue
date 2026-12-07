@@ -44,6 +44,18 @@ fn accessors() {
 
   assert_eq!(binary.op().unwrap().text(), "+");
   assert_eq!(binary.rhs().unwrap().syntax().to_string(), "2");
+
+  let names = language
+    .parse("local foo, bar")
+    .syntax()
+    .descendants()
+    .find_map(lua::NameList::cast)
+    .unwrap()
+    .names()
+    .map(|name| name.text().to_string())
+    .collect::<Vec<String>>();
+
+  assert_eq!(names, ["foo", "bar"]);
 }
 
 #[test]

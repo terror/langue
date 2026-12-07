@@ -5,7 +5,7 @@ pub(crate) struct Accessor<'src> {
   pub(crate) child: Child<'src>,
   pub(crate) index: usize,
   pub(crate) many: bool,
-  pub(crate) name: &'src str,
+  pub(crate) name: String,
 }
 
 impl Display for Accessor<'_> {
@@ -19,9 +19,13 @@ impl Display for Accessor<'_> {
       "unsized", "use", "virtual", "where", "while", "yield",
     ];
 
-    let name = self.name;
+    let name = &self.name;
 
-    let prefix = if KEYWORDS.contains(&name) { "r#" } else { "" };
+    let prefix = if KEYWORDS.contains(&name.as_str()) {
+      "r#"
+    } else {
+      ""
+    };
 
     let item = match &self.child {
       Child::Node(node) => (*node).to_string(),
