@@ -8,6 +8,10 @@ pub(crate) struct Index {
 }
 
 impl Index {
+  fn ancestors(scopes: &[Scope], scope: usize) -> impl Iterator<Item = usize> {
+    iter::successors(Some(scope), |scope| scopes[*scope].parent)
+  }
+
   pub(crate) fn definition_at(&self, offset: usize) -> Option<usize> {
     self.occurrence_at(offset).map(|(_, definition)| definition)
   }
@@ -134,14 +138,16 @@ impl Index {
       }
     }
 
-    let resolved = index
-      .references
-      .iter()
-      .map(|reference| index.resolve(language, reference))
-      .collect::<Vec<Option<usize>>>();
-
-    for (reference, resolved) in index.references.iter_mut().zip(resolved) {
-      reference.resolved = resolved;
+    for reference in &mut index.references {
+      reference.resolved = Self::ancestors(&index.scopes, reference.scope)
+        .find_map(|scope| {
+          index.definitions.iter().position(|definition| {
+            definition.scope == scope
+              && definition.name == reference.name
+              && reference.kinds.contains(&definition.kind)
+              && definition.visible(language, reference.range.start)
+          })
+        });
     }
 
     index
@@ -180,24 +186,6 @@ impl Index {
       .filter(move |reference| reference.resolved == Some(definition))
   }
 
-  fn resolve(
-    &self,
-    language: &Language,
-    reference: &Reference,
-  ) -> Option<usize> {
-    iter::successors(Some(reference.scope), |scope| self.scopes[*scope].parent)
-      .find_map(|scope| {
-        self.definitions.iter().position(|definition| {
-          definition.scope == scope
-            && definition.name == reference.name
-            && reference.kinds.contains(&definition.kind)
-            && (language.kinds[definition.kind].visibility
-              == Visibility::Hoisted
-              || definition.node.end <= reference.range.start)
-        })
-      })
-  }
-
   pub(crate) fn visible(
     &self,
     language: &Language,
@@ -211,13 +199,10 @@ impl Index {
 
     let mut names = HashSet::new();
 
-    iter::successors(Some(scope), |scope| self.scopes[*scope].parent)
+    Self::ancestors(&self.scopes, scope)
       .flat_map(|scope| {
         self.definitions.iter().filter(move |definition| {
-          definition.scope == scope
-            && (language.kinds[definition.kind].visibility
-              == Visibility::Hoisted
-              || definition.node.end <= offset)
+          definition.scope == scope && definition.visible(language, offset)
         })
       })
       .filter(|definition| names.insert(definition.name.as_str()))
