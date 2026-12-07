@@ -25,7 +25,12 @@ impl Parse {
       None => io::read_to_string(io::stdin()).context(error::Stdin)?,
     };
 
-    print!("{}", language.tree(&language.parse(&text)));
+    if let Err(source) =
+      write!(io::stdout(), "{}", language.tree(&language.parse(&text)))
+      && source.kind() != io::ErrorKind::BrokenPipe
+    {
+      return Err(error::Stdout.into_error(source));
+    }
 
     Ok(())
   }

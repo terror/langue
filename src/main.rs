@@ -3,10 +3,11 @@ use {
   ariadne::{Color, Config, IndexType, Label, Report, ReportKind, Source},
   clap::{Parser, builder::styling},
   langue::{Diagnostic, Language, Severity},
-  snafu::{ErrorCompat, ResultExt, Snafu, ensure},
+  snafu::{ErrorCompat, IntoError, ResultExt, Snafu, ensure},
   std::{
     backtrace::{Backtrace, BacktraceStatus},
-    fs, io,
+    fs,
+    io::{self, Write},
     path::{Path, PathBuf},
     process::ExitCode,
   },
