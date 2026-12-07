@@ -135,12 +135,10 @@ export const HomePage = () => (
     <main className='mx-auto max-w-[1120px] px-[clamp(20px,3vw,32px)]'>
       <section className='pt-[clamp(64px,8vw,112px)] pb-[clamp(48px,5vw,72px)]'>
         <h1 className='max-w-[980px] text-[clamp(34px,1.2rem+2.8vw,48px)] leading-[1.1] font-semibold tracking-[-0.03em] text-balance'>
-          langue turns a grammar into a parser, a formatter, and a language
-          server.
+          Turn a grammar into a parser, formatter and language server.
         </h1>
         <p className='text-text-2 mt-6 max-w-[620px] text-lg leading-[1.6]'>
-          A language workbench for Rust. Write the grammar once, then use your
-          language from the command line, your editor, or the browser.
+          A language workbench for Rust.
         </p>
         <div className='mt-10 flex flex-wrap items-center gap-3'>
           <PlaygroundButton />
@@ -181,10 +179,7 @@ export const HomePage = () => (
         </p>
         <div className='mt-10 grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-x-10'>
           {features.map((feature) => (
-            <div
-              className='border-border border-t pt-5 pb-8'
-              key={feature.title}
-            >
+            <div className='pt-5 pb-8' key={feature.title}>
               <h3 className='font-semibold'>{feature.title}</h3>
               <p className='text-text-2 mt-2 text-sm leading-[1.6]'>
                 {feature.description}
