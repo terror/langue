@@ -19,12 +19,31 @@ impl<'src> Parser<'src> {
     accepted
   }
 
-  fn alternative(&mut self) -> Option<Expression<'src>> {
-    if self.at_label() {
+  fn alternative(&mut self) -> Option<Alternative<'src>> {
+    let label = if self.at_label() {
+      let label = self.peek();
       self.position += 2;
+      label
+    } else {
+      None
+    };
+
+    Some(Alternative {
+      expression: self.sequence()?,
+      label,
+    })
+  }
+
+  fn alternatives(&mut self) -> Option<Vec<Alternative<'src>>> {
+    self.accept(TokenKind::Pipe);
+
+    let mut alternatives = vec![self.alternative()?];
+
+    while self.accept(TokenKind::Pipe) {
+      alternatives.push(self.alternative()?);
     }
 
-    self.sequence()
+    Some(alternatives)
   }
 
   fn annotation_argument(&mut self) -> Option<()> {
@@ -119,10 +138,10 @@ impl<'src> Parser<'src> {
   fn choice(&mut self) -> Option<Expression<'src>> {
     self.accept(TokenKind::Pipe);
 
-    let mut alternatives = vec![self.alternative()?];
+    let mut alternatives = vec![self.sequence()?];
 
     while self.accept(TokenKind::Pipe) {
-      alternatives.push(self.alternative()?);
+      alternatives.push(self.sequence()?);
     }
 
     if alternatives.len() == 1 {
@@ -133,15 +152,25 @@ impl<'src> Parser<'src> {
   }
 
   fn element(&mut self) -> Option<Expression<'src>> {
-    if self.at_field() {
+    let name = if self.at_field() {
+      let name = self.peek();
       self.position += 2;
-    }
+      name
+    } else {
+      None
+    };
 
     let expression = self.atom()?;
 
     self.annotations()?;
 
-    Some(expression)
+    Some(match name {
+      Some(name) => Expression::Field {
+        expression: Box::new(expression),
+        name,
+      },
+      None => expression,
+    })
   }
 
   fn error(&mut self, expected: impl Display) {
@@ -292,10 +321,10 @@ impl<'src> Parser<'src> {
 
     self.annotations()?;
     self.expect(TokenKind::Equals)?;
-    let body = self.choice()?;
+    let alternatives = self.alternatives()?;
     self.expect(TokenKind::Semicolon)?;
 
-    self.grammar.rules.push(Rule { body, name });
+    self.grammar.rules.push(Rule { alternatives, name });
 
     Some(())
   }
