@@ -87,8 +87,9 @@ use {
 #[cfg(feature = "server")]
 use {
   self::{
-    document::Document, entry::Entry, exports::Exports, outline::Outline,
-    rope_ext::RopeExt, source::Source, symbol::Symbol, workspace::Workspace,
+    cursor::Cursor, document::Document, entry::Entry, exports::Exports,
+    outline::Outline, rope_ext::RopeExt, source::Source, symbol::Symbol,
+    workspace::Workspace,
   },
   ropey::Rope,
   std::sync::{
@@ -146,6 +147,8 @@ mod checker;
 mod child;
 mod compiler;
 mod context;
+#[cfg(feature = "server")]
+mod cursor;
 mod declaration;
 mod definition;
 mod diagnostic;
