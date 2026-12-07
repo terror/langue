@@ -267,12 +267,15 @@ impl<'src> Parser<'src> {
       .parse::<Visibility>()
       .ok()?;
 
+    let annotations = self.annotations()?;
+
     self.expect(TokenKind::Semicolon)?;
 
-    self
-      .grammar
-      .kinds
-      .push(KindDeclaration { name, visibility });
+    self.grammar.kinds.push(KindDeclaration {
+      annotations,
+      name,
+      visibility,
+    });
 
     Some(())
   }
@@ -487,6 +490,12 @@ mod tests {
     name: kind,
     text: "grammar foo; kind bar: hoisted; kind baz: sequential;",
     tree: "(grammar (kind bar hoisted) (kind baz sequential))",
+  }
+
+  test! {
+    name: kind_annotations,
+    text: "grammar foo; kind bar: hoisted @builtin(baz | qux);",
+    tree: "(grammar (kind bar hoisted @builtin(baz | qux)))",
   }
 
   test! {

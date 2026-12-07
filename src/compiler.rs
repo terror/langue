@@ -92,6 +92,15 @@ impl<'a, 'src> Compiler<'a, 'src> {
         .kinds
         .iter()
         .map(|kind| Kind {
+          builtins: kind
+            .annotations
+            .directives()
+            .flat_map(|directive| match directive {
+              Directive::Builtin { names } => names,
+              _ => Vec::new(),
+            })
+            .map(|name| name.text.into())
+            .collect(),
           name: kind.name.text.into(),
           visibility: kind.visibility,
         })

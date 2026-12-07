@@ -3,6 +3,7 @@ use super::*;
 #[derive(Clone, Copy, Debug, Display, EnumString, PartialEq)]
 #[strum(serialize_all = "lowercase")]
 pub(crate) enum AnnotationKind {
+  Builtin,
   Contextual,
   Def,
   Entry,
@@ -16,6 +17,7 @@ pub(crate) enum AnnotationKind {
 impl AnnotationKind {
   pub(crate) fn target(self) -> Target {
     match self {
+      Self::Builtin => Target::Kind,
       Self::Def | Self::Ref => Target::Item,
       Self::Entry | Self::Inline | Self::Scope => Target::Rule,
       Self::Contextual | Self::Highlight => Target::Token,
@@ -25,6 +27,7 @@ impl AnnotationKind {
 
   pub(crate) fn usage(self) -> &'static str {
     match self {
+      Self::Builtin => "`@builtin` expects names separated by `|`",
       Self::Contextual => "`@contextual` takes no arguments",
       Self::Def => "`@def` expects a kind and optionally `outer`",
       Self::Entry => "`@entry` takes no arguments",

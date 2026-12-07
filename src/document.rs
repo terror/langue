@@ -307,8 +307,12 @@ impl Document {
       .iter()
       .map(|definition| (definition.range.start, (definition.kind, true)))
       .chain(self.index.references.iter().filter_map(|reference| {
-        let definition = &self.index.definitions[reference.resolved?];
-        Some((reference.range.start, (definition.kind, false)))
+        let kind = reference
+          .resolved
+          .map(|definition| self.index.definitions[definition].kind)
+          .or(reference.builtin)?;
+
+        Some((reference.range.start, (kind, false)))
       }))
       .collect::<HashMap<usize, (usize, bool)>>();
 

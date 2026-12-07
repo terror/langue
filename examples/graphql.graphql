@@ -38,6 +38,13 @@ enum Genre {
 
 union SearchResult = Book | Author
 
+input Range {
+  min: Int
+  max: Float
+  open: Boolean
+  cursor: String
+}
+
 input BookFilter {
   genre: Genre = FICTION
   tags: [String!] = ["classic", "modern"]

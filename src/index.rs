@@ -34,7 +34,9 @@ impl Index {
     let undefined = self
       .references
       .iter()
-      .filter(|reference| reference.resolved.is_none())
+      .filter(|reference| {
+        reference.resolved.is_none() && reference.builtin.is_none()
+      })
       .map(|reference| {
         Diagnostic::new(
           format!(
@@ -115,6 +117,10 @@ impl Index {
             }
             Binding::Reference { kinds } => {
               index.references.push(Reference {
+                builtin: kinds
+                  .iter()
+                  .copied()
+                  .find(|kind| language.kinds[*kind].builtins.contains(&name)),
                 kinds: kinds.clone(),
                 name,
                 range,
@@ -248,6 +254,34 @@ mod tests {
         Diagnostic::new("duplicate definition of `a`", 11..12),
         Diagnostic::new("undefined function or variable `b`", 26..27),
       ],
+    );
+  }
+
+  #[test]
+  fn examples() {
+    #[track_caller]
+    fn case(grammar: &str, text: &str) {
+      let language = grammar.parse::<Language>().unwrap();
+
+      let parse = language.parse(text);
+
+      assert_eq!(
+        Index::new(&language, &parse).diagnostics(&language),
+        Vec::new(),
+      );
+    }
+
+    case(
+      include_str!("../examples/graphql.langue"),
+      include_str!("../examples/graphql.graphql"),
+    );
+    case(
+      include_str!("../examples/just.langue"),
+      include_str!("../examples/just.just"),
+    );
+    case(
+      include_str!("../examples/lua.langue"),
+      include_str!("../examples/lua.lua"),
     );
   }
 

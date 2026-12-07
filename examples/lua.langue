@@ -1,7 +1,14 @@
 grammar lua;
 
-kind function: hoisted;
-kind variable: sequential;
+kind function: hoisted @builtin(
+  assert | error | getmetatable | ipairs | next | pairs | pcall | print
+  | rawequal | rawget | rawlen | rawset | require | select | setmetatable
+  | tonumber | tostring | type | xpcall
+);
+kind variable: sequential @builtin(
+  _G | _VERSION | coroutine | debug | io | math | os | package | string | table
+  | utf8
+);
 
 token name = /[A-Za-z_][A-Za-z0-9_]*/;
 token number = /[0-9]+(\.[0-9]+)?/ @highlight(number);

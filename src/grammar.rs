@@ -11,6 +11,15 @@ impl<'src> Grammar<'src> {
   pub(crate) fn annotations(&self) -> Vec<(Target, &Annotation<'src>)> {
     let mut annotations = Vec::new();
 
+    for kind in &self.kinds {
+      annotations.extend(
+        kind
+          .annotations
+          .iter()
+          .map(|annotation| (Target::Kind, annotation)),
+      );
+    }
+
     for token in &self.tokens {
       annotations.extend(
         token

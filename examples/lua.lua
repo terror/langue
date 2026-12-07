@@ -25,6 +25,8 @@ for key, value in pairs(point) do
   print(key, value)
 end
 
+local done = false
+
 while count > 0 and not done do
   count = count - 1
   if #point == 0 then break end

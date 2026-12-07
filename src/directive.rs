@@ -2,6 +2,9 @@ use super::*;
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum Directive<'src> {
+  Builtin {
+    names: Vec<Token<'src>>,
+  },
   Contextual,
   Def {
     kind: Token<'src>,
