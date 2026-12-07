@@ -236,14 +236,29 @@ mod tests {
 
   #[test]
   fn deep() {
-    let language = include_str!("../examples/json.langue")
-      .parse::<Language>()
-      .unwrap();
+    #[track_caller]
+    fn case(grammar: &str, text: &str, range: Range<usize>) {
+      assert_eq!(
+        grammar.parse::<Language>().unwrap().parse(text).errors,
+        vec![Diagnostic::new("maximum nesting depth exceeded", range)],
+      );
+    }
 
-    assert_eq!(
-      language.parse(&"[".repeat(100_000)).errors,
-      vec![Diagnostic::new("maximum nesting depth exceeded", 128..129)],
+    let operators = "
+      grammar foo;
+      token bar = /[a-z]+/;
+      Baz = Qux: Baz '^' Baz @prec(1, right) | Quux: '-' Baz @prec(2, prefix) | Corge: bar;
+    ";
+
+    case(
+      include_str!("../examples/json.langue"),
+      &"[".repeat(100_000),
+      128..129,
     );
+
+    case(operators, &"-".repeat(100_000), 256..257);
+
+    case(operators, &"a^".repeat(100_000), 512..513);
   }
 
   #[test]

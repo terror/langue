@@ -6,6 +6,7 @@ pub(crate) struct Interpreter<'a> {
   aborted: bool,
   bindings: HashMap<usize, Binding>,
   builder: GreenNodeBuilder<'static>,
+  depth: usize,
   errors: Vec<Diagnostic>,
   expected: BTreeSet<SyntaxKind>,
   language: &'a Language,
@@ -117,6 +118,33 @@ impl<'a> Interpreter<'a> {
     self.peek().map_or(end..end, |lexeme| lexeme.range.clone())
   }
 
+  fn nest(&mut self, f: impl FnOnce(&mut Self)) {
+    if self.aborted {
+      return;
+    }
+
+    if self.depth == MAX_DEPTH {
+      self.trivia();
+
+      self.errors.push(Diagnostic::new(
+        "maximum nesting depth exceeded",
+        self.found(),
+      ));
+
+      self.aborted = true;
+
+      self.rest();
+
+      return;
+    }
+
+    self.depth += 1;
+
+    f(self);
+
+    self.depth -= 1;
+  }
+
   fn node(&mut self, kind: Option<SyntaxKind>, f: impl FnOnce(&mut Self)) {
     if let Some(kind) = kind {
       self.builder.start_node(kind.into());
@@ -144,6 +172,7 @@ impl<'a> Interpreter<'a> {
   ) -> Parse {
     let mut interpreter = Self {
       aborted: false,
+      depth: 0,
       bindings: HashMap::new(),
       builder: GreenNodeBuilder::new(),
       errors: Vec::new(),
@@ -218,7 +247,9 @@ impl<'a> Interpreter<'a> {
         let operator = prefix[index - production.branches.len()];
         self.builder.start_node(operator.kind.into());
         self.term(&operator.branch.term);
-        self.production(production, u64::from(operator.precedence));
+        self.nest(|interpreter| {
+          interpreter.production(production, u64::from(operator.precedence));
+        });
         self.builder.finish_node();
       }
       None => {
@@ -238,12 +269,13 @@ impl<'a> Interpreter<'a> {
       self.term(&operator.branch.term);
 
       match operator.fixity {
-        Fixity::Left => {
-          self.production(production, u64::from(operator.precedence) + 1);
-        }
-        Fixity::Right => {
-          self.production(production, u64::from(operator.precedence));
-        }
+        Fixity::Left => self.nest(|interpreter| {
+          interpreter
+            .production(production, u64::from(operator.precedence) + 1);
+        }),
+        Fixity::Right => self.nest(|interpreter| {
+          interpreter.production(production, u64::from(operator.precedence));
+        }),
         Fixity::Postfix | Fixity::Prefix => {}
       }
 
@@ -280,32 +312,13 @@ impl<'a> Interpreter<'a> {
   }
 
   fn rule(&mut self, index: usize) {
-    if self.aborted {
-      return;
-    }
-
-    if self.recovery.len() == MAX_DEPTH {
-      self.trivia();
-
-      self.errors.push(Diagnostic::new(
-        "maximum nesting depth exceeded",
-        self.found(),
-      ));
-
-      self.aborted = true;
-
-      self.rest();
-
-      return;
-    }
-
     let production = &self.language.productions[index];
 
-    self.recovery.push(&production.follow);
-
-    self.production(production, 0);
-
-    self.recovery.pop();
+    self.nest(|interpreter| {
+      interpreter.recovery.push(&production.follow);
+      interpreter.production(production, 0);
+      interpreter.recovery.pop();
+    });
   }
 
   fn term(&mut self, term: &'a Term) {
