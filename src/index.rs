@@ -46,12 +46,7 @@ impl Index {
         Diagnostic::new(
           format!(
             "undefined {} `{}`",
-            reference
-              .kinds
-              .iter()
-              .map(|kind| language.kinds[*kind].name.as_str())
-              .collect::<Vec<&str>>()
-              .join(" or "),
+            language.kind_names(&reference.kinds, " or "),
             reference.name,
           ),
           reference.range.clone(),

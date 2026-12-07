@@ -24,7 +24,7 @@ impl Document {
         .visible(language, offset)
         .into_iter()
         .map(|definition| lsp_types::CompletionItem {
-          detail: Some(language.kinds[definition.kind].name.clone()),
+          detail: Some(definition.kind(language).name.clone()),
           label: definition.name.clone(),
           ..lsp_types::CompletionItem::default()
         });
@@ -74,29 +74,7 @@ impl Document {
 
     diagnostics
       .into_iter()
-      .map(|diagnostic| lsp_types::Diagnostic {
-        message: diagnostic.message,
-        range: self.text.range(diagnostic.range),
-        related_information: (!diagnostic.labels.is_empty()).then(|| {
-          diagnostic
-            .labels
-            .into_iter()
-            .map(|label| lsp_types::DiagnosticRelatedInformation {
-              location: lsp_types::Location::new(
-                uri.clone(),
-                self.text.range(label.range),
-              ),
-              message: label.message,
-            })
-            .collect()
-        }),
-        severity: Some(match diagnostic.severity {
-          Severity::Error => lsp_types::DiagnosticSeverity::ERROR,
-          Severity::Warning => lsp_types::DiagnosticSeverity::WARNING,
-        }),
-        source: Some(env!("CARGO_PKG_NAME").into()),
-        ..lsp_types::Diagnostic::default()
-      })
+      .map(|diagnostic| diagnostic.lsp(&self.text, uri))
       .collect()
   }
 
@@ -179,10 +157,7 @@ impl Document {
 
         (
           range,
-          format!(
-            "{} {}",
-            language.kinds[definition.kind].name, definition.name
-          ),
+          format!("{} {}", definition.kind(language).name, definition.name),
         )
       } else {
         let token = self
@@ -323,7 +298,7 @@ impl Document {
         ),
         deprecated: None,
         detail: None,
-        kind: language.kinds[definition.kind].symbol_kind(),
+        kind: definition.kind(language).symbol_kind(),
         name: definition.name.clone(),
         range: self.text.range(definition.node.clone()),
         selection_range: self.text.range(definition.range.clone()),

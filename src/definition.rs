@@ -11,8 +11,12 @@ pub(crate) struct Definition {
 }
 
 impl Definition {
+  pub(crate) fn kind<'a>(&self, language: &'a Language) -> &'a Kind {
+    &language.kinds[self.kind]
+  }
+
   pub(crate) fn visible(&self, language: &Language, offset: usize) -> bool {
-    language.kinds[self.kind].visibility == Visibility::Hoisted
+    self.kind(language).visibility == Visibility::Hoisted
       || self.node.end <= offset
   }
 }

@@ -44,6 +44,14 @@ impl Language {
       .map(SyntaxKind)
   }
 
+  pub(crate) fn kind_names(&self, kinds: &[usize], separator: &str) -> String {
+    kinds
+      .iter()
+      .map(|kind| self.kinds[*kind].name.as_str())
+      .collect::<Vec<&str>>()
+      .join(separator)
+  }
+
   #[must_use]
   pub fn lex(&self, text: &str) -> Vec<Lexeme> {
     let mut lexemes = Vec::new();
@@ -96,10 +104,7 @@ impl Language {
   pub(crate) fn new(context: &Context) -> Result<Self, Vec<Diagnostic>> {
     let diagnostics = Analyzer::analyze(context);
 
-    if diagnostics
-      .iter()
-      .any(|diagnostic| diagnostic.severity == Severity::Error)
-    {
+    if diagnostics.iter().any(Diagnostic::is_error) {
       return Err(diagnostics);
     }
 
