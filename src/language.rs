@@ -203,6 +203,28 @@ mod tests {
   }
 
   #[test]
+  fn contextual_lookahead() {
+    let language = r"
+      grammar foo;
+      token bar = /[a-z]+/ @contextual;
+      trivia space = /\s+/;
+      Baz = | Qux: 'qux' bar | Quux: bar ':';
+    "
+    .parse::<Language>()
+    .unwrap();
+
+    assert_eq!(
+      language.tree(&language.parse("qux:")).to_string(),
+      indoc! {r#"
+        ROOT@0..4
+          Quux@0..4
+            bar@0..3 "qux"
+            ':'@3..4 ":"
+      "#},
+    );
+  }
+
+  #[test]
   fn eof() {
     #[track_caller]
     fn case(text: &str, expected: &str) {

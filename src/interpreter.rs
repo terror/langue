@@ -39,24 +39,25 @@ impl<'a> Interpreter<'a> {
 
     let second = self.nth(1);
 
-    let contextual = first.and_then(|kind| self.language.contextual(kind));
+    let firsts = iter::once(first)
+      .chain(
+        first
+          .and_then(|kind| self.language.contextual(kind))
+          .map(Some),
+      )
+      .collect::<Vec<Option<SyntaxKind>>>();
 
-    [first]
-      .into_iter()
-      .chain(contextual.map(Some))
-      .find_map(|first| {
-        let candidates = options
-          .iter()
-          .enumerate()
-          .filter(|(_, prefixes)| prefixes.begins(first))
-          .map(|(index, _)| index)
-          .collect::<Vec<usize>>();
-
-        candidates
-          .iter()
-          .copied()
-          .find(|index| options[*index].matches(first, second))
-          .or(candidates.first().copied())
+    firsts
+      .iter()
+      .find_map(|&first| {
+        options.iter().position(|prefixes| {
+          prefixes.begins(first) && prefixes.matches(first, second)
+        })
+      })
+      .or_else(|| {
+        firsts.iter().find_map(|&first| {
+          options.iter().position(|prefixes| prefixes.begins(first))
+        })
       })
   }
 
