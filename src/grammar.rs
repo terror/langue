@@ -48,11 +48,19 @@ impl<'src> Grammar<'src> {
 
         alternative.expression.walk(&mut |expression| {
           if let Expression::Annotated {
-            annotations: item, ..
+            annotations: item,
+            expression,
           } = expression
           {
+            let target =
+              if matches!(**expression, Expression::Repetition { .. }) {
+                Target::Repetition
+              } else {
+                Target::Item
+              };
+
             annotations
-              .extend(item.iter().map(|annotation| (Target::Item, annotation)));
+              .extend(item.iter().map(|annotation| (target, annotation)));
           }
         });
       }

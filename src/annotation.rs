@@ -34,6 +34,7 @@ impl<'src> Annotation<'src> {
         outer: Some(name(outer).filter(|outer| outer.text == "outer")?),
       }),
       (AnnotationKind::Entry, []) => Some(Directive::Entry),
+      (AnnotationKind::Greedy, []) => Some(Directive::Greedy),
       (AnnotationKind::Highlight, [highlight]) => Some(Directive::Highlight {
         name: name(highlight)?,
       }),

@@ -12,6 +12,24 @@ impl AmbiguousRepetitionLint {
 
     let mut diagnostics = Vec::new();
 
+    let mut greedy = HashSet::new();
+
+    for rule in &context.grammar().rules {
+      for alternative in &rule.alternatives {
+        alternative.expression.walk(&mut |expression| {
+          if let Expression::Annotated {
+            annotations,
+            expression,
+          } = expression
+            && annotations.has(AnnotationKind::Greedy)
+            && let Expression::Repetition { operator, .. } = &**expression
+          {
+            greedy.insert(operator.offset);
+          }
+        });
+      }
+    }
+
     for rule in &context.grammar().rules {
       if !context.well_formed(rule) {
         continue;
@@ -31,6 +49,10 @@ impl AmbiguousRepetitionLint {
             else {
               return;
             };
+
+            if greedy.contains(&operator.offset) {
+              return;
+            }
 
             let matching = Lookahead::concat(
               &lookahead.first(inner),
@@ -76,6 +98,12 @@ mod tests {
         "ambiguous `*`: matching and skipping can both begin with `'baz' 'qux'`",
         20..33,
       )
+      .run();
+  }
+
+  #[test]
+  fn greedy() {
+    AnalyzerTest::new("grammar foo; Bar = ('baz' 'qux')* @greedy 'baz' 'qux';")
       .run();
   }
 
