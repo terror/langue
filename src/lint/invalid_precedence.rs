@@ -34,6 +34,18 @@ impl InvalidPrecedenceLint {
             ));
           }
         }
+
+        for annotation in alternative
+          .annotations
+          .iter()
+          .filter(|annotation| annotation.kind() == Some(AnnotationKind::Prec))
+          .skip(1)
+        {
+          diagnostics.push(Diagnostic::new(
+            "duplicate `@prec` annotation",
+            annotation.name.range(),
+          ));
+        }
       }
     }
 
@@ -44,6 +56,15 @@ impl InvalidPrecedenceLint {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn duplicate() {
+    AnalyzerTest::new(
+      "grammar foo; Bar = Baz: Bar '+' Bar @prec(1, left) @prec(2, right) | 'qux';",
+    )
+    .error("duplicate `@prec` annotation", 52..56)
+    .run();
+  }
 
   #[test]
   fn invalid_form() {
