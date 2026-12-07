@@ -64,16 +64,21 @@ impl Document {
   pub(crate) fn definition(
     &self,
     position: lsp_types::Position,
-  ) -> Option<lsp_types::Range> {
-    let definition = self
-      .index
-      .definition_at(self.rope.lsp_position_to_byte(position))?;
+    uri: &lsp_types::Url,
+    exports: &Exports,
+  ) -> Option<lsp_types::Location> {
+    let offset = self.rope.lsp_position_to_byte(position);
 
-    Some(
-      self
-        .rope
-        .lsp_range(self.index.definitions[definition].range.clone()),
-    )
+    if let Some(definition) = self.index.definition_at(offset) {
+      return Some(lsp_types::Location::new(
+        uri.clone(),
+        self.lsp_range(self.index.definitions[definition].range.clone()),
+      ));
+    }
+
+    let reference = self.index.reference_at(offset)?;
+
+    Some(exports.resolve(uri, reference)?.location.clone())
   }
 
   pub(crate) fn diagnostics(
@@ -182,8 +187,14 @@ impl Document {
     language: &Language,
     hooks: &dyn Hooks,
     position: lsp_types::Position,
+    uri: &lsp_types::Url,
+    exports: &Exports,
   ) -> Option<lsp_types::Hover> {
     let offset = self.rope.lsp_position_to_byte(position);
+
+    let external = self.index.reference_at(offset).and_then(|reference| {
+      Some((reference, exports.resolve(uri, reference)?))
+    });
 
     let (range, value) =
       if let Some((range, definition)) = self.index.occurrence_at(offset) {
@@ -192,6 +203,11 @@ impl Document {
         (
           range,
           format!("{} {}", definition.kind(language).name, definition.name),
+        )
+      } else if let Some((reference, export)) = external {
+        (
+          reference.range.clone(),
+          format!("{} {}", language.kinds[export.kind].name, reference.name),
         )
       } else {
         let token = self
@@ -219,6 +235,10 @@ impl Document {
 
   pub(crate) fn index(&self) -> &Index {
     &self.index
+  }
+
+  pub(crate) fn lsp_range(&self, range: Range<usize>) -> lsp_types::Range {
+    self.rope.lsp_range(range)
   }
 
   pub(crate) fn new(language: &Language, text: &str) -> Self {
@@ -383,6 +403,8 @@ impl Document {
   pub(crate) fn semantic_tokens(
     &self,
     language: &Language,
+    uri: &lsp_types::Url,
+    exports: &Exports,
   ) -> Vec<lsp_types::SemanticToken> {
     let names = self
       .index
@@ -393,7 +415,8 @@ impl Document {
         let kind = reference
           .resolved
           .map(|definition| self.index.definitions[definition].kind)
-          .or(reference.builtin)?;
+          .or(reference.builtin)
+          .or_else(|| Some(exports.resolve(uri, reference)?.kind))?;
 
         Some((reference.range.start, (kind, false)))
       }))

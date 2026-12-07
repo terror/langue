@@ -62,6 +62,7 @@ use {
     tree_sitter_grammar::TreeSitterGrammar,
     tree_sitter_highlights::TreeSitterHighlights,
     visibility::Visibility,
+    workspace::Workspace,
   },
   aho_corasick::AhoCorasick,
   regex::Regex,
@@ -195,3 +196,4 @@ mod tree_sitter;
 mod tree_sitter_grammar;
 mod tree_sitter_highlights;
 mod visibility;
+mod workspace;

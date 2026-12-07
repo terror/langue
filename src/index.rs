@@ -84,13 +84,15 @@ impl Index {
         (self.definitions[definition].range.clone(), definition)
       })
       .or_else(|| {
-        let reference = self
-          .references
-          .iter()
-          .find(|reference| at(&reference.range))?;
-
+        let reference = self.reference_at(offset)?;
         Some((reference.range.clone(), reference.resolved?))
       })
+  }
+
+  pub(crate) fn reference_at(&self, offset: usize) -> Option<&Reference> {
+    self.references.iter().find(|reference| {
+      (reference.range.start..=reference.range.end).contains(&offset)
+    })
   }
 
   pub(crate) fn references_to(

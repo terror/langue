@@ -18,7 +18,10 @@ impl Exports {
           .or_default()
           .push(Export {
             kind: definition.kind,
-            uri: uri.clone(),
+            location: lsp_types::Location::new(
+              uri.clone(),
+              entry.document.lsp_range(definition.range.clone()),
+            ),
           });
       }
     }
@@ -32,7 +35,7 @@ impl Exports {
     reference: &Reference,
   ) -> Option<&Export> {
     self.0.get(&reference.name)?.iter().find(|export| {
-      export.uri != *uri && reference.kinds.contains(&export.kind)
+      export.location.uri != *uri && reference.kinds.contains(&export.kind)
     })
   }
 }
@@ -49,7 +52,10 @@ mod tests {
 
       let exports = Exports(HashMap::from([(
         "a".into(),
-        vec![Export { kind: 0, uri: foo }],
+        vec![Export {
+          kind: 0,
+          location: lsp_types::Location::new(foo, lsp_types::Range::default()),
+        }],
       )]));
 
       let reference = Reference {
