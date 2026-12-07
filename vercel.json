@@ -1,11 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "git": {
-    "deploymentEnabled": false
-  },
   "framework": "vite",
-  "installCommand": "cd www && bun install --frozen-lockfile",
-  "buildCommand": "cd www && bun run build",
+  "installCommand": "cd www && npx --yes bun@1.4.5 install --frozen-lockfile",
+  "buildCommand": "cd www && npx --yes bun@1.4.5 run build",
   "outputDirectory": "www/dist",
   "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
 }
