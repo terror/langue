@@ -25,12 +25,78 @@ impl Language {
     found == expected || self.contextual(found) == Some(expected)
   }
 
+  #[must_use]
+  pub fn analyze(&self, text: &str) -> Analysis {
+    let parse = self.parse(text);
+
+    let index = Index::new(self, &parse);
+
+    let diagnostics = parse
+      .errors
+      .iter()
+      .cloned()
+      .chain(index.diagnostics(self, |_| false))
+      .collect();
+
+    let highlights = self.highlights(&parse, &index);
+
+    Analysis {
+      diagnostics,
+      highlights,
+      parse,
+    }
+  }
+
   pub(crate) fn contextual(&self, kind: SyntaxKind) -> Option<SyntaxKind> {
     self.contextual.get(kind)
   }
 
   pub fn format(&self, text: &str) -> Result<String, Vec<Diagnostic>> {
     Printer::format(self, text)
+  }
+
+  fn highlights(&self, parse: &Parse, index: &Index) -> Vec<Highlight> {
+    let definitions = index
+      .definitions
+      .iter()
+      .map(|definition| (definition.range.start, definition.kind));
+
+    let references = index.references.iter().filter_map(|reference| {
+      let kind = match reference.resolved {
+        Some(definition) => index.definitions[definition].kind,
+        None => reference.builtin?,
+      };
+
+      Some((reference.range.start, kind))
+    });
+
+    let kinds = definitions
+      .chain(references)
+      .collect::<HashMap<usize, usize>>();
+
+    let mut highlights = Vec::new();
+
+    for token in parse
+      .syntax()
+      .descendants_with_tokens()
+      .filter_map(NodeOrToken::into_token)
+    {
+      let range = Range::<usize>::from(token.text_range());
+
+      let name = match kinds.get(&range.start) {
+        Some(kind) => Some(self.kinds[*kind].name.as_str()),
+        None => self.highlights.name(token.kind()),
+      };
+
+      if let Some(name) = name {
+        highlights.push(Highlight {
+          name: name.into(),
+          range,
+        });
+      }
+    }
+
+    highlights
   }
 
   pub(crate) fn keyword(&self, kind: SyntaxKind) -> Option<&str> {
@@ -163,6 +229,45 @@ impl FromStr for Language {
 #[cfg(test)]
 mod tests {
   use {super::*, indoc::indoc, pretty_assertions::assert_eq};
+
+  #[test]
+  fn analyze() {
+    let analysis = r"
+      grammar foo;
+      kind bar: hoisted;
+      token name = /[a-z]+/;
+      trivia space = /\s+/;
+      Items = (Def | Use)*;
+      Def = 'def' name @def(bar);
+      Use = 'use' name @ref(bar);
+    "
+    .parse::<Language>()
+    .unwrap()
+    .analyze("def a use b");
+
+    assert_eq!(
+      analysis.diagnostics,
+      vec![Diagnostic::new("undefined bar `b`", 10..11)],
+    );
+
+    assert_eq!(
+      analysis.highlights,
+      vec![
+        Highlight {
+          name: "keyword".into(),
+          range: 0..3,
+        },
+        Highlight {
+          name: "bar".into(),
+          range: 4..5,
+        },
+        Highlight {
+          name: "keyword".into(),
+          range: 6..9,
+        },
+      ],
+    );
+  }
 
   #[test]
   fn bindings() {

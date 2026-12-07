@@ -1,3 +1,5 @@
+#![cfg_attr(not(feature = "server"), allow(dead_code))]
+
 use {
   self::{
     accessor::Accessor,
@@ -16,10 +18,7 @@ use {
     declaration::Declaration,
     definition::Definition,
     directive::Directive,
-    document::Document,
     emit::Emit,
-    entry::Entry,
-    exports::Exports,
     expression::Expression,
     fixity::Fixity,
     gap::Gap,
@@ -49,12 +48,10 @@ use {
     production::Production,
     range_ext::RangeExt,
     reference::Reference,
-    rope_ext::RopeExt,
     rule::Rule,
     scanner::Scanner,
     scope::Scope,
     sequence::Sequence,
-    symbol::Symbol,
     target::Target,
     term::Term,
     terminal::Terminal,
@@ -64,12 +61,10 @@ use {
     tree_sitter_grammar::TreeSitterGrammar,
     tree_sitter_highlights::TreeSitterHighlights,
     visibility::Visibility,
-    workspace::Workspace,
   },
   aho_corasick::AhoCorasick,
   regex::Regex,
   regex_syntax::{ast, hir},
-  ropey::Rope,
   rowan::{
     GreenNode, GreenNodeBuilder, GreenToken, NodeOrToken, TextRange, TextSize,
     WalkEvent,
@@ -84,19 +79,32 @@ use {
     path::{Path, PathBuf},
     ptr, slice,
     str::FromStr,
-    sync::{
-      RwLock,
-      atomic::{self, AtomicBool},
-    },
   },
   strum::{Display, EnumString},
+};
+
+#[cfg(feature = "server")]
+use {
+  self::{
+    document::Document, entry::Entry, exports::Exports, rope_ext::RopeExt,
+    symbol::Symbol, workspace::Workspace,
+  },
+  ropey::Rope,
+  std::sync::{
+    RwLock,
+    atomic::{self, AtomicBool},
+  },
   tower_lsp::{Client, LanguageServer, LspService, jsonrpc, lsp_types},
 };
 
 #[cfg(test)]
 use self::{analyzer_test::AnalyzerTest, tree::Tree};
 
+#[cfg(feature = "server")]
+pub use self::server::Server;
+
 pub use self::{
+  analysis::Analysis,
   artifact::Artifact,
   backend::Backend,
   build::build,
@@ -105,12 +113,12 @@ pub use self::{
   diagnostic::Diagnostic,
   display_tree::DisplayTree,
   edit::Edit,
+  highlight::Highlight,
   hooks::Hooks,
   label::Label,
   language::Language,
   lexeme::Lexeme,
   parse::Parse,
-  server::Server,
   severity::Severity,
   syntax::{Syntax, SyntaxElement, SyntaxNode, SyntaxToken},
   syntax_kind::SyntaxKind,
@@ -120,6 +128,7 @@ mod accessor;
 mod accessors;
 mod action;
 mod alternative;
+mod analysis;
 mod analyzer;
 #[cfg(test)]
 mod analyzer_test;
@@ -141,16 +150,20 @@ mod definition;
 mod diagnostic;
 mod directive;
 mod display_tree;
+#[cfg(feature = "server")]
 mod document;
 mod edit;
 mod emit;
+#[cfg(feature = "server")]
 mod entry;
+#[cfg(feature = "server")]
 mod exports;
 mod expression;
 mod fixity;
 mod gap;
 mod generator;
 mod grammar;
+mod highlight;
 mod highlights;
 mod hooks;
 mod index;
@@ -180,13 +193,16 @@ mod printer;
 mod production;
 mod range_ext;
 mod reference;
+#[cfg(feature = "server")]
 mod rope_ext;
 mod rule;
 mod scanner;
 mod scope;
 mod sequence;
+#[cfg(feature = "server")]
 mod server;
 mod severity;
+#[cfg(feature = "server")]
 mod symbol;
 mod syntax;
 mod syntax_kind;
@@ -201,4 +217,5 @@ mod tree;
 mod tree_sitter_grammar;
 mod tree_sitter_highlights;
 mod visibility;
+#[cfg(feature = "server")]
 mod workspace;

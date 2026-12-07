@@ -27,6 +27,7 @@ impl Diagnostic {
     self
   }
 
+  #[cfg(feature = "server")]
   pub(crate) fn lsp(
     self,
     rope: &Rope,
