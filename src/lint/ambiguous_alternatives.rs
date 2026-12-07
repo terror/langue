@@ -11,18 +11,22 @@ impl AmbiguousAlternativesLint {
     let mut diagnostics = Vec::new();
 
     for (i, (range, later)) in alternatives.iter().enumerate() {
-      let example = alternatives[..i]
-        .iter()
-        .find_map(|(_, earlier)| Lookahead::overlap(earlier, later));
+      let conflict =
+        alternatives[..i].iter().find_map(|(earlier, sequences)| {
+          Lookahead::overlap(sequences, later).map(|example| (earlier, example))
+        });
 
-      if let Some(example) = example {
-        diagnostics.push(Diagnostic::new(
-          format!(
-            "ambiguous alternatives: both can begin with `{}`",
-            example.join(" ")
-          ),
-          range.clone(),
-        ));
+      if let Some((earlier, example)) = conflict {
+        diagnostics.push(
+          Diagnostic::new(
+            format!(
+              "ambiguous alternatives: both can begin with `{}`",
+              example.join(" ")
+            ),
+            range.clone(),
+          )
+          .label("conflicting alternative", earlier.clone()),
+        );
       }
     }
 
@@ -112,6 +116,7 @@ mod tests {
       "ambiguous alternatives: both can begin with `'qux' 'quux'`",
       39..58,
     )
+    .label("conflicting alternative", 19..36)
     .run();
   }
 
@@ -122,6 +127,7 @@ mod tests {
         "ambiguous alternatives: both can begin with `'baz' 'qux'`",
         28..33,
       )
+      .label("conflicting alternative", 20..25)
       .run();
   }
 }

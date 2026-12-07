@@ -17,11 +17,18 @@ impl AnalyzerTest {
     severity: Severity,
   ) -> Self {
     self.expected.push(Diagnostic {
+      labels: Vec::new(),
       message: message.into(),
       range,
       severity,
     });
 
+    self
+  }
+
+  pub(crate) fn label(mut self, message: &str, range: Range<usize>) -> Self {
+    let diagnostic = self.expected.pop().unwrap().label(message, range);
+    self.expected.push(diagnostic);
     self
   }
 

@@ -25,7 +25,9 @@ use {
 #[cfg(test)]
 use {analyzer_test::AnalyzerTest, tree::Tree};
 
-pub use {check::check, diagnostic::Diagnostic, severity::Severity};
+pub use {
+  check::check, diagnostic::Diagnostic, label::Label, severity::Severity,
+};
 
 mod alternative;
 mod analyzer;
@@ -37,6 +39,7 @@ mod context;
 mod diagnostic;
 mod expression;
 mod grammar;
+mod label;
 mod lexer;
 mod lint;
 mod lookahead;

@@ -83,6 +83,27 @@ fn check() {
 }
 
 #[test]
+fn check_ambiguous_grammar() {
+  Test::new()
+    .file("foo.langue", "grammar bar;\nBaz = 'qux' 'quux' | 'qux' 'quux';")
+    .arguments(&["check", "foo.langue"])
+    .expected_status(1)
+    .expected_stderr(indoc! {"
+      error: ambiguous alternatives: both can begin with `'qux' 'quux'`
+         ╭─[ foo.langue:2:22 ]
+         │
+       2 │ Baz = 'qux' 'quux' | 'qux' 'quux';
+         │       ──────┬─────   ──────┬─────\x20\x20
+         │             ╰────────────────────── conflicting alternative
+         │                            │\x20\x20\x20\x20\x20\x20\x20
+         │                            ╰─────── ambiguous alternatives: both can begin with `'qux' 'quux'`
+      ───╯
+      error: invalid grammar `foo.langue`
+    "})
+    .run();
+}
+
+#[test]
 fn check_invalid_grammar() {
   Test::new()
     .file("foo.langue", "grammar bar;\ntoken baz = qux;")
