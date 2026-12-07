@@ -177,7 +177,9 @@ impl Playground {
   pub fn diagnostics(&mut self, grammar: &str) -> Vec<Diagnostic> {
     let offsets = Offsets::new(grammar);
 
-    self.language = grammar.parse::<Language>().ok();
+    if let Ok(language) = grammar.parse::<Language>() {
+      self.language = Some(language);
+    }
 
     langue::check(grammar)
       .into_iter()
@@ -348,6 +350,12 @@ mod tests {
     );
 
     assert_eq!(playground.analysis("baz"), None);
+
+    playground.diagnostics("grammar foo; Bar = 'baz';");
+
+    playground.diagnostics("grammar foo; Bar = baz;");
+
+    assert_eq!(playground.analysis("baz").unwrap().diagnostics, Vec::new());
   }
 
   #[test]

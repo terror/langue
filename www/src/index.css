@@ -1,0 +1,107 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --text-xs: 12px;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-text-2: var(--text-2);
+  --color-text-3: var(--text-3);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-on-accent: var(--on-accent);
+  --color-tint: var(--tint);
+  --color-error: var(--error);
+  --color-warning: var(--warning);
+}
+
+:root {
+  --bg: #ffffff;
+  --surface: #f6f6f7;
+  --border: #e4e4e7;
+  --text: #18181b;
+  --text-2: #52525b;
+  --text-3: #6b6b74;
+  --accent: #3b4fd8;
+  --accent-hover: #2f40b8;
+  --on-accent: #ffffff;
+  --gutter: #8e8e98;
+  --tint: #eaf0fc;
+  --error: #d92d20;
+  --warning: #b45309;
+  --shadow: rgba(24, 24, 27, 0.08);
+  --syntax-keyword: #7a3ec8;
+  --syntax-string: #127a55;
+  --syntax-number: #b45309;
+  --syntax-regexp: #b4236b;
+  --syntax-type: #1f6391;
+  --syntax-comment: #8a8a93;
+  --sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+}
+
+.dark {
+  --bg: #0b0b0d;
+  --surface: #141417;
+  --border: #26262b;
+  --text: #ececee;
+  --text-2: #a1a1aa;
+  --text-3: #85858f;
+  --accent: #8c9bff;
+  --accent-hover: #a9b4ff;
+  --on-accent: #0b0b0d;
+  --gutter: #6a6a74;
+  --tint: #1b2540;
+  --error: #ff7066;
+  --warning: #f2b572;
+  --shadow: rgba(0, 0, 0, 0.5);
+  --syntax-keyword: #c9a6ff;
+  --syntax-string: #7dd3a8;
+  --syntax-number: #f2b572;
+  --syntax-regexp: #f29bc2;
+  --syntax-type: #7cc8e8;
+  --syntax-comment: #6e6e78;
+}
+
+html {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-feature-settings: 'cv11';
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+.hl-keyword {
+  color: var(--syntax-keyword);
+}
+
+.hl-string {
+  color: var(--syntax-string);
+}
+
+.hl-number {
+  color: var(--syntax-number);
+}
+
+.hl-regexp {
+  color: var(--syntax-regexp);
+}
+
+.hl-type,
+.hl-function,
+.hl-namespace,
+.hl-recipe {
+  color: var(--syntax-type);
+}
+
+.hl-comment {
+  color: var(--syntax-comment);
+  font-style: italic;
+}

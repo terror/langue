@@ -1,0 +1,5 @@
+*
+!.gitignore
+!langue_wasm.d.ts
+!langue_wasm.js
+!langue_wasm_bg.wasm
