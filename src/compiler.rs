@@ -261,8 +261,12 @@ impl<'a, 'src> Compiler<'a, 'src> {
         .iter()
         .map(|sequence| {
           sequence
+            .0
             .iter()
-            .map(|terminal| (*terminal != END).then(|| self.kinds[*terminal]))
+            .map(|terminal| match terminal {
+              Terminal::End => None,
+              Terminal::Token(name) => Some(self.kinds[name]),
+            })
             .collect()
         })
         .collect(),

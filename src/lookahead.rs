@@ -1,8 +1,6 @@
 use super::*;
 
-pub(crate) type Sequences<'src> = BTreeSet<Vec<&'src str>>;
-
-pub(crate) const END: &str = "end of file";
+pub(crate) type Sequences<'src> = BTreeSet<Sequence<'src>>;
 
 pub(crate) const EOF: &str = "eof";
 
@@ -19,14 +17,13 @@ impl<'src> Lookahead<'src> {
     let mut sequences = BTreeSet::new();
 
     for prefix in prefixes {
-      if prefix.len() >= 2 || prefix.last() == Some(&END) {
+      if prefix.complete() {
         sequences.insert(prefix.clone());
         continue;
       }
 
       for suffix in suffixes {
-        sequences
-          .insert(prefix.iter().chain(suffix).take(2).copied().collect());
+        sequences.insert(prefix.concat(suffix));
       }
     }
 
@@ -42,11 +39,11 @@ impl<'src> Lookahead<'src> {
       Expression::Annotated { expression, .. }
       | Expression::Field { expression, .. } => self.first(expression),
       Expression::Atom(token) if token.text == EOF => {
-        BTreeSet::from([vec![END]])
+        BTreeSet::from([Sequence::from(Terminal::End)])
       }
       Expression::Atom(token) => match self.first.get(token.text) {
         Some(first) if token.kind == TokenKind::Ident => first.clone(),
-        _ => BTreeSet::from([vec![token.text]]),
+        _ => BTreeSet::from([Sequence::from(Terminal::Token(token.text))]),
       },
       Expression::Choice(expressions) => expressions
         .iter()
@@ -65,13 +62,13 @@ impl<'src> Lookahead<'src> {
         }
 
         if operator.kind != TokenKind::Plus {
-          sequences.insert(Vec::new());
+          sequences.insert(Sequence::default());
         }
 
         sequences
       }
       Expression::Sequence(expressions) => expressions.iter().fold(
-        BTreeSet::from([Vec::new()]),
+        BTreeSet::from([Sequence::default()]),
         |sequences, expression| {
           Self::concat(&sequences, &self.first(expression))
         },
@@ -112,9 +109,10 @@ impl<'src> Lookahead<'src> {
     }
 
     if let Some(entry) = grammar.entry() {
-      lookahead
-        .follow
-        .insert(entry.name.text, BTreeSet::from([vec![END]]));
+      lookahead.follow.insert(
+        entry.name.text,
+        BTreeSet::from([Sequence::from(Terminal::End)]),
+      );
     }
 
     loop {
@@ -156,11 +154,11 @@ impl<'src> Lookahead<'src> {
   pub(crate) fn overlap<'a>(
     a: &'a Sequences<'src>,
     b: &'a Sequences<'src>,
-  ) -> Option<&'a Vec<&'src str>> {
+  ) -> Option<&'a Sequence<'src>> {
     a.iter().find_map(|a| {
       b.iter()
-        .find(|b| a.starts_with(b) || b.starts_with(a))
-        .map(|b| if a.len() < b.len() { a } else { b })
+        .find(|b| a.overlaps(b))
+        .map(|b| if a.0.len() < b.0.len() { a } else { b })
     })
   }
 

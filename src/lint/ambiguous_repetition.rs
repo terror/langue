@@ -32,20 +32,16 @@ impl AmbiguousRepetitionLint {
               return;
             };
 
-            let repeat = if operator.kind == TokenKind::Question {
-              continuation.clone()
-            } else {
-              Lookahead::concat(&lookahead.first(expression), continuation)
-            };
-
-            let matching = Lookahead::concat(&lookahead.first(inner), &repeat);
+            let matching = Lookahead::concat(
+              &lookahead.first(inner),
+              &lookahead.repeat(expression, continuation),
+            );
 
             if let Some(example) = Lookahead::overlap(&matching, continuation) {
               diagnostics.push(Diagnostic::new(
                 format!(
-                  "ambiguous `{}`: matching and skipping can both begin with `{}`",
+                  "ambiguous `{}`: matching and skipping can both begin with `{example}`",
                   operator.text,
-                  example.join(" "),
                 ),
                 expression.range(),
               ));

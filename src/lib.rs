@@ -22,7 +22,7 @@ use {
     kind_declaration::KindDeclaration,
     lexer::Lexer,
     lint::Lint,
-    lookahead::{END, EOF, Lookahead, Sequences},
+    lookahead::{EOF, Lookahead, Sequences},
     operator::Operator,
     parser::Parser,
     pattern::Pattern,
@@ -31,8 +31,10 @@ use {
     reference::Reference,
     rule::Rule,
     scope::Scope,
+    sequence::Sequence,
     target::Target,
     term::Term,
+    terminal::Terminal,
     text::Text,
     token::Token,
     token_declaration::TokenDeclaration,
@@ -113,12 +115,14 @@ mod production;
 mod reference;
 mod rule;
 mod scope;
+mod sequence;
 mod server;
 mod severity;
 mod syntax;
 mod syntax_kind;
 mod target;
 mod term;
+mod terminal;
 mod text;
 mod token;
 mod token_declaration;
