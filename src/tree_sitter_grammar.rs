@@ -215,6 +215,40 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
     }
   }
 
+  fn regex(contents: &str) -> Option<String> {
+    let (contents, flags) = match contents.strip_prefix("(?i)") {
+      Some(contents) => (contents, "i"),
+      None => (contents, ""),
+    };
+
+    let mut characters = contents.chars();
+
+    let mut class = false;
+
+    while let Some(character) = characters.next() {
+      let rest = characters.as_str();
+
+      match character {
+        '\\' => {
+          characters.next();
+        }
+        '[' => class = true,
+        ']' => class = false,
+        '('
+          if !class
+            && rest.starts_with('?')
+            && !rest.starts_with("?:")
+            && !rest.starts_with("?<") =>
+        {
+          return None;
+        }
+        _ => {}
+      }
+    }
+
+    Some(format!("/{contents}/{flags}"))
+  }
+
   fn rule(f: &mut Formatter, name: &str, choices: Vec<String>) -> fmt::Result {
     let body = Self::call("choice", choices);
 
@@ -233,6 +267,23 @@ impl Emit for TreeSitterGrammar<'_, '_> {
     context: &Context<'_, '_>,
     language: &Language,
   ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
+    let diagnostics = context
+      .grammar()
+      .tokens
+      .iter()
+      .filter(|token| Self::regex(token.regex.contents()).is_none())
+      .map(|token| {
+        Diagnostic::new(
+          "cannot export inline regex flags or `(?P<name>...)` groups to Tree-sitter",
+          token.regex.range(),
+        )
+      })
+      .collect::<Vec<Diagnostic>>();
+
+    if !diagnostics.is_empty() {
+      return Err(diagnostics);
+    }
+
     Ok(vec![
       Artifact::new("grammar.js", TreeSitterGrammar { context, language }),
       Artifact::new(
@@ -366,10 +417,39 @@ impl Display for TreeSitterGrammar<'_, '_> {
 
     for token in &grammar.tokens {
       writeln!(f)?;
-      writeln!(f, "    {}: $ => {},", token.name.text, token.regex.text)?;
+      writeln!(
+        f,
+        "    {}: $ => {},",
+        token.name.text,
+        Self::regex(token.regex.contents()).ok_or(fmt::Error)?
+      )?;
     }
 
     writeln!(f, "  }},")?;
     writeln!(f, "}});")
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use {super::*, pretty_assertions::assert_eq};
+
+  #[test]
+  fn regex() {
+    #[track_caller]
+    fn case(contents: &str, expected: Option<&str>) {
+      assert_eq!(
+        TreeSitterGrammar::regex(contents),
+        expected.map(str::to_string)
+      );
+    }
+
+    case("(?i)foo", Some("/foo/i"));
+    case("(?:foo)", Some("/(?:foo)/"));
+    case("(?<foo>bar)", Some("/(?<foo>bar)/"));
+    case(r"\(?foo", Some(r"/\(?foo/"));
+    case("[(?]", Some("/[(?]/"));
+    case("foo(?i)bar", None);
+    case("(?P<foo>bar)", None);
   }
 }

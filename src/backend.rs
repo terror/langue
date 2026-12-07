@@ -55,6 +55,13 @@ mod tests {
     );
 
     case(
+      Backend::TreeSitter,
+      "grammar foo; token bar = /(?s)baz/; Qux = bar;",
+      "cannot export inline regex flags or `(?P<name>...)` groups to Tree-sitter",
+      25..34,
+    );
+
+    case(
       Backend::Rust,
       "grammar foo; Bar = Baz: 'baz' | 'qux';",
       "cannot generate `Bar`: rule mixes labeled and unlabeled alternatives",
