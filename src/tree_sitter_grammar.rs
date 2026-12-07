@@ -16,16 +16,13 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
         Some(format!("prec.right({precedence}, {expression})"))
       }
       None => {
-        let mut greedy = false;
-
-        alternative
-          .expression
-          .walk(&mut |expression| match expression {
+        let greedy =
+          alternative.expression.any(&|expression| match expression {
             Expression::Annotated { annotations, .. } => {
-              greedy |= annotations.has(AnnotationKind::Greedy);
+              annotations.has(AnnotationKind::Greedy)
             }
-            Expression::Eof(_) => greedy = true,
-            _ => {}
+            Expression::Eof(_) => true,
+            _ => false,
           });
 
         Some(if greedy {

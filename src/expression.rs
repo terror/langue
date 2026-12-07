@@ -22,6 +22,19 @@ pub(crate) enum Expression<'src> {
 }
 
 impl<'src> Expression<'src> {
+  pub(crate) fn any(&self, f: &impl Fn(&Self) -> bool) -> bool {
+    f(self)
+      || match self {
+        Self::Eof(_) | Self::Literal(_) | Self::Name(_) => false,
+        Self::Choice(expressions) | Self::Sequence(expressions) => {
+          expressions.iter().any(|expression| expression.any(f))
+        }
+        Self::Annotated { expression, .. }
+        | Self::Field { expression, .. }
+        | Self::Repetition { expression, .. } => expression.any(f),
+      }
+  }
+
   pub(crate) fn elements(&self) -> &[Self] {
     match self {
       Self::Sequence(elements) => elements,

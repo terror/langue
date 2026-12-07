@@ -801,6 +801,36 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn checker() {
+    Test::hooks(include_str!("../examples/langue.langue"), Checker)
+      .initialize()
+      .open("grammar foo; Bar = 'baz' | 'baz';")
+      .diagnostics(
+        Some(1),
+        vec![lsp_types::Diagnostic {
+          message:
+            "ambiguous alternatives: both can begin with `'baz' end of file`"
+              .into(),
+          range: Test::range(27, 32),
+          related_information: Some(vec![
+            lsp_types::DiagnosticRelatedInformation {
+              location: lsp_types::Location::new(
+                Test::uri(),
+                Test::range(19, 24),
+              ),
+              message: "conflicting alternative".into(),
+            },
+          ]),
+          severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+          source: Some(env!("CARGO_PKG_NAME").into()),
+          ..lsp_types::Diagnostic::default()
+        }],
+      )
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
   async fn completion() {
     fn params(character: u32) -> lsp_types::CompletionParams {
       lsp_types::CompletionParams {
@@ -901,6 +931,115 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn document_highlight() {
+    Test::new(NAMES)
+      .initialize()
+      .open("def a use a")
+      .diagnostics(Some(1), Vec::new())
+      .request::<request::DocumentHighlightRequest>(
+        lsp_types::DocumentHighlightParams {
+          partial_result_params: lsp_types::PartialResultParams::default(),
+          text_document_position_params: Test::position(4),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(vec![
+          lsp_types::DocumentHighlight {
+            kind: Some(lsp_types::DocumentHighlightKind::WRITE),
+            range: Test::range(4, 5),
+          },
+          lsp_types::DocumentHighlight {
+            kind: Some(lsp_types::DocumentHighlightKind::READ),
+            range: Test::range(10, 11),
+          },
+        ]),
+      )
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
+  async fn document_symbol() {
+    #[expect(deprecated)]
+    fn symbol(
+      name: &str,
+      kind: lsp_types::SymbolKind,
+      range: (u32, u32),
+      selection_range: (u32, u32),
+      children: Vec<lsp_types::DocumentSymbol>,
+    ) -> lsp_types::DocumentSymbol {
+      lsp_types::DocumentSymbol {
+        children: Some(children),
+        deprecated: None,
+        detail: None,
+        kind,
+        name: name.into(),
+        range: Test::range(range.0, range.1),
+        selection_range: Test::range(selection_range.0, selection_range.1),
+        tags: None,
+      }
+    }
+
+    Test::new(
+      r"
+      grammar foo;
+      kind function: hoisted;
+      kind variable: sequential;
+      token name = /[a-z]+/;
+      trivia space = /\s+/;
+      Items = Item*;
+      Item @inline = Function | Let | Block;
+      Function @scope = 'fn' name @def(function, outer) '{' Item* '}';
+      Let = 'let' name @def(variable) ';';
+      Block @scope = '{' Item* '}';
+    ",
+    )
+    .initialize()
+    .open("fn a { let b; { let c; } } let d;")
+    .diagnostics(Some(1), Vec::new())
+    .request::<request::DocumentSymbolRequest>(
+      lsp_types::DocumentSymbolParams {
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        text_document: lsp_types::TextDocumentIdentifier::new(Test::uri()),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Some(lsp_types::DocumentSymbolResponse::Nested(vec![
+        symbol(
+          "a",
+          lsp_types::SymbolKind::FUNCTION,
+          (0, 26),
+          (3, 4),
+          vec![
+            symbol(
+              "b",
+              lsp_types::SymbolKind::VARIABLE,
+              (7, 13),
+              (11, 12),
+              Vec::new(),
+            ),
+            symbol(
+              "c",
+              lsp_types::SymbolKind::VARIABLE,
+              (16, 22),
+              (20, 21),
+              Vec::new(),
+            ),
+          ],
+        ),
+        symbol(
+          "d",
+          lsp_types::SymbolKind::VARIABLE,
+          (27, 33),
+          (31, 32),
+          Vec::new(),
+        ),
+      ])),
+    )
+    .run()
+    .await;
+  }
+
+  #[tokio::test]
   async fn exports() {
     let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
 
@@ -922,6 +1061,114 @@ mod tests {
           source: Some("langue".into()),
           ..lsp_types::Diagnostic::default()
         }],
+      )
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
+  async fn exports_imports() {
+    let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
+
+    let baz = "file:///baz".parse::<lsp_types::Url>().unwrap();
+
+    Test::new(
+      &NAMES
+        .replace("hoisted", "hoisted @export")
+        .replace("(Def | Use)*", "(Def | Import | Use)*")
+        .replace("Use =", "Import = 'import' name @import; Use ="),
+    )
+    .initialize()
+    .open("def a")
+    .diagnostics(Some(1), Vec::new())
+    .open_at(bar.clone(), "use a")
+    .diagnostics_at(
+      bar,
+      Some(1),
+      vec![lsp_types::Diagnostic {
+        message: "undefined bar `a`".into(),
+        range: Test::range(4, 5),
+        severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+        source: Some("langue".into()),
+        ..lsp_types::Diagnostic::default()
+      }],
+    )
+    .open_at(baz.clone(), "import foo use a")
+    .diagnostics_at(baz, Some(1), Vec::new())
+    .run()
+    .await;
+  }
+
+  #[tokio::test]
+  async fn exports_navigation() {
+    let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
+
+    let position = lsp_types::TextDocumentPositionParams {
+      position: lsp_types::Position::new(0, 4),
+      text_document: lsp_types::TextDocumentIdentifier::new(bar.clone()),
+    };
+
+    Test::new(&NAMES.replace("hoisted", "hoisted @export"))
+      .initialize()
+      .open("def a")
+      .diagnostics(Some(1), Vec::new())
+      .open_at(bar.clone(), "use a")
+      .diagnostics_at(bar.clone(), Some(1), Vec::new())
+      .request::<request::GotoDefinition>(
+        lsp_types::GotoDefinitionParams {
+          partial_result_params: lsp_types::PartialResultParams::default(),
+          text_document_position_params: position.clone(),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(lsp_types::GotoDefinitionResponse::Scalar(
+          lsp_types::Location::new(Test::uri(), Test::range(4, 5)),
+        )),
+      )
+      .request::<request::HoverRequest>(
+        lsp_types::HoverParams {
+          text_document_position_params: position,
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(lsp_types::Hover {
+          contents: lsp_types::HoverContents::Markup(
+            lsp_types::MarkupContent {
+              kind: lsp_types::MarkupKind::PlainText,
+              value: "bar a".into(),
+            },
+          ),
+          range: Some(Test::range(4, 5)),
+        }),
+      )
+      .request::<request::SemanticTokensFullRequest>(
+        lsp_types::SemanticTokensParams {
+          partial_result_params: lsp_types::PartialResultParams::default(),
+          text_document: lsp_types::TextDocumentIdentifier::new(bar),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(lsp_types::SemanticTokensResult::Tokens(
+          lsp_types::SemanticTokens {
+            data: vec![
+              lsp_types::SemanticToken {
+                delta_line: 0,
+                delta_start: 0,
+                length: 3,
+                token_modifiers_bitset: 0,
+                token_type: 1,
+              },
+              lsp_types::SemanticToken {
+                delta_line: 0,
+                delta_start: 4,
+                length: 1,
+                token_modifiers_bitset: 0,
+                token_type: 0,
+              },
+            ],
+            result_id: None,
+          },
+        )),
       )
       .run()
       .await;
@@ -965,6 +1212,66 @@ mod tests {
           source: Some("langue".into()),
           ..lsp_types::Diagnostic::default()
         }],
+      )
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
+  async fn exports_references() {
+    let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
+
+    let position = lsp_types::TextDocumentPositionParams {
+      position: lsp_types::Position::new(0, 4),
+      text_document: lsp_types::TextDocumentIdentifier::new(bar.clone()),
+    };
+
+    Test::new(&NAMES.replace("hoisted", "hoisted @export"))
+      .initialize()
+      .open("def a use a")
+      .diagnostics(Some(1), Vec::new())
+      .open_at(bar.clone(), "use a")
+      .diagnostics_at(bar.clone(), Some(1), Vec::new())
+      .request::<request::References>(
+        lsp_types::ReferenceParams {
+          context: lsp_types::ReferenceContext {
+            include_declaration: true,
+          },
+          partial_result_params: lsp_types::PartialResultParams::default(),
+          text_document_position: position.clone(),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(vec![
+          lsp_types::Location::new(Test::uri(), Test::range(4, 5)),
+          lsp_types::Location::new(bar.clone(), Test::range(4, 5)),
+          lsp_types::Location::new(Test::uri(), Test::range(10, 11)),
+        ]),
+      )
+      .request::<request::PrepareRenameRequest>(
+        position.clone(),
+        Some(lsp_types::PrepareRenameResponse::Range(Test::range(4, 5))),
+      )
+      .request::<request::Rename>(
+        lsp_types::RenameParams {
+          new_name: "b".into(),
+          text_document_position: position,
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(lsp_types::WorkspaceEdit::new(HashMap::from([
+          (
+            Test::uri(),
+            vec![
+              lsp_types::TextEdit::new(Test::range(4, 5), "b".into()),
+              lsp_types::TextEdit::new(Test::range(10, 11), "b".into()),
+            ],
+          ),
+          (
+            bar,
+            vec![lsp_types::TextEdit::new(Test::range(4, 5), "b".into())],
+          ),
+        ]))),
       )
       .run()
       .await;
@@ -1135,283 +1442,6 @@ mod tests {
   }
 
   #[tokio::test]
-  async fn exports_imports() {
-    let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
-
-    let baz = "file:///baz".parse::<lsp_types::Url>().unwrap();
-
-    Test::new(
-      &NAMES
-        .replace("hoisted", "hoisted @export")
-        .replace("(Def | Use)*", "(Def | Import | Use)*")
-        .replace("Use =", "Import = 'import' name @import; Use ="),
-    )
-    .initialize()
-    .open("def a")
-    .diagnostics(Some(1), Vec::new())
-    .open_at(bar.clone(), "use a")
-    .diagnostics_at(
-      bar,
-      Some(1),
-      vec![lsp_types::Diagnostic {
-        message: "undefined bar `a`".into(),
-        range: Test::range(4, 5),
-        severity: Some(lsp_types::DiagnosticSeverity::ERROR),
-        source: Some("langue".into()),
-        ..lsp_types::Diagnostic::default()
-      }],
-    )
-    .open_at(baz.clone(), "import foo use a")
-    .diagnostics_at(baz, Some(1), Vec::new())
-    .run()
-    .await;
-  }
-
-  #[tokio::test]
-  async fn exports_navigation() {
-    let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
-
-    let position = lsp_types::TextDocumentPositionParams {
-      position: lsp_types::Position::new(0, 4),
-      text_document: lsp_types::TextDocumentIdentifier::new(bar.clone()),
-    };
-
-    Test::new(&NAMES.replace("hoisted", "hoisted @export"))
-      .initialize()
-      .open("def a")
-      .diagnostics(Some(1), Vec::new())
-      .open_at(bar.clone(), "use a")
-      .diagnostics_at(bar.clone(), Some(1), Vec::new())
-      .request::<request::GotoDefinition>(
-        lsp_types::GotoDefinitionParams {
-          partial_result_params: lsp_types::PartialResultParams::default(),
-          text_document_position_params: position.clone(),
-          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
-          ),
-        },
-        Some(lsp_types::GotoDefinitionResponse::Scalar(
-          lsp_types::Location::new(Test::uri(), Test::range(4, 5)),
-        )),
-      )
-      .request::<request::HoverRequest>(
-        lsp_types::HoverParams {
-          text_document_position_params: position,
-          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
-          ),
-        },
-        Some(lsp_types::Hover {
-          contents: lsp_types::HoverContents::Markup(
-            lsp_types::MarkupContent {
-              kind: lsp_types::MarkupKind::PlainText,
-              value: "bar a".into(),
-            },
-          ),
-          range: Some(Test::range(4, 5)),
-        }),
-      )
-      .request::<request::SemanticTokensFullRequest>(
-        lsp_types::SemanticTokensParams {
-          partial_result_params: lsp_types::PartialResultParams::default(),
-          text_document: lsp_types::TextDocumentIdentifier::new(bar),
-          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
-          ),
-        },
-        Some(lsp_types::SemanticTokensResult::Tokens(
-          lsp_types::SemanticTokens {
-            data: vec![
-              lsp_types::SemanticToken {
-                delta_line: 0,
-                delta_start: 0,
-                length: 3,
-                token_modifiers_bitset: 0,
-                token_type: 1,
-              },
-              lsp_types::SemanticToken {
-                delta_line: 0,
-                delta_start: 4,
-                length: 1,
-                token_modifiers_bitset: 0,
-                token_type: 0,
-              },
-            ],
-            result_id: None,
-          },
-        )),
-      )
-      .run()
-      .await;
-  }
-
-  #[tokio::test]
-  async fn exports_references() {
-    let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
-
-    let position = lsp_types::TextDocumentPositionParams {
-      position: lsp_types::Position::new(0, 4),
-      text_document: lsp_types::TextDocumentIdentifier::new(bar.clone()),
-    };
-
-    Test::new(&NAMES.replace("hoisted", "hoisted @export"))
-      .initialize()
-      .open("def a use a")
-      .diagnostics(Some(1), Vec::new())
-      .open_at(bar.clone(), "use a")
-      .diagnostics_at(bar.clone(), Some(1), Vec::new())
-      .request::<request::References>(
-        lsp_types::ReferenceParams {
-          context: lsp_types::ReferenceContext {
-            include_declaration: true,
-          },
-          partial_result_params: lsp_types::PartialResultParams::default(),
-          text_document_position: position.clone(),
-          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
-          ),
-        },
-        Some(vec![
-          lsp_types::Location::new(Test::uri(), Test::range(4, 5)),
-          lsp_types::Location::new(bar.clone(), Test::range(4, 5)),
-          lsp_types::Location::new(Test::uri(), Test::range(10, 11)),
-        ]),
-      )
-      .request::<request::PrepareRenameRequest>(
-        position.clone(),
-        Some(lsp_types::PrepareRenameResponse::Range(Test::range(4, 5))),
-      )
-      .request::<request::Rename>(
-        lsp_types::RenameParams {
-          new_name: "b".into(),
-          text_document_position: position,
-          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
-          ),
-        },
-        Some(lsp_types::WorkspaceEdit::new(HashMap::from([
-          (
-            Test::uri(),
-            vec![
-              lsp_types::TextEdit::new(Test::range(4, 5), "b".into()),
-              lsp_types::TextEdit::new(Test::range(10, 11), "b".into()),
-            ],
-          ),
-          (
-            bar,
-            vec![lsp_types::TextEdit::new(Test::range(4, 5), "b".into())],
-          ),
-        ]))),
-      )
-      .run()
-      .await;
-  }
-
-  #[tokio::test]
-  async fn document_highlight() {
-    Test::new(NAMES)
-      .initialize()
-      .open("def a use a")
-      .diagnostics(Some(1), Vec::new())
-      .request::<request::DocumentHighlightRequest>(
-        lsp_types::DocumentHighlightParams {
-          partial_result_params: lsp_types::PartialResultParams::default(),
-          text_document_position_params: Test::position(4),
-          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
-          ),
-        },
-        Some(vec![
-          lsp_types::DocumentHighlight {
-            kind: Some(lsp_types::DocumentHighlightKind::WRITE),
-            range: Test::range(4, 5),
-          },
-          lsp_types::DocumentHighlight {
-            kind: Some(lsp_types::DocumentHighlightKind::READ),
-            range: Test::range(10, 11),
-          },
-        ]),
-      )
-      .run()
-      .await;
-  }
-
-  #[tokio::test]
-  async fn document_symbol() {
-    #[expect(deprecated)]
-    fn symbol(
-      name: &str,
-      kind: lsp_types::SymbolKind,
-      range: (u32, u32),
-      selection_range: (u32, u32),
-      children: Vec<lsp_types::DocumentSymbol>,
-    ) -> lsp_types::DocumentSymbol {
-      lsp_types::DocumentSymbol {
-        children: Some(children),
-        deprecated: None,
-        detail: None,
-        kind,
-        name: name.into(),
-        range: Test::range(range.0, range.1),
-        selection_range: Test::range(selection_range.0, selection_range.1),
-        tags: None,
-      }
-    }
-
-    Test::new(
-      r"
-      grammar foo;
-      kind function: hoisted;
-      kind variable: sequential;
-      token name = /[a-z]+/;
-      trivia space = /\s+/;
-      Items = Item*;
-      Item @inline = Function | Let | Block;
-      Function @scope = 'fn' name @def(function, outer) '{' Item* '}';
-      Let = 'let' name @def(variable) ';';
-      Block @scope = '{' Item* '}';
-    ",
-    )
-    .initialize()
-    .open("fn a { let b; { let c; } } let d;")
-    .diagnostics(Some(1), Vec::new())
-    .request::<request::DocumentSymbolRequest>(
-      lsp_types::DocumentSymbolParams {
-        partial_result_params: lsp_types::PartialResultParams::default(),
-        text_document: lsp_types::TextDocumentIdentifier::new(Test::uri()),
-        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
-      },
-      Some(lsp_types::DocumentSymbolResponse::Nested(vec![
-        symbol(
-          "a",
-          lsp_types::SymbolKind::FUNCTION,
-          (0, 26),
-          (3, 4),
-          vec![
-            symbol(
-              "b",
-              lsp_types::SymbolKind::VARIABLE,
-              (7, 13),
-              (11, 12),
-              Vec::new(),
-            ),
-            symbol(
-              "c",
-              lsp_types::SymbolKind::VARIABLE,
-              (16, 22),
-              (20, 21),
-              Vec::new(),
-            ),
-          ],
-        ),
-        symbol(
-          "d",
-          lsp_types::SymbolKind::VARIABLE,
-          (27, 33),
-          (31, 32),
-          Vec::new(),
-        ),
-      ])),
-    )
-    .run()
-    .await;
-  }
-
-  #[tokio::test]
   async fn folding_range() {
     Test::new(
       r"
@@ -1439,87 +1469,6 @@ mod tests {
     )
     .run()
     .await;
-  }
-
-  #[tokio::test]
-  async fn references() {
-    Test::new(NAMES)
-      .initialize()
-      .open("def a use a use a")
-      .diagnostics(Some(1), Vec::new())
-      .request::<request::References>(
-        lsp_types::ReferenceParams {
-          context: lsp_types::ReferenceContext {
-            include_declaration: false,
-          },
-          partial_result_params: lsp_types::PartialResultParams::default(),
-          text_document_position: Test::position(11),
-          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
-          ),
-        },
-        Some(vec![
-          lsp_types::Location::new(Test::uri(), Test::range(10, 11)),
-          lsp_types::Location::new(Test::uri(), Test::range(16, 17)),
-        ]),
-      )
-      .run()
-      .await;
-  }
-
-  #[tokio::test]
-  async fn hover() {
-    Test::new(NAMES)
-      .initialize()
-      .open("def a use a")
-      .diagnostics(Some(1), Vec::new())
-      .request::<request::HoverRequest>(
-        lsp_types::HoverParams {
-          text_document_position_params: Test::position(10),
-          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
-          ),
-        },
-        Some(lsp_types::Hover {
-          contents: lsp_types::HoverContents::Markup(
-            lsp_types::MarkupContent {
-              kind: lsp_types::MarkupKind::PlainText,
-              value: "bar a".into(),
-            },
-          ),
-          range: Some(Test::range(10, 11)),
-        }),
-      )
-      .run()
-      .await;
-  }
-
-  #[tokio::test]
-  async fn checker() {
-    Test::hooks(include_str!("../examples/langue.langue"), Checker)
-      .initialize()
-      .open("grammar foo; Bar = 'baz' | 'baz';")
-      .diagnostics(
-        Some(1),
-        vec![lsp_types::Diagnostic {
-          message:
-            "ambiguous alternatives: both can begin with `'baz' end of file`"
-              .into(),
-          range: Test::range(27, 32),
-          related_information: Some(vec![
-            lsp_types::DiagnosticRelatedInformation {
-              location: lsp_types::Location::new(
-                Test::uri(),
-                Test::range(19, 24),
-              ),
-              message: "conflicting alternative".into(),
-            },
-          ]),
-          severity: Some(lsp_types::DiagnosticSeverity::ERROR),
-          source: Some(env!("CARGO_PKG_NAME").into()),
-          ..lsp_types::Diagnostic::default()
-        }],
-      )
-      .run()
-      .await;
   }
 
   #[tokio::test]
@@ -1597,6 +1546,32 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn hover() {
+    Test::new(NAMES)
+      .initialize()
+      .open("def a use a")
+      .diagnostics(Some(1), Vec::new())
+      .request::<request::HoverRequest>(
+        lsp_types::HoverParams {
+          text_document_position_params: Test::position(10),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(lsp_types::Hover {
+          contents: lsp_types::HoverContents::Markup(
+            lsp_types::MarkupContent {
+              kind: lsp_types::MarkupKind::PlainText,
+              value: "bar a".into(),
+            },
+          ),
+          range: Some(Test::range(10, 11)),
+        }),
+      )
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
   async fn prepare_rename() {
     Test::new(NAMES)
       .initialize()
@@ -1605,6 +1580,31 @@ mod tests {
       .request::<request::PrepareRenameRequest>(
         Test::position(11),
         Some(lsp_types::PrepareRenameResponse::Range(Test::range(10, 11))),
+      )
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
+  async fn references() {
+    Test::new(NAMES)
+      .initialize()
+      .open("def a use a use a")
+      .diagnostics(Some(1), Vec::new())
+      .request::<request::References>(
+        lsp_types::ReferenceParams {
+          context: lsp_types::ReferenceContext {
+            include_declaration: false,
+          },
+          partial_result_params: lsp_types::PartialResultParams::default(),
+          text_document_position: Test::position(11),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(vec![
+          lsp_types::Location::new(Test::uri(), Test::range(10, 11)),
+          lsp_types::Location::new(Test::uri(), Test::range(16, 17)),
+        ]),
       )
       .run()
       .await;

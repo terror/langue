@@ -80,6 +80,17 @@ mod tests {
   use super::*;
 
   #[test]
+  fn distinguished_by_second_token() {
+    AnalyzerTest::new("grammar foo; Bar = 'baz'* 'baz' 'qux';").run();
+  }
+
+  #[test]
+  fn greedy() {
+    AnalyzerTest::new("grammar foo; Bar = ('baz' 'qux')* @greedy 'baz' 'qux';")
+      .run();
+  }
+
+  #[test]
   fn optional() {
     AnalyzerTest::new("grammar foo; Bar = ('baz'?)? 'qux' 'quux';")
       .error(
@@ -97,16 +108,5 @@ mod tests {
         20..33,
       )
       .run();
-  }
-
-  #[test]
-  fn greedy() {
-    AnalyzerTest::new("grammar foo; Bar = ('baz' 'qux')* @greedy 'baz' 'qux';")
-      .run();
-  }
-
-  #[test]
-  fn distinguished_by_second_token() {
-    AnalyzerTest::new("grammar foo; Bar = 'baz'* 'baz' 'qux';").run();
   }
 }
