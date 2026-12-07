@@ -14,7 +14,7 @@ impl Analyzer {
       .rules
       .iter()
       .map(|rule| rule.name)
-      .chain(grammar.tokens.iter().copied())
+      .chain(grammar.tokens.iter().map(|token| token.name))
       .collect::<Vec<Token>>();
 
     symbols.sort_by_key(|symbol| symbol.offset);
@@ -24,6 +24,7 @@ impl Analyzer {
     analyzer.undefined(&symbols, &grammar.rules);
     analyzer.unused(&grammar.rules);
 
+    analyzer.annotations(grammar);
     analyzer.labels(&grammar.rules);
 
     let nullable = Self::nullable(&grammar.rules);
@@ -35,6 +36,41 @@ impl Analyzer {
     }
 
     analyzer.diagnostics
+  }
+
+  fn annotations(&mut self, grammar: &Grammar) {
+    let kinds = grammar
+      .kinds
+      .iter()
+      .map(|kind| kind.text)
+      .collect::<HashSet<&str>>();
+
+    for annotation in grammar.annotations() {
+      let name = annotation.name.text;
+
+      if !matches!(
+        name,
+        "def" | "entry" | "highlight" | "prec" | "ref" | "scope"
+      ) {
+        self.diagnostics.push(Diagnostic::error(
+          format!("unknown annotation `{name}`"),
+          annotation.name.range(),
+        ));
+      }
+
+      if matches!(name, "def" | "ref")
+        && let Some(argument) = annotation.arguments.first()
+      {
+        for kind in argument {
+          if !kinds.contains(kind.text) {
+            self.diagnostics.push(Diagnostic::error(
+              format!("undefined kind `{}`", kind.text),
+              kind.range(),
+            ));
+          }
+        }
+      }
+    }
   }
 
   fn duplicates(&mut self, names: &[Token]) {
@@ -174,7 +210,7 @@ mod tests {
     }
 
     case(
-      "grammar foo; kind bar: hoisted; token bar = /baz/; Qux = Quux: corge:bar* @grault(garply) (bar?)?;",
+      "grammar foo; kind bar: hoisted; token bar = /baz/; Qux = Quux: corge:bar* @ref(bar) (bar?)?;",
       &[],
     );
 
@@ -191,6 +227,21 @@ mod tests {
     case(
       "grammar foo; token Bar = /baz/; Bar = Bar;",
       &[Diagnostic::error("duplicate definition of `Bar`", 32..35)],
+    );
+
+    case(
+      "grammar foo; Bar @baz = 'qux';",
+      &[Diagnostic::error("unknown annotation `baz`", 18..21)],
+    );
+
+    case(
+      "grammar foo; token bar = /baz/ @qux;",
+      &[Diagnostic::error("unknown annotation `qux`", 32..35)],
+    );
+
+    case(
+      "grammar foo; token bar = /baz/; Qux = bar @ref(quux);",
+      &[Diagnostic::error("undefined kind `quux`", 47..51)],
     );
 
     case(

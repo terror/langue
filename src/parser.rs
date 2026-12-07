@@ -46,40 +46,44 @@ impl<'src> Parser<'src> {
     Some(alternatives)
   }
 
-  fn annotation_argument(&mut self) -> Option<()> {
-    self.annotation_atom()?;
+  fn annotation_argument(&mut self) -> Option<Vec<Token<'src>>> {
+    let mut atoms = vec![self.annotation_atom()?];
 
     while self.accept(TokenKind::Pipe) {
-      self.annotation_atom()?;
+      atoms.push(self.annotation_atom()?);
     }
 
-    Some(())
+    Some(atoms)
   }
 
-  fn annotation_atom(&mut self) -> Option<()> {
+  fn annotation_atom(&mut self) -> Option<Token<'src>> {
     self.expect_with("identifier or number", |token| {
       matches!(token.kind, TokenKind::Ident | TokenKind::Number)
-    })?;
-
-    Some(())
+    })
   }
 
-  fn annotations(&mut self) -> Option<()> {
+  fn annotations(&mut self) -> Option<Vec<Annotation<'src>>> {
+    let mut annotations = Vec::new();
+
     while self.accept(TokenKind::At) {
-      self.expect(TokenKind::Ident)?;
+      let name = self.expect(TokenKind::Ident)?;
+
+      let mut arguments = Vec::new();
 
       if self.accept(TokenKind::LeftParen) {
-        self.annotation_argument()?;
+        arguments.push(self.annotation_argument()?);
 
         while self.accept(TokenKind::Comma) {
-          self.annotation_argument()?;
+          arguments.push(self.annotation_argument()?);
         }
 
         self.expect(TokenKind::RightParen)?;
       }
+
+      annotations.push(Annotation { arguments, name });
     }
 
-    Some(())
+    Some(annotations)
   }
 
   fn at_field(&self) -> bool {
@@ -162,7 +166,16 @@ impl<'src> Parser<'src> {
 
     let expression = self.atom()?;
 
-    self.annotations()?;
+    let annotations = self.annotations()?;
+
+    let expression = if annotations.is_empty() {
+      expression
+    } else {
+      Expression::Annotated {
+        annotations,
+        expression: Box::new(expression),
+      }
+    };
 
     Some(match name {
       Some(name) => Expression::Field {
@@ -319,12 +332,16 @@ impl<'src> Parser<'src> {
 
     self.position += 1;
 
-    self.annotations()?;
+    let annotations = self.annotations()?;
     self.expect(TokenKind::Equals)?;
     let alternatives = self.alternatives()?;
     self.expect(TokenKind::Semicolon)?;
 
-    self.grammar.rules.push(Rule { alternatives, name });
+    self.grammar.rules.push(Rule {
+      alternatives,
+      annotations,
+      name,
+    });
 
     Some(())
   }
@@ -359,11 +376,14 @@ impl<'src> Parser<'src> {
 
     self.validate_regex(regex);
 
-    self.annotations()?;
+    let annotations = self.annotations()?;
 
     self.expect(TokenKind::Semicolon)?;
 
-    self.grammar.tokens.push(name);
+    self
+      .grammar
+      .tokens
+      .push(TokenDeclaration { annotations, name });
 
     Some(())
   }
