@@ -23,7 +23,14 @@ impl DuplicateDefinitionLint {
   }
 
   fn run(context: &Context) -> Vec<Diagnostic> {
-    let mut diagnostics = Self::duplicates(&context.grammar().kinds);
+    let mut diagnostics = Self::duplicates(
+      &context
+        .grammar()
+        .kinds
+        .iter()
+        .map(|kind| kind.name)
+        .collect::<Vec<Token>>(),
+    );
     diagnostics.extend(Self::duplicates(context.symbols()));
     diagnostics
   }

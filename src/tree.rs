@@ -73,7 +73,7 @@ impl Tree for Grammar<'_> {
       self
         .kinds
         .iter()
-        .map(|kind| format!("(kind {})", kind.text)),
+        .map(|kind| format!("(kind {} {})", kind.name.text, kind.visibility)),
     );
     items.extend(self.tokens.iter().map(Tree::tree));
     items.extend(self.rules.iter().map(Tree::tree));

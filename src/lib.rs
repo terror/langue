@@ -3,15 +3,20 @@ use {
   analyzer::Analyzer,
   annotation::Annotation,
   annotation_kind::AnnotationKind,
+  binding::Binding,
   branch::Branch,
   compiler::Compiler,
   context::Context,
+  definition::Definition,
   directive::Directive,
   document::Document,
   expression::Expression,
   fixity::Fixity,
   grammar::Grammar,
+  index::Index,
   interpreter::Interpreter,
+  kind::Kind,
+  kind_declaration::KindDeclaration,
   lexer::Lexer,
   lint::Lint,
   lookahead::{END, EOF, Lookahead, Sequences},
@@ -20,10 +25,12 @@ use {
   pattern::Pattern,
   prefixes::Prefixes,
   production::Production,
+  reference::Reference,
   regex::Regex,
   regex_syntax::{ast, hir},
   rowan::{GreenNode, GreenNodeBuilder, NodeOrToken, TextSize, WalkEvent},
   rule::Rule,
+  scope::Scope,
   std::{
     cmp::Reverse,
     collections::{BTreeSet, HashMap, HashSet},
@@ -41,6 +48,7 @@ use {
   token_declaration::TokenDeclaration,
   token_kind::TokenKind,
   tower_lsp::{Client, LanguageServer, LspService, jsonrpc, lsp_types},
+  visibility::Visibility,
 };
 
 #[cfg(test)]
@@ -66,10 +74,12 @@ mod analyzer;
 mod analyzer_test;
 mod annotation;
 mod annotation_kind;
+mod binding;
 mod branch;
 mod check;
 mod compiler;
 mod context;
+mod definition;
 mod diagnostic;
 mod directive;
 mod display_tree;
@@ -77,7 +87,10 @@ mod document;
 mod expression;
 mod fixity;
 mod grammar;
+mod index;
 mod interpreter;
+mod kind;
+mod kind_declaration;
 mod label;
 mod language;
 mod lexeme;
@@ -90,7 +103,9 @@ mod parser;
 mod pattern;
 mod prefixes;
 mod production;
+mod reference;
 mod rule;
+mod scope;
 mod server;
 mod severity;
 mod syntax;
@@ -102,3 +117,4 @@ mod token_declaration;
 mod token_kind;
 #[cfg(test)]
 mod tree;
+mod visibility;

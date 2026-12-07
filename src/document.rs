@@ -2,17 +2,23 @@ use super::*;
 
 #[derive(Debug)]
 pub(crate) struct Document {
+  index: Index,
   lines: Vec<usize>,
   parse: Parse,
   text: String,
 }
 
 impl Document {
-  pub(crate) fn diagnostics(&self) -> Vec<lsp_types::Diagnostic> {
+  pub(crate) fn diagnostics(
+    &self,
+    language: &Language,
+  ) -> Vec<lsp_types::Diagnostic> {
     self
       .parse
       .errors
       .iter()
+      .cloned()
+      .chain(self.index.diagnostics(language))
       .map(|error| lsp_types::Diagnostic {
         message: error.message.clone(),
         range: self.range(error.range.clone()),
@@ -52,11 +58,14 @@ impl Document {
   }
 
   pub(crate) fn new(language: &Language, text: String) -> Self {
+    let parse = language.parse(&text);
+
     Self {
+      index: Index::new(language, &parse),
       lines: iter::once(0)
         .chain(text.match_indices('\n').map(|(offset, _)| offset + 1))
         .collect(),
-      parse: language.parse(&text),
+      parse,
       text,
     }
   }

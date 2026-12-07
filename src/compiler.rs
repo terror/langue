@@ -4,6 +4,7 @@ pub(crate) struct Compiler<'a, 'src> {
   grammar: &'a Grammar<'src>,
   kinds: HashMap<&'src str, SyntaxKind>,
   lookahead: Lookahead<'src>,
+  name_kinds: HashMap<&'src str, usize>,
   names: Vec<String>,
   patterns: Vec<(SyntaxKind, Pattern)>,
   rules: HashMap<&'src str, usize>,
@@ -11,6 +12,22 @@ pub(crate) struct Compiler<'a, 'src> {
 }
 
 impl<'a, 'src> Compiler<'a, 'src> {
+  fn binding(&self, annotation: &Annotation<'src>) -> Option<Binding> {
+    match annotation.directive()? {
+      Directive::Def { kind, outer } => Some(Binding::Definition {
+        kind: self.name_kinds[kind.text],
+        outer: outer.is_some(),
+      }),
+      Directive::Ref { kinds } => Some(Binding::Reference {
+        kinds: kinds
+          .iter()
+          .map(|kind| self.name_kinds[kind.text])
+          .collect(),
+      }),
+      _ => None,
+    }
+  }
+
   fn branch(
     &self,
     expression: &Expression<'src>,
@@ -32,6 +49,12 @@ impl<'a, 'src> Compiler<'a, 'src> {
       grammar,
       kinds: HashMap::new(),
       lookahead: Lookahead::new(grammar),
+      name_kinds: grammar
+        .kinds
+        .iter()
+        .enumerate()
+        .map(|(index, kind)| (kind.name.text, index))
+        .collect(),
       names: vec!["ROOT".into(), "ERROR".into(), "ERROR_TOKEN".into()],
       patterns: Vec::new(),
       rules: grammar
@@ -63,6 +86,14 @@ impl<'a, 'src> Compiler<'a, 'src> {
       contextual,
       entry: grammar.entry().map(|rule| compiler.rules[rule.name.text]),
       highlights,
+      kinds: grammar
+        .kinds
+        .iter()
+        .map(|kind| Kind {
+          name: kind.name.text.into(),
+          visibility: kind.visibility,
+        })
+        .collect(),
       legend,
       names: compiler.names,
       patterns: compiler.patterns,
@@ -350,9 +381,23 @@ impl<'a, 'src> Compiler<'a, 'src> {
   ) -> Term {
     match expression {
       Expression::Annotated {
-        expression: inner, ..
+        annotations,
+        expression: inner,
+      } => {
+        let term = self.term(inner, continuation);
+
+        match annotations
+          .iter()
+          .find_map(|annotation| self.binding(annotation))
+        {
+          Some(binding) => Term::Bind {
+            binding,
+            term: Box::new(term),
+          },
+          None => term,
+        }
       }
-      | Expression::Field {
+      Expression::Field {
         expression: inner, ..
       } => self.term(inner, continuation),
       Expression::Atom(token) if token.text == EOF => Term::Eof,

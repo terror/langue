@@ -1,6 +1,7 @@
 use super::*;
 
 pub(crate) struct Interpreter<'a> {
+  bindings: HashMap<usize, Binding>,
   builder: GreenNodeBuilder<'static>,
   errors: Vec<Diagnostic>,
   language: &'a Language,
@@ -137,6 +138,7 @@ impl<'a> Interpreter<'a> {
 
   pub(crate) fn parse(language: &'a Language, text: &'a str) -> Parse {
     let mut interpreter = Self {
+      bindings: HashMap::new(),
       builder: GreenNodeBuilder::new(),
       errors: Vec::new(),
       language,
@@ -172,6 +174,7 @@ impl<'a> Interpreter<'a> {
     interpreter.builder.finish_node();
 
     Parse {
+      bindings: interpreter.bindings,
       errors: interpreter.errors,
       green: interpreter.builder.finish(),
     }
@@ -274,6 +277,18 @@ impl<'a> Interpreter<'a> {
 
   fn term(&mut self, term: &'a Term) {
     match term {
+      Term::Bind { binding, term } => {
+        let start = self.position;
+
+        self.term(term);
+
+        if self.position > start {
+          self.bindings.insert(
+            self.lexemes[self.position - 1].range.start,
+            binding.clone(),
+          );
+        }
+      }
       Term::Choice(branches) => {
         let options = branches
           .iter()

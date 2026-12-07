@@ -277,13 +277,22 @@ impl<'src> Parser<'src> {
     let name = self.expect(TokenKind::Ident)?;
     self.expect(TokenKind::Colon)?;
 
-    self.expect_with("`hoisted` or `sequential`", |token| {
-      matches!(token.keyword(), Some("hoisted" | "sequential"))
-    })?;
+    let visibility = self
+      .expect_with("`hoisted` or `sequential`", |token| {
+        token
+          .keyword()
+          .is_some_and(|keyword| keyword.parse::<Visibility>().is_ok())
+      })?
+      .text
+      .parse::<Visibility>()
+      .ok()?;
 
     self.expect(TokenKind::Semicolon)?;
 
-    self.grammar.kinds.push(name);
+    self
+      .grammar
+      .kinds
+      .push(KindDeclaration { name, visibility });
 
     Some(())
   }
@@ -483,7 +492,7 @@ mod tests {
   test! {
     name: kind,
     text: "grammar foo; kind bar: hoisted; kind baz: sequential;",
-    tree: "(grammar (kind bar) (kind baz))",
+    tree: "(grammar (kind bar hoisted) (kind baz sequential))",
   }
 
   test! {
