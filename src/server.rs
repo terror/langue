@@ -39,6 +39,14 @@ impl Server {
     }
   }
 
+  fn document<T>(
+    &self,
+    uri: &lsp_types::Url,
+    f: impl FnOnce(&Document) -> T,
+  ) -> Option<T> {
+    self.documents.read().unwrap().get(uri).map(f)
+  }
+
   fn new(client: Client, language: Language) -> Self {
     Self {
       client,
@@ -107,14 +115,9 @@ impl LanguageServer for Server {
     &self,
     params: lsp_types::FoldingRangeParams,
   ) -> jsonrpc::Result<Option<Vec<lsp_types::FoldingRange>>> {
-    Ok(
-      self
-        .documents
-        .read()
-        .unwrap()
-        .get(&params.text_document.uri)
-        .map(|document| document.folding_ranges(&self.language)),
-    )
+    Ok(self.document(&params.text_document.uri, |document| {
+      document.folding_ranges(&self.language)
+    }))
   }
 
   async fn initialize(
@@ -134,39 +137,25 @@ impl LanguageServer for Server {
     &self,
     params: lsp_types::SelectionRangeParams,
   ) -> jsonrpc::Result<Option<Vec<lsp_types::SelectionRange>>> {
-    Ok(
-      self
-        .documents
-        .read()
-        .unwrap()
-        .get(&params.text_document.uri)
-        .map(|document| {
-          params
-            .positions
-            .into_iter()
-            .filter_map(|position| document.selection_range(position))
-            .collect()
-        }),
-    )
+    Ok(self.document(&params.text_document.uri, |document| {
+      params
+        .positions
+        .into_iter()
+        .filter_map(|position| document.selection_range(position))
+        .collect()
+    }))
   }
 
   async fn semantic_tokens_full(
     &self,
     params: lsp_types::SemanticTokensParams,
   ) -> jsonrpc::Result<Option<lsp_types::SemanticTokensResult>> {
-    Ok(
-      self
-        .documents
-        .read()
-        .unwrap()
-        .get(&params.text_document.uri)
-        .map(|document| {
-          lsp_types::SemanticTokensResult::Tokens(lsp_types::SemanticTokens {
-            data: document.semantic_tokens(&self.language),
-            result_id: None,
-          })
-        }),
-    )
+    Ok(self.document(&params.text_document.uri, |document| {
+      lsp_types::SemanticTokensResult::Tokens(lsp_types::SemanticTokens {
+        data: document.semantic_tokens(&self.language),
+        result_id: None,
+      })
+    }))
   }
 
   async fn shutdown(&self) -> jsonrpc::Result<()> {
