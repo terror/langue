@@ -4,5 +4,5 @@
   "installCommand": "cd www && npx --yes bun@1.4.5 install --frozen-lockfile",
   "buildCommand": "cd www && npx --yes bun@1.4.5 run build",
   "outputDirectory": "www/dist",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "rewrites": [{ "source": "/((?!assets/).*)", "destination": "/index.html" }]
 }
