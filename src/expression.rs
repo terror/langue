@@ -79,6 +79,27 @@ impl<'src> Expression<'src> {
     }
   }
 
+  pub(crate) fn range(&self) -> Range<usize> {
+    let mut start = usize::MAX;
+    let mut end = 0;
+
+    self.walk(&mut |expression| {
+      let (Self::Atom(token)
+      | Self::Field { name: token, .. }
+      | Self::Repetition {
+        operator: token, ..
+      }) = expression
+      else {
+        return;
+      };
+
+      start = start.min(token.offset);
+      end = end.max(token.range().end);
+    });
+
+    start..end
+  }
+
   pub(crate) fn reference(&self) -> Option<Token<'src>> {
     match self {
       Self::Annotated { expression, .. } | Self::Field { expression, .. } => {

@@ -5,6 +5,7 @@ use {
   expression::Expression,
   grammar::Grammar,
   lexer::Lexer,
+  lookahead::{Lookahead, Sequences},
   parser::Parser,
   regex_syntax::{ast, hir},
   rule::Rule,
@@ -29,6 +30,7 @@ mod diagnostic;
 mod expression;
 mod grammar;
 mod lexer;
+mod lookahead;
 mod parser;
 mod rule;
 mod severity;

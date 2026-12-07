@@ -5,6 +5,29 @@ pub(crate) struct Analyzer {
 }
 
 impl Analyzer {
+  fn ambiguous(&mut self, alternatives: &[(Range<usize>, Sequences)]) {
+    for (i, (range, later)) in alternatives.iter().enumerate() {
+      let example = alternatives[..i].iter().find_map(|(_, earlier)| {
+        earlier.iter().find_map(|a| {
+          later
+            .iter()
+            .find(|b| a.starts_with(b) || b.starts_with(a))
+            .map(|b| if a.len() < b.len() { a } else { b })
+        })
+      });
+
+      if let Some(example) = example {
+        self.diagnostics.push(Diagnostic::error(
+          format!(
+            "ambiguous alternatives: both can begin with `{}`",
+            example.join(" ")
+          ),
+          range.clone(),
+        ));
+      }
+    }
+  }
+
   pub(crate) fn analyze(grammar: &Grammar) -> Vec<Diagnostic> {
     let mut analyzer = Self {
       diagnostics: Vec::new(),
@@ -36,6 +59,14 @@ impl Analyzer {
       for alternative in &rule.alternatives {
         analyzer.repetitions(&alternative.expression, &nullable);
       }
+    }
+
+    if analyzer
+      .diagnostics
+      .iter()
+      .all(|diagnostic| diagnostic.severity != Severity::Error)
+    {
+      analyzer.conflicts(&grammar.rules);
     }
 
     analyzer.diagnostics
@@ -72,6 +103,59 @@ impl Analyzer {
             ));
           }
         }
+      }
+    }
+  }
+
+  fn conflicts(&mut self, rules: &[Rule]) {
+    let lookahead = Lookahead::new(rules);
+
+    for rule in rules {
+      let continuation = lookahead.continuation(rule);
+
+      let alternatives = rule
+        .alternatives
+        .iter()
+        .filter(|alternative| alternative.annotations.is_empty())
+        .map(|alternative| {
+          let range = alternative.expression.range();
+
+          (
+            alternative.label.map_or(range.start, |label| label.offset)
+              ..range.end,
+            Lookahead::concat(
+              &lookahead.first(&alternative.expression),
+              &continuation,
+            ),
+          )
+        })
+        .collect::<Vec<(Range<usize>, Sequences)>>();
+
+      self.ambiguous(&alternatives);
+
+      for alternative in &rule.alternatives {
+        lookahead.walk(
+          &alternative.expression,
+          &continuation,
+          &mut |expression, continuation| {
+            if let Expression::Choice(expressions) = expression {
+              let alternatives = expressions
+                .iter()
+                .map(|expression| {
+                  (
+                    expression.range(),
+                    Lookahead::concat(
+                      &lookahead.first(expression),
+                      continuation,
+                    ),
+                  )
+                })
+                .collect::<Vec<(Range<usize>, Sequences)>>();
+
+              self.ambiguous(&alternatives);
+            }
+          },
+        );
       }
     }
   }
@@ -367,7 +451,7 @@ mod tests {
     );
 
     case(
-      "grammar foo; token bar = /baz/; Qux = Quux: corge:bar | Quux: (corge:bar)* bar | Grault: bar;",
+      "grammar foo; token bar = /baz/; Qux = Quux: corge:bar | Quux: 'grault' (corge:bar)* | Garply: 'waldo';",
       &[],
     );
 
@@ -419,6 +503,27 @@ mod tests {
         Diagnostic::error("rule `Bar` is left-recursive", 13..16),
         Diagnostic::error("rule `Qux` is left-recursive", 31..34),
       ],
+    );
+
+    case(
+      "grammar foo; token bar = /baz/; Qux = Quux: bar '(' | Corge: bar;",
+      &[],
+    );
+
+    case(
+      "grammar foo; Bar = Baz: 'qux' 'quux' | Corge: 'qux' 'quux';",
+      &[Diagnostic::error(
+        "ambiguous alternatives: both can begin with `'qux' 'quux'`",
+        39..58,
+      )],
+    );
+
+    case(
+      "grammar foo; Bar = ('baz' | 'baz') 'qux';",
+      &[Diagnostic::error(
+        "ambiguous alternatives: both can begin with `'baz' 'qux'`",
+        28..33,
+      )],
     );
 
     case(
