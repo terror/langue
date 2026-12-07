@@ -1,0 +1,137 @@
+use super::*;
+
+pub(crate) struct Context<'a, 'src> {
+  grammar: &'a Grammar<'src>,
+  left_recursive: HashSet<&'src str>,
+  lookahead: Lookahead<'src>,
+  nullable: HashSet<&'src str>,
+  symbols: Vec<Token<'src>>,
+}
+
+impl<'a, 'src> Context<'a, 'src> {
+  fn find_left_recursive(
+    rules: &[Rule<'src>],
+    nullable: &HashSet<&str>,
+  ) -> HashSet<&'src str> {
+    let edges = rules
+      .iter()
+      .map(|rule| {
+        (
+          rule.name.text,
+          rule
+            .alternatives
+            .iter()
+            .filter(|alternative| alternative.annotations.is_empty())
+            .flat_map(|alternative| alternative.expression.leftmost(nullable))
+            .map(|reference| reference.text)
+            .collect::<Vec<&str>>(),
+        )
+      })
+      .collect::<HashMap<&str, Vec<&str>>>();
+
+    let mut left_recursive = HashSet::new();
+
+    for rule in rules {
+      let mut visited = HashSet::new();
+
+      let mut stack = edges.get(rule.name.text).cloned().unwrap_or_default();
+
+      while let Some(name) = stack.pop() {
+        if name == rule.name.text {
+          left_recursive.insert(rule.name.text);
+          break;
+        }
+
+        if visited.insert(name)
+          && let Some(next) = edges.get(name)
+        {
+          stack.extend(next);
+        }
+      }
+    }
+
+    left_recursive
+  }
+
+  fn find_nullable(rules: &[Rule<'src>]) -> HashSet<&'src str> {
+    let mut nullable = HashSet::new();
+
+    loop {
+      let count = nullable.len();
+
+      for rule in rules {
+        if rule.nullable(&nullable) {
+          nullable.insert(rule.name.text);
+        }
+      }
+
+      if nullable.len() == count {
+        return nullable;
+      }
+    }
+  }
+
+  pub(crate) fn grammar(&self) -> &'a Grammar<'src> {
+    self.grammar
+  }
+
+  pub(crate) fn left_recursive(&self, rule: &Rule) -> bool {
+    self.left_recursive.contains(rule.name.text)
+  }
+
+  pub(crate) fn lookahead(&self) -> &Lookahead<'src> {
+    &self.lookahead
+  }
+
+  pub(crate) fn new(grammar: &'a Grammar<'src>) -> Self {
+    let nullable = Self::find_nullable(&grammar.rules);
+
+    let mut symbols = grammar
+      .rules
+      .iter()
+      .map(|rule| rule.name)
+      .chain(grammar.tokens.iter().map(|token| token.name))
+      .collect::<Vec<Token>>();
+
+    symbols.sort_by_key(|symbol| symbol.offset);
+
+    Self {
+      grammar,
+      left_recursive: Self::find_left_recursive(&grammar.rules, &nullable),
+      lookahead: Lookahead::new(&grammar.rules),
+      nullable,
+      symbols,
+    }
+  }
+
+  pub(crate) fn nullable_repetitions(
+    &self,
+    rule: &Rule<'src>,
+  ) -> Vec<Token<'src>> {
+    let mut operators = Vec::new();
+
+    for alternative in &rule.alternatives {
+      alternative.expression.walk(&mut |expression| {
+        if let Expression::Repetition {
+          expression,
+          operator,
+        } = expression
+          && operator.kind != TokenKind::Question
+          && expression.nullable(&self.nullable)
+        {
+          operators.push(*operator);
+        }
+      });
+    }
+
+    operators
+  }
+
+  pub(crate) fn symbols(&self) -> &[Token<'src>] {
+    &self.symbols
+  }
+
+  pub(crate) fn well_formed(&self, rule: &Rule<'src>) -> bool {
+    !self.left_recursive(rule) && self.nullable_repetitions(rule).is_empty()
+  }
+}

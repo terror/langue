@@ -154,6 +154,17 @@ impl<'src> Lookahead<'src> {
     }
   }
 
+  pub(crate) fn overlap<'a>(
+    a: &'a Sequences<'src>,
+    b: &'a Sequences<'src>,
+  ) -> Option<&'a Vec<&'src str>> {
+    a.iter().find_map(|a| {
+      b.iter()
+        .find(|b| a.starts_with(b) || b.starts_with(a))
+        .map(|b| if a.len() < b.len() { a } else { b })
+    })
+  }
+
   pub(crate) fn walk(
     &self,
     expression: &Expression<'src>,
