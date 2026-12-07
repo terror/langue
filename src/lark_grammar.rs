@@ -127,8 +127,7 @@ impl<'src> LarkGrammar<'_, 'src> {
       .iter()
       .filter_map(|(_, pattern)| match pattern {
         Pattern::Literal(text)
-          if Self::word(text)
-            && regex.match_length(text) == Some(text.len()) =>
+          if regex.match_length(text) == Some(text.len()) =>
         {
           Some(text.as_str())
         }
@@ -157,11 +156,6 @@ impl<'src> LarkGrammar<'_, 'src> {
 
   fn terminal(name: &str) -> String {
     format!("T_{}", name.to_ascii_uppercase())
-  }
-
-  fn word(text: &str) -> bool {
-    !text.is_empty()
-      && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
   }
 }
 
@@ -287,6 +281,24 @@ mod tests {
         T_SPACE: /\s+/
         %ignore T_SPACE
       "#},
+    );
+  }
+
+  #[test]
+  fn keywords() {
+    let grammar =
+      Parser::parse("grammar foo; token foo = /[=!]+/; Bar = foo '=';")
+        .unwrap();
+
+    let context = Context::new(&grammar);
+
+    assert_eq!(
+      LarkGrammar {
+        context: &context,
+        language: &Language::new(&context).unwrap(),
+      }
+      .keywords(&grammar.tokens[0]),
+      vec!["="],
     );
   }
 }
