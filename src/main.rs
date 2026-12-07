@@ -1,10 +1,45 @@
 use {
   arguments::Arguments,
   clap::{Parser, builder::styling},
+  snafu::{ErrorCompat, ResultExt, Snafu},
+  std::{
+    backtrace::{Backtrace, BacktraceStatus},
+    fs, io,
+    path::PathBuf,
+    process::ExitCode,
+  },
+  subcommand::Subcommand,
 };
 
 mod arguments;
+mod error;
+mod subcommand;
 
-fn main() {
-  Arguments::parse();
+type Result<T = (), E = error::Error> = std::result::Result<T, E>;
+
+fn main() -> ExitCode {
+  if let Err(error) = Arguments::parse().run() {
+    eprintln!("error: {error}");
+
+    let causes = error.iter_chain().skip(1).collect::<Vec<_>>();
+
+    for (i, cause) in causes.iter().enumerate() {
+      eprintln!(
+        "       {}─ {cause}",
+        if i == causes.len() - 1 { '└' } else { '├' }
+      );
+    }
+
+    if let Some(backtrace) = ErrorCompat::backtrace(&error)
+      && backtrace.status() == BacktraceStatus::Captured
+    {
+      eprintln!();
+      eprintln!("backtrace:");
+      eprintln!("{backtrace}");
+    }
+
+    return ExitCode::FAILURE;
+  }
+
+  ExitCode::SUCCESS
 }
