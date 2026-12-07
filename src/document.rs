@@ -298,64 +298,6 @@ impl Document {
     }
   }
 
-  fn scope_symbols(
-    &self,
-    language: &Language,
-    scope: usize,
-  ) -> Vec<lsp_types::DocumentSymbol> {
-    let definitions = self
-      .index
-      .definitions
-      .iter()
-      .filter(|definition| definition.scope == scope)
-      .collect::<Vec<&Definition>>();
-
-    let children = self
-      .index
-      .scopes
-      .iter()
-      .enumerate()
-      .filter(|(_, child)| child.parent == Some(scope))
-      .collect::<Vec<(usize, &Scope)>>();
-
-    let owner = |child: &Scope| {
-      definitions.iter().position(|definition| {
-        definition.node.start <= child.range.start
-          && child.range.end <= definition.node.end
-      })
-    };
-
-    let mut symbols = children
-      .iter()
-      .filter(|(_, child)| owner(child).is_none())
-      .flat_map(|(child, _)| self.scope_symbols(language, *child))
-      .collect::<Vec<lsp_types::DocumentSymbol>>();
-
-    for (i, definition) in definitions.iter().enumerate() {
-      #[expect(deprecated)]
-      symbols.push(lsp_types::DocumentSymbol {
-        children: Some(
-          children
-            .iter()
-            .filter(|(_, child)| owner(child) == Some(i))
-            .flat_map(|(child, _)| self.scope_symbols(language, *child))
-            .collect(),
-        ),
-        deprecated: None,
-        detail: None,
-        kind: definition.kind(language).symbol_kind(),
-        name: definition.name.clone(),
-        range: self.rope.lsp_range(definition.node.clone()),
-        selection_range: self.rope.lsp_range(definition.range.clone()),
-        tags: None,
-      });
-    }
-
-    symbols.sort_by_key(|symbol| symbol.range.start);
-
-    symbols
-  }
-
   pub(crate) fn selection_range(
     &self,
     position: lsp_types::Position,
@@ -491,6 +433,6 @@ impl Document {
     &self,
     language: &Language,
   ) -> Vec<lsp_types::DocumentSymbol> {
-    self.scope_symbols(language, 0)
+    Outline::new(language, self).symbols(0)
   }
 }
