@@ -60,6 +60,11 @@ impl<'src> Parser<'src> {
     })
   }
 
+  fn atom(&mut self) -> Option<()> {
+    let atom = self.expect_with("identifier or literal", Self::is_atom)?;
+    (atom.kind != (TokenKind::Literal { terminated: false })).then_some(())
+  }
+
   fn error(&mut self, expected: impl Display) {
     let (found, range) = match self.peek() {
       Some(token) => (format!("`{}`", token.text), token.range()),
@@ -113,11 +118,16 @@ impl<'src> Parser<'src> {
     Some(())
   }
 
+  fn is_atom(token: Token) -> bool {
+    matches!(token.kind, TokenKind::Ident | TokenKind::Literal { .. })
+  }
+
   fn item(&mut self) -> Option<()> {
     match self.peek()?.keyword() {
       Some("kind") => self.kind_declaration(),
       Some("token" | "trivia") => self.token_declaration(),
-      _ => {
+      Some(_) => self.rule(),
+      None => {
         self.error("item");
         None
       }
@@ -184,6 +194,27 @@ impl<'src> Parser<'src> {
     }
   }
 
+  fn rule(&mut self) -> Option<()> {
+    self.position += 1;
+
+    self.annotations()?;
+    self.expect(TokenKind::Equals)?;
+    self.sequence()?;
+    self.expect(TokenKind::Semicolon)?;
+
+    Some(())
+  }
+
+  fn sequence(&mut self) -> Option<()> {
+    self.atom()?;
+
+    while self.peek().is_some_and(Self::is_atom) {
+      self.atom()?;
+    }
+
+    Some(())
+  }
+
   fn token_declaration(&mut self) -> Option<()> {
     self.position += 1;
 
@@ -234,6 +265,8 @@ mod tests {
         kind qux: sequential;
         token quux = /corge/;
         trivia grault = /garply/ @waldo @fred(plugh, 1 | xyzzy);
+        Thud = quux 'corge' Thud;
+        Garply @waldo = fred;
       "},
       &[],
     );
@@ -287,13 +320,32 @@ mod tests {
     );
 
     case(
-      "grammar foo; bar kind baz: hoisted;",
-      &[("expected item, found `bar`", 13..16)],
+      "grammar foo; Bar = ;",
+      &[("expected identifier or literal, found `;`", 19..20)],
     );
 
     case(
-      "grammar foo; bar baz; token qux = /quux/;",
-      &[("expected item, found `bar`", 13..16)],
+      indoc! {"
+        grammar foo;
+        Bar = baz
+        Qux = quux;
+      "},
+      &[("expected `;`, found `=`", 27..28)],
+    );
+
+    case(
+      "grammar foo; Bar = 'baz;",
+      &[("unterminated literal", 19..24)],
+    );
+
+    case(
+      "grammar foo; Bar kind baz: hoisted;",
+      &[("expected `=`, found `kind`", 17..21)],
+    );
+
+    case(
+      "grammar foo; Bar baz; token qux = /quux/;",
+      &[("expected `=`, found `baz`", 17..20)],
     );
 
     case(
