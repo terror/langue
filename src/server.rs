@@ -928,6 +928,49 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn exports_outside_folders() {
+    let dir = tempfile::tempdir().unwrap();
+
+    fs::create_dir(dir.path().join("foo")).unwrap();
+
+    fs::write(dir.path().join("bar.baz"), "def a").unwrap();
+
+    let bar =
+      lsp_types::Url::from_file_path(dir.path().join("bar.baz")).unwrap();
+
+    let baz =
+      lsp_types::Url::from_file_path(dir.path().join("foo/baz.baz")).unwrap();
+
+    Test::new(&NAMES.replace("hoisted", "hoisted @export"))
+      .initialize_with(lsp_types::InitializeParams {
+        workspace_folders: Some(vec![lsp_types::WorkspaceFolder {
+          name: "foo".into(),
+          uri: lsp_types::Url::from_file_path(dir.path().join("foo")).unwrap(),
+        }]),
+        ..lsp_types::InitializeParams::default()
+      })
+      .open_at(bar.clone(), "def a")
+      .diagnostics_at(bar.clone(), Some(1), Vec::new())
+      .open_at(baz.clone(), "use a")
+      .diagnostics_at(baz.clone(), Some(1), Vec::new())
+      .close_at(bar.clone())
+      .diagnostics_at(bar, None, Vec::new())
+      .diagnostics_at(
+        baz,
+        Some(1),
+        vec![lsp_types::Diagnostic {
+          message: "undefined bar `a`".into(),
+          range: Test::range(4, 5),
+          severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+          source: Some("langue".into()),
+          ..lsp_types::Diagnostic::default()
+        }],
+      )
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
   async fn exports_scan() {
     let dir = tempfile::tempdir().unwrap();
 
