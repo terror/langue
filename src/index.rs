@@ -191,6 +191,32 @@ impl Index {
         })
       })
   }
+
+  pub(crate) fn visible(
+    &self,
+    language: &Language,
+    offset: usize,
+  ) -> Vec<&Definition> {
+    let Some(scope) = self.scopes.iter().rposition(|scope| {
+      (scope.range.start..=scope.range.end).contains(&offset)
+    }) else {
+      return Vec::new();
+    };
+
+    let mut names = HashSet::new();
+
+    iter::successors(Some(scope), |scope| self.scopes[*scope].parent)
+      .flat_map(|scope| {
+        self.definitions.iter().filter(move |definition| {
+          definition.scope == scope
+            && (language.kinds[definition.kind].visibility
+              == Visibility::Hoisted
+              || definition.node.end <= offset)
+        })
+      })
+      .filter(|definition| names.insert(definition.name.as_str()))
+      .collect()
+  }
 }
 
 #[cfg(test)]
@@ -265,5 +291,29 @@ mod tests {
       &[(19, Some(10)), (28, None)],
     );
     case("fn a { use a; }", &[(11, Some(3))]);
+  }
+
+  #[test]
+  fn visible() {
+    #[track_caller]
+    fn case(offset: usize, expected: &[&str]) {
+      let language = GRAMMAR.parse::<Language>().unwrap();
+
+      let parse = language.parse("let a; fn b { let d; } let c;");
+
+      assert_eq!(
+        Index::new(&language, &parse)
+          .visible(&language, offset)
+          .iter()
+          .map(|definition| definition.name.as_str())
+          .collect::<Vec<&str>>(),
+        expected,
+      );
+    }
+
+    case(0, &["b"]);
+    case(13, &["a", "b"]);
+    case(21, &["d", "a", "b"]);
+    case(29, &["a", "b", "c"]);
   }
 }

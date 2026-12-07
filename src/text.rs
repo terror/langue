@@ -7,6 +7,10 @@ pub(crate) struct Text {
 }
 
 impl Text {
+  pub(crate) fn as_str(&self) -> &str {
+    &self.text
+  }
+
   pub(crate) fn new(text: String) -> Self {
     Self {
       lines: iter::once(0)

@@ -4,6 +4,7 @@ pub(crate) struct Interpreter<'a> {
   bindings: HashMap<usize, Binding>,
   builder: GreenNodeBuilder<'static>,
   errors: Vec<Diagnostic>,
+  expected: BTreeSet<SyntaxKind>,
   language: &'a Language,
   lexemes: Vec<Lexeme>,
   position: usize,
@@ -54,7 +55,14 @@ impl<'a> Interpreter<'a> {
     }
   }
 
-  fn choose(&self, options: &[&Prefixes]) -> Option<usize> {
+  fn choose(&mut self, options: &[&Prefixes]) -> Option<usize> {
+    self.expect(
+      options
+        .iter()
+        .flat_map(|prefixes| prefixes.firsts())
+        .flatten(),
+    );
+
     let first = self.nth(0);
 
     let second = self.nth(1);
@@ -93,6 +101,19 @@ impl<'a> Interpreter<'a> {
       format!("expected {expected}, found {found}"),
       range,
     ));
+  }
+
+  fn expect(&mut self, kinds: impl IntoIterator<Item = SyntaxKind>) {
+    let end = self.text.len();
+
+    if self.nth(0).is_none()
+      && self
+        .errors
+        .last()
+        .is_none_or(|error| error.range.start < end)
+    {
+      self.expected.extend(kinds);
+    }
   }
 
   fn expected<'b>(
@@ -141,6 +162,7 @@ impl<'a> Interpreter<'a> {
       bindings: HashMap::new(),
       builder: GreenNodeBuilder::new(),
       errors: Vec::new(),
+      expected: BTreeSet::new(),
       language,
       lexemes: language.lex(text),
       position: 0,
@@ -176,6 +198,7 @@ impl<'a> Interpreter<'a> {
     Parse {
       bindings: interpreter.bindings,
       errors: interpreter.errors,
+      expected: interpreter.expected,
       green: interpreter.builder.finish(),
     }
   }
@@ -343,6 +366,8 @@ impl<'a> Interpreter<'a> {
         }
       }
       Term::Token(kind) => {
+        self.expect([*kind]);
+
         let first = self.nth(0);
 
         if first == Some(*kind)
