@@ -24,37 +24,6 @@ impl<'a> Interpreter<'a> {
     }
   }
 
-  fn alternative(&mut self, production: &'a Production) {
-    let branch = match production.branches.as_slice() {
-      [branch] => Some(branch),
-      branches => self
-        .choose(
-          &branches
-            .iter()
-            .map(|(_, branch)| &branch.prefixes)
-            .collect::<Vec<&Prefixes>>(),
-        )
-        .map(|index| &branches[index]),
-    };
-
-    self.trivia();
-
-    if let Some((kind, branch)) = branch {
-      self.node(*kind, |interpreter| interpreter.term(&branch.term));
-    } else {
-      self.node(production.kind, |interpreter| {
-        let expected = interpreter.expected(
-          production
-            .branches
-            .iter()
-            .map(|(_, branch)| &branch.prefixes),
-        );
-
-        interpreter.recover(&expected);
-      });
-    }
-  }
-
   fn choose(&mut self, options: &[&Prefixes]) -> Option<usize> {
     self.expect(
       options
@@ -209,7 +178,7 @@ impl<'a> Interpreter<'a> {
       .find(|lexeme| !self.language.trivia(lexeme.kind))
   }
 
-  fn pratt(&mut self, production: &'a Production, min: u64) {
+  fn production(&mut self, production: &'a Production, min: u64) {
     self.trivia();
 
     let checkpoint = self.builder.checkpoint();
@@ -227,7 +196,13 @@ impl<'a> Interpreter<'a> {
       .chain(prefix.iter().map(|operator| &operator.branch.prefixes))
       .collect::<Vec<&Prefixes>>();
 
-    match self.choose(&options) {
+    let choice = if options.len() == 1 {
+      Some(0)
+    } else {
+      self.choose(&options)
+    };
+
+    match choice {
       Some(index) if index < production.branches.len() => {
         let (kind, branch) = &production.branches[index];
         self.node(*kind, |interpreter| interpreter.term(&branch.term));
@@ -236,7 +211,7 @@ impl<'a> Interpreter<'a> {
         let operator = prefix[index - production.branches.len()];
         self.builder.start_node(operator.kind.into());
         self.term(&operator.branch.term);
-        self.pratt(production, u64::from(operator.precedence));
+        self.production(production, u64::from(operator.precedence));
         self.builder.finish_node();
       }
       None => {
@@ -257,9 +232,11 @@ impl<'a> Interpreter<'a> {
 
       match operator.fixity {
         Fixity::Left => {
-          self.pratt(production, u64::from(operator.precedence) + 1);
+          self.production(production, u64::from(operator.precedence) + 1);
         }
-        Fixity::Right => self.pratt(production, u64::from(operator.precedence)),
+        Fixity::Right => {
+          self.production(production, u64::from(operator.precedence));
+        }
         Fixity::Postfix | Fixity::Prefix => {}
       }
 
@@ -289,11 +266,7 @@ impl<'a> Interpreter<'a> {
 
     self.recovery.push(&production.follow);
 
-    if production.operators.is_empty() {
-      self.alternative(production);
-    } else {
-      self.pratt(production, 0);
-    }
+    self.production(production, 0);
 
     self.recovery.pop();
   }
