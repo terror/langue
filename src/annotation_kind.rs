@@ -20,4 +20,17 @@ impl AnnotationKind {
       Self::Prec => Target::Alternative,
     }
   }
+
+  pub(crate) fn usage(self) -> &'static str {
+    match self {
+      Self::Def => "`@def` expects a kind and optionally `outer`",
+      Self::Entry => "`@entry` takes no arguments",
+      Self::Highlight => "`@highlight` expects a highlight name",
+      Self::Prec => {
+        "`@prec` expects a precedence and `left`, `right`, `prefix` or `postfix`"
+      }
+      Self::Ref => "`@ref` expects kinds separated by `|`",
+      Self::Scope => "`@scope` takes no arguments",
+    }
+  }
 }

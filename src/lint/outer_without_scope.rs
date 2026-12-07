@@ -26,17 +26,14 @@ impl OuterWithoutScopeLint {
           };
 
           for annotation in annotations {
-            if annotation.kind() != Some(AnnotationKind::Def) {
-              continue;
-            }
-
-            for outer in annotation.arguments.iter().skip(1).flatten() {
-              if outer.keyword() == Some("outer") {
-                diagnostics.push(Diagnostic::new(
-                  "`outer` can only be used in a `@scope` rule",
-                  outer.range(),
-                ));
-              }
+            if let Some(Directive::Def {
+              outer: Some(outer), ..
+            }) = annotation.directive()
+            {
+              diagnostics.push(Diagnostic::new(
+                "`outer` can only be used in a `@scope` rule",
+                outer.range(),
+              ));
             }
           }
         });

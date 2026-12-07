@@ -5,6 +5,7 @@ use {
   annotation_kind::AnnotationKind,
   branch::Branch,
   context::Context,
+  directive::Directive,
   expr::Expr,
   expression::Expression,
   fixity::Fixity,
@@ -28,6 +29,7 @@ use {
     fmt::{self, Display, Formatter},
     mem,
     ops::Range,
+    slice,
     str::FromStr,
   },
   strum::{Display, EnumString},
@@ -55,6 +57,7 @@ mod branch;
 mod check;
 mod context;
 mod diagnostic;
+mod directive;
 mod expr;
 mod expression;
 mod fixity;

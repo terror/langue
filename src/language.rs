@@ -367,35 +367,21 @@ impl FromStr for Language {
           operators: operators
             .into_iter()
             .filter_map(|alternative| {
-              let Expression::Sequence(elements) = &alternative.expression
+              let Some(Directive::Prec { fixity, precedence }) =
+                alternative.annotations.first()?.directive()
               else {
                 return None;
               };
 
-              let [precedence, fixity] =
-                alternative.annotations.first()?.arguments.as_slice()
-              else {
-                return None;
-              };
+              let elements = alternative.expression.elements();
 
-              let fixity = match fixity.first()?.keyword()? {
-                "left" => Fixity::Left,
-                "postfix" => Fixity::Postfix,
-                "prefix" => Fixity::Prefix,
-                "right" => Fixity::Right,
-                _ => return None,
-              };
+              let operator = fixity.operator(elements, rule.name.text)?;
 
-              let (operator, continuation) = match fixity {
-                Fixity::Left | Fixity::Right => (
-                  elements.get(1..elements.len().checked_sub(1)?)?,
-                  lookahead.first(elements.last()?),
-                ),
-                Fixity::Postfix => (elements.get(1..)?, continuation.clone()),
-                Fixity::Prefix => (
-                  elements.get(..elements.len().checked_sub(1)?)?,
-                  lookahead.first(elements.last()?),
-                ),
+              let continuation = match fixity {
+                Fixity::Postfix => continuation.clone(),
+                Fixity::Left | Fixity::Prefix | Fixity::Right => {
+                  lookahead.first(elements.last()?)
+                }
               };
 
               Some(Operator {
@@ -407,11 +393,7 @@ impl FromStr for Language {
                 ),
                 fixity,
                 kind: label(alternative),
-                precedence: precedence
-                  .first()?
-                  .text
-                  .parse::<u32>()
-                  .unwrap_or(u32::MAX),
+                precedence,
               })
             })
             .collect(),

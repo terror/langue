@@ -8,47 +8,17 @@ define_lint! {
 
 impl InvalidAnnotationArgumentsLint {
   fn run(context: &Context) -> Vec<Diagnostic> {
-    let name = |argument: &[Token]| matches!(argument, [atom] if atom.kind == TokenKind::Ident);
-
     context
       .grammar()
       .annotations()
       .into_iter()
       .filter_map(|(_, annotation)| {
-        let arguments = annotation.arguments.as_slice();
+        let kind = annotation.kind()?;
 
-        let message = match annotation.kind()? {
-          AnnotationKind::Def => (!match arguments {
-            [kind] => name(kind),
-            [kind, outer] => {
-              name(kind)
-                && matches!(
-                  outer.as_slice(),
-                  [outer] if outer.keyword() == Some("outer")
-                )
-            }
-            _ => false,
-          })
-          .then_some("`@def` expects a kind and optionally `outer`"),
-          AnnotationKind::Entry => {
-            (!arguments.is_empty()).then_some("`@entry` takes no arguments")
-          }
-          AnnotationKind::Highlight => {
-            (!matches!(arguments, [highlight] if name(highlight)))
-              .then_some("`@highlight` expects a highlight name")
-          }
-          AnnotationKind::Ref => (!matches!(
-            arguments,
-            [kinds] if kinds.iter().all(|kind| kind.kind == TokenKind::Ident)
-          ))
-          .then_some("`@ref` expects kinds separated by `|`"),
-          AnnotationKind::Scope => {
-            (!arguments.is_empty()).then_some("`@scope` takes no arguments")
-          }
-          AnnotationKind::Prec => None,
-        }?;
-
-        Some(Diagnostic::new(message, annotation.name.range()))
+        annotation
+          .directive()
+          .is_none()
+          .then(|| Diagnostic::new(kind.usage(), annotation.name.range()))
       })
       .collect()
   }
@@ -99,6 +69,12 @@ mod tests {
       "grammar foo; Bar @entry(baz) = 'qux';",
       "`@entry` takes no arguments",
       18..23,
+    );
+
+    case(
+      "grammar foo; Bar = Baz: Bar '+' Bar @prec(left) | 'qux';",
+      "`@prec` expects a precedence and `left`, `right`, `prefix` or `postfix`",
+      37..41,
     );
   }
 

@@ -20,6 +20,13 @@ pub(crate) enum Expression<'src> {
 }
 
 impl<'src> Expression<'src> {
+  pub(crate) fn elements(&self) -> &[Self] {
+    match self {
+      Self::Sequence(elements) => elements,
+      _ => slice::from_ref(self),
+    }
+  }
+
   pub(crate) fn fields(&self) -> BTreeSet<&'src str> {
     let mut fields = BTreeSet::new();
 
