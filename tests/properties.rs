@@ -1,5 +1,5 @@
 use {
-  hegel::{TestCase, generators as gs},
+  hegel::{TestCase, generators},
   langue::{Diagnostic, Edit, Language},
   std::{fs, iter, sync::LazyLock},
 };
@@ -11,6 +11,27 @@ const EXAMPLES: [(&str, &str); 5] = [
   ("examples/langue.langue", "examples/lua.langue"),
   ("examples/lua.langue", "examples/lua.lua"),
 ];
+
+static GENERATORS: LazyLock<Vec<(usize, generators::LarkGenerator)>> =
+  LazyLock::new(|| {
+    LANGUAGES
+      .iter()
+      .enumerate()
+      .filter_map(|(index, (grammar, _, _))| {
+        let generator = generators::from_lark(&langue::lark(grammar).ok()?)
+          .alphabet(
+            generators::characters()
+              .min_codepoint(0x20)
+              .max_codepoint(0x7e)
+              .include_characters("\t\n"),
+          )
+          .max_size(200)
+          .max_depth(8);
+
+        Some((index, generator))
+      })
+      .collect()
+  });
 
 static LANGUAGES: LazyLock<Vec<(String, Language, String)>> =
   LazyLock::new(|| {
@@ -36,18 +57,6 @@ fn assert_ranges(text: &str, diagnostics: &[Diagnostic]) {
   }
 }
 
-fn example(tc: &TestCase) -> &'static (String, Language, String) {
-  &LANGUAGES[tc.draw(
-    gs::integers::<usize>()
-      .min_value(0)
-      .max_value(LANGUAGES.len() - 1),
-  )]
-}
-
-fn index(tc: &TestCase, min: usize, max: usize) -> usize {
-  tc.draw(gs::integers::<usize>().min_value(min).max_value(max))
-}
-
 fn edit(tc: &TestCase, text: &str) -> Edit {
   let boundaries = text
     .char_indices()
@@ -61,8 +70,24 @@ fn edit(tc: &TestCase, text: &str) -> Edit {
 
   Edit {
     range: boundaries[start]..boundaries[end],
-    text: tc.draw(gs::text().max_size(8)),
+    text: tc.draw(generators::text().max_size(8)),
   }
+}
+
+fn example(tc: &TestCase) -> &'static (String, Language, String) {
+  &LANGUAGES[tc.draw(
+    generators::integers::<usize>()
+      .min_value(0)
+      .max_value(LANGUAGES.len() - 1),
+  )]
+}
+
+fn index(tc: &TestCase, min: usize, max: usize) -> usize {
+  tc.draw(
+    generators::integers::<usize>()
+      .min_value(min)
+      .max_value(max),
+  )
 }
 
 fn mutate(tc: &TestCase, text: &str) -> String {
@@ -96,6 +121,18 @@ fn formatting_is_idempotent(tc: TestCase) {
 }
 
 #[hegel::test]
+fn generated_programs_parse(tc: TestCase) {
+  let (index, generator) = &GENERATORS[index(&tc, 0, GENERATORS.len() - 1)];
+
+  let text = tc.draw(generator);
+
+  assert_eq!(
+    LANGUAGES[*index].1.parse(&text).errors,
+    Vec::<Diagnostic>::new()
+  );
+}
+
+#[hegel::test]
 fn parsing_is_lossless(tc: TestCase) {
   let (_, language, sample) = example(&tc);
 
@@ -125,38 +162,5 @@ fn reparsing_matches_parsing(tc: TestCase) {
   assert_eq!(
     language.reparse(&parse, &edit, &text),
     language.parse(&text)
-  );
-}
-
-static GENERATORS: LazyLock<Vec<(usize, gs::LarkGenerator)>> =
-  LazyLock::new(|| {
-    LANGUAGES
-      .iter()
-      .enumerate()
-      .filter_map(|(index, (grammar, _, _))| {
-        let generator = gs::from_lark(&langue::lark(grammar).ok()?)
-          .alphabet(
-            gs::characters()
-              .min_codepoint(0x20)
-              .max_codepoint(0x7e)
-              .include_characters("\t\n"),
-          )
-          .max_size(200)
-          .max_depth(8);
-
-        Some((index, generator))
-      })
-      .collect()
-  });
-
-#[hegel::test]
-fn generated_programs_parse(tc: TestCase) {
-  let (index, generator) = &GENERATORS[index(&tc, 0, GENERATORS.len() - 1)];
-
-  let text = tc.draw(generator);
-
-  assert_eq!(
-    LANGUAGES[*index].1.parse(&text).errors,
-    Vec::<Diagnostic>::new()
   );
 }

@@ -235,6 +235,18 @@ mod tests {
   }
 
   #[test]
+  fn deep() {
+    let language = include_str!("../examples/json.langue")
+      .parse::<Language>()
+      .unwrap();
+
+    assert_eq!(
+      language.parse(&"[".repeat(100_000)).errors,
+      vec![Diagnostic::new("maximum nesting depth exceeded", 128..129)],
+    );
+  }
+
+  #[test]
   fn eof() {
     #[track_caller]
     fn case(text: &str, expected: &str) {
@@ -559,18 +571,6 @@ mod tests {
                 bar@1..2 "a"
               '!'@2..3 "!"
       "#},
-    );
-  }
-
-  #[test]
-  fn deep() {
-    let language = include_str!("../examples/json.langue")
-      .parse::<Language>()
-      .unwrap();
-
-    assert_eq!(
-      language.parse(&"[".repeat(100_000)).errors,
-      vec![Diagnostic::new("maximum nesting depth exceeded", 128..129)],
     );
   }
 }

@@ -139,7 +139,10 @@ fn check() {
 #[test]
 fn check_ambiguous_grammar() {
   Test::new()
-    .file("foo.langue", "grammar bar;\nBaz = 'qux' 'quux' | 'qux' 'quux';")
+    .file("foo.langue", indoc! {"
+      grammar bar;
+      Baz = 'qux' 'quux' | 'qux' 'quux';
+    "})
     .arguments(&["check", "foo.langue"])
     .expected_status(1)
     .expected_stderr(indoc! {"
@@ -160,7 +163,13 @@ fn check_ambiguous_grammar() {
 #[test]
 fn check_invalid_grammar() {
   Test::new()
-    .file("foo.langue", "grammar bar;\ntoken baz = qux;")
+    .file(
+      "foo.langue",
+      indoc! {"
+      grammar bar;
+      token baz = qux;
+    "},
+    )
     .arguments(&["check", "foo.langue"])
     .expected_status(1)
     .expected_stderr(indoc! {"
@@ -191,7 +200,14 @@ fn check_missing_grammar() {
 #[test]
 fn check_warning() {
   Test::new()
-    .file("foo.langue", "grammar bar;\nBaz = 'qux';\nQuux = 'corge';")
+    .file(
+      "foo.langue",
+      indoc! {"
+      grammar bar;
+      Baz = 'qux';
+      Quux = 'corge';
+    "},
+    )
     .arguments(&["check", "foo.langue"])
     .expected_stderr(indoc! {"
       warning: unused rule `Quux`
@@ -304,6 +320,98 @@ fn generate_invalid_grammar() {
 }
 
 #[test]
+fn parse() {
+  Test::new()
+    .file(
+      "foo.langue",
+      indoc! {"
+      grammar foo;
+      token bar = /[a-z]+/;
+      Baz = bar;
+    "},
+    )
+    .file("qux", "qux")
+    .arguments(&["parse", "foo.langue", "qux"])
+    .expected_stdout(indoc! {r#"
+      ROOT@0..3
+        Baz@0..3
+          bar@0..3 "qux"
+    "#})
+    .run();
+}
+
+#[test]
+fn parse_invalid_grammar() {
+  Test::new()
+    .file(
+      "foo.langue",
+      indoc! {"
+      grammar foo;
+      Bar = baz;
+    "},
+    )
+    .arguments(&["parse", "foo.langue"])
+    .expected_status(1)
+    .expected_stderr(indoc! {"
+      error: undefined rule or token `baz`
+         ╭─[ foo.langue:2:7 ]
+         │
+       2 │ Bar = baz;
+         │       ─┬─\x20\x20
+         │        ╰─── undefined rule or token `baz`
+      ───╯
+      error: invalid grammar `foo.langue`
+    "})
+    .run();
+}
+
+#[test]
+fn parse_stdin() {
+  Test::new()
+    .file(
+      "foo.langue",
+      indoc! {"
+      grammar foo;
+      token bar = /[a-z]+/;
+      Baz = bar;
+    "},
+    )
+    .arguments(&["parse", "foo.langue"])
+    .stdin("qux")
+    .expected_stdout(indoc! {r#"
+      ROOT@0..3
+        Baz@0..3
+          bar@0..3 "qux"
+    "#})
+    .run();
+}
+
+#[test]
+fn serve_invalid_grammar() {
+  Test::new()
+    .file(
+      "foo.langue",
+      indoc! {"
+      grammar foo;
+      Bar = baz;
+    "},
+    )
+    .arguments(&["serve", "foo.langue"])
+    .expected_status(1)
+    .expected_stderr(indoc! {"
+      error: undefined rule or token `baz`
+         ╭─[ foo.langue:2:7 ]
+         │
+       2 │ Bar = baz;
+         │       ─┬─\x20\x20
+         │        ╰─── undefined rule or token `baz`
+      ───╯
+      error: invalid grammar `foo.langue`
+    "})
+    .run();
+}
+
+#[test]
 fn tree_sitter() {
   Test::new()
     .file("foo.langue", "grammar foo; Bar = 'baz';")
@@ -328,77 +436,5 @@ fn tree_sitter() {
       ),
       ("qux/queries/highlights.scm", "\"baz\" @keyword\n"),
     ])
-    .run();
-}
-
-#[test]
-fn parse() {
-  Test::new()
-    .file(
-      "foo.langue",
-      "grammar foo;\ntoken bar = /[a-z]+/;\nBaz = bar;",
-    )
-    .file("qux", "qux")
-    .arguments(&["parse", "foo.langue", "qux"])
-    .expected_stdout(indoc! {r#"
-      ROOT@0..3
-        Baz@0..3
-          bar@0..3 "qux"
-    "#})
-    .run();
-}
-
-#[test]
-fn parse_invalid_grammar() {
-  Test::new()
-    .file("foo.langue", "grammar foo;\nBar = baz;")
-    .arguments(&["parse", "foo.langue"])
-    .expected_status(1)
-    .expected_stderr(indoc! {"
-      error: undefined rule or token `baz`
-         ╭─[ foo.langue:2:7 ]
-         │
-       2 │ Bar = baz;
-         │       ─┬─\x20\x20
-         │        ╰─── undefined rule or token `baz`
-      ───╯
-      error: invalid grammar `foo.langue`
-    "})
-    .run();
-}
-
-#[test]
-fn parse_stdin() {
-  Test::new()
-    .file(
-      "foo.langue",
-      "grammar foo;\ntoken bar = /[a-z]+/;\nBaz = bar;",
-    )
-    .arguments(&["parse", "foo.langue"])
-    .stdin("qux")
-    .expected_stdout(indoc! {r#"
-      ROOT@0..3
-        Baz@0..3
-          bar@0..3 "qux"
-    "#})
-    .run();
-}
-
-#[test]
-fn serve_invalid_grammar() {
-  Test::new()
-    .file("foo.langue", "grammar foo;\nBar = baz;")
-    .arguments(&["serve", "foo.langue"])
-    .expected_status(1)
-    .expected_stderr(indoc! {"
-      error: undefined rule or token `baz`
-         ╭─[ foo.langue:2:7 ]
-         │
-       2 │ Bar = baz;
-         │       ─┬─\x20\x20
-         │        ╰─── undefined rule or token `baz`
-      ───╯
-      error: invalid grammar `foo.langue`
-    "})
     .run();
 }

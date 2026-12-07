@@ -153,24 +153,6 @@ mod tests {
   }
 
   #[test]
-  fn exports() {
-    let language = GRAMMAR
-      .replace("hoisted", "hoisted @export")
-      .parse::<Language>()
-      .unwrap();
-
-    let parse = language.parse("fn a { fn b {} } let c;");
-
-    assert_eq!(
-      Index::new(&language, &parse)
-        .exports(&language)
-        .map(|definition| definition.name.as_str())
-        .collect::<Vec<&str>>(),
-      ["a"],
-    );
-  }
-
-  #[test]
   fn examples() {
     #[track_caller]
     fn case(grammar: &str, text: &str) {
@@ -203,6 +185,24 @@ mod tests {
     case(
       include_str!("../examples/lua.langue"),
       include_str!("../examples/lua.lua"),
+    );
+  }
+
+  #[test]
+  fn exports() {
+    let language = GRAMMAR
+      .replace("hoisted", "hoisted @export")
+      .parse::<Language>()
+      .unwrap();
+
+    let parse = language.parse("fn a { fn b {} } let c;");
+
+    assert_eq!(
+      Index::new(&language, &parse)
+        .exports(&language)
+        .map(|definition| definition.name.as_str())
+        .collect::<Vec<&str>>(),
+      ["a"],
     );
   }
 
