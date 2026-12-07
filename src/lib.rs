@@ -6,6 +6,7 @@ use {
   context::Context,
   expr::Expr,
   expression::Expression,
+  fixity::Fixity,
   grammar::Grammar,
   interpreter::Interpreter,
   lexer::Lexer,
@@ -52,6 +53,7 @@ mod context;
 mod diagnostic;
 mod expr;
 mod expression;
+mod fixity;
 mod grammar;
 mod interpreter;
 mod label;

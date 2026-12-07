@@ -236,18 +236,57 @@ impl<'a> Interpreter<'a> {
 
     let checkpoint = self.builder.checkpoint();
 
-    self.alternative(production);
+    let prefix = production
+      .operators
+      .iter()
+      .filter(|operator| operator.fixity == Fixity::Prefix)
+      .collect::<Vec<&Operator>>();
+
+    let options = production
+      .branches
+      .iter()
+      .map(|(_, branch)| &branch.prefixes)
+      .chain(prefix.iter().map(|operator| &operator.branch.prefixes))
+      .collect::<Vec<&Prefixes>>();
+
+    match self.choose(&options) {
+      Some(index) if index < production.branches.len() => {
+        let (kind, branch) = &production.branches[index];
+        self.builder.start_node((*kind).into());
+        self.expression(&branch.expression);
+        self.builder.finish_node();
+      }
+      Some(index) => {
+        let operator = prefix[index - production.branches.len()];
+        self.builder.start_node(operator.kind.into());
+        self.expression(&operator.branch.expression);
+        self.pratt(production, u64::from(operator.precedence));
+        self.builder.finish_node();
+      }
+      None => {
+        self.builder.start_node(production.kind.into());
+        let expected = self.expected(options.into_iter());
+        self.recover(&expected);
+        self.builder.finish_node();
+      }
+    }
 
     while let Some(operator) = production.operators.iter().find(|operator| {
-      u64::from(operator.precedence) >= min
+      operator.fixity != Fixity::Prefix
+        && u64::from(operator.precedence) >= min
         && operator.branch.prefixes.begins(self.nth(0))
     }) {
       self.builder.start_node_at(checkpoint, operator.kind.into());
       self.expression(&operator.branch.expression);
-      self.pratt(
-        production,
-        u64::from(operator.precedence) + u64::from(operator.left),
-      );
+
+      match operator.fixity {
+        Fixity::Left => {
+          self.pratt(production, u64::from(operator.precedence) + 1);
+        }
+        Fixity::Right => self.pratt(production, u64::from(operator.precedence)),
+        Fixity::Postfix | Fixity::Prefix => {}
+      }
+
       self.builder.finish_node();
     }
   }

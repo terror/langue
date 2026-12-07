@@ -70,26 +70,9 @@ impl Language {
         }
       }
       Expression::Sequence(expressions) => {
-        let mut continuations = Vec::new();
-
-        let mut continuation = continuation.clone();
-
-        for expression in expressions.iter().rev() {
-          let next =
-            Lookahead::concat(&lookahead.first(expression), &continuation);
-          continuations.push(continuation);
-          continuation = next;
-        }
-
-        Expr::Sequence(
-          expressions
-            .iter()
-            .zip(continuations.iter().rev())
-            .map(|(expression, continuation)| {
-              self.compile(expression, continuation, lookahead, rules)
-            })
-            .collect(),
-        )
+        self
+          .sequence(expressions, continuation, lookahead, rules)
+          .expression
       }
     }
   }
@@ -161,6 +144,37 @@ impl Language {
         })
         .collect(),
     )
+  }
+
+  fn sequence(
+    &self,
+    expressions: &[Expression],
+    continuation: &Sequences,
+    lookahead: &Lookahead,
+    rules: &HashMap<&str, usize>,
+  ) -> Branch {
+    let mut continuations = Vec::new();
+
+    let mut continuation = continuation.clone();
+
+    for expression in expressions.iter().rev() {
+      let next = Lookahead::concat(&lookahead.first(expression), &continuation);
+      continuations.push(continuation);
+      continuation = next;
+    }
+
+    Branch {
+      expression: Expr::Sequence(
+        expressions
+          .iter()
+          .zip(continuations.iter().rev())
+          .map(|(expression, continuation)| {
+            self.compile(expression, continuation, lookahead, rules)
+          })
+          .collect(),
+      ),
+      prefixes: self.prefixes(&continuation),
+    }
   }
 
   #[must_use]
@@ -358,25 +372,41 @@ impl FromStr for Language {
                 return None;
               };
 
-              let [_, operator, rhs] = elements.as_slice() else {
-                return None;
-              };
-
-              let [precedence, associativity] =
+              let [precedence, fixity] =
                 alternative.annotations.first()?.arguments.as_slice()
               else {
                 return None;
               };
 
+              let fixity = match fixity.first()?.keyword()? {
+                "left" => Fixity::Left,
+                "postfix" => Fixity::Postfix,
+                "prefix" => Fixity::Prefix,
+                "right" => Fixity::Right,
+                _ => return None,
+              };
+
+              let (operator, continuation) = match fixity {
+                Fixity::Left | Fixity::Right => (
+                  elements.get(1..elements.len().checked_sub(1)?)?,
+                  lookahead.first(elements.last()?),
+                ),
+                Fixity::Postfix => (elements.get(1..)?, continuation.clone()),
+                Fixity::Prefix => (
+                  elements.get(..elements.len().checked_sub(1)?)?,
+                  lookahead.first(elements.last()?),
+                ),
+              };
+
               Some(Operator {
-                branch: language.branch(
+                branch: language.sequence(
                   operator,
-                  &lookahead.first(rhs),
+                  &continuation,
                   &lookahead,
                   &rules,
                 ),
+                fixity,
                 kind: label(alternative),
-                left: associativity.first()?.keyword() == Some("left"),
                 precedence: precedence
                   .first()?
                   .text
@@ -548,6 +578,8 @@ mod tests {
           | Qux: Baz '+' Baz @prec(1, left)
           | Quux: Baz '*' Baz @prec(2, left)
           | Corge: Baz '^' Baz @prec(3, right)
+          | Garply: '-' Baz @prec(4, prefix)
+          | Waldo: Baz '!' @prec(5, postfix)
           | Grault: bar;
       "
       .parse::<Language>()
@@ -604,6 +636,34 @@ mod tests {
               '^'@3..4 "^"
               Grault@4..5
                 bar@4..5 "c"
+      "#},
+    );
+
+    case(
+      "-a*b",
+      indoc! {r#"
+        ROOT@0..4
+          Quux@0..4
+            Garply@0..2
+              '-'@0..1 "-"
+              Grault@1..2
+                bar@1..2 "a"
+            '*'@2..3 "*"
+            Grault@3..4
+              bar@3..4 "b"
+      "#},
+    );
+
+    case(
+      "-a!",
+      indoc! {r#"
+        ROOT@0..3
+          Garply@0..3
+            '-'@0..1 "-"
+            Waldo@1..3
+              Grault@1..2
+                bar@1..2 "a"
+              '!'@2..3 "!"
       "#},
     );
   }

@@ -26,37 +26,62 @@ impl InvalidPrecedenceLint {
             ));
           }
 
-          let arguments = match annotation.arguments.as_slice() {
-            [precedence, associativity] => matches!(
-              (precedence.as_slice(), associativity.as_slice()),
-              ([precedence], [associativity])
-                if precedence.kind == TokenKind::Number
-                  && matches!(associativity.keyword(), Some("left" | "right"))
-            ),
-            _ => false,
+          let fixity = match annotation.arguments.as_slice() {
+            [precedence, fixity] => {
+              match (precedence.as_slice(), fixity.as_slice()) {
+                ([precedence], [fixity])
+                  if precedence.kind == TokenKind::Number =>
+                {
+                  fixity.keyword().filter(|fixity| {
+                    matches!(*fixity, "left" | "postfix" | "prefix" | "right")
+                  })
+                }
+                _ => None,
+              }
+            }
+            _ => None,
           };
 
-          if !arguments {
+          let Some(fixity) = fixity else {
             diagnostics.push(Diagnostic::new(
-              "`@prec` arguments must be a precedence and `left` or `right`",
+              "`@prec` arguments must be a precedence and `left`, `right`, `prefix` or `postfix`",
               annotation.name.range(),
             ));
-          }
-
-          let infix = match &alternative.expression {
-            Expression::Sequence(elements) => matches!(
-              elements.as_slice(),
-              [lhs, _, rhs] if recursive(lhs) && recursive(rhs)
-            ),
-            _ => false,
+            continue;
           };
 
-          if !infix {
-            diagnostics.push(Diagnostic::new(
-              format!(
-                "`@prec` alternative must have the form `{0} operator {0}`",
-                rule.name.text
+          let elements = match &alternative.expression {
+            Expression::Sequence(elements) => elements.as_slice(),
+            expression => std::slice::from_ref(expression),
+          };
+
+          let (valid, form) = match fixity {
+            "postfix" => (
+              matches!(
+                elements,
+                [first, .., last] if recursive(first) && !recursive(last)
               ),
+              format!("{} operator", rule.name.text),
+            ),
+            "prefix" => (
+              matches!(
+                elements,
+                [first, .., last] if !recursive(first) && recursive(last)
+              ),
+              format!("operator {}", rule.name.text),
+            ),
+            _ => (
+              matches!(
+                elements,
+                [first, _, .., last] if recursive(first) && recursive(last)
+              ),
+              format!("{0} operator {0}", rule.name.text),
+            ),
+          };
+
+          if !valid {
+            diagnostics.push(Diagnostic::new(
+              format!("`{fixity}` operator must have the form `{form}`"),
               annotation.name.range(),
             ));
           }
@@ -78,22 +103,35 @@ mod tests {
       "grammar foo; Bar = Baz: Bar '+' Bar @prec(left) | 'qux';",
     )
     .error(
-      "`@prec` arguments must be a precedence and `left` or `right`",
+      "`@prec` arguments must be a precedence and `left`, `right`, `prefix` or `postfix`",
       37..41,
     )
     .run();
   }
 
   #[test]
-  fn not_infix() {
-    AnalyzerTest::new(
-      "grammar foo; Bar = Baz: '+' Bar @prec(1, left) | 'qux';",
-    )
-    .error(
-      "`@prec` alternative must have the form `Bar operator Bar`",
-      33..37,
-    )
-    .run();
+  fn invalid_form() {
+    #[track_caller]
+    fn case(alternative: &str, message: &str) {
+      let text = format!("grammar foo; Bar = {alternative} | 'qux';");
+      let start = text.find("prec").unwrap();
+      AnalyzerTest::new(&text)
+        .error(message, start..start + 4)
+        .run();
+    }
+
+    case(
+      "Baz: '+' Bar @prec(1, left)",
+      "`left` operator must have the form `Bar operator Bar`",
+    );
+    case(
+      "Baz: Bar '!' @prec(1, prefix)",
+      "`prefix` operator must have the form `operator Bar`",
+    );
+    case(
+      "Baz: '-' Bar @prec(1, postfix)",
+      "`postfix` operator must have the form `Bar operator`",
+    );
   }
 
   #[test]
@@ -106,7 +144,7 @@ mod tests {
   #[test]
   fn valid() {
     AnalyzerTest::new(
-      "grammar foo; Bar = Baz: Bar '+' Bar @prec(1, left) | Qux: 'quux';",
+      "grammar foo; Bar = Baz: Bar '+' Bar @prec(1, left) | Qux: '-' Bar @prec(2, prefix) | Quux: Bar '!' @prec(3, postfix) | Corge: 'grault';",
     )
     .run();
   }
