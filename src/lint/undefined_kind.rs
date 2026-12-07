@@ -19,8 +19,13 @@ impl UndefinedKindLint {
     grammar
       .annotations()
       .into_iter()
-      .filter(|annotation| matches!(annotation.name.text, "def" | "ref"))
-      .filter_map(|annotation| annotation.arguments.first())
+      .filter(|(_, annotation)| {
+        matches!(
+          annotation.kind(),
+          Some(AnnotationKind::Def | AnnotationKind::Ref)
+        )
+      })
+      .filter_map(|(_, annotation)| annotation.arguments.first())
       .flatten()
       .filter(|kind| !kinds.contains(kind.text))
       .map(|kind| {

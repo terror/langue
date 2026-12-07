@@ -8,26 +8,41 @@ pub(crate) struct Grammar<'src> {
 }
 
 impl<'src> Grammar<'src> {
-  pub(crate) fn annotations(&self) -> Vec<&Annotation<'src>> {
+  pub(crate) fn annotations(&self) -> Vec<(Target, &Annotation<'src>)> {
     let mut annotations = Vec::new();
 
     for token in &self.tokens {
-      annotations.extend(&token.annotations);
+      annotations.extend(
+        token
+          .annotations
+          .iter()
+          .map(|annotation| (Target::Token, annotation)),
+      );
     }
 
     for rule in &self.rules {
-      annotations.extend(&rule.annotations);
+      annotations.extend(
+        rule
+          .annotations
+          .iter()
+          .map(|annotation| (Target::Rule, annotation)),
+      );
 
       for alternative in &rule.alternatives {
-        annotations.extend(&alternative.annotations);
+        annotations.extend(
+          alternative
+            .annotations
+            .iter()
+            .map(|annotation| (Target::Alternative, annotation)),
+        );
 
         alternative.expression.walk(&mut |expression| {
           if let Expression::Annotated {
-            annotations: expression_annotations,
-            ..
+            annotations: item, ..
           } = expression
           {
-            annotations.extend(expression_annotations);
+            annotations
+              .extend(item.iter().map(|annotation| (Target::Item, annotation)));
           }
         });
       }
@@ -41,7 +56,7 @@ impl<'src> Grammar<'src> {
       .rules
       .iter()
       .flat_map(|rule| &rule.annotations)
-      .filter(|annotation| annotation.name.text == "entry")
+      .filter(|annotation| annotation.kind() == Some(AnnotationKind::Entry))
   }
 
   pub(crate) fn entry(&self) -> Option<&Rule<'src>> {
@@ -52,7 +67,7 @@ impl<'src> Grammar<'src> {
         rule
           .annotations
           .iter()
-          .any(|annotation| annotation.name.text == "entry")
+          .any(|annotation| annotation.kind() == Some(AnnotationKind::Entry))
       })
       .or_else(|| self.rules.first())
   }

@@ -176,7 +176,7 @@ impl<'src> Parser<'src> {
       .annotations()?
       .into_iter()
       .partition::<Vec<Annotation>, _>(|annotation| {
-        annotation.name.text == "prec"
+        annotation.kind() == Some(AnnotationKind::Prec)
       });
 
     self.alternative_annotations.extend(alternative_annotations);

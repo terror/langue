@@ -14,7 +14,7 @@ impl OuterWithoutScopeLint {
       if rule
         .annotations
         .iter()
-        .any(|annotation| annotation.name.text == "scope")
+        .any(|annotation| annotation.kind() == Some(AnnotationKind::Scope))
       {
         continue;
       }
@@ -26,7 +26,7 @@ impl OuterWithoutScopeLint {
           };
 
           for annotation in annotations {
-            if annotation.name.text != "def" {
+            if annotation.kind() != Some(AnnotationKind::Def) {
               continue;
             }
 
