@@ -67,6 +67,27 @@ impl Index {
     })
   }
 
+  pub(crate) fn kinds(
+    &self,
+    external: impl Fn(&Reference) -> Option<usize>,
+  ) -> HashMap<usize, (usize, bool)> {
+    let definitions = self
+      .definitions
+      .iter()
+      .map(|definition| (definition.range.start, (definition.kind, true)));
+
+    let references = self.references.iter().filter_map(|reference| {
+      let kind = match reference.resolved {
+        Some(definition) => self.definitions[definition].kind,
+        None => reference.builtin.or_else(|| external(reference))?,
+      };
+
+      Some((reference.range.start, (kind, false)))
+    });
+
+    definitions.chain(references).collect()
+  }
+
   pub(crate) fn new(language: &Language, parse: &Parse) -> Self {
     Indexer::index(language, parse)
   }

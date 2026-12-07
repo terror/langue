@@ -56,23 +56,7 @@ impl Language {
   }
 
   fn highlights(&self, parse: &Parse, index: &Index) -> Vec<Highlight> {
-    let definitions = index
-      .definitions
-      .iter()
-      .map(|definition| (definition.range.start, definition.kind));
-
-    let references = index.references.iter().filter_map(|reference| {
-      let kind = match reference.resolved {
-        Some(definition) => index.definitions[definition].kind,
-        None => reference.builtin?,
-      };
-
-      Some((reference.range.start, kind))
-    });
-
-    let kinds = definitions
-      .chain(references)
-      .collect::<HashMap<usize, usize>>();
+    let kinds = index.kinds(|_| None);
 
     let mut highlights = Vec::new();
 
@@ -84,7 +68,7 @@ impl Language {
       let range = Range::<usize>::from(token.text_range());
 
       let name = match kinds.get(&range.start) {
-        Some(kind) => Some(self.kinds[*kind].name.as_str()),
+        Some((kind, _)) => Some(self.kinds[*kind].name.as_str()),
         None => self.highlights.name(token.kind()),
       };
 
