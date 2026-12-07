@@ -1,0 +1,324 @@
+use super::*;
+
+pub struct Server {
+  client: Client,
+  documents: RwLock<HashMap<lsp_types::Url, Document>>,
+  language: Language,
+}
+
+impl Server {
+  fn capabilities() -> lsp_types::ServerCapabilities {
+    lsp_types::ServerCapabilities {
+      text_document_sync: Some(lsp_types::TextDocumentSyncCapability::Kind(
+        lsp_types::TextDocumentSyncKind::FULL,
+      )),
+      ..lsp_types::ServerCapabilities::default()
+    }
+  }
+
+  fn new(client: Client, language: Language) -> Self {
+    Self {
+      client,
+      documents: RwLock::new(HashMap::new()),
+      language,
+    }
+  }
+
+  pub async fn run(language: Language) {
+    let (service, socket) =
+      LspService::new(|client| Self::new(client, language));
+
+    tower_lsp::Server::new(tokio::io::stdin(), tokio::io::stdout(), socket)
+      .serve(service)
+      .await;
+  }
+
+  async fn update(&self, uri: lsp_types::Url, text: String, version: i32) {
+    let document = Document::new(&self.language, text);
+
+    let diagnostics = document.diagnostics();
+
+    self
+      .documents
+      .write()
+      .unwrap()
+      .insert(uri.clone(), document);
+
+    self
+      .client
+      .publish_diagnostics(uri, diagnostics, Some(version))
+      .await;
+  }
+}
+
+#[tower_lsp::async_trait]
+impl LanguageServer for Server {
+  async fn did_change(&self, params: lsp_types::DidChangeTextDocumentParams) {
+    if let Some(change) = params.content_changes.into_iter().last() {
+      self
+        .update(
+          params.text_document.uri,
+          change.text,
+          params.text_document.version,
+        )
+        .await;
+    }
+  }
+
+  async fn did_close(&self, params: lsp_types::DidCloseTextDocumentParams) {
+    let uri = params.text_document.uri;
+
+    self.documents.write().unwrap().remove(&uri);
+
+    self.client.publish_diagnostics(uri, Vec::new(), None).await;
+  }
+
+  async fn did_open(&self, params: lsp_types::DidOpenTextDocumentParams) {
+    let document = params.text_document;
+    self
+      .update(document.uri, document.text, document.version)
+      .await;
+  }
+
+  async fn initialize(
+    &self,
+    _params: lsp_types::InitializeParams,
+  ) -> jsonrpc::Result<lsp_types::InitializeResult> {
+    Ok(lsp_types::InitializeResult {
+      capabilities: Self::capabilities(),
+      server_info: Some(lsp_types::ServerInfo {
+        name: env!("CARGO_PKG_NAME").into(),
+        version: Some(env!("CARGO_PKG_VERSION").into()),
+      }),
+    })
+  }
+
+  async fn shutdown(&self) -> jsonrpc::Result<()> {
+    Ok(())
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use {
+    super::*,
+    futures_util::{SinkExt, StreamExt},
+    lsp_types::{notification, request},
+    pretty_assertions::assert_eq,
+    serde_json::Value,
+    tower_lsp::ClientSocket,
+    tower_test::mock::Spawn,
+  };
+
+  struct Message {
+    expected: Option<jsonrpc::Response>,
+    notifications: Vec<jsonrpc::Request>,
+    request: jsonrpc::Request,
+  }
+
+  struct Test {
+    messages: Vec<Message>,
+    service: Spawn<LspService<Server>>,
+    socket: ClientSocket,
+  }
+
+  impl Test {
+    fn change(self, version: i32, text: &str) -> Self {
+      self.notification::<notification::DidChangeTextDocument>(
+        lsp_types::DidChangeTextDocumentParams {
+          content_changes: vec![lsp_types::TextDocumentContentChangeEvent {
+            range: None,
+            range_length: None,
+            text: text.into(),
+          }],
+          text_document: lsp_types::VersionedTextDocumentIdentifier::new(
+            Self::uri(),
+            version,
+          ),
+        },
+      )
+    }
+
+    fn close(self) -> Self {
+      self.notification::<notification::DidCloseTextDocument>(
+        lsp_types::DidCloseTextDocumentParams {
+          text_document: lsp_types::TextDocumentIdentifier::new(Self::uri()),
+        },
+      )
+    }
+
+    fn diagnostics(
+      mut self,
+      version: Option<i32>,
+      diagnostics: Vec<lsp_types::Diagnostic>,
+    ) -> Self {
+      self.messages.last_mut().unwrap().notifications.push(
+        Self::message::<notification::PublishDiagnostics>(
+          lsp_types::PublishDiagnosticsParams {
+            diagnostics,
+            uri: Self::uri(),
+            version,
+          },
+        )
+        .finish(),
+      );
+
+      self
+    }
+
+    fn initialize(self) -> Self {
+      self.request::<request::Initialize>(
+        lsp_types::InitializeParams::default(),
+        lsp_types::InitializeResult {
+          capabilities: Server::capabilities(),
+          server_info: Some(lsp_types::ServerInfo {
+            name: env!("CARGO_PKG_NAME").into(),
+            version: Some(env!("CARGO_PKG_VERSION").into()),
+          }),
+        },
+      )
+    }
+
+    fn message<N: notification::Notification>(
+      params: N::Params,
+    ) -> jsonrpc::RequestBuilder {
+      jsonrpc::Request::build(N::METHOD)
+        .params(serde_json::to_value(params).unwrap())
+    }
+
+    fn new(grammar: &str) -> Self {
+      let language = grammar.parse::<Language>().unwrap();
+
+      let (service, socket) =
+        LspService::new(|client| Server::new(client, language));
+
+      Self {
+        messages: Vec::new(),
+        service: Spawn::new(service),
+        socket,
+      }
+    }
+
+    fn notification<N: notification::Notification>(
+      mut self,
+      params: N::Params,
+    ) -> Self {
+      self.messages.push(Message {
+        expected: None,
+        notifications: Vec::new(),
+        request: Self::message::<N>(params).finish(),
+      });
+
+      self
+    }
+
+    fn open(self, text: &str) -> Self {
+      self.notification::<notification::DidOpenTextDocument>(
+        lsp_types::DidOpenTextDocumentParams {
+          text_document: lsp_types::TextDocumentItem::new(
+            Self::uri(),
+            "foo".into(),
+            1,
+            text.into(),
+          ),
+        },
+      )
+    }
+
+    fn request<R: request::Request>(
+      mut self,
+      params: R::Params,
+      expected: R::Result,
+    ) -> Self {
+      let id = i64::try_from(self.messages.len()).unwrap();
+
+      self.messages.push(Message {
+        expected: Some(jsonrpc::Response::from_ok(
+          id.into(),
+          serde_json::to_value(expected).unwrap(),
+        )),
+        notifications: Vec::new(),
+        request: jsonrpc::Request::build(R::METHOD)
+          .params(serde_json::to_value(params).unwrap())
+          .id(id)
+          .finish(),
+      });
+
+      self
+    }
+
+    async fn run(mut self) {
+      for Message {
+        expected,
+        notifications,
+        request,
+      } in self.messages
+      {
+        let response = self.service.call(request);
+
+        tokio::pin!(response);
+
+        let mut actual = Vec::new();
+
+        let response = loop {
+          tokio::select! {
+            biased;
+            Some(notification) = self.socket.next() => {
+              if let Some(id) = notification.id() {
+                self
+                  .socket
+                  .send(jsonrpc::Response::from_ok(id.clone(), Value::Null))
+                  .await
+                  .unwrap();
+              }
+
+              actual.push(notification);
+            }
+            response = &mut response => break response.unwrap(),
+          }
+        };
+
+        loop {
+          tokio::select! {
+            biased;
+            Some(notification) = self.socket.next() => actual.push(notification),
+            () = async {} => break,
+          }
+        }
+
+        assert_eq!(response, expected);
+        assert_eq!(actual, notifications);
+      }
+    }
+
+    fn uri() -> lsp_types::Url {
+      "file:///foo".parse().unwrap()
+    }
+  }
+
+  #[tokio::test]
+  async fn diagnostics() {
+    Test::new("grammar foo; token bar = /[a-z]+/; Baz = bar;")
+      .initialize()
+      .open("a;")
+      .diagnostics(
+        Some(1),
+        vec![lsp_types::Diagnostic {
+          message: "expected end of file, found `;`".into(),
+          range: lsp_types::Range::new(
+            lsp_types::Position::new(0, 1),
+            lsp_types::Position::new(0, 2),
+          ),
+          severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+          source: Some("langue".into()),
+          ..lsp_types::Diagnostic::default()
+        }],
+      )
+      .change(2, "a")
+      .diagnostics(Some(2), Vec::new())
+      .close()
+      .diagnostics(None, Vec::new())
+      .run()
+      .await;
+  }
+}

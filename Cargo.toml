@@ -46,6 +46,8 @@ regex-syntax = "0.8.12"
 rowan = "0.17.0"
 snafu = "0.9.2"
 strum = { version = "0.28.0", features = ["derive"] }
+tokio = { version = "1.54.1", features = ["io-std", "macros", "rt-multi-thread"] }
+tower-lsp = "0.20.0"
 
 [features]
 default = ["cli"]
@@ -53,6 +55,9 @@ cli = ["dep:ariadne", "dep:clap"]
 
 [dev-dependencies]
 executable-path = "1.0.1"
+futures-util = "0.3.34"
 indoc = "2.0.8"
 pretty_assertions = "1.4.1"
+serde_json = "1.0.157"
 tempfile = "3.27.0"
+tower-test = "0.4.0"

@@ -2,7 +2,7 @@ use {
   arguments::Arguments,
   ariadne::{Color, Config, IndexType, Label, Report, ReportKind, Source},
   clap::{Parser, builder::styling},
-  langue::{Diagnostic, Language, Severity},
+  langue::{Diagnostic, Language, Server, Severity},
   snafu::{ErrorCompat, IntoError, ResultExt, Snafu, ensure},
   std::{
     backtrace::{Backtrace, BacktraceStatus},
