@@ -1,14 +1,21 @@
+export const tabs = ['tree', 'rust', 'tree-sitter', 'lark'] as const;
+
+export type Tab = (typeof tabs)[number];
+
 export type State = {
   grammar: string;
   input: string;
-  tab: string;
+  tab: Tab;
 };
 
 type Encoded = {
   g: string;
   i: string;
-  tab: string;
+  tab: Tab;
 };
+
+const isTab = (value: unknown): value is Tab =>
+  tabs.some((tab) => tab === value);
 
 const base64url = (bytes: Uint8Array) => {
   let binary = '';
@@ -49,11 +56,7 @@ export const deserialize = (json: string): State | undefined => {
   try {
     const { g, i, tab } = JSON.parse(json) as Partial<Encoded>;
 
-    if (
-      typeof g !== 'string' ||
-      typeof i !== 'string' ||
-      typeof tab !== 'string'
-    ) {
+    if (typeof g !== 'string' || typeof i !== 'string' || !isTab(tab)) {
       return undefined;
     }
 
