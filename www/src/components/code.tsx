@@ -1,5 +1,4 @@
-import { langue } from '@/lib/examples';
-import { Session, ready } from '@/lib/langue';
+import { highlighter } from '@/lib/langue';
 import { spans } from '@/lib/spans';
 import type { Highlight } from '@/lib/types';
 import { useEffect, useState } from 'react';
@@ -10,10 +9,7 @@ export const Code = ({ text }: { text: string }) => {
   useEffect(() => {
     let live = true;
 
-    ready.then(() => {
-      const session = new Session();
-      session.compile(langue);
-
+    highlighter.then((session) => {
       if (live) {
         setHighlights(session.analyze(text)?.highlights ?? []);
       }

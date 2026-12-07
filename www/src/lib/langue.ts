@@ -1,3 +1,4 @@
+import { langue } from './examples';
 import init, { Playground } from './langue-wasm/langue_wasm.js';
 import type { Analysis, Diagnostic, Generated } from './types';
 
@@ -22,6 +23,12 @@ export class Session {
     return this.#playground.format(text);
   }
 }
+
+export const highlighter = ready.then(() => {
+  const session = new Session();
+  session.compile(langue);
+  return session;
+});
 
 export const hasErrors = (diagnostics: Diagnostic[]) =>
   diagnostics.some((diagnostic) => diagnostic.severity === 'error');

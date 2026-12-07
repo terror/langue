@@ -4,8 +4,8 @@ import { ExamplesMenu } from '@/components/examples-menu';
 import { Logo } from '@/components/logo';
 import { Pane, PaneAction } from '@/components/pane';
 import { TreeView } from '@/components/tree-view';
-import { type Example, examples, langue } from '@/lib/examples';
-import { Session, hasErrors, ready } from '@/lib/langue';
+import { type Example, examples } from '@/lib/examples';
+import { Session, hasErrors, highlighter, ready } from '@/lib/langue';
 import {
   type State,
   type Tab,
@@ -79,11 +79,7 @@ const ShareButton = ({ state }: { state: State }) => {
 export const PlaygroundPage = () => {
   const start = use(initial);
 
-  const [meta] = useState(() => {
-    const session = new Session();
-    session.compile(langue);
-    return session;
-  });
+  const meta = use(highlighter);
 
   const [session] = useState(() => new Session());
 
