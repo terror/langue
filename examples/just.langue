@@ -15,18 +15,18 @@ trivia comment = /#[^\n]*/ @highlight(comment);
 Justfile =
   (Alias | Assignment | Attribute | Import | Module | Recipe | Setting | newline)*;
 
-Alias = 'alias' name:name @def(recipe) ':=' target:name @ref(recipe) newline;
-Assignment = 'export'? name:name @def(variable) ':=' value:Expression newline;
-Attribute = '[' names:name (',' name)* ']' newline;
-Import = 'import' '?'? path:string newline;
-Module = 'mod' '?'? name:name path:string? newline;
+Alias = 'alias' name:name @def(recipe) ':=' target:name @ref(recipe) (newline | eof);
+Assignment = 'export'? name:name @def(variable) ':=' value:Expression (newline | eof);
+Attribute = '[' names:name (',' name)* ']' (newline | eof);
+Import = 'import' '?'? path:string (newline | eof);
+Module = 'mod' '?'? name:name path:string? (newline | eof);
 Setting =
-  'set' name:name (':=' value:(Expression | '[' Arguments? ']'))? newline;
+  'set' name:name (':=' value:(Expression | '[' Arguments? ']'))? (newline | eof);
 
 Recipe @scope =
   '@'? name:name @def(recipe, outer) parameters:Parameter* ':'
   dependencies:Dependency* ('&&' Dependency*)?
-  body:line* newline;
+  body:line* (newline | eof);
 
 Parameter =
   ('+' | '*')? '$'? name:name @def(parameter) ('=' default:Expression)?;

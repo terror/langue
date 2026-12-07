@@ -92,6 +92,38 @@ mod tests {
   use {super::*, indoc::indoc, pretty_assertions::assert_eq};
 
   #[test]
+  fn eof() {
+    #[track_caller]
+    fn case(text: &str, expected: &str) {
+      let language =
+        "grammar foo; token bar = /[a-z]+/; Baz = bar (';' | eof);"
+          .parse::<Language>()
+          .unwrap();
+
+      assert_eq!(language.tree(&language.parse(text)).to_string(), expected);
+    }
+
+    case(
+      "a",
+      indoc! {r#"
+        ROOT@0..1
+          Baz@0..1
+            bar@0..1 "a"
+      "#},
+    );
+
+    case(
+      "a;",
+      indoc! {r#"
+        ROOT@0..2
+          Baz@0..2
+            bar@0..1 "a"
+            ';'@1..2 ";"
+      "#},
+    );
+  }
+
+  #[test]
   fn invalid() {
     assert_eq!(
       "grammar foo; Bar = baz;".parse::<Language>().unwrap_err(),

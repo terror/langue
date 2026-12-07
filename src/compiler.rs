@@ -226,6 +226,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
       | Expression::Field {
         expression: inner, ..
       } => self.term(inner, continuation),
+      Expression::Atom(token) if token.text == EOF => Term::Eof,
       Expression::Atom(token) => match self.rules.get(token.text) {
         Some(&index) => Term::Rule(index),
         None => Term::Token(self.kinds[token.text]),

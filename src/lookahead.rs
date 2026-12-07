@@ -4,6 +4,8 @@ pub(crate) type Sequences<'src> = BTreeSet<Vec<&'src str>>;
 
 pub(crate) const END: &str = "end of file";
 
+pub(crate) const EOF: &str = "eof";
+
 pub(crate) struct Lookahead<'src> {
   first: HashMap<&'src str, Sequences<'src>>,
   follow: HashMap<&'src str, BTreeSet<&'src str>>,
@@ -17,7 +19,7 @@ impl<'src> Lookahead<'src> {
     let mut sequences = BTreeSet::new();
 
     for prefix in prefixes {
-      if prefix.len() >= 2 {
+      if prefix.len() >= 2 || prefix.last() == Some(&END) {
         sequences.insert(prefix.clone());
         continue;
       }
@@ -45,6 +47,9 @@ impl<'src> Lookahead<'src> {
     match expression {
       Expression::Annotated { expression, .. }
       | Expression::Field { expression, .. } => self.first(expression),
+      Expression::Atom(token) if token.text == EOF => {
+        BTreeSet::from([vec![END]])
+      }
       Expression::Atom(token) => match self.first.get(token.text) {
         Some(first) if token.kind == TokenKind::Ident => first.clone(),
         _ => BTreeSet::from([vec![token.text]]),
