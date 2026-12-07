@@ -7,13 +7,30 @@ pub struct Server {
 }
 
 impl Server {
-  fn capabilities() -> lsp_types::ServerCapabilities {
+  fn capabilities(language: &Language) -> lsp_types::ServerCapabilities {
     lsp_types::ServerCapabilities {
       folding_range_provider: Some(
         lsp_types::FoldingRangeProviderCapability::Simple(true),
       ),
       selection_range_provider: Some(
         lsp_types::SelectionRangeProviderCapability::Simple(true),
+      ),
+      semantic_tokens_provider: Some(
+        lsp_types::SemanticTokensServerCapabilities::SemanticTokensOptions(
+          lsp_types::SemanticTokensOptions {
+            full: Some(lsp_types::SemanticTokensFullOptions::Bool(true)),
+            legend: lsp_types::SemanticTokensLegend {
+              token_modifiers: Vec::new(),
+              token_types: language
+                .legend()
+                .iter()
+                .cloned()
+                .map(lsp_types::SemanticTokenType::from)
+                .collect(),
+            },
+            ..lsp_types::SemanticTokensOptions::default()
+          },
+        ),
       ),
       text_document_sync: Some(lsp_types::TextDocumentSyncCapability::Kind(
         lsp_types::TextDocumentSyncKind::FULL,
@@ -105,7 +122,7 @@ impl LanguageServer for Server {
     _params: lsp_types::InitializeParams,
   ) -> jsonrpc::Result<lsp_types::InitializeResult> {
     Ok(lsp_types::InitializeResult {
-      capabilities: Self::capabilities(),
+      capabilities: Self::capabilities(&self.language),
       server_info: Some(lsp_types::ServerInfo {
         name: env!("CARGO_PKG_NAME").into(),
         version: Some(env!("CARGO_PKG_VERSION").into()),
@@ -129,6 +146,25 @@ impl LanguageServer for Server {
             .into_iter()
             .filter_map(|position| document.selection_range(position))
             .collect()
+        }),
+    )
+  }
+
+  async fn semantic_tokens_full(
+    &self,
+    params: lsp_types::SemanticTokensParams,
+  ) -> jsonrpc::Result<Option<lsp_types::SemanticTokensResult>> {
+    Ok(
+      self
+        .documents
+        .read()
+        .unwrap()
+        .get(&params.text_document.uri)
+        .map(|document| {
+          lsp_types::SemanticTokensResult::Tokens(lsp_types::SemanticTokens {
+            data: document.semantic_tokens(&self.language),
+            result_id: None,
+          })
         }),
     )
   }
@@ -157,6 +193,7 @@ mod tests {
   }
 
   struct Test {
+    capabilities: lsp_types::ServerCapabilities,
     messages: Vec<Message>,
     service: Spawn<LspService<Server>>,
     socket: ClientSocket,
@@ -207,10 +244,12 @@ mod tests {
     }
 
     fn initialize(self) -> Self {
+      let capabilities = self.capabilities.clone();
+
       self.request::<request::Initialize>(
         lsp_types::InitializeParams::default(),
         lsp_types::InitializeResult {
-          capabilities: Server::capabilities(),
+          capabilities,
           server_info: Some(lsp_types::ServerInfo {
             name: env!("CARGO_PKG_NAME").into(),
             version: Some(env!("CARGO_PKG_VERSION").into()),
@@ -229,10 +268,13 @@ mod tests {
     fn new(grammar: &str) -> Self {
       let language = grammar.parse::<Language>().unwrap();
 
+      let capabilities = Server::capabilities(&language);
+
       let (service, socket) =
         LspService::new(|client| Server::new(client, language));
 
       Self {
+        capabilities,
         messages: Vec::new(),
         service: Spawn::new(service),
         socket,
@@ -430,6 +472,52 @@ mod tests {
         })),
         range: range(5, 6),
       }]),
+    )
+    .run()
+    .await;
+  }
+
+  #[tokio::test]
+  async fn semantic_tokens() {
+    let token =
+      |delta_line, delta_start, length, token_type| lsp_types::SemanticToken {
+        delta_line,
+        delta_start,
+        length,
+        token_modifiers_bitset: 0,
+        token_type,
+      };
+
+    Test::new(
+      r"
+      grammar foo;
+      token bar = /[a-z]+/;
+      token baz = /[0-9]+/ @highlight(number);
+      trivia space = /\s+/;
+      trivia comment = /#[^\n]*/;
+      Qux = 'let' bar '=' baz;
+    ",
+    )
+    .initialize()
+    .open("let a =\n1 # b")
+    .diagnostics(Some(1), Vec::new())
+    .request::<request::SemanticTokensFullRequest>(
+      lsp_types::SemanticTokensParams {
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        text_document: lsp_types::TextDocumentIdentifier::new(Test::uri()),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Some(lsp_types::SemanticTokensResult::Tokens(
+        lsp_types::SemanticTokens {
+          data: vec![
+            token(0, 0, 3, 1),
+            token(0, 6, 1, 3),
+            token(1, 0, 1, 2),
+            token(0, 2, 3, 0),
+          ],
+          result_id: None,
+        },
+      )),
     )
     .run()
     .await;

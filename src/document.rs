@@ -120,6 +120,57 @@ impl Document {
       })
     })
   }
+
+  pub(crate) fn semantic_tokens(
+    &self,
+    language: &Language,
+  ) -> Vec<lsp_types::SemanticToken> {
+    let mut tokens = Vec::new();
+
+    let mut previous = lsp_types::Position::new(0, 0);
+
+    for token in self
+      .parse
+      .syntax()
+      .descendants_with_tokens()
+      .filter_map(NodeOrToken::into_token)
+    {
+      let Some(highlight) = language.highlight(token.kind()) else {
+        continue;
+      };
+
+      let mut start = usize::from(token.text_range().start());
+
+      for line in token.text().split_inclusive('\n') {
+        let text = line.trim_end_matches('\n');
+
+        let position = self.position(start);
+
+        start += line.len();
+
+        if text.is_empty() {
+          continue;
+        }
+
+        tokens.push(lsp_types::SemanticToken {
+          delta_line: position.line - previous.line,
+          delta_start: if position.line == previous.line {
+            position.character - previous.character
+          } else {
+            position.character
+          },
+          length: u32::try_from(text.encode_utf16().count())
+            .unwrap_or(u32::MAX),
+          token_modifiers_bitset: 0,
+          token_type: highlight,
+        });
+
+        previous = position;
+      }
+    }
+
+    tokens
+  }
 }
 
 #[cfg(test)]
