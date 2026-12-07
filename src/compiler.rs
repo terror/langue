@@ -80,7 +80,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
 
     let scopes = compiler.scopes();
 
-    let (highlights, legend) = compiler.highlights();
+    let highlights = compiler.highlights();
 
     Ok(Language {
       contextual,
@@ -94,7 +94,6 @@ impl<'a, 'src> Compiler<'a, 'src> {
           visibility: kind.visibility,
         })
         .collect(),
-      legend,
       names: compiler.names,
       patterns: compiler.patterns,
       productions,
@@ -130,63 +129,39 @@ impl<'a, 'src> Compiler<'a, 'src> {
     contextual
   }
 
-  fn highlights(&self) -> (HashMap<SyntaxKind, u32>, Vec<String>) {
-    let mut highlights = HashMap::new();
-
-    for (kind, pattern) in &self.patterns {
-      if let Pattern::Literal(text) = pattern {
-        highlights.insert(
-          *kind,
-          if text.chars().all(|c| c.is_alphanumeric() || c == '_') {
-            "keyword"
-          } else {
-            "operator"
-          },
-        );
-      }
-    }
-
-    for token in &self.grammar.tokens {
-      let highlight =
-        token
-          .annotations
-          .directives()
-          .find_map(|directive| match directive {
-            Directive::Highlight { name } => Some(name.text),
-            _ => None,
-          });
-
-      let highlight = match highlight {
-        Some(highlight) => highlight,
-        None if token.trivia && token.name.text.contains("comment") => {
-          "comment"
-        }
-        None => continue,
+  fn highlights(&self) -> Highlights {
+    let literals = self.patterns.iter().filter_map(|(kind, pattern)| {
+      let Pattern::Literal(text) = pattern else {
+        return None;
       };
 
-      highlights.insert(self.kinds[token.name.text], highlight);
-    }
+      Some((
+        *kind,
+        if text.chars().all(|c| c.is_alphanumeric() || c == '_') {
+          "keyword"
+        } else {
+          "operator"
+        },
+      ))
+    });
 
-    let legend = highlights
-      .values()
-      .copied()
-      .collect::<BTreeSet<&str>>()
-      .into_iter()
-      .collect::<Vec<&str>>();
-
-    (
-      highlights
-        .into_iter()
-        .map(|(kind, highlight)| {
-          let index = legend.iter().position(|name| *name == highlight);
-          (
-            kind,
-            u32::try_from(index.unwrap_or_default()).unwrap_or_default(),
-          )
+    let tokens = self.grammar.tokens.iter().filter_map(|token| {
+      let highlight = token
+        .annotations
+        .directives()
+        .find_map(|directive| match directive {
+          Directive::Highlight { name } => Some(name.text),
+          _ => None,
         })
-        .collect(),
-      legend.into_iter().map(str::to_owned).collect(),
-    )
+        .or_else(|| {
+          (token.trivia && token.name.text.contains("comment"))
+            .then_some("comment")
+        })?;
+
+      Some((self.kinds[token.name.text], highlight))
+    });
+
+    literals.chain(tokens).collect()
   }
 
   fn kind(&mut self, name: &'src str) -> SyntaxKind {

@@ -4,9 +4,8 @@ use super::*;
 pub struct Language {
   pub(crate) contextual: HashMap<SyntaxKind, SyntaxKind>,
   pub(crate) entry: Option<usize>,
-  pub(crate) highlights: HashMap<SyntaxKind, u32>,
+  pub(crate) highlights: Highlights,
   pub(crate) kinds: Vec<Kind>,
-  pub(crate) legend: Vec<String>,
   pub(crate) names: Vec<String>,
   pub(crate) patterns: Vec<(SyntaxKind, Pattern)>,
   pub(crate) productions: Vec<Production>,
@@ -17,14 +16,6 @@ pub struct Language {
 impl Language {
   pub(crate) fn contextual(&self, kind: SyntaxKind) -> Option<SyntaxKind> {
     self.contextual.get(&kind).copied()
-  }
-
-  pub(crate) fn highlight(&self, kind: SyntaxKind) -> Option<u32> {
-    self.highlights.get(&kind).copied()
-  }
-
-  pub(crate) fn legend(&self) -> &[String] {
-    &self.legend
   }
 
   #[must_use]
