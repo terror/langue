@@ -9,10 +9,10 @@ token string = /"([^"\\]|\\.)*"/ @highlight(string);
 trivia whitespace = /\s+/;
 trivia comment = /--[^\n]*/ @highlight(comment);
 
-Chunk = Block;
+Chunk @inline = Block;
 Block @scope = Stat* Return?;
 
-Stat =
+Stat @inline =
   | Local
   | LocalFunction
   | Function

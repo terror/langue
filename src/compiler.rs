@@ -207,18 +207,26 @@ impl<'a, 'src> Compiler<'a, 'src> {
         |alternative| !alternative.annotations.is_empty(),
       );
 
+    let kind = (!rule
+      .annotations
+      .iter()
+      .any(|annotation| annotation.directive() == Some(Directive::Inline)))
+    .then(|| self.kinds[rule.name.text]);
+
     Production {
       branches: branches
         .into_iter()
         .map(|alternative| {
           (
-            self.label(rule, alternative),
+            alternative
+              .label
+              .map_or(kind, |label| Some(self.kinds[label.text])),
             self.branch(&alternative.expression, &continuation),
           )
         })
         .collect(),
       follow: self.prefixes(&continuation),
-      kind: self.kinds[rule.name.text],
+      kind,
       operators: operators
         .into_iter()
         .filter_map(|alternative| {

@@ -7,6 +7,7 @@ pub(crate) enum AnnotationKind {
   Def,
   Entry,
   Highlight,
+  Inline,
   Prec,
   Ref,
   Scope,
@@ -16,7 +17,7 @@ impl AnnotationKind {
   pub(crate) fn target(self) -> Target {
     match self {
       Self::Def | Self::Ref => Target::Item,
-      Self::Entry | Self::Scope => Target::Rule,
+      Self::Entry | Self::Inline | Self::Scope => Target::Rule,
       Self::Contextual | Self::Highlight => Target::Token,
       Self::Prec => Target::Alternative,
     }
@@ -28,6 +29,7 @@ impl AnnotationKind {
       Self::Def => "`@def` expects a kind and optionally `outer`",
       Self::Entry => "`@entry` takes no arguments",
       Self::Highlight => "`@highlight` expects a highlight name",
+      Self::Inline => "`@inline` takes no arguments",
       Self::Prec => {
         "`@prec` expects a precedence and `left`, `right`, `prefix` or `postfix`"
       }
