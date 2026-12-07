@@ -9,6 +9,6 @@ pub(crate) struct Scope {
 
 impl Scope {
   pub(crate) fn contains(&self, offset: usize) -> bool {
-    self.range.touches(offset)
+    self.range.start < offset && offset < self.range.end
   }
 }
