@@ -18,6 +18,17 @@ impl Language {
     self.contextual.get(&kind).copied()
   }
 
+  pub(crate) fn keyword(&self, kind: SyntaxKind) -> Option<&str> {
+    self.patterns.iter().find_map(|(k, pattern)| match pattern {
+      Pattern::Literal(text)
+        if *k == kind && text.starts_with(char::is_alphabetic) =>
+      {
+        Some(text.as_str())
+      }
+      _ => None,
+    })
+  }
+
   #[must_use]
   pub fn lex(&self, text: &str) -> Vec<Lexeme> {
     let mut lexemes = Vec::new();

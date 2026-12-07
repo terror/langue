@@ -8,6 +8,41 @@ pub(crate) struct Document {
 }
 
 impl Document {
+  pub(crate) fn completions(
+    &self,
+    language: &Language,
+    position: lsp_types::Position,
+  ) -> Vec<lsp_types::CompletionItem> {
+    let offset = self.text.offset(position);
+
+    let prefix = self.text.as_str()[..offset]
+      .trim_end_matches(|c: char| c.is_alphanumeric() || c == '_');
+
+    let names =
+      self
+        .index
+        .visible(language, offset)
+        .into_iter()
+        .map(|definition| lsp_types::CompletionItem {
+          detail: Some(language.kinds[definition.kind].name.clone()),
+          label: definition.name.clone(),
+          ..lsp_types::CompletionItem::default()
+        });
+
+    let keywords = language
+      .parse(prefix)
+      .expected
+      .into_iter()
+      .filter_map(|kind| language.keyword(kind))
+      .map(|keyword| lsp_types::CompletionItem {
+        kind: Some(lsp_types::CompletionItemKind::KEYWORD),
+        label: keyword.into(),
+        ..lsp_types::CompletionItem::default()
+      });
+
+    names.chain(keywords).collect()
+  }
+
   pub(crate) fn definition(
     &self,
     position: lsp_types::Position,

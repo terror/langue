@@ -9,6 +9,7 @@ pub struct Server {
 impl Server {
   fn capabilities(language: &Language) -> lsp_types::ServerCapabilities {
     lsp_types::ServerCapabilities {
+      completion_provider: Some(lsp_types::CompletionOptions::default()),
       definition_provider: Some(lsp_types::OneOf::Left(true)),
       document_highlight_provider: Some(lsp_types::OneOf::Left(true)),
       document_symbol_provider: Some(lsp_types::OneOf::Left(true)),
@@ -97,6 +98,22 @@ impl Server {
 
 #[tower_lsp::async_trait]
 impl LanguageServer for Server {
+  async fn completion(
+    &self,
+    params: lsp_types::CompletionParams,
+  ) -> jsonrpc::Result<Option<lsp_types::CompletionResponse>> {
+    let lsp_types::TextDocumentPositionParams {
+      position,
+      text_document,
+    } = params.text_document_position;
+
+    Ok(self.document(&text_document.uri, |document| {
+      lsp_types::CompletionResponse::Array(
+        document.completions(&self.language, position),
+      )
+    }))
+  }
+
   async fn did_change(&self, params: lsp_types::DidChangeTextDocumentParams) {
     if let Some(change) = params.content_changes.into_iter().last() {
       self
@@ -530,6 +547,59 @@ mod tests {
     Def = 'def' name @def(bar);
     Use = 'use' name @ref(bar);
   ";
+
+  #[tokio::test]
+  async fn completion() {
+    fn params(character: u32) -> lsp_types::CompletionParams {
+      lsp_types::CompletionParams {
+        context: None,
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        text_document_position: Test::position(character),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      }
+    }
+
+    let name = lsp_types::CompletionItem {
+      detail: Some("bar".into()),
+      label: "a".into(),
+      ..lsp_types::CompletionItem::default()
+    };
+
+    let keyword = |label: &str| lsp_types::CompletionItem {
+      kind: Some(lsp_types::CompletionItemKind::KEYWORD),
+      label: label.into(),
+      ..lsp_types::CompletionItem::default()
+    };
+
+    Test::new(NAMES)
+      .initialize()
+      .open("def a u")
+      .diagnostics(
+        Some(1),
+        vec![lsp_types::Diagnostic {
+          message: "expected one of `'def'`, `'use'`, end of file, found `u`"
+            .into(),
+          range: Test::range(6, 7),
+          severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+          source: Some("langue".into()),
+          ..lsp_types::Diagnostic::default()
+        }],
+      )
+      .request::<request::Completion>(
+        params(7),
+        Some(lsp_types::CompletionResponse::Array(vec![
+          name.clone(),
+          keyword("def"),
+          keyword("use"),
+        ])),
+      )
+      .request::<request::Completion>(
+        params(4),
+        Some(lsp_types::CompletionResponse::Array(vec![name])),
+      )
+      .run()
+      .await;
+  }
 
   #[tokio::test]
   async fn definition() {
