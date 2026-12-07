@@ -34,7 +34,7 @@ impl Workspace {
   }
 
   pub(crate) fn entry(&self, uri: &lsp_types::Url) -> Option<&Entry> {
-    self.entries.get(uri)
+    self.entries.get(&Self::normalize(uri))
   }
 
   pub(crate) fn exports(&self) -> &Exports {
@@ -50,6 +50,8 @@ impl Workspace {
     uri: &lsp_types::Url,
     position: lsp_types::Position,
   ) -> Vec<lsp_types::DocumentHighlight> {
+    let uri = &Self::normalize(uri);
+
     let Some(symbol) = self.symbol(uri, position) else {
       return Vec::new();
     };
@@ -85,12 +87,22 @@ impl Workspace {
     Self::read(language, &path)
   }
 
+  pub(crate) fn normalize(uri: &lsp_types::Url) -> lsp_types::Url {
+    let Ok(path) = uri.to_file_path() else {
+      return uri.clone();
+    };
+
+    lsp_types::Url::from_file_path(path).unwrap_or_else(|()| uri.clone())
+  }
+
   pub(crate) fn occurrences(
     &self,
     uri: &lsp_types::Url,
     position: lsp_types::Position,
     include_definition: bool,
   ) -> Vec<lsp_types::Location> {
+    let uri = &Self::normalize(uri);
+
     let Some(symbol) = self.symbol(uri, position) else {
       return Vec::new();
     };
@@ -133,6 +145,8 @@ impl Workspace {
     uris: impl IntoIterator<Item = lsp_types::Url>,
   ) -> Vec<lsp_types::Url> {
     for uri in uris {
+      let uri = Self::normalize(&uri);
+
       if self.entries.contains_key(&uri) {
         continue;
       }
@@ -165,6 +179,8 @@ impl Workspace {
     position: lsp_types::Position,
     name: &str,
   ) -> jsonrpc::Result<Option<lsp_types::WorkspaceEdit>> {
+    let uri = &Self::normalize(uri);
+
     let Some(symbol) = self.symbol(uri, position) else {
       return Ok(None);
     };
@@ -240,6 +256,8 @@ impl Workspace {
     uri: &lsp_types::Url,
     f: impl FnOnce(Option<Entry>) -> Option<Entry>,
   ) -> Vec<lsp_types::Url> {
+    let uri = &Self::normalize(uri);
+
     let before = self
       .document(uri)
       .map_or_default(|document| document.exports(language));

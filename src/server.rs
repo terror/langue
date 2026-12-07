@@ -75,13 +75,15 @@ impl Server {
   fn document_with_exports<T>(
     &self,
     uri: &lsp_types::Url,
-    f: impl FnOnce(&Document, &Exports) -> T,
+    f: impl FnOnce(&Document, &Exports, &lsp_types::Url) -> T,
   ) -> Option<T> {
     let workspace = self.workspace.read().unwrap();
 
+    let uri = Workspace::normalize(uri);
+
     workspace
-      .entry(uri)
-      .map(|entry| f(&entry.document, workspace.exports()))
+      .entry(&uri)
+      .map(|entry| f(&entry.document, workspace.exports(), &uri))
   }
 
   fn new(client: Client, language: Language, hooks: impl Hooks) -> Self {
@@ -265,8 +267,8 @@ impl LanguageServer for Server {
 
     Ok(
       self
-        .document_with_exports(&text_document.uri, |document, exports| {
-          document.symbol(position, &text_document.uri, exports)
+        .document_with_exports(&text_document.uri, |document, exports, uri| {
+          document.symbol(position, uri, exports)
         })
         .flatten()
         .map(|symbol| {
@@ -286,14 +288,8 @@ impl LanguageServer for Server {
 
     Ok(
       self
-        .document_with_exports(&text_document.uri, |document, exports| {
-          document.hover(
-            &self.language,
-            &*self.hooks,
-            position,
-            &text_document.uri,
-            exports,
-          )
+        .document_with_exports(&text_document.uri, |document, exports, uri| {
+          document.hover(&self.language, &*self.hooks, position, uri, exports)
         })
         .flatten(),
     )
@@ -365,12 +361,8 @@ impl LanguageServer for Server {
       self
         .document_with_exports(
           &params.text_document.uri,
-          |document, exports| {
-            document.prepare_rename(
-              params.position,
-              &params.text_document.uri,
-              exports,
-            )
+          |document, exports, uri| {
+            document.prepare_rename(params.position, uri, exports)
           },
         )
         .flatten()
@@ -432,14 +424,15 @@ impl LanguageServer for Server {
     &self,
     params: lsp_types::SemanticTokensParams,
   ) -> jsonrpc::Result<Option<lsp_types::SemanticTokensResult>> {
-    let uri = params.text_document.uri;
-
-    Ok(self.document_with_exports(&uri, |document, exports| {
-      lsp_types::SemanticTokensResult::Tokens(lsp_types::SemanticTokens {
-        data: document.semantic_tokens(&self.language, &uri, exports),
-        result_id: None,
-      })
-    }))
+    Ok(self.document_with_exports(
+      &params.text_document.uri,
+      |document, exports, uri| {
+        lsp_types::SemanticTokensResult::Tokens(lsp_types::SemanticTokens {
+          data: document.semantic_tokens(&self.language, uri, exports),
+          result_id: None,
+        })
+      },
+    ))
   }
 
   async fn shutdown(&self) -> jsonrpc::Result<()> {
@@ -1122,6 +1115,55 @@ mod tests {
       .open_at(bar.clone(), "use a")
       .diagnostics_at(
         bar,
+        Some(1),
+        vec![lsp_types::Diagnostic {
+          message: "undefined bar `a`".into(),
+          range: Test::range(4, 5),
+          severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+          source: Some("langue".into()),
+          ..lsp_types::Diagnostic::default()
+        }],
+      )
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
+  async fn exports_encoded() {
+    let dir = tempfile::tempdir().unwrap();
+
+    fs::create_dir(dir.path().join("@foo")).unwrap();
+
+    fs::write(dir.path().join("@foo/bar.baz"), "def a").unwrap();
+
+    let folder = lsp_types::Url::from_file_path(dir.path()).unwrap();
+
+    let bar = format!("{folder}/%40foo/bar.baz")
+      .parse::<lsp_types::Url>()
+      .unwrap();
+
+    let baz =
+      lsp_types::Url::from_file_path(dir.path().join("baz.baz")).unwrap();
+
+    Test::new(&NAMES.replace("hoisted", "hoisted @export"))
+      .initialize_with(lsp_types::InitializeParams {
+        workspace_folders: Some(vec![lsp_types::WorkspaceFolder {
+          name: "foo".into(),
+          uri: folder,
+        }]),
+        ..lsp_types::InitializeParams::default()
+      })
+      .open_at(baz.clone(), "use a")
+      .diagnostics_at(baz.clone(), Some(1), Vec::new())
+      .open_at(bar, "def b")
+      .diagnostics_at(
+        lsp_types::Url::from_file_path(dir.path().join("@foo/bar.baz"))
+          .unwrap(),
+        Some(1),
+        Vec::new(),
+      )
+      .diagnostics_at(
+        baz,
         Some(1),
         vec![lsp_types::Diagnostic {
           message: "undefined bar `a`".into(),
