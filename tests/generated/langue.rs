@@ -78,14 +78,36 @@ pub struct Kind(::langue::SyntaxNode);
 impl Kind {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(30);
 
+  pub fn annotations(&self) -> impl Iterator<Item = Annotation> {
+    self.0.children().filter_map(Annotation::cast)
+  }
+
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
   }
 
   #[must_use]
+  pub fn name(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(21)))
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
+  }
+
+  #[must_use]
+  pub fn visibility(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(7..=8)))
   }
 }
 
@@ -101,6 +123,15 @@ impl Mode {
   }
 
   #[must_use]
+  pub fn name(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(21)))
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
   }
@@ -112,9 +143,31 @@ pub struct Token(::langue::SyntaxNode);
 impl Token {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(32);
 
+  pub fn annotations(&self) -> impl Iterator<Item = Annotation> {
+    self.0.children().filter_map(Annotation::cast)
+  }
+
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn name(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(21)))
+  }
+
+  #[must_use]
+  pub fn regex(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(23)))
   }
 
   #[must_use]
@@ -129,9 +182,22 @@ pub struct Rule(::langue::SyntaxNode);
 impl Rule {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(33);
 
+  pub fn annotations(&self) -> impl Iterator<Item = Annotation> {
+    self.0.children().filter_map(Annotation::cast)
+  }
+
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn name(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(21)))
   }
 
   #[must_use]
@@ -163,9 +229,27 @@ pub struct Element(::langue::SyntaxNode);
 impl Element {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(35);
 
+  pub fn annotations(&self) -> impl Iterator<Item = Annotation> {
+    self.0.children().filter_map(Annotation::cast)
+  }
+
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn item(&self) -> Option<Primary> {
+    self.0.children().find_map(Primary::cast)
+  }
+
+  #[must_use]
+  pub fn operator(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(14..=16)))
   }
 
   #[must_use]
@@ -262,6 +346,15 @@ impl Annotation {
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn name(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(21)))
   }
 
   #[must_use]

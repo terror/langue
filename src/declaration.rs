@@ -10,6 +10,7 @@ pub(crate) enum Declaration<'src> {
     variants: Vec<(&'src str, Vec<&'src str>)>,
   },
   Structure {
+    accessors: Vec<Accessor<'src>>,
     kind: SyntaxKind,
     name: &'src str,
   },
@@ -72,7 +73,11 @@ impl Display for Declaration<'_> {
         writeln!(f, "  }}")?;
         writeln!(f, "}}")
       }
-      Self::Structure { kind, name } => {
+      Self::Structure {
+        accessors,
+        kind,
+        name,
+      } => {
         writeln!(f)?;
         writeln!(f, "#[derive(Clone, Debug, Eq, Hash, PartialEq)]")?;
         writeln!(f, "pub struct {name}(::langue::SyntaxNode);")?;
@@ -83,19 +88,40 @@ impl Display for Declaration<'_> {
           "  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind({});",
           kind.0
         )?;
-        writeln!(f)?;
-        writeln!(f, "  #[must_use]")?;
-        writeln!(
-          f,
-          "  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {{"
-        )?;
-        writeln!(f, "    (node.kind() == Self::KIND).then_some(Self(node))")?;
-        writeln!(f, "  }}")?;
-        writeln!(f)?;
-        writeln!(f, "  #[must_use]")?;
-        writeln!(f, "  pub fn syntax(&self) -> &::langue::SyntaxNode {{")?;
-        writeln!(f, "    &self.0")?;
-        writeln!(f, "  }}")?;
+
+        let mut methods = accessors
+          .iter()
+          .map(|accessor| (accessor.name, accessor.to_string()))
+          .collect::<Vec<(&str, String)>>();
+
+        methods.push((
+          "cast",
+          "
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+"
+          .into(),
+        ));
+
+        methods.push((
+          "syntax",
+          "
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+"
+          .into(),
+        ));
+
+        methods.sort_by_key(|(name, _)| *name);
+
+        for (_, method) in methods {
+          write!(f, "{method}")?;
+        }
+
         writeln!(f, "}}")
       }
       Self::Tokens(tokens) => {

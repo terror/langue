@@ -1,11 +1,129 @@
 use super::*;
 
 pub(crate) struct Generator<'a, 'src> {
+  grammar: &'a Grammar<'src>,
   language: &'a Language,
   rules: HashMap<&'src str, &'a Rule<'src>>,
 }
 
 impl<'a, 'src> Generator<'a, 'src> {
+  fn accessors(&self, name: &str) -> Vec<Accessor<'src>> {
+    let mut accessors = BTreeMap::<&'src str, Option<Accessor<'src>>>::new();
+
+    for alternative in self.grammar.rules.iter().flat_map(|rule| {
+      rule.alternatives.iter().filter(move |alternative| {
+        alternative.label.map_or(rule.name.text, |label| label.text) == name
+      })
+    }) {
+      let mut fields = BTreeMap::<&'src str, Option<Accessor<'src>>>::new();
+
+      alternative.expression.walk(&mut |expression| {
+        let Expression::Field {
+          expression: inner,
+          name,
+        } = expression
+        else {
+          return;
+        };
+
+        let accessor = self.child(inner).and_then(|(child, many)| {
+          let kinds = self.kinds(&child);
+
+          match self.position(&alternative.expression, expression, &kinds) {
+            Position::Found {
+              index: Some(index),
+              many: repeated,
+            } => Some(Accessor {
+              child,
+              index,
+              many: many || repeated,
+              name: name.text,
+            }),
+            _ => None,
+          }
+        });
+
+        fields
+          .entry(name.text)
+          .and_modify(|existing| {
+            *existing = existing.take().zip(accessor.as_ref()).and_then(
+              |(existing, accessor)| {
+                (existing.child == accessor.child).then_some(Accessor {
+                  many: true,
+                  ..existing
+                })
+              },
+            );
+          })
+          .or_insert(accessor);
+      });
+
+      for (name, accessor) in fields {
+        accessors
+          .entry(name)
+          .and_modify(|existing| {
+            *existing = existing
+              .take()
+              .zip(accessor.as_ref())
+              .and_then(|(existing, accessor)| Self::merge(existing, accessor));
+          })
+          .or_insert(accessor);
+      }
+    }
+
+    accessors
+      .into_values()
+      .flatten()
+      .filter(|accessor| {
+        !["cast", "crate", "self", "Self", "super", "syntax"]
+          .contains(&accessor.name)
+      })
+      .collect()
+  }
+
+  fn child(
+    &self,
+    expression: &Expression<'src>,
+  ) -> Option<(Child<'src>, bool)> {
+    match expression {
+      Expression::Annotated { expression, .. } => self.child(expression),
+      Expression::Atom(token) if token.text == EOF => None,
+      Expression::Atom(token) => match self.rules.get(token.text) {
+        Some(rule) => {
+          self.typed(rule).then_some((Child::Node(token.text), false))
+        }
+        None => Some((Child::Tokens(vec![self.kind(token.text)]), false)),
+      },
+      Expression::Choice(expressions) => {
+        let mut kinds = Vec::new();
+
+        for expression in expressions {
+          match expression {
+            Expression::Atom(token)
+              if token.text != EOF && !self.rules.contains_key(token.text) =>
+            {
+              kinds.push(self.kind(token.text));
+            }
+            _ => return None,
+          }
+        }
+
+        kinds.sort_unstable();
+        kinds.dedup();
+
+        Some((Child::Tokens(kinds), false))
+      }
+      Expression::Repetition {
+        expression,
+        operator,
+      } => {
+        let (child, many) = self.child(expression)?;
+        Some((child, many || operator.kind != TokenKind::Question))
+      }
+      Expression::Field { .. } | Expression::Sequence(_) => None,
+    }
+  }
+
   fn declaration(
     &self,
     rule: &Rule<'src>,
@@ -62,6 +180,7 @@ impl<'a, 'src> Generator<'a, 'src> {
     language: &'a Language,
   ) -> Result<String, Vec<Diagnostic>> {
     let generator = Self {
+      grammar,
       language,
       rules: grammar
         .rules
@@ -111,6 +230,17 @@ impl<'a, 'src> Generator<'a, 'src> {
     self.language.kind(name).unwrap()
   }
 
+  fn kinds(&self, child: &Child<'src>) -> Vec<SyntaxKind> {
+    match child {
+      Child::Node(node) => self
+        .leaves(node)
+        .into_iter()
+        .map(|leaf| self.kind(leaf))
+        .collect(),
+      Child::Tokens(kinds) => kinds.clone(),
+    }
+  }
+
   fn labels(rule: &Rule<'src>) -> Vec<&'src str> {
     let mut labels = Vec::new();
 
@@ -148,11 +278,158 @@ impl<'a, 'src> Generator<'a, 'src> {
     }
   }
 
+  fn merge(
+    existing: Accessor<'src>,
+    accessor: &Accessor<'src>,
+  ) -> Option<Accessor<'src>> {
+    if existing.index != accessor.index || existing.many != accessor.many {
+      return None;
+    }
+
+    let child = match (existing.child, &accessor.child) {
+      (Child::Node(a), Child::Node(b)) if a == *b => Child::Node(a),
+      (Child::Tokens(mut a), Child::Tokens(b)) => {
+        a.extend(b);
+        a.sort_unstable();
+        a.dedup();
+        Child::Tokens(a)
+      }
+      _ => return None,
+    };
+
+    Some(Accessor { child, ..existing })
+  }
+
+  fn occurrences(
+    &self,
+    expression: &Expression<'src>,
+    kinds: &[SyntaxKind],
+    stack: &mut Vec<&'src str>,
+  ) -> Option<usize> {
+    match expression {
+      Expression::Annotated { expression, .. }
+      | Expression::Field { expression, .. } => {
+        self.occurrences(expression, kinds, stack)
+      }
+      Expression::Atom(token) if token.text == EOF => Some(0),
+      Expression::Atom(token) => match self.rules.get(token.text) {
+        Some(rule) if rule.annotations.has(AnnotationKind::Inline) => {
+          if stack.contains(&token.text) {
+            return None;
+          }
+
+          stack.push(token.text);
+
+          let count = Self::same(rule.alternatives.iter().map(|alternative| {
+            self.occurrences(&alternative.expression, kinds, stack)
+          }));
+
+          stack.pop();
+
+          count
+        }
+        Some(_) => Some(usize::from(
+          self
+            .leaves(token.text)
+            .iter()
+            .any(|leaf| kinds.contains(&self.kind(leaf))),
+        )),
+        None => Some(usize::from(kinds.contains(&self.kind(token.text)))),
+      },
+      Expression::Choice(expressions) => Self::same(
+        expressions
+          .iter()
+          .map(|expression| self.occurrences(expression, kinds, stack)),
+      ),
+      Expression::Repetition { expression, .. } => {
+        match self.occurrences(expression, kinds, stack) {
+          Some(0) => Some(0),
+          _ => None,
+        }
+      }
+      Expression::Sequence(expressions) => {
+        expressions.iter().try_fold(0, |count, expression| {
+          Some(count + self.occurrences(expression, kinds, stack)?)
+        })
+      }
+    }
+  }
+
+  fn position(
+    &self,
+    expression: &Expression<'src>,
+    target: &Expression<'src>,
+    kinds: &[SyntaxKind],
+  ) -> Position {
+    if ptr::eq(expression, target) {
+      return Position::Found {
+        index: Some(0),
+        many: false,
+      };
+    }
+
+    let after =
+      || Position::After(self.occurrences(expression, kinds, &mut Vec::new()));
+
+    match expression {
+      Expression::Annotated { expression, .. }
+      | Expression::Field { expression, .. } => {
+        self.position(expression, target, kinds)
+      }
+      Expression::Atom(_) => after(),
+      Expression::Choice(expressions) => expressions
+        .iter()
+        .map(|expression| self.position(expression, target, kinds))
+        .find(|position| matches!(position, Position::Found { .. }))
+        .unwrap_or_else(after),
+      Expression::Repetition {
+        expression: inner,
+        operator,
+      } => match self.position(inner, target, kinds) {
+        Position::Found { index, many } => Position::Found {
+          index,
+          many: many || operator.kind != TokenKind::Question,
+        },
+        Position::After(_) => after(),
+      },
+      Expression::Sequence(expressions) => {
+        let mut count = Some(0);
+
+        for expression in expressions {
+          match self.position(expression, target, kinds) {
+            Position::Found { index, many } => {
+              return Position::Found {
+                index: count.zip(index).map(|(a, b)| a + b),
+                many,
+              };
+            }
+            Position::After(n) => count = count.zip(n).map(|(a, b)| a + b),
+          }
+        }
+
+        Position::After(count)
+      }
+    }
+  }
+
+  fn same(mut counts: impl Iterator<Item = Option<usize>>) -> Option<usize> {
+    let first = counts.next()??;
+    counts.all(|count| count == Some(first)).then_some(first)
+  }
+
   fn structure(&self, name: &'src str) -> Declaration<'src> {
     Declaration::Structure {
+      accessors: self.accessors(name),
       kind: self.kind(name),
       name,
     }
+  }
+
+  fn typed(&self, rule: &Rule<'src>) -> bool {
+    !rule.annotations.has(AnnotationKind::Inline)
+      || self
+        .variants(rule)
+        .is_some_and(|variants| !variants.is_empty())
   }
 
   fn variants(&self, rule: &Rule<'src>) -> Option<Vec<&'src str>> {

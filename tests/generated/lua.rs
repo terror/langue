@@ -86,8 +86,18 @@ impl Local {
   }
 
   #[must_use]
+  pub fn names(&self) -> Option<NameList> {
+    self.0.children().find_map(NameList::cast)
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
+  }
+
+  #[must_use]
+  pub fn values(&self) -> Option<ExprList> {
+    self.0.children().find_map(ExprList::cast)
   }
 }
 
@@ -98,8 +108,22 @@ impl LocalFunction {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(59);
 
   #[must_use]
+  pub fn body(&self) -> Option<FuncBody> {
+    self.0.children().find_map(FuncBody::cast)
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn name(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(50)))
   }
 
   #[must_use]
@@ -115,8 +139,22 @@ impl Function {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(60);
 
   #[must_use]
+  pub fn body(&self) -> Option<FuncBody> {
+    self.0.children().find_map(FuncBody::cast)
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn name(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(50)))
   }
 
   #[must_use]
@@ -132,8 +170,18 @@ impl FuncBody {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(61);
 
   #[must_use]
+  pub fn body(&self) -> Option<Block> {
+    self.0.children().find_map(Block::cast)
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn params(&self) -> Option<ParamList> {
+    self.0.children().find_map(ParamList::cast)
   }
 
   #[must_use]
@@ -166,8 +214,18 @@ impl If {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(63);
 
   #[must_use]
+  pub fn body(&self) -> Option<Block> {
+    self.0.children().find_map(Block::cast)
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn condition(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
   }
 
   #[must_use]
@@ -183,8 +241,18 @@ impl ElseIf {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(64);
 
   #[must_use]
+  pub fn body(&self) -> Option<Block> {
+    self.0.children().find_map(Block::cast)
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn condition(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
   }
 
   #[must_use]
@@ -198,6 +266,11 @@ pub struct Else(::langue::SyntaxNode);
 
 impl Else {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(65);
+
+  #[must_use]
+  pub fn body(&self) -> Option<Block> {
+    self.0.children().find_map(Block::cast)
+  }
 
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
@@ -217,8 +290,18 @@ impl While {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(66);
 
   #[must_use]
+  pub fn body(&self) -> Option<Block> {
+    self.0.children().find_map(Block::cast)
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn condition(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
   }
 
   #[must_use]
@@ -234,8 +317,18 @@ impl Repeat {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(67);
 
   #[must_use]
+  pub fn body(&self) -> Option<Block> {
+    self.0.children().find_map(Block::cast)
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn condition(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
   }
 
   #[must_use]
@@ -251,8 +344,38 @@ impl For {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(68);
 
   #[must_use]
+  pub fn body(&self) -> Option<Block> {
+    self.0.children().find_map(Block::cast)
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn iterators(&self) -> Option<ExprList> {
+    self.0.children().find_map(ExprList::cast)
+  }
+
+  #[must_use]
+  pub fn names(&self) -> Option<NameList> {
+    self.0.children().find_map(NameList::cast)
+  }
+
+  #[must_use]
+  pub fn start(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+
+  #[must_use]
+  pub fn step(&self) -> Option<Expr> {
+    self.0.children().filter_map(Expr::cast).nth(2)
+  }
+
+  #[must_use]
+  pub fn stop(&self) -> Option<Expr> {
+    self.0.children().filter_map(Expr::cast).nth(1)
   }
 
   #[must_use]
@@ -266,6 +389,11 @@ pub struct Do(::langue::SyntaxNode);
 
 impl Do {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(69);
+
+  #[must_use]
+  pub fn body(&self) -> Option<Block> {
+    self.0.children().find_map(Block::cast)
+  }
 
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
@@ -310,6 +438,16 @@ impl ExprStat {
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
   }
+
+  #[must_use]
+  pub fn targets(&self) -> Option<ExprList> {
+    self.0.children().find_map(ExprList::cast)
+  }
+
+  #[must_use]
+  pub fn values(&self) -> Option<ExprList> {
+    self.0.children().filter_map(ExprList::cast).nth(1)
+  }
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -326,6 +464,11 @@ impl Return {
   #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
+  }
+
+  #[must_use]
+  pub fn values(&self) -> Option<ExprList> {
+    self.0.children().find_map(ExprList::cast)
   }
 }
 
@@ -442,6 +585,25 @@ impl Binary {
   }
 
   #[must_use]
+  pub fn lhs(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+
+  #[must_use]
+  pub fn op(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(26..=39 | 42)))
+  }
+
+  #[must_use]
+  pub fn rhs(&self) -> Option<Expr> {
+    self.0.children().filter_map(Expr::cast).nth(1)
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
   }
@@ -459,6 +621,20 @@ impl Unary {
   }
 
   #[must_use]
+  pub fn op(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(36 | 40..=41)))
+  }
+
+  #[must_use]
+  pub fn operand(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
   }
@@ -469,6 +645,16 @@ pub struct Call(::langue::SyntaxNode);
 
 impl Call {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(78);
+
+  #[must_use]
+  pub fn args(&self) -> Option<ExprList> {
+    self.0.children().find_map(ExprList::cast)
+  }
+
+  #[must_use]
+  pub fn callee(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
 
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
@@ -488,8 +674,27 @@ impl Method {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(79);
 
   #[must_use]
+  pub fn args(&self) -> Option<ExprList> {
+    self.0.children().find_map(ExprList::cast)
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn method(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(50)))
+  }
+
+  #[must_use]
+  pub fn receiver(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
   }
 
   #[must_use]
@@ -510,8 +715,18 @@ impl Index {
   }
 
   #[must_use]
+  pub fn key(&self) -> Option<Expr> {
+    self.0.children().filter_map(Expr::cast).nth(1)
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
+  }
+
+  #[must_use]
+  pub fn target(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
   }
 }
 
@@ -527,8 +742,22 @@ impl Member {
   }
 
   #[must_use]
+  pub fn field(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(50)))
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
+  }
+
+  #[must_use]
+  pub fn target(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
   }
 }
 
@@ -658,6 +887,11 @@ impl Lambda {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(89);
 
   #[must_use]
+  pub fn body(&self) -> Option<FuncBody> {
+    self.0.children().find_map(FuncBody::cast)
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
   }
@@ -677,6 +911,11 @@ impl Table {
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn fields(&self) -> Option<FieldList> {
+    self.0.children().find_map(FieldList::cast)
   }
 
   #[must_use]
@@ -759,8 +998,18 @@ impl Computed {
   }
 
   #[must_use]
+  pub fn key(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
+  }
+
+  #[must_use]
+  pub fn value(&self) -> Option<Expr> {
+    self.0.children().filter_map(Expr::cast).nth(1)
   }
 }
 
@@ -776,8 +1025,22 @@ impl Keyed {
   }
 
   #[must_use]
+  pub fn key(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(50)))
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
+  }
+
+  #[must_use]
+  pub fn value(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
   }
 }
 
@@ -795,5 +1058,10 @@ impl Positional {
   #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
+  }
+
+  #[must_use]
+  pub fn value(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
   }
 }

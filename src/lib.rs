@@ -1,5 +1,6 @@
 use {
   self::{
+    accessor::Accessor,
     action::Action,
     alternative::Alternative,
     analyzer::Analyzer,
@@ -8,6 +9,7 @@ use {
     annotations_ext::AnnotationsExt,
     binding::Binding,
     branch::Branch,
+    child::Child,
     compiler::Compiler,
     context::Context,
     declaration::Declaration,
@@ -31,6 +33,7 @@ use {
     operator::Operator,
     parser::Parser,
     pattern::Pattern,
+    position::Position,
     prefixes::Prefixes,
     production::Production,
     reference::Reference,
@@ -53,11 +56,11 @@ use {
   rowan::{GreenNode, GreenNodeBuilder, NodeOrToken, TextSize, WalkEvent},
   std::{
     cmp::Reverse,
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fmt::{self, Display, Formatter},
     iter, mem,
     ops::Range,
-    slice,
+    ptr, slice,
     str::FromStr,
     sync::RwLock,
   },
@@ -81,10 +84,11 @@ pub use self::{
   parse::Parse,
   server::Server,
   severity::Severity,
-  syntax::{Syntax, SyntaxNode, SyntaxToken},
+  syntax::{Syntax, SyntaxElement, SyntaxNode, SyntaxToken},
   syntax_kind::SyntaxKind,
 };
 
+mod accessor;
 mod action;
 mod alternative;
 mod analyzer;
@@ -97,6 +101,7 @@ mod binding;
 mod branch;
 mod check;
 mod checker;
+mod child;
 mod compiler;
 mod context;
 mod declaration;
@@ -128,6 +133,7 @@ mod operator;
 mod parse;
 mod parser;
 mod pattern;
+mod position;
 mod prefixes;
 mod production;
 mod reference;

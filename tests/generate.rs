@@ -30,6 +30,23 @@ pub mod lua {
 }
 
 #[test]
+fn accessors() {
+  let language = include_str!("../examples/lua.langue")
+    .parse::<Language>()
+    .unwrap();
+
+  let binary = language
+    .parse("x = 1 + 2")
+    .syntax()
+    .descendants()
+    .find_map(lua::Binary::cast)
+    .unwrap();
+
+  assert_eq!(binary.op().unwrap().text(), "+");
+  assert_eq!(binary.rhs().unwrap().syntax().to_string(), "2");
+}
+
+#[test]
 fn cast() {
   let language = include_str!("../examples/json.langue")
     .parse::<Language>()
