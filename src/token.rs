@@ -8,6 +8,10 @@ pub(crate) struct Token<'src> {
 }
 
 impl<'src> Token<'src> {
+  pub(crate) fn contents(self) -> &'src str {
+    &self.text[1..self.text.len() - 1]
+  }
+
   pub(crate) fn diagnostic(self) -> Option<Diagnostic> {
     let message = match self.kind {
       TokenKind::Error => format!("unexpected character `{}`", self.text),
@@ -30,7 +34,7 @@ impl<'src> Token<'src> {
   pub(crate) fn unescape(self) -> String {
     let mut unescaped = String::new();
 
-    let mut characters = self.text[1..self.text.len() - 1].chars();
+    let mut characters = self.contents().chars();
 
     while let Some(character) = characters.next() {
       unescaped.push(if character == '\\' {

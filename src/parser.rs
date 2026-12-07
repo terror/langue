@@ -407,7 +407,7 @@ impl<'src> Parser<'src> {
   }
 
   fn validate_regex(&mut self, regex: Token) {
-    let pattern = &regex.text[1..regex.text.len() - 1];
+    let pattern = regex.contents();
 
     let error = match ast::parse::Parser::new().parse(pattern) {
       Ok(ast) => hir::translate::Translator::new()
