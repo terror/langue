@@ -56,19 +56,7 @@ impl Display for TreeSitterHighlights<'_, '_> {
       };
 
       patterns.push(match pattern {
-        Pattern::Literal(text) => {
-          let mut literal = String::new();
-
-          for character in text.chars() {
-            if matches!(character, '"' | '\\') {
-              literal.push('\\');
-            }
-
-            literal.push(character);
-          }
-
-          format!("\"{literal}\" @{highlight}")
-        }
+        Pattern::Literal(text) => format!("{} @{highlight}", quote(text, '"')),
         Pattern::Regex(_) => {
           format!("({}) @{highlight}", self.language.name(*kind))
         }
