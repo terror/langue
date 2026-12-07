@@ -35,6 +35,7 @@ mod invalid_annotation_arguments;
 mod invalid_precedence;
 mod left_recursion;
 mod nullable_repetition;
+mod outer_without_scope;
 mod undefined_kind;
 mod undefined_name;
 mod unknown_annotation;
