@@ -51,8 +51,10 @@ impl Tree for Expression<'_> {
         annotations,
         expression,
       } => format!("({} {})", join(annotations), expression.tree()),
-      Self::Atom(token) => token.text.into(),
       Self::Choice(expressions) => format!("(| {})", join(expressions)),
+      Self::Eof(token) | Self::Literal(token) | Self::Name(token) => {
+        token.text.into()
+      }
       Self::Field { expression, name } => {
         format!("{}:{}", name.text, expression.tree())
       }

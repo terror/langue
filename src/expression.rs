@@ -6,12 +6,14 @@ pub(crate) enum Expression<'src> {
     annotations: Vec<Annotation<'src>>,
     expression: Box<Expression<'src>>,
   },
-  Atom(Token<'src>),
   Choice(Vec<Expression<'src>>),
+  Eof(Token<'src>),
   Field {
     expression: Box<Expression<'src>>,
     name: Token<'src>,
   },
+  Literal(Token<'src>),
+  Name(Token<'src>),
   Repetition {
     expression: Box<Expression<'src>>,
     operator: Token<'src>,
@@ -44,7 +46,8 @@ impl<'src> Expression<'src> {
       Self::Annotated { expression, .. }
       | Self::Field { expression, .. }
       | Self::Repetition { expression, .. } => expression.leftmost(nullable),
-      Self::Atom(_) => self.reference().into_iter().collect(),
+      Self::Eof(_) | Self::Literal(_) => Vec::new(),
+      Self::Name(token) => vec![*token],
       Self::Choice(expressions) => expressions
         .iter()
         .flat_map(|expression| expression.leftmost(nullable))
@@ -67,9 +70,8 @@ impl<'src> Expression<'src> {
 
   pub(crate) fn nullable(&self, rules: &HashSet<&str>) -> bool {
     match self {
-      Self::Atom(token) => {
-        token.kind == TokenKind::Ident && rules.contains(token.text)
-      }
+      Self::Eof(_) | Self::Literal(_) => false,
+      Self::Name(token) => rules.contains(token.text),
       Self::Choice(expressions) => expressions
         .iter()
         .any(|expression| expression.nullable(rules)),
@@ -91,7 +93,9 @@ impl<'src> Expression<'src> {
     let mut end = 0;
 
     self.walk(&mut |expression| {
-      let (Self::Atom(token)
+      let (Self::Eof(token)
+      | Self::Literal(token)
+      | Self::Name(token)
       | Self::Field { name: token, .. }
       | Self::Repetition {
         operator: token, ..
@@ -112,7 +116,7 @@ impl<'src> Expression<'src> {
       Self::Annotated { expression, .. } | Self::Field { expression, .. } => {
         expression.reference()
       }
-      Self::Atom(token) if token.kind == TokenKind::Ident => Some(*token),
+      Self::Name(token) => Some(*token),
       _ => None,
     }
   }
@@ -121,9 +125,7 @@ impl<'src> Expression<'src> {
     let mut references = Vec::new();
 
     self.walk(&mut |expression| {
-      if let Self::Atom(token) = expression
-        && token.kind == TokenKind::Ident
-      {
+      if let Self::Name(token) = expression {
         references.push(*token);
       }
     });
@@ -135,7 +137,7 @@ impl<'src> Expression<'src> {
     f(self);
 
     match self {
-      Self::Atom(_) => {}
+      Self::Eof(_) | Self::Literal(_) | Self::Name(_) => {}
       Self::Choice(expressions) | Self::Sequence(expressions) => {
         for expression in expressions {
           expression.walk(f);
