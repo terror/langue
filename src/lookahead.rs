@@ -234,3 +234,52 @@ impl<'src> Lookahead<'src> {
     }
   }
 }
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  fn sequences<'src>(sequences: &[&[&'src str]]) -> Sequences<'src> {
+    sequences
+      .iter()
+      .map(|sequence| {
+        Sequence(
+          sequence
+            .iter()
+            .map(|&token| Terminal::Token(token))
+            .collect(),
+        )
+      })
+      .collect()
+  }
+
+  #[test]
+  fn first() {
+    #[track_caller]
+    fn case(expression: &str, expected: &[&[&str]]) {
+      let source = format!("grammar foo; Foo = {expression};");
+
+      let grammar = Parser::parse(&source).unwrap();
+
+      assert_eq!(
+        Lookahead::new(&grammar)
+          .first(&grammar.rules[0].alternatives[0].expression),
+        sequences(expected),
+      );
+    }
+
+    case("'a'?", &[&[], &["'a'"]]);
+    case("'a'*", &[&[], &["'a'"], &["'a'", "'a'"]]);
+    case("'a'+", &[&["'a'"], &["'a'", "'a'"]]);
+  }
+
+  #[test]
+  fn overlap() {
+    let short = sequences(&[&["foo"]]);
+
+    let long = sequences(&[&["foo", "bar"]]);
+
+    assert_eq!(Lookahead::overlap(&short, &long), short.first());
+    assert_eq!(Lookahead::overlap(&long, &short), short.first());
+  }
+}
