@@ -12,13 +12,8 @@ impl UnknownAnnotationLint {
       .grammar()
       .annotations()
       .into_iter()
-      .filter(|annotation| {
-        !matches!(
-          annotation.name.text,
-          "def" | "entry" | "highlight" | "prec" | "ref" | "scope"
-        )
-      })
-      .map(|annotation| {
+      .filter(|(_, annotation)| annotation.kind().is_none())
+      .map(|(_, annotation)| {
         Diagnostic::new(
           format!("unknown annotation `{}`", annotation.name.text),
           annotation.name.range(),

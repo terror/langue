@@ -14,11 +14,11 @@ impl InvalidAnnotationArgumentsLint {
       .grammar()
       .annotations()
       .into_iter()
-      .filter_map(|annotation| {
+      .filter_map(|(_, annotation)| {
         let arguments = annotation.arguments.as_slice();
 
-        let message = match annotation.name.text {
-          "def" => (!match arguments {
+        let message = match annotation.kind()? {
+          AnnotationKind::Def => (!match arguments {
             [kind] => name(kind),
             [kind, outer] => {
               name(kind)
@@ -30,20 +30,22 @@ impl InvalidAnnotationArgumentsLint {
             _ => false,
           })
           .then_some("`@def` expects a kind and optionally `outer`"),
-          "entry" => {
+          AnnotationKind::Entry => {
             (!arguments.is_empty()).then_some("`@entry` takes no arguments")
           }
-          "highlight" => (!matches!(arguments, [highlight] if name(highlight)))
-            .then_some("`@highlight` expects a highlight name"),
-          "ref" => (!matches!(
+          AnnotationKind::Highlight => {
+            (!matches!(arguments, [highlight] if name(highlight)))
+              .then_some("`@highlight` expects a highlight name")
+          }
+          AnnotationKind::Ref => (!matches!(
             arguments,
             [kinds] if kinds.iter().all(|kind| kind.kind == TokenKind::Ident)
           ))
           .then_some("`@ref` expects kinds separated by `|`"),
-          "scope" => {
+          AnnotationKind::Scope => {
             (!arguments.is_empty()).then_some("`@scope` takes no arguments")
           }
-          _ => None,
+          AnnotationKind::Prec => None,
         }?;
 
         Some(Diagnostic::new(message, annotation.name.range()))

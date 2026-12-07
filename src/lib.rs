@@ -2,6 +2,7 @@ use {
   alternative::Alternative,
   analyzer::Analyzer,
   annotation::Annotation,
+  annotation_kind::AnnotationKind,
   branch::Branch,
   context::Context,
   expr::Expr,
@@ -29,6 +30,8 @@ use {
     ops::Range,
     str::FromStr,
   },
+  strum::{Display, EnumString},
+  target::Target,
   token::Token,
   token_declaration::TokenDeclaration,
   token_kind::TokenKind,
@@ -47,6 +50,7 @@ mod analyzer;
 #[cfg(test)]
 mod analyzer_test;
 mod annotation;
+mod annotation_kind;
 mod branch;
 mod check;
 mod context;
@@ -71,6 +75,7 @@ mod production;
 mod rule;
 mod severity;
 mod syntax_kind;
+mod target;
 mod token;
 mod token_declaration;
 mod token_kind;

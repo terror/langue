@@ -7,19 +7,6 @@ define_lint! {
 }
 
 impl AnnotationPlacementLint {
-  fn misplaced(annotation: &Annotation, target: &str) -> Option<Diagnostic> {
-    matches!(
-      annotation.name.text,
-      "def" | "entry" | "highlight" | "prec" | "ref" | "scope"
-    )
-    .then(|| {
-      Diagnostic::new(
-        format!("`@{}` cannot be applied to {target}", annotation.name.text),
-        annotation.name.range(),
-      )
-    })
-  }
-
   fn run(context: &Context) -> Vec<Diagnostic> {
     let grammar = context.grammar();
 
@@ -29,23 +16,22 @@ impl AnnotationPlacementLint {
       .map(|token| token.name.text)
       .collect::<HashSet<&str>>();
 
-    let mut diagnostics = Vec::new();
+    let mut diagnostics = grammar
+      .annotations()
+      .into_iter()
+      .filter_map(|(target, annotation)| {
+        let kind = annotation.kind()?;
 
-    for token in &grammar.tokens {
-      for annotation in &token.annotations {
-        if annotation.name.text != "highlight" {
-          diagnostics.extend(Self::misplaced(annotation, "a token"));
-        }
-      }
-    }
+        (kind.target() != target).then(|| {
+          Diagnostic::new(
+            format!("`@{kind}` cannot be applied to {target}"),
+            annotation.name.range(),
+          )
+        })
+      })
+      .collect::<Vec<Diagnostic>>();
 
     for rule in &grammar.rules {
-      for annotation in &rule.annotations {
-        if !matches!(annotation.name.text, "entry" | "scope") {
-          diagnostics.extend(Self::misplaced(annotation, "a rule"));
-        }
-      }
-
       for alternative in &rule.alternatives {
         alternative.expression.walk(&mut |expression| {
           let Expression::Annotated {
@@ -56,18 +42,19 @@ impl AnnotationPlacementLint {
             return;
           };
 
+          if expression
+            .reference()
+            .is_some_and(|reference| tokens.contains(reference.text))
+          {
+            return;
+          }
+
           for annotation in annotations {
-            if !matches!(annotation.name.text, "def" | "ref") {
-              diagnostics.extend(Self::misplaced(annotation, "an item"));
-            } else if !expression
-              .reference()
-              .is_some_and(|reference| tokens.contains(reference.text))
+            if let Some(kind) = annotation.kind()
+              && kind.target() == Target::Item
             {
               diagnostics.push(Diagnostic::new(
-                format!(
-                  "`@{}` can only be applied to a token",
-                  annotation.name.text
-                ),
+                format!("`@{kind}` can only be applied to a token"),
                 annotation.name.range(),
               ));
             }
