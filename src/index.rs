@@ -76,6 +76,7 @@ impl Index {
 
             index.scopes.push(Scope {
               parent: stack.iter().rev().nth(1).copied(),
+              range: node.text_range().into(),
             });
           }
         }
