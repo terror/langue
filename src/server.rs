@@ -13,6 +13,7 @@ impl Server {
       completion_provider: Some(lsp_types::CompletionOptions::default()),
       definition_provider: Some(lsp_types::OneOf::Left(true)),
       document_highlight_provider: Some(lsp_types::OneOf::Left(true)),
+      document_formatting_provider: Some(lsp_types::OneOf::Left(true)),
       document_symbol_provider: Some(lsp_types::OneOf::Left(true)),
       folding_range_provider: Some(
         lsp_types::FoldingRangeProviderCapability::Simple(true),
@@ -178,6 +179,19 @@ impl LanguageServer for Server {
     Ok(self.document(&params.text_document.uri, |document| {
       document.folding_ranges(&self.language)
     }))
+  }
+
+  async fn formatting(
+    &self,
+    params: lsp_types::DocumentFormattingParams,
+  ) -> jsonrpc::Result<Option<Vec<lsp_types::TextEdit>>> {
+    Ok(
+      self
+        .document(&params.text_document.uri, |document| {
+          document.formatting(&self.language)
+        })
+        .flatten(),
+    )
   }
 
   async fn goto_definition(
@@ -871,6 +885,28 @@ mod tests {
           source: Some(env!("CARGO_PKG_NAME").into()),
           ..lsp_types::Diagnostic::default()
         }],
+      )
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
+  async fn formatting() {
+    Test::new(NAMES)
+      .initialize()
+      .open("def  a")
+      .diagnostics(Some(1), Vec::new())
+      .request::<request::Formatting>(
+        lsp_types::DocumentFormattingParams {
+          options: lsp_types::FormattingOptions::default(),
+          text_document: lsp_types::TextDocumentIdentifier::new(Test::uri()),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(vec![lsp_types::TextEdit {
+          new_text: "def a".into(),
+          range: Test::range(0, 6),
+        }]),
       )
       .run()
       .await;

@@ -206,6 +206,46 @@ fn check_warning() {
 }
 
 #[test]
+fn format() {
+  Test::new()
+    .file(
+      "foo.langue",
+      "grammar foo; token bar = /[a-z]+/; trivia baz = /\\s+/; Qux = bar*;",
+    )
+    .arguments(&["format", "foo.langue"])
+    .stdin("a   b")
+    .expected_stdout("a b")
+    .run();
+}
+
+#[test]
+fn format_invalid() {
+  Test::new()
+    .file("foo.langue", "grammar foo; Bar = 'baz';")
+    .arguments(&["format", "foo.langue"])
+    .stdin("qux")
+    .expected_status(1)
+    .expected_stderr(indoc! {"
+      error: expected `'baz'`, found `q`
+         ╭─[ <stdin>:1:1 ]
+         │
+       1 │ qux
+         │ ┬\x20\x20
+         │ ╰── expected `'baz'`, found `q`
+      ───╯
+      error: expected end of file, found `q`
+         ╭─[ <stdin>:1:1 ]
+         │
+       1 │ qux
+         │ ┬\x20\x20
+         │ ╰── expected end of file, found `q`
+      ───╯
+      error: failed to format `<stdin>`
+    "})
+    .run();
+}
+
+#[test]
 fn generate() {
   Test::new()
     .file("foo.langue", "grammar foo; token bar = /b/; Baz = bar;")
