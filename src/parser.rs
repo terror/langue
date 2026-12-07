@@ -8,6 +8,52 @@ pub(crate) struct Parser<'src> {
 }
 
 impl<'src> Parser<'src> {
+  fn accept(&mut self, kind: TokenKind) -> bool {
+    let accepted = self.peek().is_some_and(|token| token.kind == kind);
+
+    if accepted {
+      self.position += 1;
+    }
+
+    accepted
+  }
+
+  fn annotation_argument(&mut self) -> Option<()> {
+    self.annotation_atom()?;
+
+    while self.accept(TokenKind::Pipe) {
+      self.annotation_atom()?;
+    }
+
+    Some(())
+  }
+
+  fn annotation_atom(&mut self) -> Option<()> {
+    self.expect_with("identifier or number", |token| {
+      matches!(token.kind, TokenKind::Ident | TokenKind::Number)
+    })?;
+
+    Some(())
+  }
+
+  fn annotations(&mut self) -> Option<()> {
+    while self.accept(TokenKind::At) {
+      self.expect(TokenKind::Ident)?;
+
+      if self.accept(TokenKind::LeftParen) {
+        self.annotation_argument()?;
+
+        while self.accept(TokenKind::Comma) {
+          self.annotation_argument()?;
+        }
+
+        self.expect(TokenKind::RightParen)?;
+      }
+    }
+
+    Some(())
+  }
+
   fn at_item(&self) -> bool {
     self.peek().is_some_and(|token| {
       matches!(token.keyword(), Some("kind" | "token" | "trivia"))
@@ -152,6 +198,8 @@ impl<'src> Parser<'src> {
       return None;
     }
 
+    self.annotations()?;
+
     self.expect(TokenKind::Semicolon)?;
 
     Some(())
@@ -185,7 +233,7 @@ mod tests {
         kind baz: hoisted;
         kind qux: sequential;
         token quux = /corge/;
-        trivia grault = /garply/;
+        trivia grault = /garply/ @waldo @fred(plugh, 1 | xyzzy);
       "},
       &[],
     );
@@ -216,6 +264,21 @@ mod tests {
     case(
       "grammar foo; token bar = baz;",
       &[("expected regex, found `baz`", 25..28)],
+    );
+
+    case(
+      "grammar foo; token bar = /baz/ @;",
+      &[("expected identifier, found `;`", 32..33)],
+    );
+
+    case(
+      "grammar foo; token bar = /baz/ @qux(;",
+      &[("expected identifier or number, found `;`", 36..37)],
+    );
+
+    case(
+      "grammar foo; token bar = /baz/ @qux(quux;",
+      &[("expected `)`, found `;`", 40..41)],
     );
 
     case(
