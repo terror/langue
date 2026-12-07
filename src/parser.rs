@@ -1,7 +1,10 @@
 use super::*;
 
+const MAX_DEPTH: usize = 64;
+
 pub(crate) struct Parser<'src> {
   alternative_annotations: Vec<Annotation<'src>>,
+  depth: usize,
   diagnostics: Vec<Diagnostic>,
   end: usize,
   grammar: Grammar<'src>,
@@ -107,7 +110,19 @@ impl<'src> Parser<'src> {
 
     let expression = match atom.kind {
       TokenKind::LeftParen => {
-        let expression = self.choice()?;
+        if self.depth == MAX_DEPTH {
+          self.diagnostics.push(Diagnostic::new(
+            "maximum nesting depth exceeded",
+            atom.range(),
+          ));
+          return None;
+        }
+
+        self.depth += 1;
+        let expression = self.choice();
+        self.depth -= 1;
+
+        let expression = expression?;
         self.expect(TokenKind::RightParen)?;
         expression
       }
@@ -303,6 +318,7 @@ impl<'src> Parser<'src> {
 
     let mut parser = Self {
       alternative_annotations: Vec::new(),
+      depth: 0,
       diagnostics: tokens
         .iter()
         .copied()
@@ -452,7 +468,7 @@ impl<'src> Parser<'src> {
 
 #[cfg(test)]
 mod tests {
-  use {super::*, indoc::indoc, pretty_assertions::assert_eq};
+  use {super::*, indoc::indoc, pretty_assertions::assert_eq, std::thread};
 
   macro_rules! test {
     {
@@ -488,6 +504,37 @@ mod tests {
   #[track_caller]
   fn test(text: &str, expected: &str) {
     assert_eq!(Parser::parse(text).unwrap().tree(), expected);
+  }
+
+  #[test]
+  fn depth() {
+    let grammar = |depth| {
+      format!(
+        "grammar foo; Bar = {}'quux'{};",
+        "('foo' bar:".repeat(depth),
+        "* @greedy 'baz' | 'qux')".repeat(depth),
+      )
+    };
+
+    let deepest = grammar(MAX_DEPTH);
+
+    thread::Builder::new()
+      .stack_size(1 << 20)
+      .spawn(move || {
+        assert_eq!(check(&deepest), Vec::new());
+
+        for backend in [Backend::Lark, Backend::Rust, Backend::TreeSitter] {
+          assert_eq!(backend.generate(&deepest).err(), None);
+        }
+      })
+      .unwrap()
+      .join()
+      .unwrap();
+
+    error(
+      &grammar(MAX_DEPTH + 1),
+      &[Diagnostic::new("maximum nesting depth exceeded", 723..724)],
+    );
   }
 
   test! {
