@@ -1,11 +1,11 @@
 import { Logo } from '@/components/logo';
-import { isDark, toggleTheme } from '@/lib/theme';
+import { isDark, subscribeTheme, toggleTheme } from '@/lib/theme';
 import { Moon, Sun } from 'lucide-react';
-import { useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { Link } from 'react-router';
 
 export const Header = ({ wide = false }: { wide?: boolean }) => {
-  const [dark, setDark] = useState(isDark);
+  const dark = useSyncExternalStore(subscribeTheme, isDark);
 
   return (
     <header>
@@ -39,10 +39,7 @@ export const Header = ({ wide = false }: { wide?: boolean }) => {
         <button
           aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
           className='text-text-2 hover:bg-surface hover:text-text -mr-2 flex size-9 items-center justify-center rounded-md'
-          onClick={() => {
-            toggleTheme();
-            setDark(isDark());
-          }}
+          onClick={toggleTheme}
           type='button'
         >
           {dark ? <Sun className='size-4' /> : <Moon className='size-4' />}
