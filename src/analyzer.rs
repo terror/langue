@@ -32,6 +32,7 @@ mod tests {
   #[test]
   fn diagnostics_are_sorted_by_position() {
     AnalyzerTest::new("grammar foo; Qux = Qux; Bar = baz;")
+      .error("rule `Qux` can never match", 13..16)
       .error("rule `Qux` is left-recursive", 13..16)
       .warning("unused rule `Bar`", 24..27)
       .error("undefined rule or token `baz`", 30..33)

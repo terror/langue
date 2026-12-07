@@ -37,7 +37,9 @@ mod tests {
   #[test]
   fn indirect_through_nullable_prefix() {
     AnalyzerTest::new("grammar foo; Bar = 'baz'? Qux; Qux = Bar 'quux';")
+      .error("rule `Bar` can never match", 13..16)
       .error("rule `Bar` is left-recursive", 13..16)
+      .error("rule `Qux` can never match", 31..34)
       .error("rule `Qux` is left-recursive", 31..34)
       .run();
   }
