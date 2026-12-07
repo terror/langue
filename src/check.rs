@@ -7,3 +7,19 @@ pub fn check(source: &str) -> Vec<Diagnostic> {
     Err(diagnostics) => diagnostics,
   }
 }
+
+#[cfg(test)]
+mod tests {
+  use {super::*, pretty_assertions::assert_eq};
+
+  #[test]
+  fn examples() {
+    #[track_caller]
+    fn case(source: &str) {
+      assert_eq!(check(source), Vec::new());
+    }
+
+    case(include_str!("../examples/json.langue"));
+    case(include_str!("../examples/val.langue"));
+  }
+}
