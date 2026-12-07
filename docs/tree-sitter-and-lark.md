@@ -1,6 +1,6 @@
 langue can export a grammar to other parser generators, so the same grammar can drive editors and tools that langue doesn't support directly.
 
-## tree-sitter
+## Tree-sitter
 
 ```sh
 langue generate tree-sitter calc.langue --output tree-sitter-calc

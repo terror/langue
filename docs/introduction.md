@@ -26,7 +26,7 @@ From this grammar langue can:
 - format JSON documents;
 - run a language server with diagnostics, semantic highlighting, folding and selection ranges;
 - generate a typed Rust API over the syntax tree;
-- export a tree-sitter or Lark grammar.
+- export a Tree-sitter or Lark grammar.
 
 Annotations such as `@def` and `@ref` describe how names bind, which adds go to definition, references, rename and completion to the language server.
 

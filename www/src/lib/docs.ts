@@ -28,7 +28,7 @@ const sections: [string, [string, string][]][] = [
       ['command-line', 'Command line'],
       ['editors', 'Editors'],
       ['rust-api', 'Rust API'],
-      ['tree-sitter-and-lark', 'tree-sitter and Lark'],
+      ['tree-sitter-and-lark', 'Tree-sitter and Lark'],
     ],
   ],
 ];

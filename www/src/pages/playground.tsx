@@ -16,7 +16,7 @@ import { Link } from 'react-router';
 const tabs = [
   { label: 'Tree', value: 'tree' },
   { label: 'Rust', value: 'rust' },
-  { label: 'tree-sitter', value: 'tree-sitter' },
+  { label: 'Tree-sitter', value: 'tree-sitter' },
   { label: 'Lark', value: 'lark' },
 ];
 
@@ -335,16 +335,20 @@ export const PlaygroundPage = () => {
         </>
       ) : (
         <Group className='min-h-0 flex-1' orientation='horizontal'>
-          <Panel defaultSize='41' minSize='20'>
+          <Panel defaultSize='50' minSize='20'>
             {grammarPane}
           </Panel>
           <Separator className='bg-border hover:bg-accent data-[separator=active]:bg-accent w-px transition-colors' />
-          <Panel defaultSize='30' minSize='20'>
-            {inputPane}
-          </Panel>
-          <Separator className='bg-border hover:bg-accent data-[separator=active]:bg-accent w-px transition-colors' />
-          <Panel defaultSize='29' minSize='20'>
-            {outputPane}
+          <Panel defaultSize='50' minSize='20'>
+            <Group className='h-full' orientation='vertical'>
+              <Panel defaultSize='50' minSize='15'>
+                {inputPane}
+              </Panel>
+              <Separator className='bg-border hover:bg-accent data-[separator=active]:bg-accent h-px transition-colors' />
+              <Panel defaultSize='50' minSize='15'>
+                {outputPane}
+              </Panel>
+            </Group>
           </Panel>
         </Group>
       )}
