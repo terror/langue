@@ -87,13 +87,15 @@ impl Server {
   }
 
   fn new(client: Client, language: Language, hooks: impl Hooks) -> Self {
+    let workspace = Workspace::new(&language);
+
     Self {
       client,
       hooks: Box::new(hooks),
       language,
       publishing: tokio::sync::Mutex::new(()),
       watching: AtomicBool::new(false),
-      workspace: RwLock::new(Workspace::default()),
+      workspace: RwLock::new(workspace),
     }
   }
 

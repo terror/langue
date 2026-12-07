@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Workspace {
   documents: BTreeMap<lsp_types::Url, Source>,
   exports: Exports,
@@ -62,6 +62,19 @@ impl Workspace {
 
   pub(crate) fn entry(&self, uri: &lsp_types::Url) -> Option<&Entry> {
     self.documents.get(&Self::normalize(uri))?.entry()
+  }
+
+  fn export(
+    &mut self,
+    language: &Language,
+    uri: &lsp_types::Url,
+    before: &BTreeSet<(String, usize)>,
+  ) {
+    self.exports.remove(uri, before);
+
+    if let Some(source) = self.documents.get(uri) {
+      self.exports.insert(language, uri, source.document());
+    }
   }
 
   fn exported(
@@ -127,6 +140,15 @@ impl Workspace {
     }
 
     Self::read(language, &path)
+  }
+
+  pub(crate) fn new(language: &Language) -> Self {
+    Self {
+      documents: BTreeMap::new(),
+      exports: Exports::new(language, iter::empty()),
+      extensions: BTreeSet::new(),
+      folders: Vec::new(),
+    }
   }
 
   pub(crate) fn normalize(uri: &lsp_types::Url) -> lsp_types::Url {
@@ -203,8 +225,6 @@ impl Workspace {
     hooks: &dyn Hooks,
     uris: &[lsp_types::Url],
   ) {
-    self.exports = Exports::new(language, self.documents());
-
     for uri in uris {
       if let Some(Source::Open(entry)) = self.documents.get_mut(uri) {
         entry.diagnostics =
@@ -225,7 +245,11 @@ impl Workspace {
       let uri = Self::normalize(&uri);
 
       if !self.is_open(&uri) {
+        let before = self.exported(language, &uri);
+
         self.sync(language, &uri);
+
+        self.export(language, &uri, &before);
       }
     }
 
@@ -309,6 +333,12 @@ impl Workspace {
     before: &BTreeSet<(String, usize)>,
     scanned: bool,
   ) -> Vec<lsp_types::Url> {
+    if scanned {
+      self.exports = Exports::new(language, self.documents());
+    } else {
+      self.export(language, uri, before);
+    }
+
     let others = if *before != self.exported(language, uri) || scanned {
       self
         .opened()
