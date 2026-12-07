@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Debug)]
 pub(crate) struct Reference {
+  pub(crate) builtin: Option<usize>,
   pub(crate) kinds: Vec<usize>,
   pub(crate) name: String,
   pub(crate) range: Range<usize>,

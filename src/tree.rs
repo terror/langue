@@ -69,14 +69,23 @@ impl Tree for Grammar<'_> {
   fn tree(&self) -> String {
     let mut items = vec!["grammar".to_owned()];
 
-    items.extend(
-      self
-        .kinds
-        .iter()
-        .map(|kind| format!("(kind {} {})", kind.name.text, kind.visibility)),
-    );
+    items.extend(self.kinds.iter().map(Tree::tree));
     items.extend(self.tokens.iter().map(Tree::tree));
     items.extend(self.rules.iter().map(Tree::tree));
+
+    format!("({})", items.join(" "))
+  }
+}
+
+impl Tree for KindDeclaration<'_> {
+  fn tree(&self) -> String {
+    let mut items = vec![
+      "kind".to_owned(),
+      self.name.text.to_owned(),
+      self.visibility.to_string(),
+    ];
+
+    items.extend(self.annotations.iter().map(Tree::tree));
 
     format!("({})", items.join(" "))
   }

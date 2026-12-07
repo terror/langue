@@ -13,7 +13,17 @@ impl<'src> Annotation<'src> {
       _ => None,
     };
 
+    let names = |argument: &[Token<'src>]| {
+      argument
+        .iter()
+        .all(|token| token.kind == TokenKind::Ident)
+        .then(|| argument.to_vec())
+    };
+
     match (self.kind()?, self.arguments.as_slice()) {
+      (AnnotationKind::Builtin, [argument]) => Some(Directive::Builtin {
+        names: names(argument)?,
+      }),
       (AnnotationKind::Contextual, []) => Some(Directive::Contextual),
       (AnnotationKind::Def, [kind]) => Some(Directive::Def {
         kind: name(kind)?,
@@ -42,13 +52,9 @@ impl<'src> Annotation<'src> {
           precedence: precedence.text.parse().ok()?,
         })
       }
-      (AnnotationKind::Ref, [kinds])
-        if kinds.iter().all(|kind| kind.kind == TokenKind::Ident) =>
-      {
-        Some(Directive::Ref {
-          kinds: kinds.clone(),
-        })
-      }
+      (AnnotationKind::Ref, [kinds]) => Some(Directive::Ref {
+        kinds: names(kinds)?,
+      }),
       (AnnotationKind::Scope, []) => Some(Directive::Scope),
       _ => None,
     }

@@ -4,6 +4,7 @@ use super::*;
 pub(crate) enum Target {
   Alternative,
   Item,
+  Kind,
   Rule,
   Token,
 }
@@ -13,6 +14,7 @@ impl Display for Target {
     f.write_str(match self {
       Self::Alternative => "an alternative",
       Self::Item => "an item",
+      Self::Kind => "a kind",
       Self::Rule => "a rule",
       Self::Token => "a token",
     })

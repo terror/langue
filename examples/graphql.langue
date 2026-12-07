@@ -1,6 +1,6 @@
 grammar graphql;
 
-kind type: hoisted;
+kind type: hoisted @builtin(Boolean | Float | ID | Int | String);
 
 token name = /[_A-Za-z][_0-9A-Za-z]*/ @contextual;
 token string = /"([^"\\]|\\.)*"/ @highlight(string);
