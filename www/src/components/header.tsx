@@ -7,7 +7,7 @@ export const Header = ({ wide = false }: { wide?: boolean }) => {
   const [dark, setDark] = useState(isDark);
 
   return (
-    <header className='border-border border-b'>
+    <header>
       <div
         className={`mx-auto flex h-16 items-center gap-6 px-[clamp(20px,3vw,32px)] ${
           wide ? 'max-w-[1280px]' : 'max-w-[1120px]'
@@ -19,7 +19,7 @@ export const Header = ({ wide = false }: { wide?: boolean }) => {
         <div className='flex-1' />
         <nav className='text-text-2 flex items-center gap-6 text-sm font-medium'>
           <Link className='hover:text-text' to='/docs'>
-            Docs
+            Documentation
           </Link>
           <Link className='hover:text-text' to='/playground'>
             Playground

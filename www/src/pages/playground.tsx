@@ -291,7 +291,7 @@ export const PlaygroundPage = () => {
 
   return (
     <div className='bg-bg text-text flex h-dvh flex-col text-[13px]'>
-      <header className='border-border flex h-12 shrink-0 items-center gap-3 border-b pr-3 pl-5 max-md:h-[52px]'>
+      <header className='flex h-12 shrink-0 items-center gap-3 pr-3 pl-5 max-md:h-[52px]'>
         <Link className='text-[15px] font-semibold tracking-[-0.01em]' to='/'>
           langue
         </Link>
