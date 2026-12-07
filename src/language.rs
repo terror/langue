@@ -16,6 +16,14 @@ pub struct Language {
 }
 
 impl Language {
+  pub(crate) fn accepts(
+    &self,
+    found: SyntaxKind,
+    expected: SyntaxKind,
+  ) -> bool {
+    found == expected || self.contextual(found) == Some(expected)
+  }
+
   pub(crate) fn contextual(&self, kind: SyntaxKind) -> Option<SyntaxKind> {
     self.contextual.get(kind)
   }
@@ -92,7 +100,7 @@ impl Language {
   pub(crate) fn lexes_as(&self, text: &str, kind: SyntaxKind) -> bool {
     matches!(
       self.lex(text).as_slice(),
-      [lexeme] if lexeme.kind == kind || self.contextual(lexeme.kind) == Some(kind)
+      [lexeme] if self.accepts(lexeme.kind, kind)
     )
   }
 
