@@ -375,6 +375,8 @@ impl<'src> Parser<'src> {
   }
 
   fn token_declaration(&mut self) -> Option<()> {
+    let trivia = self.peek()?.keyword() == Some("trivia");
+
     self.position += 1;
 
     let name = self.expect(TokenKind::Ident)?;
@@ -394,10 +396,12 @@ impl<'src> Parser<'src> {
 
     self.expect(TokenKind::Semicolon)?;
 
-    self
-      .grammar
-      .tokens
-      .push(TokenDeclaration { annotations, name });
+    self.grammar.tokens.push(TokenDeclaration {
+      annotations,
+      name,
+      regex,
+      trivia,
+    });
 
     Some(())
   }
@@ -485,7 +489,7 @@ mod tests {
   test! {
     name: token,
     text: "grammar foo; token bar = /baz/; trivia qux = /quux/;",
-    tree: "(grammar (token bar) (token qux))",
+    tree: "(grammar (token bar) (trivia qux))",
   }
 
   test! {

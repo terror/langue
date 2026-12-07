@@ -26,4 +26,20 @@ impl<'src> Token<'src> {
   pub(crate) fn range(self) -> Range<usize> {
     self.offset..self.offset + self.text.len()
   }
+
+  pub(crate) fn unescape(self) -> String {
+    let mut unescaped = String::new();
+
+    let mut characters = self.text[1..self.text.len() - 1].chars();
+
+    while let Some(character) = characters.next() {
+      unescaped.push(if character == '\\' {
+        characters.next().unwrap_or(character)
+      } else {
+        character
+      });
+    }
+
+    unescaped
+  }
 }
