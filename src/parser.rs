@@ -54,6 +54,14 @@ impl<'src> Parser<'src> {
     Some(())
   }
 
+  fn at_field(&self) -> bool {
+    matches!(
+      self.tokens.get(self.position..self.position + 2),
+      Some([name, colon])
+        if name.kind == TokenKind::Ident && colon.kind == TokenKind::Colon
+    )
+  }
+
   fn at_item(&self) -> bool {
     self.peek().is_some_and(|token| {
       matches!(token.keyword(), Some("kind" | "token" | "trivia"))
@@ -93,6 +101,17 @@ impl<'src> Parser<'src> {
     while self.accept(TokenKind::Pipe) {
       self.sequence()?;
     }
+
+    Some(())
+  }
+
+  fn element(&mut self) -> Option<()> {
+    if self.at_field() {
+      self.position += 2;
+    }
+
+    self.atom()?;
+    self.annotations()?;
 
     Some(())
   }
@@ -241,10 +260,10 @@ impl<'src> Parser<'src> {
   }
 
   fn sequence(&mut self) -> Option<()> {
-    self.atom()?;
+    self.element()?;
 
     while self.peek().is_some_and(Self::is_atom) {
-      self.atom()?;
+      self.element()?;
     }
 
     Some(())
@@ -307,6 +326,7 @@ mod tests {
           | foo
           | bar;
         Waldo = (foo | 'bar' (baz)?)* qux+ quux?;
+        Fred = foo:bar @baz(qux) quux:(corge | 'grault')* @garply;
       "},
       &[],
     );
@@ -367,6 +387,11 @@ mod tests {
     case(
       "grammar foo; Bar = baz | ;",
       &[("expected identifier, literal, or `(`, found `;`", 25..26)],
+    );
+
+    case(
+      "grammar foo; Bar = baz: ;",
+      &[("expected identifier, literal, or `(`, found `;`", 24..25)],
     );
 
     case(
