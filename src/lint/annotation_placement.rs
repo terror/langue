@@ -32,35 +32,33 @@ impl AnnotationPlacementLint {
       .collect::<Vec<Diagnostic>>();
 
     for rule in &grammar.rules {
-      for alternative in &rule.alternatives {
-        alternative.expression.walk(&mut |expression| {
-          let Expression::Annotated {
-            annotations,
-            expression,
-          } = expression
-          else {
-            return;
-          };
+      rule.walk(&mut |expression| {
+        let Expression::Annotated {
+          annotations,
+          expression,
+        } = expression
+        else {
+          return;
+        };
 
-          if expression
-            .reference()
-            .is_some_and(|reference| tokens.contains(reference.text))
+        if expression
+          .reference()
+          .is_some_and(|reference| tokens.contains(reference.text))
+        {
+          return;
+        }
+
+        for annotation in annotations {
+          if let Some(kind) = annotation.kind()
+            && kind.target() == Target::Item
           {
-            return;
+            diagnostics.push(Diagnostic::new(
+              format!("`@{kind}` can only be applied to a token"),
+              annotation.name.range(),
+            ));
           }
-
-          for annotation in annotations {
-            if let Some(kind) = annotation.kind()
-              && kind.target() == Target::Item
-            {
-              diagnostics.push(Diagnostic::new(
-                format!("`@{kind}` can only be applied to a token"),
-                annotation.name.range(),
-              ));
-            }
-          }
-        });
-      }
+        }
+      });
     }
 
     diagnostics

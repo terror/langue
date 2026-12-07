@@ -120,19 +120,17 @@ impl<'a, 'src> Context<'a, 'src> {
   ) -> Vec<Token<'src>> {
     let mut operators = Vec::new();
 
-    for alternative in &rule.alternatives {
-      alternative.expression.walk(&mut |expression| {
-        if let Expression::Repetition {
-          expression,
-          operator,
-        } = expression
-          && operator.kind != TokenKind::Question
-          && expression.nullable(&self.nullable)
-        {
-          operators.push(*operator);
-        }
-      });
-    }
+    rule.walk(&mut |expression| {
+      if let Expression::Repetition {
+        expression,
+        operator,
+      } = expression
+        && operator.kind != TokenKind::Question
+        && expression.nullable(&self.nullable)
+      {
+        operators.push(*operator);
+      }
+    });
 
     operators
   }

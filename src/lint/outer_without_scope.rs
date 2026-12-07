@@ -15,25 +15,23 @@ impl OuterWithoutScopeLint {
         continue;
       }
 
-      for alternative in &rule.alternatives {
-        alternative.expression.walk(&mut |expression| {
-          let Expression::Annotated { annotations, .. } = expression else {
-            return;
-          };
+      rule.walk(&mut |expression| {
+        let Expression::Annotated { annotations, .. } = expression else {
+          return;
+        };
 
-          for directive in annotations.directives() {
-            if let Directive::Def {
-              outer: Some(outer), ..
-            } = directive
-            {
-              diagnostics.push(Diagnostic::new(
-                "`outer` can only be used in a `@scope` rule",
-                outer.range(),
-              ));
-            }
+        for directive in annotations.directives() {
+          if let Directive::Def {
+            outer: Some(outer), ..
+          } = directive
+          {
+            diagnostics.push(Diagnostic::new(
+              "`outer` can only be used in a `@scope` rule",
+              outer.range(),
+            ));
           }
-        });
-      }
+        }
+      });
     }
 
     diagnostics

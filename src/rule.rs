@@ -56,4 +56,10 @@ impl<'src> Rule<'src> {
       .flat_map(|alternative| alternative.expression.references())
       .collect()
   }
+
+  pub(crate) fn walk<'a>(&'a self, f: &mut impl FnMut(&'a Expression<'src>)) {
+    for alternative in &self.alternatives {
+      alternative.expression.walk(f);
+    }
+  }
 }
