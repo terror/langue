@@ -128,6 +128,24 @@ impl Document {
       .collect()
   }
 
+  pub(crate) fn formatting(
+    &self,
+    language: &Language,
+  ) -> Option<Vec<lsp_types::TextEdit>> {
+    let text = self.text.as_str();
+
+    let formatted = language.format(text).ok()?;
+
+    Some(if formatted == text {
+      Vec::new()
+    } else {
+      vec![lsp_types::TextEdit {
+        new_text: formatted,
+        range: self.text.range(0..text.len()),
+      }]
+    })
+  }
+
   pub(crate) fn highlights(
     &self,
     position: lsp_types::Position,
