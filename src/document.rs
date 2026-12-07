@@ -60,6 +60,7 @@ impl Document {
     &self,
     language: &Language,
     hooks: &dyn Hooks,
+    uri: &lsp_types::Url,
   ) -> Vec<lsp_types::Diagnostic> {
     let mut diagnostics = self
       .parse
@@ -76,6 +77,19 @@ impl Document {
       .map(|diagnostic| lsp_types::Diagnostic {
         message: diagnostic.message,
         range: self.text.range(diagnostic.range),
+        related_information: (!diagnostic.labels.is_empty()).then(|| {
+          diagnostic
+            .labels
+            .into_iter()
+            .map(|label| lsp_types::DiagnosticRelatedInformation {
+              location: lsp_types::Location::new(
+                uri.clone(),
+                self.text.range(label.range),
+              ),
+              message: label.message,
+            })
+            .collect()
+        }),
         severity: Some(match diagnostic.severity {
           Severity::Error => lsp_types::DiagnosticSeverity::ERROR,
           Severity::Warning => lsp_types::DiagnosticSeverity::WARNING,

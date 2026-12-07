@@ -85,7 +85,7 @@ impl Server {
   async fn update(&self, uri: lsp_types::Url, text: String, version: i32) {
     let document = Document::new(&self.language, text);
 
-    let diagnostics = document.diagnostics(&self.language, &*self.hooks);
+    let diagnostics = document.diagnostics(&self.language, &*self.hooks, &uri);
 
     self
       .documents
@@ -850,12 +850,23 @@ mod tests {
   async fn checker() {
     Test::hooks(include_str!("../examples/langue.langue"), Checker)
       .initialize()
-      .open("grammar foo; Bar = baz;")
+      .open("grammar foo; Bar = 'baz' | 'baz';")
       .diagnostics(
         Some(1),
         vec![lsp_types::Diagnostic {
-          message: "undefined rule or token `baz`".into(),
-          range: Test::range(19, 22),
+          message:
+            "ambiguous alternatives: both can begin with `'baz' end of file`"
+              .into(),
+          range: Test::range(27, 32),
+          related_information: Some(vec![
+            lsp_types::DiagnosticRelatedInformation {
+              location: lsp_types::Location::new(
+                Test::uri(),
+                Test::range(19, 24),
+              ),
+              message: "conflicting alternative".into(),
+            },
+          ]),
           severity: Some(lsp_types::DiagnosticSeverity::ERROR),
           source: Some(env!("CARGO_PKG_NAME").into()),
           ..lsp_types::Diagnostic::default()
