@@ -31,6 +31,11 @@ impl Check {
             .with_color(color)
             .with_message(&diagnostic.message),
         )
+        .with_labels(diagnostic.labels.iter().map(|label| {
+          Label::new((path.as_str(), label.range.clone()))
+            .with_color(Color::Blue)
+            .with_message(&label.message)
+        }))
         .finish()
         .eprint((path.as_str(), Source::from(&source)))
         .context(error::Print)?;
