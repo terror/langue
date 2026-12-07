@@ -35,6 +35,7 @@ use {
     pattern::Pattern,
     position::Position,
     prefixes::Prefixes,
+    printer::Printer,
     production::Production,
     reference::Reference,
     rule::Rule,
@@ -142,6 +143,7 @@ mod parser;
 mod pattern;
 mod position;
 mod prefixes;
+mod printer;
 mod production;
 mod reference;
 mod rule;

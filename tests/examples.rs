@@ -20,6 +20,8 @@ fn examples() {
     assert_eq!(parse.errors, Vec::<Diagnostic>::new());
     assert_eq!(parse.green.to_string(), text);
 
+    assert_eq!(language.format(&text).unwrap(), text);
+
     for (end, _) in text.char_indices() {
       let prefix = &text[..end];
       assert_eq!(language.parse(prefix).green.to_string(), prefix);
