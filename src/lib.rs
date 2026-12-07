@@ -70,7 +70,7 @@ use {
     WalkEvent,
   },
   std::{
-    cmp::Reverse,
+    cmp::{Ordering, Reverse},
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     env,
     fmt::{self, Display, Formatter},

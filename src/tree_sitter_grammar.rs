@@ -51,7 +51,7 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
     let firsts = |sequences: &Sequences<'src>| {
       sequences
         .iter()
-        .filter_map(|sequence| sequence.0.first().copied())
+        .filter_map(|sequence| sequence.as_slice().first().copied())
         .collect::<BTreeSet<Terminal>>()
     };
 
