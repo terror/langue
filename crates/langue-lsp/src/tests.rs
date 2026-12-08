@@ -13,7 +13,7 @@ struct Step {
 
 struct Test {
   capabilities: lsp_types::ServerCapabilities,
-  client: Receiver<lsp_server::Message>,
+  client: Receiver<Outgoing>,
   server: Server,
   steps: Vec<Step>,
 }
@@ -827,7 +827,9 @@ fn coalesce() {
     output
       .try_iter()
       .filter_map(|message| match message {
-        lsp_server::Message::Notification(notification) => Some(notification),
+        Outgoing::Message(lsp_server::Message::Notification(notification)) => {
+          Some(notification)
+        }
         _ => None,
       })
       .map(|notification| serde_json::to_value(notification).unwrap())
@@ -2536,7 +2538,7 @@ fn model(tc: hegel::TestCase) {
 
   fn call(
     server: &mut Server,
-    client: &Receiver<lsp_server::Message>,
+    client: &Receiver<Outgoing>,
     published: &mut BTreeMap<lsp_types::Url, Vec<lsp_types::Diagnostic>>,
     message: lsp_server::Message,
   ) -> Option<lsp_server::Response> {
@@ -2544,7 +2546,15 @@ fn model(tc: hegel::TestCase) {
 
     settle(server);
 
-    let messages = client.try_iter().collect::<Vec<lsp_server::Message>>();
+    let messages = client
+      .try_iter()
+      .map(|message| {
+        serde_json::from_value::<lsp_server::Message>(
+          serde_json::to_value(message).unwrap(),
+        )
+        .unwrap()
+      })
+      .collect::<Vec<lsp_server::Message>>();
 
     for message in &messages {
       if let lsp_server::Message::Notification(notification) = message {

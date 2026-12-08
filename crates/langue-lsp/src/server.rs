@@ -6,7 +6,7 @@ pub struct Server {
   pub(crate) phase: Phase,
   pub(crate) pool: Pool,
   pub(crate) requests: lsp_server::ReqQueue<(), ()>,
-  sender: Sender<lsp_server::Message>,
+  sender: Sender<Outgoing>,
   tokens: Arc<Tokens>,
   watching: bool,
   pub(crate) workspace: Arc<Workspace>,
@@ -308,9 +308,12 @@ impl Server {
       Event::Response(response) => {
         self.requests.outgoing.complete(response.id);
       }
-      Event::Task(response) => {
-        if self.requests.incoming.complete(&response.id).is_some() {
-          self.send(response);
+      Event::Task(outgoing) => {
+        if outgoing
+          .id()
+          .is_some_and(|id| self.requests.incoming.complete(id).is_some())
+        {
+          self.send(outgoing);
         }
       }
     }
@@ -450,7 +453,7 @@ impl Server {
   }
 
   pub(crate) fn new(
-    sender: Sender<lsp_server::Message>,
+    sender: Sender<Outgoing>,
     language: Language,
     hooks: impl Hooks,
   ) -> Self {
@@ -551,32 +554,47 @@ impl Server {
   fn response<R: Request>(
     id: lsp_server::RequestId,
     result: Result<R::Result, lsp_server::ResponseError>,
-  ) -> lsp_server::Response {
+  ) -> Outgoing {
     match result {
-      Ok(result) => lsp_server::Response::new_ok(id, result),
+      Ok(result) => Outgoing::response(id, &result),
       Err(error) => lsp_server::Response {
         id,
         response_result: Err(error),
-      },
+      }
+      .into(),
     }
   }
 
   pub fn run(language: Language, hooks: impl Hooks) -> io::Result<()> {
-    let (connection, threads) = lsp_server::Connection::stdio();
-
     let (sender, receiver) = crossbeam_channel::unbounded();
 
     thread::spawn(move || {
-      for message in connection.receiver {
+      let mut input = io::stdin().lock();
+
+      while let Ok(Some(message)) = lsp_server::Message::read(&mut input) {
         if sender.send(message).is_err() {
           break;
         }
       }
     });
 
-    Self::new(connection.sender, language, hooks).serve(&receiver);
+    let (sender, messages) = crossbeam_channel::unbounded::<Outgoing>();
 
-    threads.join()
+    let writer = thread::spawn(move || {
+      let mut output = io::stdout().lock();
+
+      for message in messages {
+        message.write(&mut output)?;
+      }
+
+      io::Result::Ok(())
+    });
+
+    Self::new(sender, language, hooks).serve(&receiver);
+
+    writer
+      .join()
+      .unwrap_or_else(|_| Err(io::Error::other("writer thread panicked")))
   }
 
   pub fn run_single_threaded(
@@ -602,7 +620,7 @@ impl Server {
     Ok(())
   }
 
-  fn send(&self, message: impl Into<lsp_server::Message>) {
+  fn send(&self, message: impl Into<Outgoing>) {
     self.sender.send(message.into()).ok();
   }
 
@@ -678,7 +696,7 @@ impl Server {
   }
 
   pub(crate) fn with_pool(
-    sender: Sender<lsp_server::Message>,
+    sender: Sender<Outgoing>,
     language: Language,
     hooks: impl Hooks,
     pool: Pool,
