@@ -22,6 +22,7 @@ use {
     expression::Expression,
     fixity::Fixity,
     gap::Gap,
+    gbnf_grammar::GbnfGrammar,
     generator::Generator,
     grammar::Grammar,
     header::Header,
@@ -207,6 +208,7 @@ mod fix;
 mod fixity;
 mod fixture;
 mod gap;
+mod gbnf_grammar;
 mod generator;
 mod grammar;
 mod header;

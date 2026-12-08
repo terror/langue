@@ -1,0 +1,18 @@
+root ::= ws r-Document
+r-Document ::= (r-Definition)*
+r-Definition ::= "schema" ws "{" ws (r-OperationType)* "}" ws | "scalar" ws t-name ws | "type" ws t-name ws (r-Implements)? "{" ws (r-FieldDefinition)* "}" ws | "interface" ws t-name ws (r-Implements)? "{" ws (r-FieldDefinition)* "}" ws | "union" ws t-name ws "=" ws ("|" ws)? r-UnionMembers | "enum" ws t-name ws "{" ws (t-name ws)* "}" ws | "input" ws t-name ws "{" ws (r-InputValue)* "}" ws
+r-OperationType ::= t-name ws ":" ws t-name ws
+r-Implements ::= "implements" ws ("&" ws)? t-name ws ("&" ws t-name ws)*
+r-UnionMembers ::= t-name ws ("|" ws t-name ws)*
+r-FieldDefinition ::= t-name ws (r-Arguments)? ":" ws r-Type
+r-Arguments ::= "(" ws (r-InputValue)* ")" ws
+r-InputValue ::= t-name ws ":" ws r-Type ("=" ws r-Value)?
+r-Type ::= "[" ws r-Type "]" ws ("!" ws)? | t-name ws ("!" ws)?
+r-Value ::= t-string ws | t-number ws | "true" ws | "false" ws | "null" ws | t-name ws | "[" ws (r-Value)* "]" ws | "{" ws (r-ObjectField)* "}" ws
+r-ObjectField ::= t-name ws ":" ws r-Value
+t-name ::= [A-Z_a-z] [0-9A-Z_a-z]*
+t-string ::= "\"" ([^"\x5C] | "\\" [^\n])* "\""
+t-number ::= "-"? [0-9]+ ("." [0-9]+)?
+t-whitespace ::= [\t-\r ,\x85\xA0\u1680\u2000-\u200A\u2028-\u2029\u202F\u205F\u3000]+
+t-comment ::= "#" [^\n]*
+ws ::= (t-whitespace | t-comment)*

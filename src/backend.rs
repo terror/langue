@@ -4,6 +4,7 @@ use super::*;
 #[cfg_attr(feature = "cli", derive(clap::ValueEnum))]
 #[strum(serialize_all = "kebab-case")]
 pub enum Backend {
+  Gbnf,
   LanguageConfiguration,
   Lark,
   Rust,
@@ -23,6 +24,7 @@ impl Backend {
     let language = Language::new(&context)?;
 
     match self {
+      Self::Gbnf => GbnfGrammar::emit(&context, &language),
       Self::LanguageConfiguration => {
         LanguageConfiguration::emit(&context, &language)
       }
@@ -52,6 +54,13 @@ mod tests {
         Err(vec![Diagnostic::new(message, range)]),
       );
     }
+
+    case(
+      Backend::Gbnf,
+      "grammar foo; token bar = /baz*?/; Qux = bar;",
+      "cannot export lazy repetitions to GBNF",
+      25..32,
+    );
 
     case(
       Backend::Lark,
