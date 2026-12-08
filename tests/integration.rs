@@ -1,18 +1,4 @@
-use {
-  executable_path::executable_path,
-  indoc::indoc,
-  langue::{Failure, Fixture, Language},
-  pretty_assertions::assert_eq,
-  serde_json::{Value, json},
-  std::{
-    fs,
-    io::Write,
-    path::Path,
-    process::{Command, Stdio},
-    str,
-  },
-  tempfile::TempDir,
-};
+use {super::*, pretty_assertions::assert_eq};
 
 struct Test {
   arguments: Vec<&'static str>,
@@ -88,7 +74,7 @@ impl Test {
       fs::write(tempdir.path().join(path), contents).unwrap();
     }
 
-    let mut child = Command::new(executable_path("langue"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_langue"))
       .current_dir(tempdir.path())
       .env_remove("RUST_BACKTRACE")
       .env_remove("RUST_LIB_BACKTRACE")
@@ -173,7 +159,7 @@ fn files(root: &Path, directory: &Path) -> Vec<String> {
 fn scaffold() -> TempDir {
   let tempdir = TempDir::new().unwrap();
 
-  let output = Command::new(executable_path("langue"))
+  let output = Command::new(env!("CARGO_BIN_EXE_langue"))
     .args(["new", "foo"])
     .current_dir(tempdir.path())
     .output()
@@ -611,7 +597,7 @@ fn mcp() {
     call(9, "sample", &json!({ "depth": 0, "seed": 0 })),
   ];
 
-  let mut child = Command::new(executable_path("langue"))
+  let mut child = Command::new(env!("CARGO_BIN_EXE_langue"))
     .current_dir(tempdir.path())
     .args(["mcp", "foo.langue"])
     .stdin(Stdio::piped())

@@ -1,8 +1,4 @@
-use {
-  langue::{Diagnostic, Failure, Fixture, Language},
-  pretty_assertions::assert_eq,
-  std::fs,
-};
+use {super::*, pretty_assertions::assert_eq};
 
 #[test]
 fn examples() {

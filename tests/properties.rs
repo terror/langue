@@ -1,9 +1,4 @@
-use {
-  hegel::{TestCase, generators},
-  langue::{Diagnostic, Edit, Language, Sampler, SyntaxNode},
-  rowan::NodeOrToken,
-  std::{fs, iter, sync::LazyLock},
-};
+use super::*;
 
 const EXAMPLES: [(&str, &str, &str); 9] = [
   (

@@ -1,8 +1,4 @@
-use {
-  langue::{Diagnostic, Language},
-  pretty_assertions::assert_eq,
-  std::{fs, path::Path},
-};
+use {super::*, pretty_assertions::assert_eq};
 
 #[test]
 fn references() {
