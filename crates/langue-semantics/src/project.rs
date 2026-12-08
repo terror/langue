@@ -274,6 +274,22 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
     self.ids.get(path).copied()
   }
 
+  pub(crate) fn identity(
+    &self,
+    file: FileId,
+    reference: &Reference,
+  ) -> Option<(P, usize)> {
+    let (file, definition) = match reference.resolved {
+      Some(definition) => (file, definition),
+      None => self.resolve(file, reference)?,
+    };
+
+    Some((
+      self.path(file)?.clone(),
+      self.get(file)?.as_ref().definitions[definition].range.start,
+    ))
+  }
+
   #[must_use]
   pub fn importable(&self, file: FileId, reference: &Reference) -> Vec<FileId> {
     let (Some(source), Some(_)) = (self.file(file), &self.importers) else {

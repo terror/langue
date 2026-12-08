@@ -1,15 +1,15 @@
 use {
   self::{
-    bound_tokens::BoundTokens, definition_data::DefinitionData, file::File,
-    import::Import, index::Index, indexer::Indexer, lookup::Lookup,
+    bound_tokens::BoundTokens, definition_data::DefinitionData, draft::Draft,
+    file::File, import::Import, index::Index, indexer::Indexer, lookup::Lookup,
     project::Project, range_ext::RangeExt, reference::Reference, scope::Scope,
     shape::Shape, template::Template,
   },
   langue_syntax::{
     AstNode, Binding, Bundle, Change, Diagnostic, Differ, Edit, FileId,
     Highlight, Kind, Language, Merge, Merger, Parse, Placement, Rewrite,
-    Sampler, SyntaxEditor, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken,
-    Tag, Visibility, check,
+    RewriteError, Sampler, Search, SyntaxEditor, SyntaxElement, SyntaxKind,
+    SyntaxNode, SyntaxToken, Tag, Visibility, check,
   },
   rowan::{NodeOrToken, TextRange, TextSize, WalkEvent},
   rustc_hash::{FxHashMap, FxHashSet},
@@ -28,9 +28,18 @@ use {
 };
 
 pub use self::{
-  analysis::Analysis, check_context::CheckContext, checker::Checker,
-  checks::Checks, definition::Definition, diff::diff, hooks::Hooks,
-  hygiene::hygiene, merge::merge, relocation::relocate, resolution::Resolution,
+  analysis::Analysis,
+  check_context::CheckContext,
+  checker::Checker,
+  checks::Checks,
+  definition::Definition,
+  diff::diff,
+  hooks::Hooks,
+  hygiene::hygiene,
+  merge::merge,
+  project_rewrite::{ProjectRewriteError, rewrite_project},
+  relocation::relocate,
+  resolution::Resolution,
   semantics::Semantics,
 };
 
@@ -51,6 +60,7 @@ mod checks;
 mod definition;
 mod definition_data;
 mod diff;
+mod draft;
 mod file;
 mod hooks;
 mod hygiene;
@@ -61,6 +71,7 @@ mod lookup;
 mod merge;
 mod occurrence;
 mod project;
+mod project_rewrite;
 mod range_ext;
 mod reference;
 mod relocation;
