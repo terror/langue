@@ -2,11 +2,14 @@ use super::*;
 
 #[derive(Serialize, JsonSchema)]
 struct Changed {
+  change: String,
   kind: String,
   #[serde(skip_serializing_if = "Option::is_none")]
   new: Option<Excerpt>,
   #[serde(skip_serializing_if = "Option::is_none")]
   old: Option<Excerpt>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  references: Option<usize>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -26,9 +29,20 @@ impl Changes {
       changes: changes
         .iter()
         .map(|change| Changed {
+          change: match change {
+            Change::Delete { .. } => "delete",
+            Change::Insert { .. } => "insert",
+            Change::Rename { .. } => "rename",
+            Change::Update { .. } => "update",
+          }
+          .into(),
           kind: language.name(change.kind()).to_owned(),
           new: change.new_range().map(|range| Excerpt::new(new, &range)),
           old: change.old_range().map(|range| Excerpt::new(old, &range)),
+          references: match change {
+            Change::Rename { references, .. } => Some(*references),
+            _ => None,
+          },
         })
         .collect(),
     }

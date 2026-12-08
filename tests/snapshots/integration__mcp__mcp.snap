@@ -420,12 +420,13 @@ expression: "serde_json::to_string_pretty(&responses).unwrap()"
       "content": [
         {
           "type": "text",
-          "text": "{\"changes\":[{\"kind\":\"baz\",\"new\":{\"range\":{\"end\":{\"column\":7,\"line\":1,\"offset\":6},\"start\":{\"column\":6,\"line\":1,\"offset\":5}},\"text\":\"b\"},\"old\":{\"range\":{\"end\":{\"column\":6,\"line\":1,\"offset\":5},\"start\":{\"column\":5,\"line\":1,\"offset\":4}},\"text\":\"a\"}}]}"
+          "text": "{\"changes\":[{\"change\":\"rename\",\"kind\":\"baz\",\"new\":{\"range\":{\"end\":{\"column\":7,\"line\":1,\"offset\":6},\"start\":{\"column\":6,\"line\":1,\"offset\":5}},\"text\":\"b\"},\"old\":{\"range\":{\"end\":{\"column\":6,\"line\":1,\"offset\":5},\"start\":{\"column\":5,\"line\":1,\"offset\":4}},\"text\":\"a\"},\"references\":1}]}"
         }
       ],
       "structuredContent": {
         "changes": [
           {
+            "change": "rename",
             "kind": "baz",
             "new": {
               "range": {
@@ -456,7 +457,8 @@ expression: "serde_json::to_string_pretty(&responses).unwrap()"
                 }
               },
               "text": "a"
-            }
+            },
+            "references": 1
           }
         ]
       },

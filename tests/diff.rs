@@ -31,6 +31,7 @@ fn diff_json() {
       {
         "changes": [
           {
+            "change": "update",
             "kind": "bar",
             "new": {
               "range": {
@@ -66,5 +67,19 @@ fn diff_json() {
         ]
       }
     "#})
+    .success();
+}
+
+#[test]
+fn diff_rename() {
+  Test::new()
+    .write(
+      "foo.langue",
+      "grammar foo; kind bar: sequential; token baz = /[a-z]+/; trivia space = /\\s+/; Qux = (Quux | Corge)*; Quux = 'let' baz @def(bar); Corge = 'use' baz @ref(bar);",
+    )
+    .write("old", "let a\nuse a")
+    .write("new", "let b\nuse b")
+    .args(["diff", "foo.langue", "old", "new"])
+    .stdout("R old:1:5 baz `a` -> new:1:5 `b` (1 reference)\n")
     .success();
 }
