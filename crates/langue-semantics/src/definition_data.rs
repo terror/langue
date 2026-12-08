@@ -8,6 +8,7 @@ pub struct DefinitionData {
   pub node: Range<usize>,
   pub range: Range<usize>,
   pub scope: usize,
+  pub(crate) scoped: bool,
   pub token: SyntaxKind,
   pub(crate) typed: Option<usize>,
 }
@@ -68,6 +69,7 @@ impl DefinitionData {
 
   pub(crate) fn visible(&self, language: &Language, offset: usize) -> bool {
     self.kind(language).visibility == Visibility::Hoisted
+      || self.scoped
       || self.node.end <= offset
   }
 }

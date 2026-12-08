@@ -108,6 +108,7 @@ impl<'a> Indexer<'a> {
         .map_or(range.clone(), |node| node.text_range().into()),
       range,
       scope,
+      scoped: target.is_some(),
       token: token.kind(),
       typed: None,
     });
