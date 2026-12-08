@@ -61,12 +61,17 @@ impl<'a> Search<'a> {
 
     let after = &rewrite.output[range.end..];
 
-    if Self::node(&self.language.parse(&rewrite.output), range.clone()) {
+    if Self::node(
+      self.language,
+      &self.language.parse(&rewrite.output),
+      range.clone(),
+    ) {
       return 0;
     }
 
     let Some((open, close)) = self.brackets.iter().find(|(open, close)| {
       Self::node(
+        self.language,
         &self
           .language
           .parse(&format!("{before}{open}{inner}{close}{after}")),
@@ -132,6 +137,72 @@ impl<'a> Search<'a> {
       .children_with_tokens()
       .filter(|child| !self.language.trivia(child.kind()))
       .collect()
+  }
+
+  pub(crate) fn element(
+    language: &Language,
+    root: &SyntaxNode,
+    range: Range<usize>,
+  ) -> Option<SyntaxElement> {
+    let tokens = root
+      .descendants_with_tokens()
+      .filter_map(NodeOrToken::into_token)
+      .filter(|token| {
+        !language.trivia(token.kind()) || !token.text().trim().is_empty()
+      })
+      .collect::<Vec<SyntaxToken>>();
+
+    let straddles = |offset: usize| {
+      tokens.iter().any(|token| {
+        let token = Range::<usize>::from(token.text_range());
+        token.start < offset && offset < token.end
+      })
+    };
+
+    let tokens = tokens
+      .iter()
+      .filter(|token| !language.trivia(token.kind()))
+      .map(|token| Range::<usize>::from(token.text_range()))
+      .collect::<Vec<Range<usize>>>();
+
+    if straddles(range.start) || straddles(range.end) {
+      return None;
+    }
+
+    let significant = |range: &Range<usize>| {
+      let mut inside = tokens
+        .iter()
+        .filter(|token| range.start <= token.start && token.end <= range.end);
+
+      let first = inside.next()?;
+
+      let last = inside.next_back().unwrap_or(first);
+
+      Some(first.start..last.end)
+    };
+
+    let range = significant(&range)?;
+
+    let (Ok(start), Ok(end)) =
+      (u32::try_from(range.start), u32::try_from(range.end))
+    else {
+      return None;
+    };
+
+    let element =
+      root.covering_element(TextRange::new(start.into(), end.into()));
+
+    if significant(&element.text_range().into()) != Some(range.clone()) {
+      return None;
+    }
+
+    iter::successors(Some(element), |element| {
+      element.parent().map(SyntaxElement::Node)
+    })
+    .take_while(|element| {
+      significant(&element.text_range().into()) == Some(range.clone())
+    })
+    .last()
   }
 
   fn ellipsis(element: &SyntaxElement) -> Option<&SyntaxToken> {
@@ -294,20 +365,14 @@ impl<'a> Search<'a> {
     })
   }
 
-  pub(crate) fn node(parse: &Parse, range: Range<usize>) -> bool {
-    if !parse.errors.is_empty() {
-      return false;
-    }
-
-    let (Ok(start), Ok(end)) =
-      (u32::try_from(range.start), u32::try_from(range.end))
-    else {
-      return false;
-    };
-
-    let range = TextRange::new(start.into(), end.into());
-
-    parse.syntax().covering_element(range).text_range() == range
+  pub(crate) fn node(
+    language: &Language,
+    parse: &Parse,
+    range: Range<usize>,
+  ) -> bool {
+    parse.errors.is_empty()
+      && (range.is_empty()
+        || Self::element(language, &parse.syntax(), range).is_some())
   }
 
   fn parenthesize(
@@ -326,12 +391,12 @@ impl<'a> Search<'a> {
       let mut added = 0;
 
       for capture in captures.into_iter().rev() {
-        if !Self::node(&parse, capture.clone()) {
+        if !Self::node(self.language, &parse, capture.clone()) {
           added += self.bracket(rewrite, capture, &input);
         }
       }
 
-      if !Self::node(&parse, replacement.clone()) {
+      if !Self::node(self.language, &parse, replacement.clone()) {
         self.bracket(
           rewrite,
           replacement.start..replacement.end + added,
@@ -607,6 +672,34 @@ mod tests {
       &[(0..3, &[("a", 2..3)]), (4..6, &[("a", 5..6)])],
     );
     case("", "", &[]);
+  }
+
+  #[test]
+  fn node() {
+    #[track_caller]
+    fn case(text: &str, range: Range<usize>, expected: bool) {
+      let language = r"
+        grammar foo;
+        token bar = /[a-z]+/;
+        trivia space = / +/;
+        Baz = Qux*;
+        Qux = 'let' bar '=' Quux ';';
+        Quux = Corge: Quux '+' Quux @prec(1, left) | Garply: bar;
+      "
+      .parse::<Language>()
+      .unwrap();
+
+      assert_eq!(
+        Search::node(&language, &language.parse(text), range),
+        expected,
+      );
+    }
+
+    case("let a = b + c;", 8..9, true);
+    case("let a = b + c;", 8..10, true);
+    case("let a = b + c;", 8..8, true);
+    case("let a = b + c;", 8..11, false);
+    case("let ab = c;", 4..5, false);
   }
 
   #[test]
