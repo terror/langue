@@ -7,6 +7,8 @@ pub(crate) trait RopeExt {
 
   fn edit(&self, change: lsp_types::TextDocumentContentChangeEvent) -> Edit;
 
+  fn line_width(&self, row: usize) -> usize;
+
   fn lsp_position_to_byte(&self, position: lsp_types::Position) -> usize;
 
   fn lsp_range(&self, range: Range<usize>) -> lsp_types::Range;
@@ -24,8 +26,9 @@ impl RopeExt for Rope {
   fn byte_to_lsp_position(&self, byte: usize) -> lsp_types::Position {
     let line = self.byte_to_line(byte);
 
-    let character = self.char_to_utf16_cu(self.byte_to_char(byte))
-      - self.char_to_utf16_cu(self.line_to_char(line));
+    let character = (self.char_to_utf16_cu(self.byte_to_char(byte))
+      - self.char_to_utf16_cu(self.line_to_char(line)))
+    .min(self.line_width(line));
 
     lsp_types::Position::new(
       u32::try_from(line).unwrap_or(u32::MAX),
@@ -44,14 +47,7 @@ impl RopeExt for Rope {
     }
   }
 
-  fn lsp_position_to_byte(&self, position: lsp_types::Position) -> usize {
-    let Some(row) = usize::try_from(position.line)
-      .ok()
-      .filter(|&row| row < self.len_lines())
-    else {
-      return self.len_bytes();
-    };
-
+  fn line_width(&self, row: usize) -> usize {
     let line = self.line(row);
 
     let breaks = line
@@ -60,11 +56,24 @@ impl RopeExt for Rope {
       .take_while(|character| matches!(character, '\r' | '\n'))
       .count();
 
+    line.len_utf16_cu() - breaks
+  }
+
+  fn lsp_position_to_byte(&self, position: lsp_types::Position) -> usize {
+    let Some(row) = usize::try_from(position.line)
+      .ok()
+      .filter(|&row| row < self.len_lines())
+    else {
+      return self.len_bytes();
+    };
+
     let units = usize::try_from(position.character)
       .unwrap_or(usize::MAX)
-      .min(line.len_utf16_cu() - breaks);
+      .min(self.line_width(row));
 
-    self.char_to_byte(self.line_to_char(row) + line.utf16_cu_to_char(units))
+    self.char_to_byte(
+      self.line_to_char(row) + self.line(row).utf16_cu_to_char(units),
+    )
   }
 
   fn lsp_range(&self, range: Range<usize>) -> lsp_types::Range {
@@ -146,12 +155,23 @@ mod tests {
 
   #[test]
   fn lsp_range() {
-    assert_eq!(
-      Rope::from_str("a\r😀b c").lsp_range(2..7),
-      lsp_types::Range::new(
-        lsp_types::Position::new(1, 0),
-        lsp_types::Position::new(1, 3),
-      ),
-    );
+    #[track_caller]
+    fn case(
+      text: &str,
+      range: Range<usize>,
+      start: (u32, u32),
+      end: (u32, u32),
+    ) {
+      assert_eq!(
+        Rope::from_str(text).lsp_range(range),
+        lsp_types::Range::new(
+          lsp_types::Position::new(start.0, start.1),
+          lsp_types::Position::new(end.0, end.1),
+        ),
+      );
+    }
+
+    case("a\r😀b c", 2..7, (1, 0), (1, 3));
+    case("a\r\nb", 0..2, (0, 0), (0, 1));
   }
 }
