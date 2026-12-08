@@ -88,9 +88,9 @@ impl<'a> Indexer<'a> {
       .unwrap_or_default();
 
     let (scope, members) = match placement {
-      None => (inner, None),
       Some(Placement::Members) => (outer, Some(inner)),
       Some(Placement::Outer) => (outer, None),
+      None | Some(Placement::Rebind) => (inner, None),
     };
 
     let definition = self.index.definitions.len();
@@ -107,6 +107,7 @@ impl<'a> Indexer<'a> {
         .parent()
         .map_or(range.clone(), |node| node.text_range().into()),
       range,
+      rebind: placement == Some(Placement::Rebind),
       scope,
       scoped: target.is_some(),
       token: token.kind(),

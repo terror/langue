@@ -4,12 +4,12 @@
 
 ```langue
 grammar foo; kind bar: hoisted; token baz = /qux/; Quux = baz @def(bar, inner);
-//                                                             ^^^ error[invalid_annotation_arguments]: `@def` expects a kind and optionally `outer`, `members` or `scope: field`
+//                                                             ^^^ error[invalid_annotation_arguments]: `@def` expects a kind and optionally `outer`, `members`, `rebind` or `scope: field`
 ```
 
 ```langue
 grammar foo; kind bar: hoisted; token baz = /qux/; Quux = baz @def(bar | bar);
-//                                                             ^^^ error[invalid_annotation_arguments]: `@def` expects a kind and optionally `outer`, `members` or `scope: field`
+//                                                             ^^^ error[invalid_annotation_arguments]: `@def` expects a kind and optionally `outer`, `members`, `rebind` or `scope: field`
 ```
 
 ```langue

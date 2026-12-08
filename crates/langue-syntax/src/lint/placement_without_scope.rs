@@ -15,7 +15,7 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
 
       for directive in annotations.directives() {
         if let Directive::Def {
-          placement: Some((_, placement)),
+          placement: Some((Placement::Members | Placement::Outer, placement)),
           ..
         } = directive
         {

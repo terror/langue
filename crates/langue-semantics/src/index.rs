@@ -46,6 +46,10 @@ impl Index {
           .filter_map(|(i, definition)| {
             let definition = &self.definitions[*definition];
 
+            if definition.rebind {
+              return None;
+            }
+
             let first = definitions[..i]
               .iter()
               .map(|other| &self.definitions[*other])
@@ -94,16 +98,24 @@ impl Index {
     scope: usize,
     reference: &Reference,
   ) -> Option<usize> {
-    self.scopes[scope]
+    let mut visible = self.scopes[scope]
       .definitions
       .get(&reference.name)?
       .iter()
       .copied()
-      .find(|definition| {
+      .filter(|definition| {
         let definition = &self.definitions[*definition];
         reference.kinds.contains(&definition.kind)
           && definition.visible(language, reference.range.start)
-      })
+      });
+
+    let first = visible.next()?;
+
+    Some(
+      visible
+        .rfind(|definition| self.definitions[*definition].rebind)
+        .unwrap_or(first),
+    )
   }
 
   #[must_use]
