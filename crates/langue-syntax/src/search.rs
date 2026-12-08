@@ -27,17 +27,16 @@ impl<'a> Search<'a> {
       return true;
     }
 
+    let leaves = targets
+      .iter()
+      .flat_map(|target| self.leaves(target))
+      .collect::<Vec<SyntaxToken>>();
+
     let capture = Capture {
-      range: match (targets.first(), targets.last()) {
-        (Some(first), Some(last)) => {
-          usize::from(first.text_range().start())
-            ..usize::from(last.text_range().end())
-        }
-        _ => offset..offset,
-      },
-      tokens: targets
+      range: Self::span(&leaves).unwrap_or(offset..offset),
+      tokens: leaves
         .iter()
-        .flat_map(|target| self.tokens(target))
+        .map(|token| (token.kind(), token.text().to_owned()))
         .collect(),
     };
 
@@ -170,10 +169,11 @@ impl<'a> Search<'a> {
         continue;
       };
 
-      matches.push(Match {
-        bindings,
-        range: element.text_range().into(),
-      });
+      let Some(range) = Self::span(&self.leaves(&element)) else {
+        continue;
+      };
+
+      matches.push(Match { bindings, range });
 
       preorder.skip_subtree();
     }
@@ -194,6 +194,21 @@ impl<'a> Search<'a> {
       .into_iter()
       .filter(|lexeme| lexeme.kind == SyntaxKind::HOLE)
       .map(|lexeme| lexeme.range)
+      .collect()
+  }
+
+  fn leaves(&self, element: &SyntaxElement) -> Vec<SyntaxToken> {
+    let tokens = match element {
+      NodeOrToken::Node(node) => node
+        .descendants_with_tokens()
+        .filter_map(NodeOrToken::into_token)
+        .collect(),
+      NodeOrToken::Token(token) => vec![token.clone()],
+    };
+
+    tokens
+      .into_iter()
+      .filter(|token| !self.language.trivia(token.kind()))
       .collect()
   }
 
@@ -466,6 +481,17 @@ impl<'a> Search<'a> {
       && self.sequence(patterns, targets, end, captures)
   }
 
+  fn span(tokens: &[SyntaxToken]) -> Option<Range<usize>> {
+    let (Some(first), Some(last)) = (tokens.first(), tokens.last()) else {
+      return None;
+    };
+
+    Some(
+      usize::from(first.text_range().start())
+        ..usize::from(last.text_range().end()),
+    )
+  }
+
   fn strip(language: &Language, root: SyntaxNode) -> Option<SyntaxElement> {
     let mut element = SyntaxElement::Node(root);
 
@@ -485,22 +511,6 @@ impl<'a> Search<'a> {
         _ => return Some(element),
       }
     }
-  }
-
-  fn tokens(&self, element: &SyntaxElement) -> Vec<(SyntaxKind, String)> {
-    let tokens = match element {
-      NodeOrToken::Node(node) => node
-        .descendants_with_tokens()
-        .filter_map(NodeOrToken::into_token)
-        .collect(),
-      NodeOrToken::Token(token) => vec![token.clone()],
-    };
-
-    tokens
-      .into_iter()
-      .filter(|token| !self.language.trivia(token.kind()))
-      .map(|token| (token.kind(), token.text().to_owned()))
-      .collect()
   }
 
   fn unify(
@@ -537,10 +547,12 @@ mod tests {
         grammar foo;
         token bar = /[a-z]+/;
         trivia space = / +/;
-        Baz = (Qux | Waldo)*;
+        Baz = (Qux | Waldo | Fred)*;
         Qux = 'let' bar '=' Quux ';';
         Quux = Corge: Quux '+' Quux @prec(1, left) | Grault: '(' Quux ')' | Garply: bar;
         Waldo = '[' ('-' bar | '+' bar)* ']';
+        Fred = '{' bar Plugh;
+        Plugh = '!'?;
       "
       .parse::<Language>()
       .unwrap();
@@ -589,6 +601,12 @@ mod tests {
       "[- c + d]",
       &[(0..9, &[("a", 1..4), ("b", 7..8)])],
     );
+    case(
+      "{ $a",
+      "{ b {c",
+      &[(0..3, &[("a", 2..3)]), (4..6, &[("a", 5..6)])],
+    );
+    case("", "", &[]);
   }
 
   #[test]
