@@ -129,11 +129,17 @@ impl<'a> Marker<'a> {
 
     let rest = rest.trim_start();
 
-    let column = column + comment[..comment.len() - rest.len()].chars().count();
+    let (column, carets, text) = if let Some(text) = rest.strip_prefix("<-") {
+      (column, 1, text)
+    } else {
+      let text = rest.trim_start_matches('^');
 
-    let text = rest.trim_start_matches('^');
-
-    let carets = rest.len() - text.len();
+      (
+        column + comment[..comment.len() - rest.len()].chars().count(),
+        rest.len() - text.len(),
+        text,
+      )
+    };
 
     if carets == 0 && !Self::line_assertion(text) {
       return None;
@@ -232,6 +238,14 @@ mod tests {
         assertion: Assertion::Help("foo"),
         carets: 0,
         column: 3,
+      })),
+    );
+    case(
+      "# <- ref foo",
+      Some(Ok(Marker {
+        assertion: Assertion::Reference(Some("foo")),
+        carets: 1,
+        column: 1,
       })),
     );
     case("# def", None);
