@@ -327,10 +327,14 @@ impl<'a> Sampler<'a> {
       return Some(String::new());
     };
 
+    self.sample_rule(entry)
+  }
+
+  pub(crate) fn sample_rule(&mut self, rule: usize) -> Option<String> {
     for _ in 0..ATTEMPTS {
       let mut kinds = Vec::new();
 
-      self.production(entry, 0, &mut kinds);
+      self.production(rule, 0, &mut kinds);
 
       if let Some(text) = self.render(&kinds) {
         return Some(text);

@@ -63,7 +63,7 @@ Generates code from a grammar. The backend is `rust`, `tree-sitter`, `lark`, `gb
 ## reduce
 
 ```sh
-langue reduce <grammar> <input> -- <command>...
+langue reduce [--generalize] <grammar> <input> -- <command>...
 ```
 
 Shrinks a file while a command still accepts it, and prints the result. The command is run on each candidate, which it reads from standard input, and accepts it by exiting with status 0. The input must be accepted to begin with.
@@ -75,6 +75,8 @@ For example, to find a smaller file on which a compiler still crashes:
 ```sh
 langue reduce calc.langue crash.calc -- sh -c '! calc /dev/stdin'
 ```
+
+With `--generalize`, the shrunk file is then turned into a pattern for `grep`. Each node is replaced with 10 random programs sampled from its rule, and if the command accepts every one that parses, the node becomes a metavariable, like `$a`. Otherwise the node stays as it is and its children are tried. The pattern shows which parts of the file matter, so `[$a,$b]` means any two-element list does.
 
 ## rewrite
 

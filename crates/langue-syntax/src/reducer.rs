@@ -1,5 +1,7 @@
 use super::*;
 
+const SAMPLES: usize = 10;
+
 pub struct Reducer<'a> {
   language: &'a Language,
   rules: HashMap<SyntaxKind, usize>,
@@ -100,6 +102,85 @@ impl<'a> Reducer<'a> {
     edits.dedup();
 
     edits
+  }
+
+  pub fn generalize(
+    &self,
+    text: &str,
+    mut interesting: impl FnMut(&str) -> bool,
+  ) -> String {
+    let parse = self.language.parse(text);
+
+    let valid = parse.errors.is_empty();
+
+    let mut sampler = Sampler::new(self.language, 0, 4);
+
+    let mut holes = Vec::new();
+
+    let mut preorder = parse.syntax().preorder();
+
+    while let Some(event) = preorder.next() {
+      let WalkEvent::Enter(node) = event else {
+        continue;
+      };
+
+      let range = Range::<usize>::from(node.text_range());
+
+      if range.len() == text.len() {
+        continue;
+      }
+
+      let Some(&rule) = self.rules.get(&node.kind()) else {
+        continue;
+      };
+
+      let candidates = iter::repeat_with(|| sampler.sample_rule(rule))
+        .take(SAMPLES)
+        .flatten()
+        .map(|sample| {
+          format!("{}{sample}{}", &text[..range.start], &text[range.end..])
+        })
+        .filter(|candidate| {
+          candidate != text
+            && (!valid || self.language.parse(candidate).errors.is_empty())
+        })
+        .collect::<Vec<String>>();
+
+      if candidates.is_empty()
+        || !candidates.iter().all(|candidate| interesting(candidate))
+      {
+        continue;
+      }
+
+      holes.push(range);
+
+      preorder.skip_subtree();
+    }
+
+    let mut pattern = String::new();
+
+    let mut position = 0;
+
+    for (index, range) in holes.into_iter().enumerate() {
+      pattern.push_str(&text[position..range.start]);
+      pattern.push('$');
+      pattern.push_str(&Self::name(index));
+      position = range.end;
+    }
+
+    pattern.push_str(&text[position..]);
+
+    pattern
+  }
+
+  fn name(index: usize) -> String {
+    let letter = (b'a'..=b'z')
+      .map(char::from)
+      .cycle()
+      .nth(index)
+      .unwrap_or('a');
+
+    iter::repeat_n(letter, index / 26 + 1).collect()
   }
 
   #[must_use]
@@ -208,5 +289,27 @@ mod tests {
     case("[1, 2, 3]", "2,", "[2,3]");
     case("[1, 2", "2", "2");
     case("[1, 2]", "1", "1");
+  }
+
+  #[test]
+  fn generalize() {
+    #[track_caller]
+    fn case(text: &str, needle: &str, expected: &str) {
+      let language = "
+        grammar foo;
+        token bar = /[0-9]+/;
+        trivia space = / +/;
+        Baz = | Qux: '[' (Baz (',' Baz)*)? ']' | Quux: bar;
+      "
+      .parse::<Language>()
+      .unwrap();
+
+      assert_eq!(
+        Reducer::new(&language).generalize(text, |text| text.contains(needle)),
+        expected,
+      );
+    }
+
+    case("[1,2]", "2", "[$a,2]");
   }
 }
