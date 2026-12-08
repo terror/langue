@@ -2,6 +2,7 @@ use {
   self::{
     assertions::Assertions,
     header::Header,
+    inspector::Inspector,
     marker::{Assertion, Marker},
     section::Section,
   },
@@ -10,7 +11,8 @@ use {
   rowan::{NodeOrToken, TextSize},
   similar::TextDiff,
   std::{
-    collections::{HashMap, HashSet},
+    cell::LazyCell,
+    collections::{BTreeSet, HashMap, HashSet},
     fmt::{self, Display, Formatter},
     iter, mem,
     ops::Range,
@@ -19,6 +21,9 @@ use {
   },
   strum::{Display, EnumString},
 };
+
+#[cfg(feature = "server")]
+use langue_lsp::internal::Probe;
 
 #[cfg(feature = "mcp")]
 use {
@@ -65,6 +70,7 @@ mod case;
 mod failure;
 mod fixture;
 mod header;
+mod inspector;
 mod markdown;
 mod marker;
 #[cfg(feature = "mcp")]

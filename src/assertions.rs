@@ -37,14 +37,68 @@ impl Expectation<'_> {
 
 #[derive(Debug, Default)]
 pub(crate) struct Assertions<'a> {
-  definitions: HashMap<&'a str, usize>,
+  definitions: HashMap<&'a str, Range<usize>>,
   expectations: Vec<Expectation<'a>>,
   failures: Vec<Failure>,
   labels: Vec<(Label, String)>,
-  references: Vec<(&'a str, Option<usize>, Position)>,
+  targets: Vec<(&'a str, Option<Range<usize>>, String)>,
 }
 
 impl<'a> Assertions<'a> {
+  fn compare(
+    &mut self,
+    kind: &str,
+    expected: &str,
+    actual: Option<&str>,
+    position: Position,
+  ) {
+    if actual == Some(expected) {
+      return;
+    }
+
+    let actual = match actual {
+      Some(actual) => format!("`{actual}`"),
+      None => "none".into(),
+    };
+
+    self.fail(format!(
+      "expected {kind} `{expected}` at {position}, found {actual}"
+    ));
+  }
+
+  pub(crate) fn completion(
+    &mut self,
+    expected: Option<&str>,
+    actual: &[String],
+    position: Position,
+  ) {
+    let expected = expected
+      .unwrap_or_default()
+      .split(',')
+      .map(str::trim)
+      .filter(|name| !name.is_empty())
+      .collect::<BTreeSet<&str>>();
+
+    let actual = actual
+      .iter()
+      .map(String::as_str)
+      .collect::<BTreeSet<&str>>();
+
+    if actual == expected {
+      return;
+    }
+
+    let join = |names: BTreeSet<&str>| {
+      names.into_iter().collect::<Vec<&str>>().join(", ")
+    };
+
+    self.fail(format!(
+      "expected completions `{}` at {position}, found `{}`",
+      join(expected),
+      join(actual),
+    ));
+  }
+
   pub(crate) fn definition(
     &mut self,
     index: &Index,
@@ -62,7 +116,10 @@ impl<'a> Assertions<'a> {
     };
 
     if let Some(label) = label
-      && self.definitions.insert(label, definition).is_some()
+      && self
+        .definitions
+        .insert(label, index.definitions[definition].range.clone())
+        .is_some()
     {
       self.fail(format!("duplicate label `{label}`"));
     }
@@ -108,16 +165,14 @@ impl<'a> Assertions<'a> {
       self.fail(message);
     }
 
-    for (label, resolved, position) in mem::take(&mut self.references) {
+    for (label, actual, message) in mem::take(&mut self.targets) {
       let Some(definition) = self.definitions.get(label) else {
         self.fail(format!("undefined label `{label}`"));
         continue;
       };
 
-      if resolved != Some(*definition) {
-        self.fail(format!(
-          "expected reference at {position} to resolve to `{label}`"
-        ));
+      if actual.as_ref() != Some(definition) {
+        self.fail(message);
       }
     }
 
@@ -141,6 +196,19 @@ impl<'a> Assertions<'a> {
     (self.failures, unclaimed)
   }
 
+  pub(crate) fn goto(
+    &mut self,
+    label: &'a str,
+    actual: Option<Range<usize>>,
+    position: Position,
+  ) {
+    self.targets.push((
+      label,
+      actual,
+      format!("expected go-to-definition at {position} to reach `{label}`"),
+    ));
+  }
+
   pub(crate) fn help(&mut self, help: &'a str, position: &str) {
     match self.expectations.last_mut() {
       Some(expectation) if expectation.help.is_none() => {
@@ -150,6 +218,24 @@ impl<'a> Assertions<'a> {
         "help at {position} has no error or warning before it"
       )),
     }
+  }
+
+  pub(crate) fn highlight(
+    &mut self,
+    expected: &str,
+    actual: Option<&str>,
+    position: Position,
+  ) {
+    self.compare("highlight", expected, actual, position);
+  }
+
+  pub(crate) fn hover(
+    &mut self,
+    expected: &str,
+    actual: Option<&str>,
+    position: Position,
+  ) {
+    self.compare("hover", expected, actual, position);
   }
 
   pub(crate) fn label(&mut self, label: Label, position: String) {
@@ -173,7 +259,15 @@ impl<'a> Assertions<'a> {
     };
 
     if let Some(label) = label {
-      self.references.push((label, reference.resolved, position));
+      let resolved = reference
+        .resolved
+        .map(|definition| index.definitions[definition].range.clone());
+
+      self.targets.push((
+        label,
+        resolved,
+        format!("expected reference at {position} to resolve to `{label}`"),
+      ));
     }
   }
 }

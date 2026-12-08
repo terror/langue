@@ -43,6 +43,11 @@ fn suites(directory: &str) {
 }
 
 #[test]
+fn editor() {
+  suites("tests/editor");
+}
+
+#[test]
 fn lints() {
   suites("tests/lints");
 }
