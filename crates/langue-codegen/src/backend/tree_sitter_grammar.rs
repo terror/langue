@@ -177,7 +177,7 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
 
         if conflict {
           let name = match alternative.label {
-            Some(label) => label.text.into(),
+            Some(label) => self.label(rule, label.text),
             None => self.reference(rule.name.text),
           };
 
@@ -335,6 +335,23 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
         _ => None,
       })
       .collect()
+  }
+
+  fn label(&self, rule: &Rule<'src>, label: &str) -> String {
+    let shared = self
+      .context
+      .grammar()
+      .rules
+      .iter()
+      .filter(|other| other.labels().contains(&label))
+      .count()
+      > 1;
+
+    if shared {
+      format!("_{label}_{}", rule.name.text)
+    } else {
+      label.into()
+    }
   }
 
   fn layouts(grammar: &Grammar) -> Vec<Layout> {
@@ -635,26 +652,37 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
   fn write_labels(&self, f: &mut Formatter) -> fmt::Result {
     let grammar = self.context.grammar();
 
-    let mut labels = Vec::new();
+    let mut names = Vec::new();
 
-    for label in grammar.rules.iter().flat_map(Rule::labels) {
-      if !labels.contains(&label) {
-        labels.push(label);
+    for rule in &grammar.rules {
+      for label in rule.labels() {
+        let name = self.label(rule, label);
+
+        if !names.contains(&name) {
+          names.push(name);
+        }
       }
     }
 
-    for label in labels {
+    for name in names {
       let choices = grammar
         .rules
         .iter()
-        .flat_map(|rule| &rule.alternatives)
-        .filter(|alternative| {
-          alternative.label.is_some_and(|other| other.text == label)
+        .flat_map(|rule| {
+          rule
+            .alternatives
+            .iter()
+            .map(move |alternative| (rule, alternative))
         })
-        .filter_map(|alternative| self.alternative(alternative))
+        .filter(|(rule, alternative)| {
+          alternative
+            .label
+            .is_some_and(|label| self.label(rule, label.text) == name)
+        })
+        .filter_map(|(_, alternative)| self.alternative(alternative))
         .collect();
 
-      Self::write_rule(f, label, choices)?;
+      Self::write_rule(f, &name, choices)?;
     }
 
     Ok(())
@@ -683,7 +711,13 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
       for alternative in &rule.alternatives {
         match alternative.label {
           Some(label) => {
-            let choice = format!("$.{}", label.text);
+            let name = self.label(rule, label.text);
+
+            let choice = if name == label.text {
+              format!("$.{name}")
+            } else {
+              format!("alias($.{name}, $.{})", label.text)
+            };
 
             if !choices.contains(&choice) {
               choices.push(choice);
@@ -935,6 +969,40 @@ mod tests {
     case(
       "grammar foo; token bar = /[0-9]+/; token baz = /[0-9a-z]+/; Qux = bar baz;",
       true,
+    );
+  }
+
+  #[test]
+  fn shared_labels() {
+    let artifacts = Backend::TreeSitter
+      .generate(
+        "grammar foo; Bar = Baz: 'baz' | Qux; Qux = Baz: 'qux';",
+        None,
+      )
+      .unwrap();
+
+    assert_eq!(
+      artifacts[0].contents,
+      indoc! {"
+        module.exports = grammar({
+          name: 'foo',
+
+          extras: $ => [
+          ],
+
+          rules: {
+            source_file: $ => $.Bar,
+
+            Bar: $ => choice(alias($._Baz_Bar, $.Baz), $._Qux),
+
+            _Qux: $ => alias($._Baz_Qux, $.Baz),
+
+            _Baz_Bar: $ => prec(0, 'baz'),
+
+            _Baz_Qux: $ => prec(0, 'qux'),
+          },
+        });
+      "},
     );
   }
 
