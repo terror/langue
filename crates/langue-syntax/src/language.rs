@@ -637,31 +637,40 @@ impl Language {
 
     let mut ranges = Vec::new();
 
-    let mut position = 0;
+    let mut rest = template;
 
-    for hole in self
-      .holes(template)
-      .into_iter()
-      .filter(|lexeme| lexeme.kind == SyntaxKind::HOLE)
-    {
-      let name = &template[hole.range.clone()];
+    while let Some(start) = rest.find('$') {
+      let sigils = if rest[start..].starts_with("$$$") {
+        3
+      } else {
+        1
+      };
 
-      let (_, splice) = splices
-        .iter()
-        .find(|(other, _)| *other == name.trim_start_matches('$'))?;
+      let name = &rest[start + sigils..];
 
-      text.push_str(&template[position..hole.range.start]);
+      let name = &name[..name
+        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .unwrap_or(name.len())];
 
-      if !name.starts_with("$$$") {
+      let Some((_, splice)) = splices.iter().find(|(other, _)| *other == name)
+      else {
+        text.push_str(&rest[..=start]);
+        rest = &rest[start + 1..];
+        continue;
+      };
+
+      text.push_str(&rest[..start]);
+
+      if sigils == 1 {
         ranges.push(text.len()..text.len() + splice.len());
       }
 
       text.push_str(splice);
 
-      position = hole.range.end;
+      rest = &rest[start + sigils + name.len()..];
     }
 
-    text.push_str(&template[position..]);
+    text.push_str(rest);
 
     let brackets = Search::brackets(self);
 
@@ -680,6 +689,10 @@ impl Language {
           let (Some(child), None) = (children.next(), children.next()) else {
             return None;
           };
+
+          if child.to_string().trim() != text.trim() {
+            return None;
+          }
 
           if let Some(value) = cast(child.clone()) {
             return Some(value);
@@ -2034,14 +2047,25 @@ mod tests {
   #[test]
   fn quote() {
     #[track_caller]
-    fn case(grammar: &str, text: &str, kind: &str, expected: Option<&str>) {
+    fn case(
+      grammar: &str,
+      template: &str,
+      splices: &[(&str, &str)],
+      kind: &str,
+      expected: Option<&str>,
+    ) {
       let language = grammar.parse::<Language>().unwrap();
 
       let kind = language.kind(kind).unwrap();
 
+      let splices = splices
+        .iter()
+        .map(|(name, text)| (*name, (*text).to_owned()))
+        .collect::<Vec<(&str, String)>>();
+
       assert_eq!(
         language
-          .quote(text, &[], |node| {
+          .quote(template, &splices, |node| {
             (node.kind() == kind).then(|| node.to_string())
           })
           .as_deref(),
@@ -2049,21 +2073,24 @@ mod tests {
       );
     }
 
-    case(
-      r"
-        grammar foo;
-        token bar = /[a-z]+/;
-        trivia space = /\s+/;
-        Baz = Qux ';';
-        Qux = Corge: bar '{' '}' | Grault: bar;
-      ",
-      "a",
-      "Grault",
-      Some("a"),
-    );
+    let grammar = r"
+      grammar foo;
+      token bar = /[a-z]+/;
+      token baz = /[0-9]+/;
+      trivia space = /\s+/;
+      Qux = Corge* ';';
+      Corge = Grault: bar '{' '}' | Garply: bar | Waldo;
+      Waldo @inline = '(' Fred ')';
+      Fred = Plugh: '(' Fred ')' | Xyzzy: baz;
+    ";
+
+    case(grammar, "a", &[], "Garply", Some("a"));
+    case(grammar, "($a1)", &[("a1", "1")], "Plugh", Some("(1)"));
+    case(grammar, "((1))", &[], "Plugh", Some("((1))"));
     case(
       include_str!("../../../examples/python.langue"),
       "a",
+      &[],
       "Arguments",
       Some("a"),
     );
