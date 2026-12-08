@@ -128,10 +128,10 @@ impl Snapshot {
 
     self
       .document_with_exports(&text_document.uri, |document, exports, uri| {
-        document.symbol(*position, uri, exports)
+        document.location(*position, uri, exports)
       })
       .flatten()
-      .map(|symbol| lsp_types::GotoDefinitionResponse::Scalar(symbol.location))
+      .map(lsp_types::GotoDefinitionResponse::Scalar)
   }
 
   pub(crate) fn hover(
