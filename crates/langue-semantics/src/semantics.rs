@@ -169,6 +169,147 @@ impl<'a> Semantics<'a> {
   }
 
   #[must_use]
+  pub fn extract(&self, range: Range<usize>, name: &str) -> Option<Vec<Edit>> {
+    let value = self.selected(range)?;
+
+    let anchors = value
+      .ancestors()
+      .skip(1)
+      .filter(|anchor| anchor.parent().is_some())
+      .collect::<Vec<SyntaxNode>>();
+
+    let mut shapes = HashSet::new();
+
+    let language = self.language;
+
+    let mut templates = self
+      .definitions()
+      .filter_map(|definition| Template::new(language, definition))
+      .collect::<Vec<Template>>();
+
+    templates.sort_by_key(Template::len);
+
+    let templates = templates
+      .into_iter()
+      .chain(iter::once_with(|| Self::sampled(language)).flatten())
+      .filter(|template| shapes.insert(template.shape()));
+
+    for template in templates {
+      let mut starts = HashSet::new();
+
+      for anchor in &anchors {
+        if !starts.insert(anchor.text_range().start()) {
+          continue;
+        }
+
+        if let Some(edits) = self.extraction(&template, anchor, &value, name) {
+          return Some(edits);
+        }
+      }
+    }
+
+    None
+  }
+
+  fn extraction(
+    &self,
+    template: &Template,
+    anchor: &SyntaxNode,
+    value: &SyntaxNode,
+    name: &str,
+  ) -> Option<Vec<Edit>> {
+    let (definition, offset) = template.instantiate(name, &value.to_string());
+
+    let insertion = usize::from(anchor.text_range().start());
+
+    let text = self.root.to_string();
+
+    let line = text[..insertion].rfind('\n').map_or(0, |index| index + 1);
+
+    let indentation = &text[line..insertion];
+
+    let separator = if !indentation.chars().all(char::is_whitespace) {
+      " ".into()
+    } else if definition.ends_with('\n') {
+      indentation.to_owned()
+    } else {
+      format!("\n{indentation}")
+    };
+
+    let mut editor = SyntaxEditor::new(self.root.clone());
+
+    editor.insert_before(anchor.clone(), format!("{definition}{separator}"));
+
+    editor.replace(value.clone(), name);
+
+    let edits = editor.finish(self.language)?;
+
+    let range = Range::<usize>::from(value.text_range());
+
+    if self
+      .conflicts(&edits)
+      .iter()
+      .any(|conflict| !range.contains(&conflict.range.start))
+    {
+      return None;
+    }
+
+    let after = self.reindex(&edits);
+
+    let defined = after
+      .definitions
+      .binary_search_by_key(&(insertion + template.name()), |definition| {
+        definition.range.start
+      })
+      .ok()?;
+
+    if after.duplicated(defined) {
+      return None;
+    }
+
+    let reference =
+      after.reference_starting_at(Self::shift(&edits, range.start)?)?;
+
+    if after.references[reference].resolved != Some(defined)
+      || Self::unresolved(&after) > Self::unresolved(&self.index)
+    {
+      return None;
+    }
+
+    let moved = |position: usize| {
+      if range.contains(&position) {
+        Some(insertion + offset + position - range.start)
+      } else {
+        Self::shift(&edits, position)
+      }
+    };
+
+    self
+      .index
+      .references
+      .iter()
+      .filter(|reference| range.contains(&reference.range.start))
+      .all(|original| {
+        let Some(copy) = moved(original.range.start)
+          .and_then(|start| after.reference_starting_at(start))
+        else {
+          return false;
+        };
+
+        let expected = original.resolved.map(|definition| {
+          moved(self.index.definitions[definition].range.start)
+        });
+
+        let actual = after.references[copy]
+          .resolved
+          .map(|definition| Some(after.definitions[definition].range.start));
+
+        expected == actual
+      })
+      .then_some(edits)
+  }
+
+  #[must_use]
   pub fn from_index(
     language: &'a Language,
     parse: &'a Parse,
@@ -298,6 +439,50 @@ impl<'a> Semantics<'a> {
     self.root.clone()
   }
 
+  fn sampled(language: &Language) -> Vec<Template> {
+    let (samples, _) = Sampler::new(language, 0, 8).cover();
+
+    let mut templates = samples
+      .iter()
+      .flat_map(|sample| {
+        let parse = language.parse(sample);
+
+        Semantics::new(language, &parse)
+          .definitions()
+          .filter_map(|definition| Template::new(language, definition))
+          .collect::<Vec<Template>>()
+      })
+      .collect::<Vec<Template>>();
+
+    templates.sort_by_key(Template::len);
+
+    templates
+  }
+
+  fn selected(&self, range: Range<usize>) -> Option<SyntaxNode> {
+    let mut tokens = self
+      .root
+      .descendants_with_tokens()
+      .filter_map(NodeOrToken::into_token)
+      .filter(|token| {
+        !self.language.trivia(token.kind())
+          && range.start <= usize::from(token.text_range().start())
+          && usize::from(token.text_range().end()) <= range.end
+      });
+
+    let first = tokens.next()?;
+
+    let last = tokens.last().unwrap_or_else(|| first.clone());
+
+    let selection =
+      TextRange::new(first.text_range().start(), last.text_range().end());
+
+    first
+      .parent_ancestors()
+      .filter(|node| node.text_range() == selection && node.parent().is_some())
+      .last()
+  }
+
   fn shift(edits: &[Edit], offset: usize) -> Option<usize> {
     let mut added = 0;
 
@@ -330,6 +515,18 @@ impl<'a> Semantics<'a> {
 
   fn start(token: &SyntaxToken) -> usize {
     token.text_range().start().into()
+  }
+
+  fn unresolved(index: &Index) -> usize {
+    index
+      .references
+      .iter()
+      .filter(|reference| {
+        reference.resolved.is_none()
+          && reference.builtin.is_none()
+          && index.checked(reference)
+      })
+      .count()
   }
 
   fn with_index(
@@ -426,6 +623,66 @@ mod tests {
         29..30,
       )],
     );
+  }
+
+  #[test]
+  fn extract() {
+    #[track_caller]
+    fn case(text: &str, selection: &str, expected: Option<&str>) {
+      let language = r"
+        grammar foo;
+        kind bar: sequential;
+        token name = /[a-z]+/;
+        trivia space = /\s+/;
+        Items = Item*;
+        Item @inline = Let | Use | Block;
+        Let = 'let' name @def(bar) '=' Expr ';';
+        Use = 'use' Expr ';';
+        Block @scope = '{' Item* '}';
+        Expr =
+          | Add: Expr '+' Expr @prec(1, left)
+          | Mul: Expr '*' Expr @prec(2, left)
+          | Group: '(' Expr ')'
+          | Name: name @ref(bar);
+      "
+      .parse::<Language>()
+      .unwrap();
+
+      let parse = language.parse(text);
+
+      let semantics = Semantics::new(&language, &parse);
+
+      let start = text.find(selection).unwrap();
+
+      let actual =
+        semantics
+          .extract(start..start + selection.len(), "x")
+          .map(|edits| {
+            let mut text = text.to_owned();
+
+            for edit in edits.iter().rev() {
+              edit.apply(&mut text);
+            }
+
+            text
+          });
+
+      assert_eq!(actual.as_deref(), expected);
+    }
+
+    case(
+      "let a = b; use a + b * a;",
+      "b * a",
+      Some("let a = b; let x = b * a; use a + x;"),
+    );
+    case("use a + b;", " a + b", Some("let x = a + b ;\nuse x;"));
+    case(
+      "let a = b;\n{\n  use a * (b + a);\n}",
+      "b + a",
+      Some("let a = b;\n{\n  let x = b + a;\n  use a * (x);\n}"),
+    );
+    case("let x = b; use x + b;", "b", None);
+    case("let a = b; use a + b;", "a +", None);
   }
 
   #[test]

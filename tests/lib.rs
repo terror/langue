@@ -62,6 +62,7 @@ mod package;
 mod parse;
 mod properties;
 mod reduce;
+mod refactor;
 mod rewrite;
 mod sample;
 mod semver;
