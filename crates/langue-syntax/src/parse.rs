@@ -121,6 +121,10 @@ impl Parse {
   pub fn syntax(&self) -> SyntaxNode {
     SyntaxNode::new_root(self.green.clone())
   }
+
+  pub fn tokens(&self) -> impl Iterator<Item = (SyntaxKind, &str, usize)> {
+    GreenTokens::new(&self.green)
+  }
 }
 
 #[cfg(test)]
@@ -165,5 +169,27 @@ mod tests {
     case("foo 1", 1..2, "1", false);
     case("foo 1", 4..4, "2", true);
     case("foo 1 )", 6..7, "]", false);
+  }
+
+  #[test]
+  fn tokens() {
+    let language = r"
+      grammar foo;
+      token bar = /[a-z]+/;
+      trivia space = / +/;
+      Baz = Qux*;
+      Qux = bar;
+    "
+    .parse::<Language>()
+    .unwrap();
+
+    assert_eq!(
+      language
+        .parse("foo bar")
+        .tokens()
+        .map(|(kind, text, start)| (language.name(kind), text, start))
+        .collect::<Vec<(&str, &str, usize)>>(),
+      [("bar", "foo", 0), ("space", " ", 3), ("bar", "bar", 4)],
+    );
   }
 }
