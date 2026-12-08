@@ -173,7 +173,24 @@ Share copies a link to the playground with your grammar and input.
 
 ## Editor support
 
-`langue serve` runs a language server for the grammar over standard input and output. In Neovim:
+`langue serve` runs a language server for the grammar over standard input and output. Editors start it for you once they're set up.
+
+For VS Code, `langue package` generates an extension:
+
+```sh
+langue package vscode calc.langue
+```
+
+This writes the extension to `vscode-calc`. It registers `.calc` files, highlights them with a TextMate grammar before the server starts, closes brackets, toggles `#` comments, and runs `langue serve` with its own copy of the grammar. It uses the `langue` on your `PATH`. To build and install it:
+
+```sh
+cd vscode-calc
+npm install
+npx @vscode/vsce package --allow-missing-repository --skip-license
+code --install-extension calc-0.0.0.vsix
+```
+
+In Neovim, configure the server directly:
 
 ```lua
 vim.filetype.add({ extension = { calc = 'calc' } })
@@ -194,7 +211,7 @@ Opening a `.calc` file now gives you:
 - completion of keywords and variables in scope;
 - formatting.
 
-The server reads the grammar when it starts, so restart it after changing the grammar. See [Editors](/docs/editors) for more.
+The server reads the grammar when it starts, so restart it after changing the grammar. The VS Code extension has its own copy of the grammar, so package and install it again instead. See [Editors](/docs/editors) and [Packaging](/docs/packaging) for more.
 
 ## Formatting
 

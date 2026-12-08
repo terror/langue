@@ -2,7 +2,7 @@
 
 ## VS Code
 
-`langue package vscode` generates an extension that starts the server. See [Packaging](/docs/packaging).
+`langue package vscode` generates an extension that registers the language, highlights it with a TextMate grammar, and starts the server with a copy of the grammar. Package and install the extension again after changing the grammar. See [Packaging](/docs/packaging).
 
 ## Neovim
 
@@ -26,6 +26,7 @@ The server provides:
 - diagnostics for syntax errors and unresolved names;
 - semantic tokens from `@highlight` and name resolution;
 - hover, go to definition, references, document highlights and rename;
+- quick fixes for diagnostics that have them, such as removing an unused definition;
 - completion of keywords and visible names;
 - document symbols, folding ranges and selection ranges;
 - formatting.
