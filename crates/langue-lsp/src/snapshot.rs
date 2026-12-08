@@ -182,6 +182,20 @@ impl Snapshot {
       .flatten()
   }
 
+  pub(crate) fn linked_editing_range(
+    &self,
+    params: &lsp_types::LinkedEditingRangeParams,
+  ) -> Option<lsp_types::LinkedEditingRanges> {
+    let lsp_types::TextDocumentPositionParams {
+      position,
+      text_document,
+    } = &params.text_document_position_params;
+
+    self
+      .workspace
+      .linked_editing_ranges(&text_document.uri, *position)
+  }
+
   pub(crate) fn prepare_rename(
     &self,
     params: &lsp_types::TextDocumentPositionParams,

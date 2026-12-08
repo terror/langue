@@ -50,6 +50,9 @@ impl Server {
         lsp_types::FoldingRangeProviderCapability::Simple(true),
       ),
       hover_provider: Some(lsp_types::HoverProviderCapability::Simple(true)),
+      linked_editing_range_provider: Some(
+        lsp_types::LinkedEditingRangeServerCapabilities::Simple(true),
+      ),
       references_provider: Some(lsp_types::OneOf::Left(true)),
       rename_provider: Some(lsp_types::OneOf::Right(
         lsp_types::RenameOptions {
@@ -264,6 +267,12 @@ impl Server {
       }
       request::HoverRequest::METHOD => {
         self.read::<request::HoverRequest, _>(request, Snapshot::hover);
+      }
+      request::LinkedEditingRange::METHOD => {
+        self.read::<request::LinkedEditingRange, _>(
+          request,
+          Snapshot::linked_editing_range,
+        );
       }
       request::PrepareRenameRequest::METHOD => {
         self.read::<request::PrepareRenameRequest, _>(
