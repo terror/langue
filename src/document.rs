@@ -259,11 +259,7 @@ impl Document {
       .index
       .references
       .iter()
-      .filter(|reference| {
-        self
-          .resolve(reference, uri, exports)
-          .is_some_and(|symbol| symbol.location == *target)
-      })
+      .filter(|reference| self.refers(reference, target, uri, exports))
       .map(|reference| {
         lsp_types::Location::new(
           uri.clone(),
@@ -271,6 +267,25 @@ impl Document {
         )
       })
       .collect()
+  }
+
+  fn refers(
+    &self,
+    reference: &Reference,
+    target: &lsp_types::Location,
+    uri: &lsp_types::Url,
+    exports: &Exports,
+  ) -> bool {
+    match reference.resolved {
+      Some(definition) => {
+        *uri == target.uri
+          && self.lsp_range(self.index.definitions[definition].range.clone())
+            == target.range
+      }
+      None => exports
+        .resolve(uri, reference)
+        .is_some_and(|symbol| symbol.location == *target),
+    }
   }
 
   fn resolve(
