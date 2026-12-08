@@ -323,11 +323,8 @@ mod tests {
     }
 
     let unused = |name: &str, range: Range<usize>| {
-      Diagnostic {
-        severity: Severity::Warning,
-        ..Diagnostic::new(format!("unused bar `{name}`"), range)
-      }
-      .tag(Tag::Unnecessary)
+      Diagnostic::warning(format!("unused bar `{name}`"), range)
+        .tag(Tag::Unnecessary)
     };
 
     case(

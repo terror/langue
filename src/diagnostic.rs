@@ -108,4 +108,12 @@ impl Diagnostic {
     self.tags.push(tag);
     self
   }
+
+  #[must_use]
+  pub fn warning(message: impl Into<String>, range: Range<usize>) -> Self {
+    Self {
+      severity: Severity::Warning,
+      ..Self::new(message, range)
+    }
+  }
 }

@@ -1815,10 +1815,7 @@ mod tests {
       }
 
       fn validate(&self, root: &SyntaxNode, diagnostics: &mut Vec<Diagnostic>) {
-        diagnostics.push(Diagnostic {
-          severity: Severity::Warning,
-          ..Diagnostic::new(root.to_string(), 0..1)
-        });
+        diagnostics.push(Diagnostic::warning(root.to_string(), 0..1));
       }
     }
 
