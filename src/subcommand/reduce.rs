@@ -4,6 +4,8 @@ use super::*;
 pub(crate) struct Reduce {
   #[arg(index = 3, last = true, required = true)]
   command: Vec<OsString>,
+  #[arg(long)]
+  generalize: bool,
   #[arg(index = 1)]
   grammar: PathBuf,
   #[arg(index = 2)]
@@ -46,17 +48,27 @@ impl Reduce {
 
     let mut failure = None;
 
-    let reduced = Reducer::new(&language).reduce(&text, |candidate| {
+    let mut interesting = |candidate: &str| {
       self.interesting(candidate).unwrap_or_else(|error| {
         failure.get_or_insert(error);
         false
       })
-    });
+    };
+
+    let reducer = Reducer::new(&language);
+
+    let text = reducer.reduce(&text, &mut interesting);
+
+    let output = if self.generalize {
+      reducer.generalize(&text, &mut interesting)
+    } else {
+      text
+    };
 
     if let Some(error) = failure {
       return Err(error);
     }
 
-    print(reduced)
+    print(output)
   }
 }
