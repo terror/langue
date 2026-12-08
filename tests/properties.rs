@@ -17,17 +17,22 @@ const EXAMPLES: [(&str, &str, &str); 5] = [
   ("examples/lua.langue", "examples/lua.lua", "-- foo"),
 ];
 
+const GENERATED: [&str; 2] =
+  ["examples/graphql.langue", "examples/json.langue"];
+
 static GENERATORS: LazyLock<Vec<(usize, generators::LarkGenerator)>> =
   LazyLock::new(|| {
-    LANGUAGES
+    EXAMPLES
       .iter()
       .enumerate()
-      .filter_map(|(index, (grammar, _, _))| {
+      .filter(|(_, (grammar, _, _))| GENERATED.contains(grammar))
+      .map(|(index, _)| {
         let generator = generators::from_lark(
           &langue::Backend::Lark
-            .generate(grammar)
-            .ok()?
-            .pop()?
+            .generate(&LANGUAGES[index].0)
+            .unwrap()
+            .pop()
+            .unwrap()
             .contents,
         )
         .alphabet(
@@ -39,7 +44,7 @@ static GENERATORS: LazyLock<Vec<(usize, generators::LarkGenerator)>> =
         .max_size(200)
         .max_depth(8);
 
-        Some((index, generator))
+        (index, generator)
       })
       .collect()
   });
