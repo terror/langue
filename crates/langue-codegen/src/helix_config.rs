@@ -31,6 +31,10 @@ impl HelixConfig {
         "scope": format!("source.{name}"),
         "file-types": [name],
         "comment-tokens": comment_tokens,
+        "indent": {
+          "tab-width": compilation.language.indent,
+          "unit": " ".repeat(compilation.language.indent),
+        },
         "language-servers": [server],
       }],
       "language-server": {

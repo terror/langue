@@ -39,6 +39,14 @@ impl NeovimPlugin {
             "vim.filetype.add({{ extension = {{ {name} = '{name}' }} }})\n"
           ),
         ),
+        Artifact::new(
+          &format!("ftplugin/{name}.lua"),
+          formatdoc! {"
+            vim.bo.expandtab = true
+            vim.bo.shiftwidth = {indent}
+            vim.bo.softtabstop = {indent}
+          ", indent = compilation.language.indent},
+        ),
         Artifact::new(&format!("langue/{name}.langue"), compilation.source),
         Artifact::new(
           &format!("lsp/{server}.lua"),

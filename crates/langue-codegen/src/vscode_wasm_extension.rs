@@ -89,7 +89,7 @@ impl VscodeWasmExtension {
     json!({
       "activationEvents": [format!("onLanguage:{name}")],
       "browser": "./dist/extension.js",
-      "contributes": VscodeExtension::contributes(name),
+      "contributes": VscodeExtension::contributes(compilation),
       "devDependencies": {
         "@vscode/wasm-wasi": "^1.0.2",
         "@vscode/wasm-wasi-lsp": "0.1.0-pre.9",
