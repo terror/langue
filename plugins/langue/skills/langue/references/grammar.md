@@ -94,7 +94,7 @@ The operator can be several elements, so a call is `Call: callee:Expr '(' args:A
 | Command | Use |
 | --- | --- |
 | `langue check foo.langue` | Report grammar errors. `--format json` prints them as JSON. |
-| `langue parse foo.langue input` | Print the syntax tree. Exits with status 1 on syntax errors. |
+| `langue parse foo.langue input` | Print the syntax tree. Exits with status 1 on syntax errors. `--format json` prints the tree and errors as JSON. |
 | `langue format foo.langue input` | Print the formatted input. |
 | `langue test foo.langue tests/*.test` | Run fixture files. |
 | `langue new name` | Create a Rust project for a new language. |

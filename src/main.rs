@@ -6,8 +6,9 @@ use {
   clap::{Parser, ValueEnum, builder::styling},
   langue::{
     Artifact, Backend, Checker, Diagnostic, Editor, Fixture, Language,
-    McpServer, Sampler, Server, Severity,
+    McpServer, Sampler, Server, Severity, SyntaxElement,
   },
+  rowan::NodeOrToken,
   serde_json::{Value, json},
   snafu::{ErrorCompat, IntoError, ResultExt, Snafu, ensure},
   std::{

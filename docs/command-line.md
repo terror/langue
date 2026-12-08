@@ -26,6 +26,8 @@ langue parse <grammar> [input]
 
 Parses a file and prints its syntax tree. Each line shows a node or token, its byte range and, for tokens, its text. Syntax errors follow the tree, and are also reported with their lines and columns, after which `langue parse` exits with status 1.
 
+With `--format json`, the output is a JSON object with the `diagnostics`, written as for `check`, and the `tree`. Each node in the tree has a `kind`, a `range` with the byte offsets of its `start` and `end`, and `children`. Each token has a `kind`, a `range` and its `text`.
+
 ## format
 
 ```sh
@@ -37,6 +39,8 @@ Formats a file and prints the result.
 The formatter changes only whitespace trivia. It keeps line breaks, turns other whitespace between tokens into a single space, keeps at most one blank line, and indents lines inside brackets and blocks by two spaces for each level. A line that continues a node started on an earlier line keeps its indentation relative to that line. Tokens with no whitespace between them stay together.
 
 Text with syntax errors isn't formatted. Neither is text whose tokens would change, such as when shrinking the spaces between two tokens makes them lex as one.
+
+With `--format json`, the output is a JSON object with the `diagnostics`, written as for `check`, and the `formatted` text, which is `null` if the text couldn't be formatted.
 
 ## generate
 
