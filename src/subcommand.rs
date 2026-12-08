@@ -1,7 +1,7 @@
 use {
   super::*, check::Check, decode::Decode, diff::Diff, errors::Errors,
-  format::Format, generate::Generate, grep::Grep, mcp::Mcp, new::New,
-  package::Package, parse::Parse, reduce::Reduce, rewrite::Rewrite,
+  format::Format, generate::Generate, grep::Grep, mcp::Mcp, merge::Merge,
+  new::New, package::Package, parse::Parse, reduce::Reduce, rewrite::Rewrite,
   sample::Sample, semver::Semver, serve::Serve, test::Test,
 };
 
@@ -14,6 +14,7 @@ mod generate;
 mod grep;
 mod lints;
 mod mcp;
+mod merge;
 mod new;
 mod package;
 mod parse;
@@ -44,6 +45,8 @@ pub(crate) enum Subcommand {
   Lints,
   #[clap(about = "Run a Model Context Protocol server for a grammar")]
   Mcp(Mcp),
+  #[clap(about = "Merge two versions of a file structurally")]
+  Merge(Merge),
   #[clap(about = "Create a new language project")]
   New(New),
   #[clap(about = "Package an editor extension for a grammar")]
@@ -76,6 +79,7 @@ impl Subcommand {
       Self::Grep(grep) => grep.run(),
       Self::Lints => lints::run(),
       Self::Mcp(mcp) => mcp.run(),
+      Self::Merge(merge) => merge.run(),
       Self::New(new) => new.run(),
       Self::Package(package) => package.run(),
       Self::Parse(parse) => parse.run(),

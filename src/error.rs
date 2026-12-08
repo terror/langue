@@ -20,6 +20,16 @@ pub(crate) enum Error {
     program: OsString,
     source: io::Error,
   },
+  #[snafu(display(
+    "{conflicts} merge conflict{} in `{}`",
+    if *conflicts == 1 { "" } else { "s" },
+    path.display(),
+  ))]
+  Conflicts {
+    backtrace: Option<Backtrace>,
+    conflicts: usize,
+    path: PathBuf,
+  },
   #[snafu(display("`--coverage` requires a grammar argument"))]
   CoverageGrammar { backtrace: Option<Backtrace> },
   #[snafu(display("failed to create directory `{}`", path.display()))]

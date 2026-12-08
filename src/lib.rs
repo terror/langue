@@ -61,11 +61,11 @@ pub use langue_syntax::{
   AstNode, AstPtr, Binding, Bump, Bundle, Catalogue, Change, Comparison,
   Coverage, Decoder, Diagnostic, Differ, DisplayDiagnostic, DisplayTree, Edit,
   FileId, Fix, Highlight, Injection, Kind, Label, Language, Lexeme, Lint,
-  Match, Origin, Parse, Placement, Point, PointKind, Position, Reducer,
-  Rewrite, RewriteError, RuleSummary, Sampler, Search, Segment, Severity,
-  Splice, State, Summary, Syntax, SyntaxEditor, SyntaxElement, SyntaxKind,
-  SyntaxNode, SyntaxNodePtr, SyntaxToken, Tag, TokenSummary, Viability,
-  Visibility, Vocabulary, check, check_and_compile, spaced,
+  Match, Merge, Merger, Origin, Parse, Placement, Point, PointKind, Position,
+  Reducer, Rewrite, RewriteError, RuleSummary, Sampler, Search, Segment,
+  Severity, Splice, State, Summary, Syntax, SyntaxEditor, SyntaxElement,
+  SyntaxKind, SyntaxNode, SyntaxNodePtr, SyntaxToken, Tag, TokenSummary,
+  Viability, Visibility, Vocabulary, check, check_and_compile, spaced,
 };
 
 pub use langue_codegen::{Artifact, Backend, Editor, build};

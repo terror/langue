@@ -7,6 +7,7 @@ use {
     annotation_target::AnnotationTarget,
     annotations_ext::AnnotationsExt,
     argument::Argument,
+    assembly::Assembly,
     boundary::Boundary,
     branch::Branch,
     builder::Builder,
@@ -46,8 +47,10 @@ use {
     operator::Operator,
     parser::Parser,
     pattern::Pattern,
+    piece::Piece,
     prefixes::Prefixes,
     production::Production,
+    region::Region,
     repetition::Repetition,
     rule::Rule,
     scanner::Scanner,
@@ -143,6 +146,8 @@ pub use self::{
   layout::Layout,
   lexeme::Lexeme,
   lint::Lint,
+  merge::Merge,
+  merger::Merger,
   origin::Origin,
   parse::Parse,
   placement::Placement,
@@ -213,6 +218,7 @@ mod annotation_kind;
 mod annotation_target;
 mod annotations_ext;
 mod argument;
+mod assembly;
 mod ast_node;
 mod ast_ptr;
 mod binding;
@@ -275,6 +281,8 @@ mod line;
 mod lint;
 mod lookahead;
 mod member;
+mod merge;
+mod merger;
 mod message_entry;
 mod mode_declaration;
 mod mode_dfa;
@@ -285,6 +293,7 @@ mod origin;
 mod parse;
 mod parser;
 mod pattern;
+mod piece;
 mod placement;
 mod point;
 mod point_kind;
@@ -293,6 +302,7 @@ mod prefixes;
 mod production;
 mod quote;
 mod reducer;
+mod region;
 mod repairer;
 mod repetition;
 mod rewrite;

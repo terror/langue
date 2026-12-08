@@ -262,6 +262,39 @@ fn masks_agree_with_pushes(tc: TestCase) {
 }
 
 #[hegel::test]
+fn merging_one_change_applies_it(tc: TestCase) {
+  let (example, sample) = example(&tc);
+
+  let language = example.language();
+
+  let text = mutate(&tc, sample);
+
+  let merger = Merger::new(language);
+
+  assert_eq!(
+    merger.merge(sample, &text, sample),
+    Merge {
+      conflicts: 0,
+      text: text.clone(),
+    },
+  );
+
+  let merge = merger.merge(sample, sample, &text);
+
+  assert_eq!(merge.conflicts, 0);
+
+  assert_eq!(
+    Differ::new(language).diff(
+      &language.parse(&text).syntax(),
+      &language.parse(&merge.text).syntax(),
+    ),
+    Vec::new(),
+    "{text:?} {:?}",
+    merge.text,
+  );
+}
+
+#[hegel::test]
 fn samples_decode(tc: TestCase) {
   let (example, sample) = example(&tc);
 
