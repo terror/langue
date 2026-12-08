@@ -95,11 +95,13 @@ The operator can be several elements, so a call is `Call: callee:Expr '(' args:A
 | --- | --- |
 | `langue check foo.langue` | Report grammar errors. `--format json` prints them as JSON. |
 | `langue parse foo.langue input` | Print the syntax tree. Exits with status 1 on syntax errors. `--format json` prints the tree and errors as JSON. |
-| `langue format foo.langue input` | Print the formatted input. |
-| `langue test foo.langue tests/*.test` | Run fixture files. |
+| `langue format foo.langue input` | Print the formatted input. `--format json` prints it and any errors as JSON. |
+| `langue test foo.langue tests/*.test` | Run fixture files. `--bless` rewrites their expected sections with the actual output. |
+| `langue sample foo.langue` | Print random programs that parse without errors. `--count`, `--depth` and `--seed` control them. |
+| `langue mcp foo.langue` | Run an MCP server with tools to check, parse, format and sample programs. |
 | `langue new name` | Create a Rust project for a new language. |
 | `langue serve foo.langue` | Run a language server over standard input and output. |
-| `langue generate rust foo.langue` | Print a typed Rust API. Other backends are `tree-sitter`, `lark`, `textmate` and `language-configuration`. |
+| `langue generate rust foo.langue` | Print a typed Rust API. Other backends are `tree-sitter`, `lark`, `gbnf`, `textmate` and `language-configuration`. |
 | `langue package vscode foo.langue` | Write a VS Code extension. |
 
 `parse` and `format` read standard input when the input is left out.

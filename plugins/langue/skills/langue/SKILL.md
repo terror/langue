@@ -39,7 +39,7 @@ A langue grammar is one `.langue` file. langue compiles it at runtime into a los
    langue parse foo.langue input.txt
    ```
 
-   This prints the syntax tree and exits with status 1 if the input has syntax errors, which are reported with lines and columns. Check that each construct produces the node you expect, with the fields you expect. Parse errors name the token that was found, such as ``found `key` `12` ``, which shows how the lexer split the text. Once a tree is right, paste it into the case's `--- tree` section so it can't change by accident.
+   This prints the syntax tree and exits with status 1 if the input has syntax errors, which are reported with lines and columns. Check that each construct produces the node you expect, with the fields you expect. Parse errors name the token that was found, such as ``found `key` `12` ``, which shows how the lexer split the text. Once a tree is right, add an empty `--- tree` section to the case and fill it in with `langue test --bless foo.langue tests/*.test`, so it can't change by accident. `--bless` rewrites `tree`, `format` and `diagnostics` sections with the actual output, so review what it writes.
 
 5. Run the fixtures:
 
@@ -49,9 +49,19 @@ A langue grammar is one `.langue` file. langue compiles it at runtime into a los
 
    Besides the sections, every case is checked for properties that should hold for any grammar: the tree covers the source exactly, and formatting succeeds, is idempotent and keeps the same tokens. `langue test` prints nothing and exits with status 0 when everything passes.
 
-6. Look at `langue format foo.langue input.txt` for a few inputs. The formatter only changes whitespace trivia, so output that looks wrong usually means a missing trivia token or a token that should be trivia.
-7. Add cases with mistakes, such as a missing closing bracket, and check that the parser recovers with a useful error and a tree that is still mostly right.
-8. Add name resolution with `@def`, `@ref` and `@scope` once the syntax is stable, then try the language server with `langue serve foo.langue` in an editor.
+6. Generate random programs from the grammar and read them:
+
+   ```sh
+   langue sample --count 5 foo.langue
+   ```
+
+   Each sample parses without errors, so a sample that isn't valid in the language means the grammar accepts too much. `--depth` limits nesting and `--seed` repeats a run.
+
+7. Look at `langue format foo.langue input.txt` for a few inputs. The formatter only changes whitespace trivia, so output that looks wrong usually means a missing trivia token or a token that should be trivia.
+8. Add cases with mistakes, such as a missing closing bracket, and check that the parser recovers with a useful error and a tree that is still mostly right.
+9. Add name resolution with `@def`, `@ref` and `@scope` once the syntax is stable, then try the language server with `langue serve foo.langue` in an editor.
+
+To let an agent read and write programs in a finished language, run `langue mcp foo.langue` as an MCP server. Its tools check, parse, format and sample programs, list completions at an offset, resolve names, and describe the language.
 
 To start a Rust project around a new language, with a grammar, a typed syntax tree API, a test and CI, run `langue new name`.
 
