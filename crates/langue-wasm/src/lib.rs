@@ -177,11 +177,13 @@ impl Playground {
   pub fn diagnostics(&mut self, grammar: &str) -> Vec<Diagnostic> {
     let offsets = Offsets::new(grammar);
 
-    if let Ok(language) = grammar.parse::<Language>() {
-      self.language = Some(language);
+    let (diagnostics, language) = langue::check_and_compile(grammar);
+
+    if language.is_some() {
+      self.language = language;
     }
 
-    langue::check(grammar)
+    diagnostics
       .into_iter()
       .map(|diagnostic| Diagnostic::new(diagnostic, &offsets))
       .collect()

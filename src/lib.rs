@@ -136,7 +136,7 @@ pub use self::{
   backend::Backend,
   build::build,
   case::Case,
-  check::check,
+  check::{check, check_and_compile},
   check_context::CheckContext,
   checker::Checker,
   checks::Checks,
