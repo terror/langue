@@ -176,6 +176,19 @@ pub(crate) fn report(
   Ok(())
 }
 
+pub(crate) fn search<'a>(
+  language: &'a Language,
+  pattern: &str,
+) -> Result<Search<'a>> {
+  match Search::new(language, pattern) {
+    Ok(search) => Ok(search),
+    Err(diagnostics) => {
+      report(Path::new("<pattern>"), pattern, &diagnostics)?;
+      error::Pattern { pattern }.fail()
+    }
+  }
+}
+
 pub(crate) fn write(directory: &Path, artifacts: Vec<Artifact>) -> Result {
   for artifact in artifacts {
     let path = directory.join(artifact.path);
