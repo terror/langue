@@ -9,18 +9,19 @@ use {
   insta::assert_snapshot,
   langue::{
     Analysis, Artifact, AstNode, AstPtr, Backend, Checks, Decoder, Diagnostic,
-    Differ, Edit, Editor, Failure, Fixture, Hooks, Language, Markdown, Merge,
-    Merger, Parse, Reducer, Resolution, Sampler, Semantics, Severity,
+    Differ, Edit, Editor, Failure, FileId, Fixture, Hooks, Language, Markdown,
+    Merge, Merger, Parse, Reducer, Resolution, Sampler, Semantics, Severity,
     SyntaxEditor, SyntaxKind, SyntaxNode, SyntaxToken, Viability, Vocabulary,
     format,
   },
   langue_lsp::Session,
-  langue_semantics::internal::Index,
+  langue_semantics::internal::{Index, Project},
   pretty_assertions::{Comparison, StrComparison},
   regex::Regex,
   rowan::{NodeOrToken, WalkEvent},
   serde_json::{Value, json},
   std::{
+    cmp::Reverse,
     collections::{BTreeMap, BTreeSet},
     env,
     fmt::Debug,
@@ -62,6 +63,7 @@ mod merge;
 mod new;
 mod package;
 mod parse;
+mod project;
 mod properties;
 mod reduce;
 mod refactor;

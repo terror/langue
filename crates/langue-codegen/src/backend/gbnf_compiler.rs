@@ -5,6 +5,7 @@ pub(crate) struct GbnfCompiler {
   closing: Vec<String>,
   dfa: Option<GbnfDfa>,
   entry: Option<usize>,
+  expanded: HashSet<usize>,
   recursions: Vec<(GbnfNode, usize)>,
   requested: BTreeSet<(usize, u64, u64)>,
   pub(crate) restricted: BTreeMap<String, String>,
@@ -16,6 +17,8 @@ pub(crate) struct GbnfCompiler {
 }
 
 impl GbnfCompiler {
+  const BARE: u64 = 1 << 63;
+
   const END: u64 = 1;
 
   fn all(&self) -> u64 {
@@ -104,6 +107,10 @@ impl GbnfCompiler {
       .collect()
   }
 
+  fn bare(right: u64) -> Option<u64> {
+    (right & Self::BARE != 0).then_some(right & !Self::BARE)
+  }
+
   fn begin(hir: &hir::Hir, class: &hir::ClassUnicode) -> hir::Hir {
     let blocks = hir
       .blocks()
@@ -134,6 +141,28 @@ impl GbnfCompiler {
     if matches!(rest.first(), Some(GbnfNode::Immediate(_))) {
       let adjacent = self.sequence(rest, context & !conflicts, right);
       return LarkExpression::sequence(vec![text, adjacent.expression]);
+    }
+
+    if let Some(class) = Self::bare(right) {
+      let parts = self.sequence(rest, self.all(), right);
+
+      let separated = if context & conflicts == 0 {
+        LarkExpression::sequence(vec![self.ws(), parts.expression])
+      } else if context & !conflicts == 0 {
+        LarkExpression::sequence(vec![self.separator(), parts.expression])
+      } else {
+        let adjacent = self.sequence(rest, context & !conflicts, right);
+
+        Self::merge(vec![
+          LarkExpression::sequence(vec![self.separator(), parts.expression]),
+          adjacent.expression,
+        ])
+      };
+
+      return LarkExpression::sequence(vec![
+        text,
+        GbnfParts::new(separated, parts.empty && conflicts == class).optional(),
+      ]);
     }
 
     let following = self.sequence(rest, self.all(), right).optional();
@@ -479,6 +508,7 @@ impl GbnfCompiler {
       closing: Vec::new(),
       dfa: None,
       entry: None,
+      expanded: HashSet::new(),
       recursions: Vec::new(),
       requested: BTreeSet::new(),
       restricted: BTreeMap::new(),
@@ -661,7 +691,7 @@ impl GbnfCompiler {
 
     let atoms = Self::atoms(&classes);
 
-    compiler.atoms = if atoms.len() > u64::BITS as usize {
+    compiler.atoms = if atoms.len() >= u64::BITS as usize {
       Self::atoms(&[])
     } else {
       atoms
@@ -748,6 +778,41 @@ impl GbnfCompiler {
     )
   }
 
+  fn partition(
+    &mut self,
+    head: &GbnfNode,
+  ) -> (BTreeMap<u64, Vec<GbnfNode>>, Vec<GbnfNode>) {
+    let mut singles = BTreeMap::<u64, Vec<GbnfNode>>::new();
+
+    let mut others = Vec::new();
+
+    let mut pending = vec![head.clone()];
+
+    while let Some(node) = pending.pop() {
+      if let Some(class) = self.summary(&node).class() {
+        singles.entry(class).or_default().push(node);
+        continue;
+      }
+
+      match node {
+        GbnfNode::Choice(choices) => pending.extend(choices.into_iter().rev()),
+        GbnfNode::Rule(rule)
+          if matches!(self.rules[rule].1, GbnfNode::Choice(_))
+            && !self.expanded.contains(&rule) =>
+        {
+          self.expanded.insert(rule);
+          pending.push(self.rules[rule].1.clone());
+        }
+        GbnfNode::Sequence(elements) if elements.len() == 1 => {
+          pending.extend(elements);
+        }
+        node => others.push(node),
+      }
+    }
+
+    (singles, others)
+  }
+
   fn recursion(&mut self, node: &GbnfNode) -> usize {
     if let Some((_, rule)) =
       self.recursions.iter().find(|(other, _)| other == node)
@@ -792,12 +857,22 @@ impl GbnfCompiler {
 
     let conflicts = summary.conflicts();
 
-    let right = right & conflicts
-      | if right & !conflicts == 0 {
-        0
-      } else {
-        Self::END
-      };
+    if let Some(class) = Self::bare(right)
+      && !summary.last.contains(&class)
+    {
+      return GbnfParts::new(LarkExpression::Never, summary.nullable);
+    }
+
+    let right = if Self::bare(right).is_some() {
+      right
+    } else {
+      right & conflicts
+        | if right & !conflicts == 0 {
+          0
+        } else {
+          Self::END
+        }
+    };
 
     self.requested.insert((rule, first, right));
 
@@ -823,7 +898,10 @@ impl GbnfCompiler {
 
     let context = summary.first | right;
 
-    if summary.nullable || summary.blocks(context).len() > 1 {
+    if summary.nullable
+      || Self::bare(right).is_some()
+      || summary.blocks(context).len() > 1
+    {
       let rule = self.recursion(node);
 
       return if operator == "+" {
@@ -1032,23 +1110,71 @@ impl GbnfCompiler {
 
     let suffix = self.summary(&GbnfNode::Sequence(rest.to_vec()));
 
-    let context = suffix.first | if suffix.nullable { right } else { 0 };
+    let bare = Self::bare(right).is_some();
+
+    let context =
+      suffix.first | if suffix.nullable && !bare { right } else { 0 };
 
     if let GbnfNode::Immediate(terminal) | GbnfNode::Terminal(terminal) = head {
       return self.terminal(*terminal, rest, first, right, context);
     }
 
+    let mut alternatives = Vec::new();
+
+    let expanded = self.expanded.clone();
+
+    let (singles, others) = if self.summary(head).blocks(context).len() > 1
+      || bare && suffix.nullable
+    {
+      self.partition(head)
+    } else {
+      (BTreeMap::new(), vec![head.clone()])
+    };
+
+    for (class, nodes) in singles {
+      let texts = nodes
+        .iter()
+        .map(|node| self.compile(node, first, Self::BARE | class).expression)
+        .collect::<Vec<LarkExpression>>();
+
+      let text = Self::merge(texts);
+
+      if text == LarkExpression::Never {
+        continue;
+      }
+
+      alternatives.push(self.boundary(text, class, rest, right, context));
+    }
+
+    if others.is_empty() {
+      self.expanded = expanded;
+      return GbnfParts::new(Self::merge(alternatives), false);
+    }
+
+    let head = &if others.len() == 1 {
+      others[0].clone()
+    } else {
+      GbnfNode::Choice(others)
+    };
+
     let summary = self.summary(head);
 
     let all = self.all();
 
-    let mut alternatives = Vec::new();
-
     let blocks = summary.blocks(context);
+
+    if bare && suffix.nullable {
+      alternatives.push(self.compile(head, first, right).expression);
+    }
 
     if blocks.len() <= 1 {
       let head = self.compile(head, first, context).expression;
-      let rest = self.sequence(rest, all, right).optional();
+      let parts = self.sequence(rest, all, right);
+      let rest = if bare {
+        parts.expression
+      } else {
+        parts.optional()
+      };
       alternatives.push(LarkExpression::sequence(vec![head, rest]));
     } else {
       for block in blocks {
@@ -1063,6 +1189,8 @@ impl GbnfCompiler {
         alternatives.push(LarkExpression::sequence(vec![head, rest]));
       }
     }
+
+    self.expanded = expanded;
 
     let empty = if summary.nullable {
       let parts = self.sequence(rest, first, right);
@@ -1456,6 +1584,10 @@ impl GbnfCompiler {
     }
 
     let (prefix, rest) = name.split_once('-').unwrap_or((name, ""));
+
+    if let Some(class) = Self::bare(right) {
+      return format!("{prefix}{first:x}-b{class:x}-{rest}");
+    }
 
     format!("{prefix}{first:x}-{right:x}-{rest}")
   }

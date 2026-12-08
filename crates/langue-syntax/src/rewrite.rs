@@ -22,35 +22,6 @@ impl Rewrite {
     Some(segment.input.start + offset - segment.output.start)
   }
 
-  pub(crate) fn insert(
-    &mut self,
-    offset: usize,
-    text: &str,
-    input: Range<usize>,
-  ) {
-    let index = self
-      .segments
-      .iter()
-      .position(|segment| segment.output.start >= offset)
-      .unwrap_or(self.segments.len());
-
-    for segment in &mut self.segments[index..] {
-      segment.output.start += text.len();
-      segment.output.end += text.len();
-    }
-
-    self.segments.insert(
-      index,
-      Segment {
-        input,
-        origin: Origin::Template,
-        output: offset..offset + text.len(),
-      },
-    );
-
-    self.output.insert_str(offset, text);
-  }
-
   #[must_use]
   pub fn output(&self, offset: usize) -> Option<usize> {
     self

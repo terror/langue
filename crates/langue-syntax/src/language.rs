@@ -105,6 +105,13 @@ impl Language {
       .is_empty()
       .then_some(text)
   }
+  pub(crate) fn children(&self, node: &SyntaxNode) -> Vec<SyntaxElement> {
+    node
+      .children_with_tokens()
+      .filter(|child| !self.trivia(child.kind()))
+      .collect()
+  }
+
   #[must_use]
   pub fn contextual(&self, kind: SyntaxKind) -> Option<SyntaxKind> {
     self.contextual.get(kind)
@@ -140,12 +147,18 @@ impl Language {
         .map(|lexeme| lexeme.range.len())
         .sum::<usize>();
 
-      if let Some(name) = lexemes.get(index + sigils)
-        && matches!(dollars, 1 | 3)
+      let kind = match dollars {
+        1 => Some(SyntaxKind::HOLE),
+        3 => Some(SyntaxKind::ELLIPSIS),
+        _ => None,
+      };
+
+      if let Some(kind) = kind
+        && let Some(name) = lexemes.get(index + sigils)
         && Pattern::word(&text[name.range.clone()])
       {
         holes.push(Lexeme {
-          kind: SyntaxKind::HOLE,
+          kind,
           range: lexeme.range.start..name.range.end,
         });
         index += sigils + 1;
@@ -538,6 +551,7 @@ impl Language {
   pub fn name(&self, kind: SyntaxKind) -> &str {
     match kind {
       SyntaxKind::BOM => "BOM",
+      SyntaxKind::ELLIPSIS => "ELLIPSIS",
       SyntaxKind::HOLE => "HOLE",
       _ => &self.names[usize::from(kind.0)],
     }
@@ -1058,6 +1072,11 @@ impl Language {
     kind == SyntaxKind::BOM || self.trivia.contains(kind)
   }
 
+  #[must_use]
+  pub fn valid(&self, text: &str) -> bool {
+    self.parse(text).errors.is_empty()
+  }
+
   fn word(&self, token: &TokenDeclaration) -> Option<(SyntaxKind, &Pattern)> {
     if token.annotations.has(AnnotationKind::Contextual) {
       return None;
@@ -1541,6 +1560,30 @@ mod tests {
             space@4..5 " "
             HOLE@5..7 "$b"
             '}'@7..8 "}"
+      "#},
+    );
+
+    case(
+      "$$$a",
+      1,
+      indoc! {r#"
+        ROOT@0..4
+          ELLIPSIS@0..4 "$$$a"
+      "#},
+    );
+
+    case(
+      "$$a",
+      1,
+      indoc! {r#"
+        ROOT@0..3
+          Baz@0..1
+            ERROR@0..1
+              ERROR_TOKEN@0..1 "$"
+          ERROR@1..3
+            HOLE@1..3 "$a"
+        error@0..1: expected one of `'('`, `bar`, found `$`
+        error@1..3: expected end of file, found `$a`
       "#},
     );
   }
@@ -2145,6 +2188,12 @@ mod tests {
           })
           .collect(),
         ends: vec![None, None, bar, None],
+        matches: vec![
+          Vec::new(),
+          Vec::new(),
+          bar.into_iter().collect(),
+          Vec::new()
+        ],
         transitions: vec![
           vec![0, 0, 0],
           vec![0, 2, 0],

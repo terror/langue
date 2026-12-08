@@ -2,15 +2,30 @@ use super::*;
 
 #[derive(Debug)]
 pub struct Semantics<'a> {
-  pub(crate) definitions: Vec<SyntaxToken>,
+  bound: OnceCell<BoundTokens>,
   pub(crate) index: Cow<'a, Index>,
   pub(crate) language: &'a Language,
   parse: &'a Parse,
-  pub(crate) references: Vec<SyntaxToken>,
   pub(crate) root: SyntaxNode,
 }
 
 impl<'a> Semantics<'a> {
+  pub(crate) fn bound(&self) -> &BoundTokens {
+    self.bound.get_or_init(|| {
+      let mut bound = BoundTokens::default();
+
+      for token in self
+        .root
+        .descendants_with_tokens()
+        .filter_map(NodeOrToken::into_token)
+      {
+        bound.push(self.parse, &token);
+      }
+
+      bound
+    })
+  }
+
   #[must_use]
   pub fn conflicts(&self, edits: &[Edit]) -> Vec<Diagnostic> {
     let after = self.reindex(edits);
@@ -323,26 +338,18 @@ impl<'a> Semantics<'a> {
     parse: &'a Parse,
     mut visit: impl FnMut(&SyntaxToken),
   ) -> Self {
-    let mut definitions = Vec::new();
-
-    let mut references = Vec::new();
+    let mut bound = BoundTokens::default();
 
     let index = Indexer::index(language, parse, |token| {
-      match parse.binding(Self::start(token)) {
-        Some(Binding::Definition { .. }) => definitions.push(token.clone()),
-        Some(Binding::Reference { .. }) => references.push(token.clone()),
-        Some(Binding::Import) | None => {}
-      }
-
+      bound.push(parse, token);
       visit(token);
     });
 
     Self {
-      definitions,
+      bound: OnceCell::from(bound),
       index: Cow::Owned(index),
       language,
       parse,
-      references,
       root: parse.syntax(),
     }
   }
@@ -534,30 +541,12 @@ impl<'a> Semantics<'a> {
     parse: &'a Parse,
     index: Cow<'a, Index>,
   ) -> Self {
-    let root = parse.syntax();
-
-    let mut definitions = Vec::new();
-
-    let mut references = Vec::new();
-
-    for token in root
-      .descendants_with_tokens()
-      .filter_map(NodeOrToken::into_token)
-    {
-      match parse.binding(Self::start(&token)) {
-        Some(Binding::Definition { .. }) => definitions.push(token),
-        Some(Binding::Reference { .. }) => references.push(token),
-        Some(Binding::Import) | None => {}
-      }
-    }
-
     Self {
-      definitions,
+      bound: OnceCell::new(),
       index,
       language,
       parse,
-      references,
-      root,
+      root: parse.syntax(),
     }
   }
 }

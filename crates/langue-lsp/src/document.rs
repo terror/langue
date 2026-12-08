@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Document {
+  embeddings: Vec<Embedding>,
   index: Index,
   pub(crate) parse: Parse,
   rope: Rope,
@@ -65,6 +66,8 @@ impl Document {
         (parse, index)
       }
     };
+
+    self.embeddings = Embedding::all(language, &parse, &text, &self.embeddings);
 
     self.parse = parse;
 
@@ -239,6 +242,10 @@ impl Document {
       None => hooks.validate(&semantics, &mut diagnostics),
     }
 
+    for embedding in &self.embeddings {
+      diagnostics.extend(embedding.diagnostics(language));
+    }
+
     diagnostics
   }
 
@@ -259,6 +266,42 @@ impl Document {
         })
       })
       .collect()
+  }
+
+  fn embedded_hover(
+    &self,
+    language: &Language,
+    offset: usize,
+  ) -> Option<(Range<usize>, String)> {
+    let path = Embedding::path(&self.embeddings, offset);
+
+    let embedding = path.last()?;
+
+    let language = path.iter().try_fold(language, |language, embedding| {
+      language.embedded(&embedding.language)
+    })?;
+
+    let start = path
+      .iter()
+      .map(|embedding| embedding.range.start)
+      .sum::<usize>();
+
+    let offset = offset - start;
+
+    let (range, kind, name) = if let Some((range, definition)) =
+      embedding.index.occurrence_at(offset)
+    {
+      let definition = &embedding.index.definitions[definition];
+      (range, definition.kind, &definition.name)
+    } else {
+      let reference = embedding.index.reference_at(offset)?;
+      (reference.range.clone(), reference.builtin?, &reference.name)
+    };
+
+    Some((
+      range.start + start..range.end + start,
+      format!("{} {name}", language.kinds[kind].name),
+    ))
   }
 
   fn extract(
@@ -401,7 +444,11 @@ impl Document {
   ) -> Option<lsp_types::Hover> {
     let offset = self.rope.lsp_position_to_byte(position);
 
-    let (range, value) = if let Some(hover) = self.hook_hover(hooks, offset) {
+    let (range, value) = if let Some(hover) =
+      self.embedded_hover(language, offset)
+    {
+      hover
+    } else if let Some(hover) = self.hook_hover(hooks, offset) {
       hover
     } else if let Some((range, definition)) = self.index.occurrence_at(offset) {
       let definition = &self.index.definitions[definition];
@@ -603,6 +650,37 @@ impl Document {
     ))
   }
 
+  pub(crate) fn location(
+    &self,
+    position: lsp_types::Position,
+    uri: &lsp_types::Url,
+    exports: Exports,
+  ) -> Option<lsp_types::Location> {
+    let offset = self.rope.lsp_position_to_byte(position);
+
+    let path = Embedding::path(&self.embeddings, offset);
+
+    if let Some(embedding) = path.last() {
+      let start = path
+        .iter()
+        .map(|embedding| embedding.range.start)
+        .sum::<usize>();
+
+      if let Some(definition) = embedding.index.definition_at(offset - start) {
+        let range = &embedding.index.definitions[definition].range;
+
+        return Some(lsp_types::Location::new(
+          uri.clone(),
+          self.lsp_range(range.start + start..range.end + start),
+        ));
+      }
+    }
+
+    self
+      .symbol(position, uri, exports)
+      .map(|symbol| symbol.location)
+  }
+
   pub(crate) fn lsp_diagnostics(
     &self,
     diagnostics: &[Diagnostic],
@@ -687,6 +765,7 @@ impl Document {
     let parse = language.parse(text);
 
     Self {
+      embeddings: Embedding::all(language, &parse, text, &[]),
       index: Index::new(language, &parse),
       parse,
       rope: Rope::from_str(text),
@@ -753,6 +832,38 @@ impl Document {
           self.lsp_range(reference.range.clone()),
         )
       })
+      .chain(
+        Embedding::flatten(&self.embeddings, 0)
+          .into_iter()
+          .flat_map(|(embedding, start)| {
+            embedding
+              .index
+              .references
+              .iter()
+              .filter_map(move |reference| {
+                let definition =
+                  &embedding.index.definitions[reference.resolved?];
+
+                let location = lsp_types::Location::new(
+                  uri.clone(),
+                  self.lsp_range(
+                    definition.range.start + start
+                      ..definition.range.end + start,
+                  ),
+                );
+
+                (location == *target).then(|| {
+                  lsp_types::Location::new(
+                    uri.clone(),
+                    self.lsp_range(
+                      reference.range.start + start
+                        ..reference.range.end + start,
+                    ),
+                  )
+                })
+              })
+          }),
+      )
       .collect()
   }
 
@@ -852,10 +963,6 @@ impl Document {
     exports: Exports,
     range: Option<lsp_types::Range>,
   ) -> Vec<lsp_types::SemanticToken> {
-    let names = self.index.kinds(|reference| {
-      exports.resolve(uri, reference).map(|symbol| symbol.kind)
-    });
-
     let legend = language
       .legend()
       .into_iter()
@@ -869,18 +976,10 @@ impl Document {
     Self::spans(
       language,
       &self.parse,
-      &text,
+      &self.index,
+      &self.embeddings,
+      &|reference| exports.resolve(uri, reference).map(|symbol| symbol.kind),
       0,
-      &|token| match names.get(&usize::from(token.text_range().start())) {
-        Some((kind, declaration)) => {
-          let name = language.kinds[*kind].name.as_str();
-          language
-            .highlights
-            .index(name)
-            .map(|_| (name, u32::from(*declaration)))
-        }
-        None => language.highlights.name(token.kind()).map(|name| (name, 0)),
-      },
       &mut spans,
     );
 
@@ -938,21 +1037,15 @@ impl Document {
   fn spans<'a>(
     language: &'a Language,
     parse: &Parse,
-    text: &str,
+    index: &Index,
+    embeddings: &[Embedding],
+    external: &dyn Fn(&Reference) -> Option<usize>,
     offset: usize,
-    highlight: &dyn Fn(&SyntaxToken) -> Option<(&'a str, u32)>,
     spans: &mut Vec<(Range<usize>, &'a str, u32)>,
   ) {
-    let injections = language
-      .injections(parse)
-      .into_iter()
-      .filter(|injection| !injection.range.is_empty())
-      .filter_map(|injection| {
-        Some((injection.range, language.embedded(&injection.language)?))
-      })
-      .collect::<Vec<(Range<usize>, &Language)>>();
+    let names = index.kinds(external);
 
-    let mut pending = injections.iter().peekable();
+    let mut pending = embeddings.iter().peekable();
 
     for token in parse
       .syntax()
@@ -961,28 +1054,42 @@ impl Document {
     {
       let range = Range::<usize>::from(token.text_range());
 
-      while let Some((injection, embedded)) =
-        pending.next_if(|(injection, _)| injection.start <= range.start)
+      while let Some(embedding) =
+        pending.next_if(|embedding| embedding.range.start <= range.start)
       {
-        let text = &text[injection.clone()];
+        let Some(embedded) = language.embedded(&embedding.language) else {
+          continue;
+        };
 
         Self::spans(
           embedded,
-          &embedded.parse(text),
-          text,
-          offset + injection.start,
-          &|token| embedded.highlights.name(token.kind()).map(|name| (name, 0)),
+          &embedding.parse,
+          &embedding.index,
+          &embedding.embeddings,
+          &|_| None,
+          offset + embedding.range.start,
           spans,
         );
       }
 
-      if injections.iter().any(|(injection, _)| {
-        injection.start <= range.start && range.end <= injection.end
+      if embeddings.iter().any(|embedding| {
+        embedding.range.start <= range.start && range.end <= embedding.range.end
       }) {
         continue;
       }
 
-      if let Some((name, modifiers)) = highlight(&token) {
+      let highlight = match names.get(&range.start) {
+        Some((kind, declaration)) => {
+          let name = language.kinds[*kind].name.as_str();
+          language
+            .highlights
+            .index(name)
+            .map(|_| (name, u32::from(*declaration)))
+        }
+        None => language.highlights.name(token.kind()).map(|name| (name, 0)),
+      };
+
+      if let Some((name, modifiers)) = highlight {
         spans.push((offset + range.start..offset + range.end, name, modifiers));
       }
     }

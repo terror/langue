@@ -1,3 +1,4 @@
+import type { Fix } from '@/lib/lsp';
 import { segments } from '@/lib/message';
 import type { Diagnostic, Highlight } from '@/lib/types';
 import {
@@ -35,7 +36,7 @@ type Range = {
 };
 
 type Props = {
-  diagnostics?: Diagnostic[];
+  diagnostics?: (Diagnostic & { fixes?: Fix[] })[];
   highlights?: Highlight[];
   label: string;
   lsp?: Extension;
@@ -115,6 +116,34 @@ const theme = EditorView.theme({
     borderLeft: 'none',
     padding: '0',
   },
+  '.cm-button': {
+    backgroundColor: 'var(--surface)',
+    backgroundImage: 'none',
+    border: '1px solid var(--border)',
+    borderRadius: '4px',
+    color: 'var(--text)',
+    fontFamily: 'var(--sans)',
+    fontSize: '12px',
+    padding: '2px 8px',
+  },
+  '.cm-dialog-close': {
+    color: 'var(--text-3)',
+    cursor: 'pointer',
+  },
+  '.cm-diagnosticAction': {
+    backgroundColor: 'var(--surface)',
+    border: '1px solid var(--border)',
+    borderRadius: '4px',
+    color: 'var(--text)',
+    cursor: 'pointer',
+    display: 'block',
+    fontFamily: 'var(--sans)',
+    fontSize: '12px',
+    marginLeft: '0',
+    marginTop: '8px',
+    padding: '2px 8px',
+  },
+  '.cm-diagnosticAction:hover': { borderColor: 'var(--text-3)' },
   '.cm-diagnosticLocation': {
     color: 'var(--text-3)',
     fontFamily: 'var(--mono)',
@@ -144,8 +173,52 @@ const theme = EditorView.theme({
     textDecorationSkipInk: 'none',
     textUnderlineOffset: '4px',
   },
+  '.cm-lsp-reference-panel': {
+    fontFamily: 'var(--mono)',
+    fontSize: '12px',
+    maxHeight: '160px',
+    padding: '4px 0',
+  },
+  '.cm-lsp-reference-panel .cm-lsp-reference': { padding: '0 16px' },
+  '.cm-lsp-reference-panel .cm-lsp-reference[aria-selected]': {
+    backgroundColor: 'var(--tint)',
+  },
+  '.cm-lsp-reference-panel .cm-lsp-reference-file': {
+    color: 'var(--text-3)',
+    fontFamily: 'var(--sans)',
+    fontWeight: '500',
+    padding: '2px 16px',
+  },
+  '.cm-lsp-reference-panel:focus': { outline: 'none' },
   '.cm-mark': { backgroundColor: 'var(--tint)' },
+  '.cm-panel.cm-lsp-message': {
+    fontFamily: 'var(--sans)',
+    fontSize: '12px',
+    padding: '6px 16px',
+  },
+  '.cm-panel.cm-lsp-rename-panel': {
+    fontFamily: 'var(--sans)',
+    fontSize: '12px',
+    padding: '6px 16px',
+  },
+  '.cm-panels': {
+    backgroundColor: 'var(--bg)',
+    color: 'var(--text)',
+  },
+  '.cm-panels-bottom': { borderTop: '1px solid var(--border)' },
+  '.cm-panels-top': { borderBottom: '1px solid var(--border)' },
   '.cm-scroller': { fontFamily: 'var(--mono)', lineHeight: '20px' },
+  '.cm-textfield': {
+    backgroundColor: 'var(--bg)',
+    border: '1px solid var(--border)',
+    borderRadius: '4px',
+    color: 'var(--text)',
+    fontFamily: 'var(--mono)',
+    fontSize: '12px',
+    margin: '0 4px',
+    outline: 'none',
+    padding: '2px 6px',
+  },
   '.cm-tooltip': {
     backgroundColor: 'var(--bg)',
     border: '1px solid var(--border)',
@@ -300,6 +373,14 @@ export const Editor = ({
         diagnostics
           .filter((diagnostic) => inBounds(diagnostic, length))
           .map((diagnostic) => ({
+            actions: (diagnostic.fixes ?? []).map((fix) => ({
+              apply: (view: EditorView) => {
+                if (view.state.doc.eq(fix.doc)) {
+                  view.dispatch({ changes: fix.changes, userEvent: 'input' });
+                }
+              },
+              name: fix.title,
+            })),
             from: diagnostic.from,
             message: diagnostic.message,
             renderMessage: (view: EditorView) => message(diagnostic, view),

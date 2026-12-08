@@ -7,7 +7,7 @@ use {
 };
 
 const EXPECTED: &[(Option<&str>, Engine, Expected)] =
-  &[(None, Engine::Lark, Expected::Contextual)];
+  &[(Some("toml"), Engine::Lark, Expected::Approximate)];
 
 const FIXTURES: &[(&str, &str, &[&str])] = &[(
   "trivia-prefix",
@@ -224,7 +224,7 @@ impl Engine {
 
 #[derive(Clone, Copy, Debug)]
 enum Expected {
-  Contextual,
+  Approximate,
 }
 
 #[derive(Debug)]

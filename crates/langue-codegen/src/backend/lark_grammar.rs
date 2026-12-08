@@ -114,6 +114,36 @@ impl<'src> LarkGrammar<'_, 'src> {
     Some(format!("{}{}", Self::escaped(text), self.lookahead(text)?))
   }
 
+  fn class(characters: &[char], render: fn(char) -> String) -> String {
+    let mut class = String::new();
+
+    let mut i = 0;
+
+    while i < characters.len() {
+      let start = characters[i];
+
+      let mut end = start;
+
+      while i + 1 < characters.len()
+        && u32::from(characters[i + 1]) == u32::from(end) + 1
+      {
+        i += 1;
+        end = characters[i];
+      }
+
+      class.push_str(&render(start));
+
+      if end != start {
+        class.push('-');
+        class.push_str(&render(end));
+      }
+
+      i += 1;
+    }
+
+    class
+  }
+
   fn continues(&self, text: &str, follower: char) -> bool {
     let extended = format!("{text}{follower}");
     self
@@ -134,6 +164,53 @@ impl<'src> LarkGrammar<'_, 'src> {
 
   fn escaped(text: &str) -> String {
     text.chars().map(Self::escape).collect()
+  }
+
+  fn exclusive(
+    &self,
+    tables: &[DfaTable],
+    token: &TokenDeclaration,
+    regex: String,
+  ) -> String {
+    let (Some(table), Some(kind)) =
+      (tables.first(), self.language.kind(token.name.text))
+    else {
+      return regex;
+    };
+
+    let groups = table.exclusions(kind);
+
+    if groups.is_empty() {
+      return regex;
+    }
+
+    let characters = |bytes: &[u8]| {
+      bytes.iter().copied().map(char::from).collect::<Vec<char>>()
+    };
+
+    let firsts = groups
+      .iter()
+      .flat_map(|(firsts, _)| characters(firsts))
+      .collect::<BTreeSet<char>>()
+      .into_iter()
+      .collect::<Vec<char>>();
+
+    let alternatives = groups
+      .iter()
+      .map(|(firsts, followers)| {
+        format!(
+          "(?=[{}])(?>{regex})(?![{}])",
+          Self::class(&characters(firsts), Self::unicode),
+          Self::class(&characters(followers), Self::unicode),
+        )
+      })
+      .chain([format!(
+        "(?![{}])(?:{regex})",
+        Self::class(&firsts, Self::unicode)
+      )])
+      .collect::<Vec<String>>();
+
+    format!("(?:{})", alternatives.join("|"))
   }
 
   fn expression(
@@ -280,31 +357,7 @@ impl<'src> LarkGrammar<'_, 'src> {
       return None;
     }
 
-    let mut class = String::new();
-
-    let mut i = 0;
-
-    while i < followers.len() {
-      let start = followers[i];
-
-      let mut end = start;
-
-      while i + 1 < followers.len()
-        && u32::from(followers[i + 1]) == u32::from(end) + 1
-      {
-        i += 1;
-        end = followers[i];
-      }
-
-      class.push_str(&Self::escape(start));
-
-      if end != start {
-        class.push('-');
-        class.push_str(&Self::escape(end));
-      }
-
-      i += 1;
-    }
+    let mut class = Self::class(&followers, Self::escape);
 
     if unicode {
       class.push_str("\\x80-\\U0010ffff");
@@ -338,6 +391,71 @@ impl<'src> LarkGrammar<'_, 'src> {
       .collect::<String>();
 
     Some(if class { ranges } else { format!("[{ranges}]") })
+  }
+
+  fn preempted(
+    &self,
+    tables: &[DfaTable],
+    token: &TokenDeclaration,
+  ) -> Option<String> {
+    let table = tables.first()?;
+
+    let kind = self.language.kind(token.name.text)?;
+
+    let position = |kind: SyntaxKind| {
+      self
+        .language
+        .patterns
+        .iter()
+        .position(|(other, _)| *other == kind)
+    };
+
+    let overlaps = table.overlaps();
+
+    let extensions = table.extensions();
+
+    let earlier = self
+      .context
+      .grammar()
+      .tokens
+      .iter()
+      .filter(|other| {
+        let Some(other) = self.language.kind(other.name.text) else {
+          return false;
+        };
+
+        position(other) < position(kind)
+          && (overlaps.contains(&(other, kind))
+            || extensions.contains(&(kind, other)))
+      })
+      .map(|other| format!("(?>{})", Self::regex(other.regex.contents())))
+      .collect::<Vec<String>>();
+
+    if earlier.is_empty() {
+      return None;
+    }
+
+    let continuations = table.continuations(kind);
+
+    let ascii = continuations
+      .iter()
+      .filter(|byte| byte.is_ascii())
+      .map(|&byte| char::from(byte))
+      .collect::<Vec<char>>();
+
+    let mut class = Self::class(&ascii, Self::unicode);
+
+    if continuations.iter().any(|byte| !byte.is_ascii()) {
+      class.push_str("\\x80-\\U0010ffff");
+    }
+
+    let boundary = if class.is_empty() {
+      String::new()
+    } else {
+      format!("(?![{class}])")
+    };
+
+    Some(format!("(?!(?:{}){boundary})", earlier.join("|")))
   }
 
   fn regex(contents: &str) -> String {
@@ -436,6 +554,8 @@ impl Display for LarkGrammar<'_, '_> {
       .flat_map(|token| self.language.regex_keywords(token))
       .collect::<HashSet<SyntaxKind>>();
 
+    let tables = self.language.tables().unwrap_or_default();
+
     for declaration in &grammar.tokens {
       let keywords = self
         .language
@@ -462,6 +582,12 @@ impl Display for LarkGrammar<'_, '_> {
         .filter(|kind| reserved.contains(kind))
         .and_then(|_| self.regex_keyword(declaration))
         .unwrap_or_else(|| Self::regex(declaration.regex.contents()));
+
+      let regex = format!(
+        "{}{}",
+        self.preempted(&tables, declaration).unwrap_or_default(),
+        self.exclusive(&tables, declaration, regex),
+      );
 
       if keywords.is_empty() {
         writeln!(f, "{}: /{regex}/", Self::terminal(declaration.name.text))?;
@@ -569,6 +695,30 @@ mod tests {
   }
 
   #[test]
+  fn exclusive() {
+    let grammar =
+      Parser::parse("grammar foo; token bar = /-?[0-9]+/; token baz = /[0-9a-z]+/; Qux = bar baz;").unwrap();
+
+    let context = Context::new(&grammar);
+
+    let language = Language::new(&context).unwrap();
+
+    let lark = LarkGrammar {
+      context: &context,
+      language: &language,
+    };
+
+    assert_eq!(
+      lark.exclusive(
+        &language.tables().unwrap(),
+        &grammar.tokens[0],
+        "bar".into(),
+      ),
+      "(?:(?=[0-9])(?>bar)(?![a-z])|(?![0-9])(?:bar))",
+    );
+  }
+
+  #[test]
   fn immediate() {
     let artifacts = Backend::Lark
       .generate(
@@ -625,6 +775,28 @@ mod tests {
         .unwrap()
         .keywords(&grammar.tokens[0]),
       vec!["="],
+    );
+  }
+
+  #[test]
+  fn preempted() {
+    let grammar =
+      Parser::parse("grammar foo; token bar = /[0-9]+/; token baz = /[0-9a-z]+/; Qux = bar baz;").unwrap();
+
+    let context = Context::new(&grammar);
+
+    let language = Language::new(&context).unwrap();
+
+    let lark = LarkGrammar {
+      context: &context,
+      language: &language,
+    };
+
+    assert_eq!(
+      lark
+        .preempted(&language.tables().unwrap(), &grammar.tokens[1])
+        .unwrap(),
+      "(?!(?:(?>[0-9]+))(?![0-9a-z]))",
     );
   }
 

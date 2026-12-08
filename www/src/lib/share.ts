@@ -1,6 +1,13 @@
 import type { File } from './files';
 
-export const tabs = ['tree', 'rust', 'tree-sitter', 'lark', 'gbnf'] as const;
+export const tabs = [
+  'tree',
+  'outline',
+  'rust',
+  'tree-sitter',
+  'lark',
+  'gbnf',
+] as const;
 
 export type Tab = (typeof tabs)[number];
 
