@@ -1,12 +1,12 @@
 use super::*;
 
 define_lint! {
-  OuterWithoutScopeLint {
+  PlacementWithoutScopeLint {
     severity: Error,
   }
 }
 
-impl OuterWithoutScopeLint {
+impl PlacementWithoutScopeLint {
   fn run(context: &Context) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
 
@@ -22,13 +22,16 @@ impl OuterWithoutScopeLint {
 
         for directive in annotations.directives() {
           if let Directive::Def {
-            placement: Some((Placement::Outer, outer)),
+            placement: Some((_, placement)),
             ..
           } = directive
           {
             diagnostics.push(Diagnostic::new(
-              "`outer` can only be used in a `@scope` rule",
-              outer.range(),
+              format!(
+                "`{}` can only be used in a `@scope` rule",
+                placement.text,
+              ),
+              placement.range(),
             ));
           }
         }
@@ -53,10 +56,19 @@ mod tests {
 
   #[test]
   fn without_scope() {
-    AnalyzerTest::new(
-      "grammar foo; kind bar: hoisted; token baz = /qux/; Quux = baz @def(bar, outer);",
-    )
-    .error("`outer` can only be used in a `@scope` rule", 72..77)
-    .run();
+    #[track_caller]
+    fn case(placement: &str) {
+      AnalyzerTest::new(&format!(
+        "grammar foo; kind bar: hoisted; token baz = /qux/; Quux = baz @def(bar, {placement});",
+      ))
+      .error(
+        &format!("`{placement}` can only be used in a `@scope` rule"),
+        72..72 + placement.len(),
+      )
+      .run();
+    }
+
+    case("outer");
+    case("members");
   }
 }

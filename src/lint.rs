@@ -39,9 +39,10 @@ mod invalid_literal;
 mod invalid_precedence;
 mod lazy_repetition;
 mod left_recursion;
+mod member_without_members;
 mod nested_field;
 mod nullable_repetition;
-mod outer_without_scope;
+mod placement_without_scope;
 mod reserved_name;
 mod shadowed_token;
 mod undefined_kind;
@@ -49,6 +50,7 @@ mod undefined_mode;
 mod undefined_name;
 mod unknown_annotation;
 mod unproductive_rule;
+mod unqualified_member;
 mod unused_rule;
 
 pub(crate) trait Lint: Sync {
