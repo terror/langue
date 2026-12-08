@@ -8,6 +8,34 @@ pub(crate) struct Document {
 }
 
 impl Document {
+  fn builtins(
+    language: &Language,
+    parse: &Parse,
+  ) -> Vec<lsp_types::CompletionItem> {
+    if Self::member(parse) {
+      return Vec::new();
+    }
+
+    let mut builtins = language
+      .kinds
+      .iter()
+      .flat_map(|kind| kind.builtins.iter().map(move |name| (name, &kind.name)))
+      .collect::<Vec<(&String, &String)>>();
+
+    builtins.sort();
+
+    builtins.dedup_by_key(|(name, _)| *name);
+
+    builtins
+      .into_iter()
+      .map(|(name, kind)| lsp_types::CompletionItem {
+        detail: Some(kind.clone()),
+        label: name.clone(),
+        ..lsp_types::CompletionItem::default()
+      })
+      .collect()
+  }
+
   pub(crate) fn change(
     &mut self,
     language: &Language,
@@ -74,6 +102,8 @@ impl Document {
       },
     );
 
+    let builtins = Self::builtins(language, &parse);
+
     let keywords = parse
       .completions
       .into_iter()
@@ -84,7 +114,7 @@ impl Document {
         ..lsp_types::CompletionItem::default()
       });
 
-    names.chain(keywords).collect()
+    names.chain(builtins).chain(keywords).collect()
   }
 
   pub(crate) fn diagnostics(
@@ -249,17 +279,20 @@ impl Document {
     self.rope.lsp_range(range)
   }
 
+  fn member(parse: &Parse) -> bool {
+    parse
+      .completion_bindings
+      .iter()
+      .any(|binding| matches!(binding, Binding::Reference { member: true, .. }))
+  }
+
   fn names(
     &self,
     language: &Language,
     parse: &Parse,
     offset: usize,
   ) -> Vec<&Definition> {
-    let member = parse.completion_bindings.iter().any(|binding| {
-      matches!(binding, Binding::Reference { member: true, .. })
-    });
-
-    if !member {
+    if !Self::member(parse) {
       return self.index.visible(language, offset);
     }
 
