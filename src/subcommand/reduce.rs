@@ -46,28 +46,16 @@ impl Reduce {
       error::Uninteresting { path: &self.input }
     );
 
-    let mut failure = None;
-
-    let mut interesting = |candidate: &str| {
-      self.interesting(candidate).unwrap_or_else(|error| {
-        failure.get_or_insert(error);
-        false
-      })
-    };
-
     let reducer = Reducer::new(&language);
 
-    let text = reducer.reduce(&text, &mut interesting);
+    let text =
+      reducer.try_reduce(&text, |candidate| self.interesting(candidate))?;
 
     let output = if self.generalize {
-      reducer.generalize(&text, &mut interesting)
+      reducer.try_generalize(&text, |candidate| self.interesting(candidate))?
     } else {
       text
     };
-
-    if let Some(error) = failure {
-      return Err(error);
-    }
 
     print(output)
   }
