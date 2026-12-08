@@ -86,6 +86,11 @@ web-fmt:
 web-install:
   bun install
 
+[group: 'web']
+[working-directory: 'www']
+web-test:
+  bun run test
+
 [group: 'release']
 update-changelog:
   echo >> CHANGELOG.md
