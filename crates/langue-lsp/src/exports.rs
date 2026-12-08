@@ -6,6 +6,18 @@ pub(crate) struct Exports<'a> {
 }
 
 impl<'a> Exports<'a> {
+  fn definitions(
+    self,
+    definitions: Vec<(FileId, usize)>,
+  ) -> Vec<&'a DefinitionData> {
+    definitions
+      .into_iter()
+      .filter_map(|(file, definition)| {
+        Some(&self.project.get(file)?.index().definitions[definition])
+      })
+      .collect()
+  }
+
   pub(crate) fn diagnostics(
     self,
     language: &Language,
@@ -29,6 +41,16 @@ impl<'a> Exports<'a> {
     ))
   }
 
+  pub(crate) fn members(
+    self,
+    uri: &lsp_types::Url,
+    qualifier: usize,
+  ) -> Vec<&'a DefinitionData> {
+    self.project.id(uri).map_or_default(|file| {
+      self.definitions(self.project.visible_members(file, qualifier))
+    })
+  }
+
   pub(crate) fn new(project: &'a Project<lsp_types::Url, Document>) -> Self {
     Self { project }
   }
@@ -47,5 +69,12 @@ impl<'a> Exports<'a> {
       &document.index().definitions[definition],
       self.project.path(file)?,
     ))
+  }
+
+  pub(crate) fn visible(self, uri: &lsp_types::Url) -> Vec<&'a DefinitionData> {
+    self
+      .project
+      .id(uri)
+      .map_or_default(|file| self.definitions(self.project.visible(file)))
   }
 }

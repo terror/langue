@@ -34,10 +34,13 @@ impl Snapshot {
       text_document,
     } = &params.text_document_position;
 
-    self.document(&text_document.uri, |document| {
-      lsp_types::CompletionResponse::Array(
-        document.completions(&self.language, *position),
-      )
+    self.document_with_exports(&text_document.uri, |document, exports, uri| {
+      lsp_types::CompletionResponse::Array(document.completions(
+        &self.language,
+        *position,
+        uri,
+        exports,
+      ))
     })
   }
 
