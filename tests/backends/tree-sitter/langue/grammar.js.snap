@@ -53,37 +53,37 @@ module.exports = grammar({
 
     File: $ => choice(seq($.Header, repeat($._Item)), repeat1($._Item)),
 
-    Header: $ => seq('grammar', $.name, ';'),
+    Header: $ => seq('grammar', choice($.name, prec(-1, alias('grammar', $.name)), prec(-1, alias('import', $.name)), prec(-1, alias('language', $.name)), prec(-1, alias('indent', $.name)), prec(-1, alias('kind', $.name)), prec(-1, alias('hoisted', $.name)), prec(-1, alias('sequential', $.name)), prec(-1, alias('layout', $.name)), prec(-1, alias('dedent', $.name)), prec(-1, alias('newline', $.name)), prec(-1, alias('mode', $.name)), prec(-1, alias('token', $.name)), prec(-1, alias('trivia', $.name))), ';'),
 
     _Item: $ => choice($.Import, $.Indent, $.Kind, $.Language, $.Layout, $.Mode, $.Token, $.Rule),
 
     Import: $ => seq('import', field('path', $.literal), ';'),
 
-    Language: $ => seq('language', $.name, '=', field('path', $.literal), ';'),
+    Language: $ => seq('language', choice($.name, prec(-1, alias('grammar', $.name)), prec(-1, alias('import', $.name)), prec(-1, alias('language', $.name)), prec(-1, alias('indent', $.name)), prec(-1, alias('kind', $.name)), prec(-1, alias('hoisted', $.name)), prec(-1, alias('sequential', $.name)), prec(-1, alias('layout', $.name)), prec(-1, alias('dedent', $.name)), prec(-1, alias('newline', $.name)), prec(-1, alias('mode', $.name)), prec(-1, alias('token', $.name)), prec(-1, alias('trivia', $.name))), '=', field('path', $.literal), ';'),
 
     Indent: $ => seq('indent', field('width', $.number), ';'),
 
-    Kind: $ => seq('kind', field('name', $.name), ':', field('visibility', choice('hoisted', 'sequential')), field('annotations', repeat($.Annotation)), ';'),
+    Kind: $ => seq('kind', field('name', choice($.name, prec(-1, alias('grammar', $.name)), prec(-1, alias('import', $.name)), prec(-1, alias('language', $.name)), prec(-1, alias('indent', $.name)), prec(-1, alias('kind', $.name)), prec(-1, alias('hoisted', $.name)), prec(-1, alias('sequential', $.name)), prec(-1, alias('layout', $.name)), prec(-1, alias('dedent', $.name)), prec(-1, alias('newline', $.name)), prec(-1, alias('mode', $.name)), prec(-1, alias('token', $.name)), prec(-1, alias('trivia', $.name)))), ':', field('visibility', choice('hoisted', 'sequential')), field('annotations', repeat($.Annotation)), ';'),
 
-    Layout: $ => seq('layout', field('name', $.name), ':', field('layout', choice('indent', 'dedent', 'newline')), ';'),
+    Layout: $ => seq('layout', field('name', choice($.name, prec(-1, alias('grammar', $.name)), prec(-1, alias('import', $.name)), prec(-1, alias('language', $.name)), prec(-1, alias('indent', $.name)), prec(-1, alias('kind', $.name)), prec(-1, alias('hoisted', $.name)), prec(-1, alias('sequential', $.name)), prec(-1, alias('layout', $.name)), prec(-1, alias('dedent', $.name)), prec(-1, alias('newline', $.name)), prec(-1, alias('mode', $.name)), prec(-1, alias('token', $.name)), prec(-1, alias('trivia', $.name)))), ':', field('layout', choice('indent', 'dedent', 'newline')), ';'),
 
-    Mode: $ => seq('mode', field('name', $.name), field('annotations', repeat($.Annotation)), ';'),
+    Mode: $ => seq('mode', field('name', choice($.name, prec(-1, alias('grammar', $.name)), prec(-1, alias('import', $.name)), prec(-1, alias('language', $.name)), prec(-1, alias('indent', $.name)), prec(-1, alias('kind', $.name)), prec(-1, alias('hoisted', $.name)), prec(-1, alias('sequential', $.name)), prec(-1, alias('layout', $.name)), prec(-1, alias('dedent', $.name)), prec(-1, alias('newline', $.name)), prec(-1, alias('mode', $.name)), prec(-1, alias('token', $.name)), prec(-1, alias('trivia', $.name)))), field('annotations', repeat($.Annotation)), ';'),
 
-    Token: $ => seq(choice('token', 'trivia'), field('name', $.name), '=', field('regex', $.regex), field('annotations', repeat($.Annotation)), ';'),
+    Token: $ => seq(choice('token', 'trivia'), field('name', choice($.name, prec(-1, alias('grammar', $.name)), prec(-1, alias('import', $.name)), prec(-1, alias('language', $.name)), prec(-1, alias('indent', $.name)), prec(-1, alias('kind', $.name)), prec(-1, alias('hoisted', $.name)), prec(-1, alias('sequential', $.name)), prec(-1, alias('layout', $.name)), prec(-1, alias('dedent', $.name)), prec(-1, alias('newline', $.name)), prec(-1, alias('mode', $.name)), prec(-1, alias('token', $.name)), prec(-1, alias('trivia', $.name)))), '=', field('regex', $.regex), field('annotations', repeat($.Annotation)), ';'),
 
-    Rule: $ => seq(field('name', $.name), field('annotations', repeat($.Annotation)), '=', optional('|'), $.Alternative, repeat(seq('|', $.Alternative)), ';'),
+    Rule: $ => seq(field('name', choice($.name, prec(-1, alias('grammar', $.name)), prec(-1, alias('import', $.name)), prec(-1, alias('language', $.name)), prec(-1, alias('indent', $.name)), prec(-1, alias('kind', $.name)), prec(-1, alias('hoisted', $.name)), prec(-1, alias('sequential', $.name)), prec(-1, alias('layout', $.name)), prec(-1, alias('dedent', $.name)), prec(-1, alias('newline', $.name)), prec(-1, alias('mode', $.name)), prec(-1, alias('token', $.name)), prec(-1, alias('trivia', $.name)))), field('annotations', repeat($.Annotation)), '=', optional('|'), $.Alternative, repeat(seq('|', $.Alternative)), ';'),
 
     Alternative: $ => repeat1($.Element),
 
-    Element: $ => seq(repeat(seq($.name, ':')), field('item', $._Primary), field('operator', optional(choice('*', '+', '?'))), field('annotations', repeat($.Annotation))),
+    Element: $ => seq(repeat(seq(choice($.name, prec(-1, alias('grammar', $.name)), prec(-1, alias('import', $.name)), prec(-1, alias('language', $.name)), prec(-1, alias('indent', $.name)), prec(-1, alias('kind', $.name)), prec(-1, alias('hoisted', $.name)), prec(-1, alias('sequential', $.name)), prec(-1, alias('layout', $.name)), prec(-1, alias('dedent', $.name)), prec(-1, alias('newline', $.name)), prec(-1, alias('mode', $.name)), prec(-1, alias('token', $.name)), prec(-1, alias('trivia', $.name))), ':')), field('item', $._Primary), field('operator', optional(choice('*', '+', '?'))), field('annotations', repeat($.Annotation))),
 
     _Primary: $ => choice($.Reference, $.Literal, $.Group),
 
     Annotation: $ => choice($.annotation, seq($.annotation_call, $.Argument, repeat(seq(',', $.Argument)), ')')),
 
-    Argument: $ => seq(optional(seq($.name, ':')), choice($.name, $.number), repeat(seq('|', choice($.name, $.number)))),
+    Argument: $ => seq(optional(seq(choice($.name, prec(-1, alias('grammar', $.name)), prec(-1, alias('import', $.name)), prec(-1, alias('language', $.name)), prec(-1, alias('indent', $.name)), prec(-1, alias('kind', $.name)), prec(-1, alias('hoisted', $.name)), prec(-1, alias('sequential', $.name)), prec(-1, alias('layout', $.name)), prec(-1, alias('dedent', $.name)), prec(-1, alias('newline', $.name)), prec(-1, alias('mode', $.name)), prec(-1, alias('token', $.name)), prec(-1, alias('trivia', $.name))), ':')), choice(choice($.name, prec(-1, alias('grammar', $.name)), prec(-1, alias('import', $.name)), prec(-1, alias('language', $.name)), prec(-1, alias('indent', $.name)), prec(-1, alias('kind', $.name)), prec(-1, alias('hoisted', $.name)), prec(-1, alias('sequential', $.name)), prec(-1, alias('layout', $.name)), prec(-1, alias('dedent', $.name)), prec(-1, alias('newline', $.name)), prec(-1, alias('mode', $.name)), prec(-1, alias('token', $.name)), prec(-1, alias('trivia', $.name))), $.number), repeat(seq('|', choice(choice($.name, prec(-1, alias('grammar', $.name)), prec(-1, alias('import', $.name)), prec(-1, alias('language', $.name)), prec(-1, alias('indent', $.name)), prec(-1, alias('kind', $.name)), prec(-1, alias('hoisted', $.name)), prec(-1, alias('sequential', $.name)), prec(-1, alias('layout', $.name)), prec(-1, alias('dedent', $.name)), prec(-1, alias('newline', $.name)), prec(-1, alias('mode', $.name)), prec(-1, alias('token', $.name)), prec(-1, alias('trivia', $.name))), $.number)))),
 
-    Reference: $ => $.name,
+    Reference: $ => choice($.name, prec(-1, alias('grammar', $.name)), prec(-1, alias('import', $.name)), prec(-1, alias('language', $.name)), prec(-1, alias('indent', $.name)), prec(-1, alias('kind', $.name)), prec(-1, alias('hoisted', $.name)), prec(-1, alias('sequential', $.name)), prec(-1, alias('layout', $.name)), prec(-1, alias('dedent', $.name)), prec(-1, alias('newline', $.name)), prec(-1, alias('mode', $.name)), prec(-1, alias('token', $.name)), prec(-1, alias('trivia', $.name))),
 
     Literal: $ => $.literal,
 
