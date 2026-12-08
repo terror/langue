@@ -17,10 +17,8 @@ impl AnalyzerTest {
     severity: Severity,
   ) -> Self {
     self.expected.push(Diagnostic {
-      labels: Vec::new(),
-      message: message.into(),
-      range,
       severity,
+      ..Diagnostic::new(message, range)
     });
 
     self
