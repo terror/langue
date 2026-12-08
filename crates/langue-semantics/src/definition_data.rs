@@ -7,6 +7,7 @@ pub struct DefinitionData {
   pub name: String,
   pub node: Range<usize>,
   pub range: Range<usize>,
+  pub(crate) rebind: bool,
   pub scope: usize,
   pub(crate) scoped: bool,
   pub token: SyntaxKind,

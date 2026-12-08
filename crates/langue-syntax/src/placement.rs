@@ -5,4 +5,5 @@ use super::*;
 pub enum Placement {
   Members,
   Outer,
+  Rebind,
 }
