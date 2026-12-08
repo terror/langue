@@ -24,13 +24,13 @@ expression: "serde_json::to_string_pretty(&responses).unwrap()"
       "content": [
         {
           "type": "text",
-          "text": "{\"diagnostics\":[{\"code\":null,\"fixes\":[],\"help\":null,\"labels\":[],\"message\":\"undefined bar `a`\",\"range\":{\"end\":{\"column\":6,\"line\":1,\"offset\":5},\"start\":{\"column\":5,\"line\":1,\"offset\":4}},\"severity\":\"error\"}]}"
+          "text": "{\"diagnostics\":[{\"code\":\"undefined_name\",\"fixes\":[],\"help\":null,\"labels\":[],\"message\":\"undefined bar `a`\",\"range\":{\"end\":{\"column\":6,\"line\":1,\"offset\":5},\"start\":{\"column\":5,\"line\":1,\"offset\":4}},\"severity\":\"error\"}]}"
         }
       ],
       "structuredContent": {
         "diagnostics": [
           {
-            "code": null,
+            "code": "undefined_name",
             "fixes": [],
             "help": null,
             "labels": [],

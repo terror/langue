@@ -85,7 +85,7 @@ mod tests {
 
     assert_eq!(
       analysis.diagnostics,
-      vec![Diagnostic::new("undefined bar `b`", 10..11)],
+      vec![Diagnostic::new("undefined bar `b`", 10..11).code("undefined_name")],
     );
 
     assert_eq!(

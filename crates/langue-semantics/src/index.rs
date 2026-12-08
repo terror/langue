@@ -56,6 +56,7 @@ impl Index {
                 format!("duplicate definition of `{}`", definition.name),
                 definition.range.clone(),
               )
+              .code("duplicate_definition")
               .label("first defined here", first.range.clone()),
             )
           })
@@ -192,17 +193,21 @@ impl Index {
 
     let kinds = language.kind_list(&reference.kinds);
 
-    let message = match reference.lookup {
-      Lookup::Lexical | Lookup::Opaque => {
-        format!("undefined {kinds} `{}`", reference.name)
-      }
-      Lookup::Member { qualifier } => format!(
-        "`{}` has no {kinds} `{}`",
-        self.references[qualifier].name, reference.name,
+    let (code, message) = match reference.lookup {
+      Lookup::Lexical | Lookup::Opaque => (
+        "undefined_name",
+        format!("undefined {kinds} `{}`", reference.name),
+      ),
+      Lookup::Member { qualifier } => (
+        "undefined_member",
+        format!(
+          "`{}` has no {kinds} `{}`",
+          self.references[qualifier].name, reference.name,
+        ),
       ),
     };
 
-    Some(Diagnostic::new(message, reference.range.clone()))
+    Some(Diagnostic::new(message, reference.range.clone()).code(code))
   }
 
   fn unused(&self, language: &Language, parse: &Parse) -> Vec<Diagnostic> {
@@ -293,6 +298,37 @@ mod tests {
   ";
 
   #[test]
+  fn codes() {
+    let language = r"
+      grammar foo;
+      kind bar: hoisted;
+      token name = /[a-z]+/;
+      trivia space = /\s+/;
+      Items = Item*;
+      Item @inline = Def | Use;
+      Def @scope = 'def' name @def(bar, members) '{' Item* '}';
+      Use = 'use' name @ref(bar) ('.' name @ref(bar, member))? ';';
+    "
+    .parse::<Language>()
+    .unwrap();
+
+    let parse = language.parse("def a {} def a {} use b; use a.c;");
+
+    assert_eq!(
+      Index::new(&language, &parse)
+        .diagnostics(&language, &parse, |_| false)
+        .iter()
+        .map(|diagnostic| diagnostic.code)
+        .collect::<Vec<Option<&str>>>(),
+      [
+        Some("duplicate_definition"),
+        Some("undefined_name"),
+        Some("undefined_member"),
+      ],
+    );
+  }
+
+  #[test]
   fn exports() {
     let language = GRAMMAR
       .replace("hoisted", "hoisted @export")
@@ -340,6 +376,7 @@ mod tests {
 
     let unused = |name: &str, range: Range<usize>| {
       Diagnostic::warning(format!("unused bar `{name}`"), range)
+        .code("unused_definition")
         .tag(Tag::Unnecessary)
     };
 
