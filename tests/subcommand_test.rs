@@ -145,3 +145,34 @@ fn test_coverage_json() {
     .stdout_snapshot()
     .success();
 }
+
+#[test]
+fn test_json() {
+  Test::new()
+    .write(
+      "foo.langue",
+      r"grammar foo; token bar = /[a-z]+/; trivia baz = /\s+/; Qux = bar;",
+    )
+    .write("qux.test", "=== qux\nquux\n--- format\ncorge\n")
+    .args(["test", "--format", "json", "foo.langue", "qux.test"])
+    .stdout(indoc! {r#"
+      {
+        "cases": 1,
+        "coverage": null,
+        "failed": 1,
+        "failures": [
+          {
+            "actual": "quux\n",
+            "case": "qux",
+            "diagnostics": null,
+            "expected": "corge\n",
+            "kind": "format",
+            "message": "format output does not match",
+            "path": "qux.test"
+          }
+        ]
+      }
+    "#})
+    .stderr("error: 1 of 1 test cases failed\n")
+    .failure();
+}
