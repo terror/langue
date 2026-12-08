@@ -32,6 +32,10 @@ langue format <grammar> [input]
 
 Formats a file and prints the result.
 
+The formatter changes only whitespace trivia. It keeps line breaks, turns other whitespace between tokens into a single space, keeps at most one blank line, and indents lines inside brackets and blocks by two spaces for each level. A line that continues a node started on an earlier line keeps its indentation relative to that line. Tokens with no whitespace between them stay together.
+
+Text with syntax errors isn't formatted. Neither is text whose tokens would change, such as when shrinking the spaces between two tokens makes them lex as one.
+
 ## generate
 
 ```sh
