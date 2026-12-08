@@ -1,0 +1,31 @@
+---
+source: tests/backends.rs
+---
+(Struct name: (name) @type)
+(Field name: (name) @field)
+(Function name: (name) @function)
+(Param name: (name) @parameter)
+(Let name: (name) @variable)
+"struct" @keyword
+"{" @operator
+"}" @operator
+":" @operator
+";" @operator
+"fn" @keyword
+"(" @operator
+"," @operator
+")" @operator
+"let" @keyword
+"=" @operator
+"return" @keyword
+"==" @operator
+"<" @operator
+"+" @operator
+"-" @operator
+"*" @operator
+"." @operator
+"true" @keyword
+"false" @keyword
+(number) @number
+(string) @string
+(comment) @comment

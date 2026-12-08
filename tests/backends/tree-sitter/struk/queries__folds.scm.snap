@@ -1,0 +1,7 @@
+---
+source: tests/backends.rs
+---
+(Struct) @fold
+(Function) @fold
+(Block) @fold
+(Paren) @fold

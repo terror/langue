@@ -85,6 +85,7 @@ mod tests {
     case(include_str!("../../../examples/lua.langue"));
     case(include_str!("../../../examples/modules.langue"));
     case(include_str!("../../../examples/sql.langue"));
+    case(include_str!("../../../examples/struk.langue"));
     case(include_str!("../../../examples/toml.langue"));
   }
 }

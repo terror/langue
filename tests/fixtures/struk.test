@@ -1,0 +1,31 @@
+=== members
+struct Point { x: Int; }
+//     ^^^^^ def point
+//             ^ def x
+struct Line { start: Point; }
+//            ^^^^^ def start
+fn left(line: Line): Int { return line.start.x; }
+//                                     ^^^^^ ref start
+//                                           ^ ref x
+
+=== literal fields
+struct Point { x: Int; y: Int; }
+//             ^ def x
+//                     ^ def y
+fn origin(): Point { return Point { x: 0, y: 0 }; }
+//                                  ^ ref x
+//                                        ^ ref y
+
+=== missing member
+struct Point { x: Int; }
+fn up(point: Point): Int { return point.y; }
+
+--- diagnostics
+2:41: error: `point` has no field `y`
+
+=== missing literal field
+struct Point { x: Int; }
+fn origin(): Point { return Point { x: 0, z: 0 }; }
+
+--- diagnostics
+2:43: error: `Point` has no field `z`

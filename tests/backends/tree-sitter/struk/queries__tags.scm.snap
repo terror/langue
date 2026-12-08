@@ -1,0 +1,11 @@
+---
+source: tests/backends.rs
+---
+(Struct name: (name) @name) @definition.type
+(Field name: (name) @name) @definition.field
+(Function name: (name) @name) @definition.function
+(Param name: (name) @name) @definition.parameter
+(Let name: (name) @name) @definition.variable
+(Type name: (name) @name) @reference.type
+(Member field: (name) @name) @reference.field
+(Init name: (name) @name) @reference.field

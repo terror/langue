@@ -1,0 +1,24 @@
+struct Point {
+  x: Int;
+  y: Int;
+}
+
+struct Line {
+  start: Point;
+  end: Point;
+}
+
+fn origin(): Point {
+  return Point { x: 0, y: 0 };
+}
+
+fn length(line: Line): Int {
+  let dx: Int = line.end.x - line.start.x;
+  let dy = line.end.y - line.start.y;
+  return dx * dx + dy * dy;
+}
+
+fn main() {
+  let line: Line = Line { start: origin(), end: Point { x: 3, y: 4 } };
+  print(length(line));
+}

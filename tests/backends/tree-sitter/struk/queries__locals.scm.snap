@@ -1,0 +1,12 @@
+---
+source: tests/backends.rs
+---
+(Struct) @local.scope
+(Function) @local.scope
+(Block) @local.scope
+(Field name: (name) @local.definition)
+(Param name: (name) @local.definition)
+(Let name: (name) @local.definition)
+(Type name: (name) @local.reference)
+(Name (name) @local.reference)
+(Init name: (name) @local.reference)
