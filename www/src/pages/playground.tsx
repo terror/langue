@@ -29,7 +29,7 @@ import {
   Separator,
   useDefaultLayout,
 } from 'react-resizable-panels';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 
 const tabs: { label: string; value: Tab }[] = [
   { label: 'Tree', value: 'tree' },
@@ -47,15 +47,29 @@ const key = 'playground';
 
 const stored = () => deserialize(localStorage.getItem(key) ?? '');
 
-const initial = Promise.all([ready, decode(location.hash.slice(1))]).then(
-  ([, state]): State =>
-    state ??
-    stored() ?? {
-      grammar: examples[0].grammar,
-      input: examples[0].input,
-      tab: 'tree',
-    }
-);
+const visits = new Map<string, Promise<State>>();
+
+const initial = (visit: string, hash: string) => {
+  const cached = visits.get(visit);
+
+  if (cached) {
+    return cached;
+  }
+
+  const state = Promise.all([ready, decode(hash)]).then(
+    ([, state]): State =>
+      state ??
+      stored() ?? {
+        grammar: examples[0].grammar,
+        input: examples[0].input,
+        tab: 'tree',
+      }
+  );
+
+  visits.set(visit, state);
+
+  return state;
+};
 
 const ShareButton = ({ state }: { state: State }) => {
   const { copied, copy } = useCopied();
@@ -80,7 +94,9 @@ const ShareButton = ({ state }: { state: State }) => {
 };
 
 export const PlaygroundPage = () => {
-  const start = use(initial);
+  const location = useLocation();
+
+  const start = use(initial(location.key, location.hash.slice(1)));
 
   const meta = use(highlighter);
 
