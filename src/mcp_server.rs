@@ -85,6 +85,12 @@ struct Resolution {
   references: Vec<Span>,
 }
 
+#[derive(Serialize, JsonSchema)]
+struct Rewritten {
+  #[schemars(description = "New texts of the files that changed, by path")]
+  files: BTreeMap<String, String>,
+}
+
 #[derive(Clone, Serialize, JsonSchema)]
 struct RuleDescription {
   labels: Vec<String>,
@@ -101,6 +107,17 @@ struct Sampling {
   count: Option<usize>,
   depth: Option<usize>,
   seed: Option<u64>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Sources {
+  #[schemars(description = "Texts of the files in the project, by path")]
+  files: BTreeMap<String, String>,
+  pattern: String,
+  #[schemars(
+    description = "Replacement text, in which metavariables from the pattern are replaced with the text they matched"
+  )]
+  replacement: String,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -489,6 +506,56 @@ impl McpServer {
 
     Ok(Json(Output {
       text: rewrite.output,
+    }))
+  }
+
+  #[tool(
+    description = "Rewrite every match of a structural pattern across a project of files, adding imports for names the replacement brings in and checking that every reference resolves as before"
+  )]
+  fn rewrite_files(
+    &self,
+    Parameters(Sources {
+      files,
+      pattern,
+      replacement,
+    }): Parameters<Sources>,
+  ) -> Result<Json<Rewritten>, Json<Diagnostics>> {
+    let search = Search::new(&self.language, &pattern)
+      .map_err(|diagnostics| Json(Diagnostics::new(&pattern, &diagnostics)))?;
+
+    let mut workspace = Workspace::new(&self.language);
+
+    let mut keys = BTreeMap::new();
+
+    for (key, text) in files {
+      let path = Path::new(&key);
+      keys.insert(Workspace::normalize(path), key.clone());
+      workspace.insert(&self.language, path, text);
+    }
+
+    let rewritten =
+      match workspace.rewrite(&self.language, &search, &replacement) {
+        Ok(rewritten) => rewritten,
+        Err(ProjectRewriteError::Replacement(diagnostics)) => {
+          return Err(Json(Diagnostics::new(&replacement, &diagnostics)));
+        }
+        Err(ProjectRewriteError::Files(files)) => {
+          let files = files
+            .iter()
+            .map(|(path, text, diagnostics)| {
+              (path.as_path(), text.as_str(), diagnostics.clone())
+            })
+            .collect::<Vec<(&Path, &str, Vec<Diagnostic>)>>();
+
+          return Err(Json(Diagnostics::files(&files, &workspace.files())));
+        }
+      };
+
+    Ok(Json(Rewritten {
+      files: rewritten
+        .into_iter()
+        .filter_map(|(path, text)| Some((keys.get(&path)?.clone(), text)))
+        .collect(),
     }))
   }
 

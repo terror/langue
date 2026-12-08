@@ -186,3 +186,62 @@ fn refactor() {
     ],
   );
 }
+
+#[test]
+fn rewrite_files() {
+  let tempdir = TempDir::new().unwrap();
+
+  fs::write(
+    tempdir.path().join("foo.langue"),
+    indoc! {r#"
+      grammar foo;
+      kind bar: hoisted @export;
+      token name = /[a-z]+/;
+      token path = /"[^"]*"/;
+      trivia space = /\s+/;
+      Items = (Import | Def | Use)*;
+      Import = 'import' path @import;
+      Def = 'def' name @def(bar);
+      Use = 'use' name @ref(bar);
+    "#},
+  )
+  .unwrap();
+
+  let responses = serve(
+    &tempdir,
+    vec![
+      call(
+        1,
+        "rewrite_files",
+        &json!({
+          "files": { "b.foo": "def qux\nuse qux", "lib/a.foo": "def baz" },
+          "pattern": "use qux",
+          "replacement": "use baz",
+        }),
+      ),
+      call(
+        2,
+        "rewrite_files",
+        &json!({
+          "files": { "a.foo": "def baz", "b.foo": "import \"a.foo\"\nuse baz" },
+          "pattern": "def baz",
+          "replacement": "def qux",
+        }),
+      ),
+    ],
+  );
+
+  assert_eq!(
+    responses
+      .iter()
+      .skip(1)
+      .map(|response| response["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap())
+      .collect::<Vec<&str>>(),
+    [
+      r#"{"files":{"b.foo":"import \"lib/a.foo\"\ndef qux\nuse baz"}}"#,
+      r#"{"diagnostics":[{"code":null,"fixes":[],"help":null,"labels":[],"message":"rewrite leaves `baz` undefined","path":"b.foo","range":{"end":{"column":8,"line":2,"offset":22},"start":{"column":5,"line":2,"offset":19}},"severity":"error"}]}"#,
+    ],
+  );
+}
