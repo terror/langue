@@ -1,33 +1,21 @@
 use super::*;
 
+type Job = Box<dyn FnOnce() + Send>;
+
+enum Workers {
+  Inline,
+  Threads(Sender<Job>),
+}
+
 pub(crate) struct Pool {
-  jobs: Sender<Box<dyn FnOnce() + Send>>,
   receiver: Receiver<lsp_server::Response>,
   sender: Sender<lsp_server::Response>,
+  workers: Workers,
 }
 
 impl Pool {
-  pub(crate) fn new(threads: usize) -> Self {
-    let (jobs, queue) =
-      crossbeam_channel::unbounded::<Box<dyn FnOnce() + Send>>();
-
-    for _ in 0..threads {
-      let queue = queue.clone();
-
-      thread::spawn(move || {
-        for job in queue {
-          job();
-        }
-      });
-    }
-
-    let (sender, receiver) = crossbeam_channel::unbounded();
-
-    Self {
-      jobs,
-      receiver,
-      sender,
-    }
+  pub(crate) fn inline() -> Self {
+    Self::with_workers(Workers::Inline)
   }
 
   pub(crate) fn receiver(&self) -> &Receiver<lsp_server::Response> {
@@ -54,6 +42,37 @@ impl Pool {
       sender.send(response).ok();
     };
 
-    self.jobs.send(Box::new(job)).ok();
+    match &self.workers {
+      Workers::Inline => job(),
+      Workers::Threads(jobs) => {
+        jobs.send(Box::new(job)).ok();
+      }
+    }
+  }
+
+  pub(crate) fn threads(threads: usize) -> Self {
+    let (jobs, queue) = crossbeam_channel::unbounded::<Job>();
+
+    for _ in 0..threads {
+      let queue = queue.clone();
+
+      thread::spawn(move || {
+        for job in queue {
+          job();
+        }
+      });
+    }
+
+    Self::with_workers(Workers::Threads(jobs))
+  }
+
+  fn with_workers(workers: Workers) -> Self {
+    let (sender, receiver) = crossbeam_channel::unbounded();
+
+    Self {
+      receiver,
+      sender,
+      workers,
+    }
   }
 }

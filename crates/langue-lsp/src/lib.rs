@@ -2,8 +2,8 @@ use {
   self::{
     cursor::Cursor, diagnostic_ext::DiagnosticExt, document::Document,
     entry::Entry, event::Event, exports::Exports, outline::Outline,
-    phase::Phase, pool::Pool, rope_ext::RopeExt, snapshot::Snapshot,
-    source::Source, symbol::Symbol, workspace::Workspace,
+    phase::Phase, pool::Pool, rope_ext::RopeExt, session::Session,
+    snapshot::Snapshot, source::Source, symbol::Symbol, workspace::Workspace,
   },
   crossbeam_channel::{Receiver, Sender},
   langue_fmt::format,
@@ -52,6 +52,7 @@ mod pool;
 mod probe;
 mod rope_ext;
 mod server;
+mod session;
 mod snapshot;
 mod source;
 mod symbol;

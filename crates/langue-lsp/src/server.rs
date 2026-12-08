@@ -355,18 +355,10 @@ impl Server {
     language: Language,
     hooks: impl Hooks,
   ) -> Self {
-    let workspace = Workspace::new(&language);
+    let pool =
+      Pool::threads(thread::available_parallelism().map_or(1, NonZero::get));
 
-    Self {
-      hooks: Arc::new(hooks),
-      language: Arc::new(language),
-      phase: Phase::Uninitialized,
-      pool: Pool::new(thread::available_parallelism().map_or(1, NonZero::get)),
-      requests: lsp_server::ReqQueue::default(),
-      sender,
-      watching: false,
-      workspace: Arc::new(workspace),
-    }
+    Self::with_pool(sender, language, hooks, pool)
   }
 
   fn next(&self, receiver: &Receiver<lsp_server::Message>) -> Option<Event> {
@@ -474,6 +466,29 @@ impl Server {
     threads.join()
   }
 
+  pub fn run_single_threaded(
+    language: Language,
+    hooks: impl Hooks,
+  ) -> io::Result<()> {
+    let mut session = Session::new(language, hooks);
+
+    let mut input = io::stdin().lock();
+
+    let mut output = io::stdout().lock();
+
+    while !session.exited() {
+      let Some(message) = lsp_server::Message::read(&mut input)? else {
+        return Ok(());
+      };
+
+      for message in session.process(message) {
+        message.write(&mut output)?;
+      }
+    }
+
+    Ok(())
+  }
+
   fn send(&self, message: impl Into<lsp_server::Message>) {
     self.sender.send(message.into()).ok();
   }
@@ -540,6 +555,26 @@ impl Server {
 
     for uri in uris {
       self.publish(uri);
+    }
+  }
+
+  pub(crate) fn with_pool(
+    sender: Sender<lsp_server::Message>,
+    language: Language,
+    hooks: impl Hooks,
+    pool: Pool,
+  ) -> Self {
+    let workspace = Workspace::new(&language);
+
+    Self {
+      hooks: Arc::new(hooks),
+      language: Arc::new(language),
+      phase: Phase::Uninitialized,
+      pool,
+      requests: lsp_server::ReqQueue::default(),
+      sender,
+      watching: false,
+      workspace: Arc::new(workspace),
     }
   }
 }
