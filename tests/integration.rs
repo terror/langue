@@ -155,9 +155,10 @@ fn files(root: &Path, directory: &Path) -> Vec<String> {
         path
           .strip_prefix(root)
           .unwrap()
-          .to_str()
-          .unwrap()
-          .to_owned(),
+          .components()
+          .map(|component| component.as_os_str().to_str().unwrap())
+          .collect::<Vec<&str>>()
+          .join("/"),
       );
     }
   }
@@ -247,10 +248,17 @@ fn check_missing_grammar() {
   Test::new()
     .arguments(&["check", "foo.langue"])
     .expected_status(1)
-    .expected_stderr(indoc! {"
-      error: failed to read grammar `foo.langue`
-             └─ No such file or directory (os error 2)
-    "})
+    .expected_stderr(if cfg!(windows) {
+      indoc! {"
+        error: failed to read grammar `foo.langue`
+               └─ The system cannot find the file specified. (os error 2)
+      "}
+    } else {
+      indoc! {"
+        error: failed to read grammar `foo.langue`
+               └─ No such file or directory (os error 2)
+      "}
+    })
     .run();
 }
 
@@ -901,10 +909,17 @@ fn new_existing() {
     .file("foo", "")
     .arguments(&["new", "foo"])
     .expected_status(1)
-    .expected_stderr(indoc! {"
-      error: failed to create directory `foo`
-             └─ File exists (os error 17)
-    "})
+    .expected_stderr(if cfg!(windows) {
+      indoc! {"
+        error: failed to create directory `foo`
+               └─ Cannot create a file when that file already exists. (os error 183)
+      "}
+    } else {
+      indoc! {"
+        error: failed to create directory `foo`
+               └─ File exists (os error 17)
+      "}
+    })
     .run();
 }
 
