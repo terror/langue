@@ -4,6 +4,8 @@ use super::*;
 pub(crate) struct Semver {
   #[arg(default_value_t = 100, long)]
   count: usize,
+  #[arg(long, value_enum)]
+  fail_on: Option<FailOn>,
   #[arg(index = 2)]
   new: PathBuf,
   #[arg(index = 1)]
@@ -32,6 +34,20 @@ impl Semver {
       }
     }
 
-    print(format!("{}\n", comparison.bump()))
+    let bump = comparison.bump();
+
+    print(format!("{bump}\n"))?;
+
+    if let Some(fail_on) = self.fail_on {
+      ensure!(
+        !fail_on.fails(bump),
+        error::Version {
+          bump,
+          path: self.new
+        }
+      );
+    }
+
+    Ok(())
   }
 }

@@ -9,3 +9,14 @@ fn semver() {
     .stdout("removed: b\nadded: c\nmajor\n")
     .success();
 }
+
+#[test]
+fn semver_fail_on() {
+  Test::new()
+    .write("foo.langue", "grammar foo; Bar = 'a'*;")
+    .write("bar.langue", "grammar foo; Bar = ('a' | 'b')*;")
+    .args(["semver", "--fail-on", "minor", "foo.langue", "bar.langue"])
+    .stdout("added: b\nminor\n")
+    .stderr("error: `bar.langue` needs a minor version bump\n")
+    .failure();
+}

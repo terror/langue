@@ -31,6 +31,8 @@ impl Grep {
       self.inputs.iter().map(Some).collect()
     };
 
+    let mut matched = false;
+
     for path in inputs {
       let text = input(path.map(PathBuf::as_path))?;
 
@@ -41,8 +43,17 @@ impl Grep {
         let (line, column) = location(&text, found.range.start);
 
         print(format!("{path}:{line}:{column}: {}\n", &text[found.range]))?;
+
+        matched = true;
       }
     }
+
+    ensure!(
+      matched,
+      error::Unmatched {
+        pattern: self.pattern
+      }
+    );
 
     Ok(())
   }
