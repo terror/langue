@@ -78,6 +78,7 @@ impl Tree for Grammar<'_> {
         .iter()
         .map(|mode| format!("(mode {})", mode.text)),
     );
+    items.extend(self.indent.map(|width| format!("(indent {})", width.text)));
     items.extend(self.tokens.iter().map(Tree::tree));
     items.extend(self.rules.iter().map(Tree::tree));
 

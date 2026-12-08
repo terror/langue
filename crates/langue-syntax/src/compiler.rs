@@ -203,6 +203,9 @@ impl<'a, 'src> Compiler<'a, 'src> {
       entry: grammar.entry().map(|rule| self.rules[rule.name.text]),
       highlights: self.highlights(),
       imports: self.imports(),
+      indent: grammar
+        .indent
+        .map_or(2, |width| width.text.parse::<usize>().unwrap()),
       kinds: self.kinds(),
       modes,
       names: self.names,

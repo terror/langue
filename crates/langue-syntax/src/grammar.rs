@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Debug)]
 pub struct Grammar<'src> {
+  pub indent: Option<Token<'src>>,
   pub(crate) kinds: Vec<KindDeclaration<'src>>,
   pub modes: Vec<Token<'src>>,
   pub name: Token<'src>,

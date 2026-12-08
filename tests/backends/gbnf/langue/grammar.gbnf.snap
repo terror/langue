@@ -4,7 +4,8 @@ source: tests/backends.rs
 root ::= ws r-File
 r-File ::= r-Header (r-Item)*
 r-Header ::= "grammar" ws t-name ws ";" ws
-r-Item ::= r-Kind | r-Mode | r-Token | r-Rule
+r-Item ::= r-Indent | r-Kind | r-Mode | r-Token | r-Rule
+r-Indent ::= "indent" ws t-number ws ";" ws
 r-Kind ::= "kind" ws t-name ws ":" ws ("hoisted" ws | "sequential" ws) (r-Annotation)* ";" ws
 r-Mode ::= "mode" ws t-name ws ";" ws
 r-Token ::= ("token" ws | "trivia" ws) t-name ws "=" ws t-regex ws (r-Annotation)* ";" ws

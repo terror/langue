@@ -188,7 +188,7 @@ impl<'a> Printer<'a> {
 
         let closed = self.ends.partition_point(|region| *region <= start);
 
-        (opened - closed) * 2
+        (opened - closed) * self.language.indent
       }
     };
 
@@ -283,6 +283,25 @@ pub fn format(
 #[cfg(test)]
 mod tests {
   use {super::*, pretty_assertions::assert_eq};
+
+  #[test]
+  fn indent() {
+    let language = r"
+      grammar foo;
+      indent 4;
+      token name = /[a-z]+/;
+      trivia space = /\s+/;
+      Items = Item*;
+      Item = Group: '{' Items '}' | Name: name;
+    "
+    .parse::<Language>()
+    .unwrap();
+
+    assert_eq!(
+      Printer::format(&language, "{\n{\na\n}\n}").unwrap(),
+      "{\n    {\n        a\n    }\n}",
+    );
+  }
 
   #[test]
   fn format() {
