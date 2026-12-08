@@ -41,6 +41,33 @@ impl<'a> Outline<'a> {
     }
   }
 
+  fn owners(
+    &self,
+    definitions: &[&Definition],
+    children: &[usize],
+  ) -> Vec<Option<usize>> {
+    let scopes = &self.document.index().scopes;
+
+    let mut owners = vec![None; children.len()];
+
+    for (owner, definition) in definitions.iter().enumerate() {
+      let first = children.partition_point(|&child| {
+        scopes[child].range.start < definition.node.start
+      });
+
+      let contained = children[first..]
+        .iter()
+        .take_while(|&&child| scopes[child].range.end <= definition.node.end)
+        .count();
+
+      for slot in &mut owners[first..first + contained] {
+        slot.get_or_insert(owner);
+      }
+    }
+
+    owners
+  }
+
   pub(crate) fn symbols(&self, scope: usize) -> Vec<lsp_types::DocumentSymbol> {
     let definitions = self.definitions(scope);
 
@@ -48,13 +75,11 @@ impl<'a> Outline<'a> {
 
     let mut symbols = Vec::new();
 
-    for &child in self.children(scope) {
-      let range = &self.document.index().scopes[child].range;
+    let children = self.children(scope);
 
-      let owner = definitions.iter().position(|definition| {
-        definition.node.start <= range.start && range.end <= definition.node.end
-      });
+    let owners = self.owners(definitions, children);
 
+    for (&child, owner) in children.iter().zip(owners) {
       match owner {
         Some(owner) => nested[owner].push(child),
         None => symbols.extend(self.symbols(child)),
