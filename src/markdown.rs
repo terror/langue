@@ -1,10 +1,7 @@
 use super::*;
 
-static LANGUE: LazyLock<Language> = LazyLock::new(|| {
-  include_str!("../examples/langue.langue")
-    .parse::<Language>()
-    .unwrap()
-});
+static LANGUE: LazyLock<Language> =
+  LazyLock::new(|| LANGUE_GRAMMAR.parse::<Language>().unwrap());
 
 struct Block<'a> {
   content: Range<usize>,

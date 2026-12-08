@@ -1,5 +1,5 @@
 use {
-  langue::{Checker, Language, Server},
+  langue::{Checker, LANGUE_GRAMMAR, Language, Server},
   std::{env, fs, io, path::Path, process::ExitCode},
 };
 
@@ -12,15 +12,7 @@ fn language(path: &str) -> Option<Language> {
     }
   };
 
-  let mut language = match source.parse::<Language>() {
-    Ok(language) => language,
-    Err(diagnostics) => {
-      for diagnostic in diagnostics {
-        eprintln!("error: {}", diagnostic.message);
-      }
-      return None;
-    }
-  };
+  let mut language = parse(&source)?;
 
   let messages = Path::new(path).with_extension("messages");
 
@@ -47,20 +39,18 @@ fn language(path: &str) -> Option<Language> {
 }
 
 fn main() -> ExitCode {
-  let result = match env::args().nth(1) {
-    Some(path) => {
-      let Some(language) = language(&path) else {
-        return ExitCode::FAILURE;
-      };
+  let result = if let Some(path) = env::args().nth(1) {
+    let Some(language) = language(&path) else {
+      return ExitCode::FAILURE;
+    };
 
-      Server::run_single_threaded(language, ())
-    }
-    None => Server::run_single_threaded(
-      include_str!("../../../examples/langue.langue")
-        .parse::<Language>()
-        .unwrap(),
-      Checker,
-    ),
+    Server::run_single_threaded(language, ())
+  } else {
+    let Some(language) = parse(LANGUE_GRAMMAR) else {
+      return ExitCode::FAILURE;
+    };
+
+    Server::run_single_threaded(language, Checker)
   };
 
   if let Err(error) = result {
@@ -69,4 +59,16 @@ fn main() -> ExitCode {
   }
 
   ExitCode::SUCCESS
+}
+
+fn parse(source: &str) -> Option<Language> {
+  match source.parse::<Language>() {
+    Ok(language) => Some(language),
+    Err(diagnostics) => {
+      for diagnostic in diagnostics {
+        eprintln!("error: {}", diagnostic.message);
+      }
+      None
+    }
+  }
 }

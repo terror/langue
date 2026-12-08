@@ -83,6 +83,8 @@ pub use self::{
   workspace::Workspace,
 };
 
+pub const LANGUE_GRAMMAR: &str = include_str!("../examples/langue.langue");
+
 mod assertions;
 mod case;
 mod context;

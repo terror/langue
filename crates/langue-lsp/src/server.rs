@@ -300,6 +300,12 @@ impl Server {
     }
   }
 
+  pub(crate) fn drain_tasks(&mut self) {
+    while let Ok(response) = self.pool.receiver().try_recv() {
+      self.handle(Event::Task(response));
+    }
+  }
+
   pub(crate) fn handle(&mut self, event: Event) {
     match event {
       Event::Notification(notification) => {
