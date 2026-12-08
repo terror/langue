@@ -8,8 +8,8 @@ enum Workers {
 }
 
 pub(crate) struct Pool {
-  receiver: Receiver<lsp_server::Response>,
-  sender: Sender<lsp_server::Response>,
+  receiver: Receiver<Outgoing>,
+  sender: Sender<Outgoing>,
   workers: Workers,
 }
 
@@ -18,14 +18,14 @@ impl Pool {
     Self::with_workers(Workers::Inline)
   }
 
-  pub(crate) fn receiver(&self) -> &Receiver<lsp_server::Response> {
+  pub(crate) fn receiver(&self) -> &Receiver<Outgoing> {
     &self.receiver
   }
 
   pub(crate) fn spawn(
     &self,
     id: lsp_server::RequestId,
-    task: impl FnOnce() -> lsp_server::Response + Send + 'static,
+    task: impl FnOnce() -> Outgoing + Send + 'static,
   ) {
     let sender = self.sender.clone();
 
@@ -37,6 +37,7 @@ impl Pool {
             lsp_server::ErrorCode::InternalError as i32,
             "request handler panicked".into(),
           )
+          .into()
         });
 
       sender.send(response).ok();

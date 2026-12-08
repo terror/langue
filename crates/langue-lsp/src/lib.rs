@@ -9,6 +9,7 @@ use {
     event::Event,
     exports::Exports,
     open::Open,
+    outgoing::Outgoing,
     outline::{Outline, symbol_kind},
     phase::Phase,
     pool::Pool,
@@ -35,9 +36,13 @@ use {
   },
   ropey::Rope,
   rowan::{NodeOrToken, TextSize},
+  serde::{Serialize, Serializer, ser::SerializeStruct},
+  serde_json::value::RawValue,
   std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
-    fs, io, iter,
+    fs,
+    io::{self, Write},
+    iter,
     num::NonZero,
     ops::Range,
     panic::{self, AssertUnwindSafe},
@@ -66,6 +71,7 @@ mod entry;
 mod event;
 mod exports;
 mod open;
+mod outgoing;
 mod outline;
 mod phase;
 mod pool;

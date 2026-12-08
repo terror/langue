@@ -1,7 +1,7 @@
 use super::*;
 
 pub struct Session {
-  client: Receiver<lsp_server::Message>,
+  client: Receiver<Outgoing>,
   server: Server,
 }
 
@@ -64,7 +64,7 @@ impl Session {
   pub(crate) fn process(
     &mut self,
     message: lsp_server::Message,
-  ) -> Vec<lsp_server::Message> {
+  ) -> Vec<Outgoing> {
     self.server.handle(Event::from(message));
 
     while let Ok(response) = self.server.pool.receiver().try_recv() {
