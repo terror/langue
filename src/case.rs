@@ -12,6 +12,28 @@ pub struct Case {
 }
 
 impl Case {
+  pub(crate) fn apply(
+    text: &str,
+    mut edits: Vec<(Range<usize>, String)>,
+  ) -> String {
+    edits.sort_by_key(|(range, _)| range.start);
+
+    let mut output = text.to_owned();
+
+    for (range, replacement) in edits.into_iter().rev() {
+      if range.start == text.len()
+        && !text.ends_with('\n')
+        && !replacement.is_empty()
+      {
+        output.replace_range(range, &format!("\n{replacement}"));
+      } else {
+        output.replace_range(range, &replacement);
+      }
+    }
+
+    output
+  }
+
   fn assertions(
     &self,
     language: &Language,
@@ -964,18 +986,6 @@ mod tests {
 
   #[test]
   fn run_with() {
-    struct Foo;
-
-    impl Hooks for Foo {
-      fn validate(
-        &self,
-        _semantics: &Semantics,
-        diagnostics: &mut Vec<Diagnostic>,
-      ) {
-        diagnostics.push(Diagnostic::warning("bar", 0..1));
-      }
-    }
-
     let language = r"grammar foo; trivia bar = /\s+/; Baz = 'a';"
       .parse::<Language>()
       .unwrap();
@@ -989,6 +999,6 @@ mod tests {
     .parse::<Fixture>()
     .unwrap();
 
-    assert_eq!(fixture.cases[0].run_with(&language, &Foo), Vec::new());
+    assert_eq!(fixture.cases[0].run_with(&language, &Warning), Vec::new());
   }
 }

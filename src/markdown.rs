@@ -144,7 +144,7 @@ impl Markdown {
       }
     }
 
-    let mut edits = blessed
+    let edits = blessed
       .into_iter()
       .flat_map(|(case, (mut edits, missing))| {
         if let Some(diagnostics) = missing {
@@ -158,19 +158,7 @@ impl Markdown {
       })
       .collect::<Vec<(Range<usize>, String)>>();
 
-    edits.sort_by_key(|(range, _)| range.start);
-
-    let mut text = self.text.clone();
-
-    for (range, replacement) in edits.into_iter().rev() {
-      if range.start == self.text.len() && !self.text.ends_with('\n') {
-        text.replace_range(range, &format!("\n{replacement}"));
-      } else {
-        text.replace_range(range, &replacement);
-      }
-    }
-
-    text
+    Case::apply(&self.text, edits)
   }
 
   fn cases<'a>(inputs: &[&'a Input]) -> Vec<(&'a str, &'a Case)> {
@@ -817,18 +805,6 @@ mod tests {
 
   #[test]
   fn bless_with() {
-    struct Foo;
-
-    impl Hooks for Foo {
-      fn validate(
-        &self,
-        _semantics: &Semantics,
-        diagnostics: &mut Vec<Diagnostic>,
-      ) {
-        diagnostics.push(Diagnostic::warning("bar", 0..1));
-      }
-    }
-
     assert_eq!(
       indoc! {"
         ```foo
@@ -837,7 +813,7 @@ mod tests {
       "}
       .parse::<Markdown>()
       .unwrap()
-      .bless_with(Some(GRAMMAR), &Foo),
+      .bless_with(Some(GRAMMAR), &Warning),
       indoc! {"
         ```foo
         a
@@ -1192,18 +1168,6 @@ mod tests {
 
   #[test]
   fn run_with() {
-    struct Foo;
-
-    impl Hooks for Foo {
-      fn validate(
-        &self,
-        _semantics: &Semantics,
-        diagnostics: &mut Vec<Diagnostic>,
-      ) {
-        diagnostics.push(Diagnostic::warning("bar", 0..1));
-      }
-    }
-
     let markdown = indoc! {"
       ```foo
       a
@@ -1218,7 +1182,7 @@ mod tests {
 
     assert_eq!(
       markdown
-        .run_with(Some(GRAMMAR), &Foo)
+        .run_with(Some(GRAMMAR), &Warning)
         .into_iter()
         .map(|(case, failures)| (case.name.as_str(), failures))
         .collect::<Vec<(&str, Vec<Failure>)>>(),

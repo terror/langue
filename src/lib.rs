@@ -30,6 +30,9 @@ use {
 #[cfg(feature = "server")]
 use langue_lsp::internal::Probe;
 
+#[cfg(test)]
+use self::warning::Warning;
+
 #[cfg(feature = "json")]
 use {schemars::JsonSchema, serde::Serialize, std::collections::BTreeMap};
 
@@ -102,4 +105,6 @@ mod outcome;
 mod section;
 mod target;
 mod unit;
+#[cfg(test)]
+mod warning;
 mod workspace;
