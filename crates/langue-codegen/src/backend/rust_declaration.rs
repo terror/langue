@@ -31,7 +31,11 @@ impl RustDeclaration<'_> {
     template: &str,
     splices: &[(&str, ::std::string::String)],
   ) -> Option<Self> {
-    language().quote(template, splices, Self::cast)
+    let node = language().quote(template, splices, Self::cast)?;
+
+    let text = ::langue::format_node(language(), node.syntax()).ok()?;
+
+    language().quote(&text, &[], Self::cast)
   }
 ";
 

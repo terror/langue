@@ -44,7 +44,11 @@ impl Document {
     template: &str,
     splices: &[(&str, ::std::string::String)],
   ) -> Option<Self> {
-    language().quote(template, splices, Self::cast)
+    let node = language().quote(template, splices, Self::cast)?;
+
+    let text = ::langue::format_node(language(), node.syntax()).ok()?;
+
+    language().quote(&text, &[], Self::cast)
   }
 
   #[must_use]
@@ -109,7 +113,11 @@ impl Item {
     template: &str,
     splices: &[(&str, ::std::string::String)],
   ) -> Option<Self> {
-    language().quote(template, splices, Self::cast)
+    let node = language().quote(template, splices, Self::cast)?;
+
+    let text = ::langue::format_node(language(), node.syntax()).ok()?;
+
+    language().quote(&text, &[], Self::cast)
   }
 
   #[must_use]
@@ -194,7 +202,7 @@ impl Table {
     key: impl Into<Key>,
   ) -> Option<Self> {
     Self::quote(
-      "[ $key ]",
+      "[$key]",
       &[
         ("key", ::langue::Splice::splice(&Into::<Key>::into(key))),
       ],
@@ -206,7 +214,11 @@ impl Table {
     template: &str,
     splices: &[(&str, ::std::string::String)],
   ) -> Option<Self> {
-    language().quote(template, splices, Self::cast)
+    let node = language().quote(template, splices, Self::cast)?;
+
+    let text = ::langue::format_node(language(), node.syntax()).ok()?;
+
+    language().quote(&text, &[], Self::cast)
   }
 
   #[must_use]
@@ -269,7 +281,7 @@ impl ArrayTable {
     key: impl Into<Key>,
   ) -> Option<Self> {
     Self::quote(
-      "[ [ $key ] ]",
+      "[[$key]]",
       &[
         ("key", ::langue::Splice::splice(&Into::<Key>::into(key))),
       ],
@@ -281,7 +293,11 @@ impl ArrayTable {
     template: &str,
     splices: &[(&str, ::std::string::String)],
   ) -> Option<Self> {
-    language().quote(template, splices, Self::cast)
+    let node = language().quote(template, splices, Self::cast)?;
+
+    let text = ::langue::format_node(language(), node.syntax()).ok()?;
+
+    language().quote(&text, &[], Self::cast)
   }
 
   #[must_use]
@@ -358,7 +374,11 @@ impl Pair {
     template: &str,
     splices: &[(&str, ::std::string::String)],
   ) -> Option<Self> {
-    language().quote(template, splices, Self::cast)
+    let node = language().quote(template, splices, Self::cast)?;
+
+    let text = ::langue::format_node(language(), node.syntax()).ok()?;
+
+    language().quote(&text, &[], Self::cast)
   }
 
   #[must_use]
@@ -421,7 +441,11 @@ impl Key {
     template: &str,
     splices: &[(&str, ::std::string::String)],
   ) -> Option<Self> {
-    language().quote(template, splices, Self::cast)
+    let node = language().quote(template, splices, Self::cast)?;
+
+    let text = ::langue::format_node(language(), node.syntax()).ok()?;
+
+    language().quote(&text, &[], Self::cast)
   }
 
   #[must_use]
@@ -496,7 +520,11 @@ impl Value {
     template: &str,
     splices: &[(&str, ::std::string::String)],
   ) -> Option<Self> {
-    language().quote(template, splices, Self::cast)
+    let node = language().quote(template, splices, Self::cast)?;
+
+    let text = ::langue::format_node(language(), node.syntax()).ok()?;
+
+    language().quote(&text, &[], Self::cast)
   }
 
   #[must_use]
@@ -638,7 +666,11 @@ impl String {
     template: &str,
     splices: &[(&str, ::std::string::String)],
   ) -> Option<Self> {
-    language().quote(template, splices, Self::cast)
+    let node = language().quote(template, splices, Self::cast)?;
+
+    let text = ::langue::format_node(language(), node.syntax()).ok()?;
+
+    language().quote(&text, &[], Self::cast)
   }
 
   #[must_use]
@@ -726,7 +758,11 @@ impl Integer {
     template: &str,
     splices: &[(&str, ::std::string::String)],
   ) -> Option<Self> {
-    language().quote(template, splices, Self::cast)
+    let node = language().quote(template, splices, Self::cast)?;
+
+    let text = ::langue::format_node(language(), node.syntax()).ok()?;
+
+    language().quote(&text, &[], Self::cast)
   }
 
   #[must_use]
@@ -805,7 +841,11 @@ impl Float {
     template: &str,
     splices: &[(&str, ::std::string::String)],
   ) -> Option<Self> {
-    language().quote(template, splices, Self::cast)
+    let node = language().quote(template, splices, Self::cast)?;
+
+    let text = ::langue::format_node(language(), node.syntax()).ok()?;
+
+    language().quote(&text, &[], Self::cast)
   }
 
   #[must_use]
@@ -872,7 +912,11 @@ impl DateTime {
     template: &str,
     splices: &[(&str, ::std::string::String)],
   ) -> Option<Self> {
-    language().quote(template, splices, Self::cast)
+    let node = language().quote(template, splices, Self::cast)?;
+
+    let text = ::langue::format_node(language(), node.syntax()).ok()?;
+
+    language().quote(&text, &[], Self::cast)
   }
 
   #[must_use]
@@ -949,7 +993,11 @@ impl True {
     template: &str,
     splices: &[(&str, ::std::string::String)],
   ) -> Option<Self> {
-    language().quote(template, splices, Self::cast)
+    let node = language().quote(template, splices, Self::cast)?;
+
+    let text = ::langue::format_node(language(), node.syntax()).ok()?;
+
+    language().quote(&text, &[], Self::cast)
   }
 
   #[must_use]
@@ -1006,7 +1054,11 @@ impl False {
     template: &str,
     splices: &[(&str, ::std::string::String)],
   ) -> Option<Self> {
-    language().quote(template, splices, Self::cast)
+    let node = language().quote(template, splices, Self::cast)?;
+
+    let text = ::langue::format_node(language(), node.syntax()).ok()?;
+
+    language().quote(&text, &[], Self::cast)
   }
 
   #[must_use]
@@ -1053,7 +1105,11 @@ impl Array {
     template: &str,
     splices: &[(&str, ::std::string::String)],
   ) -> Option<Self> {
-    language().quote(template, splices, Self::cast)
+    let node = language().quote(template, splices, Self::cast)?;
+
+    let text = ::langue::format_node(language(), node.syntax()).ok()?;
+
+    language().quote(&text, &[], Self::cast)
   }
 
   #[must_use]
@@ -1119,7 +1175,11 @@ impl InlineTable {
     template: &str,
     splices: &[(&str, ::std::string::String)],
   ) -> Option<Self> {
-    language().quote(template, splices, Self::cast)
+    let node = language().quote(template, splices, Self::cast)?;
+
+    let text = ::langue::format_node(language(), node.syntax()).ok()?;
+
+    language().quote(&text, &[], Self::cast)
   }
 
   #[must_use]
