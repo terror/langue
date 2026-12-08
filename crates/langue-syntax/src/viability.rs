@@ -26,6 +26,17 @@ impl<'a> Viability<'a> {
       (prefix, lexemes.iter().cloned().chain([token]).collect())
     };
 
+    let lexemes = if language.layouts.is_empty() {
+      lexemes
+    } else {
+      let lexemes = lexemes
+        .into_iter()
+        .filter(|lexeme| !lexeme.range.is_empty())
+        .collect::<Vec<Lexeme>>();
+
+      Indenter::layout(language, text, &lexemes)
+    };
+
     Interpreter::new(
       language,
       text,
@@ -131,9 +142,12 @@ impl<'a> Viability<'a> {
       return true;
     };
 
-    (0..=anchor).rev().any(|index| {
-      self.viable_at(prefix, &lexemes[..index], lexemes[index].range.start)
-    })
+    (0..=anchor)
+      .rev()
+      .filter(|index| !lexemes[*index].range.is_empty())
+      .any(|index| {
+        self.viable_at(prefix, &lexemes[..index], lexemes[index].range.start)
+      })
   }
 
   fn viable_at(&self, prefix: &str, lexemes: &[Lexeme], start: usize) -> bool {
@@ -205,9 +219,12 @@ mod tests {
         layout dedent: dedent;
         layout newline: newline;
         token bar = /[a-z]+/;
+        token baz = /#[a-z]*!!/;
         trivia space = /[ \n]+/;
+        trivia qux = /#[a-z]*/;
         Baz = Qux*;
         Qux =
+          | baz newline
           | bar ':' newline indent Qux+ dedent
           | bar '==' bar newline
           | 'let' bar '=' bar newline;
@@ -224,5 +241,8 @@ mod tests {
 
     case("a:\n  b:\n    c =", true);
     case("a:\n  b:\n    c = d", false);
+    case(" a", false);
+    case("#a!", true);
+    case("#a#b!", false);
   }
 }
