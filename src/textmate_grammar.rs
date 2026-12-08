@@ -88,6 +88,28 @@ impl TextmateGrammar<'_, '_> {
     }
   }
 
+  fn json(&self) -> Value {
+    let repository = self
+      .grammar
+      .modes
+      .iter()
+      .enumerate()
+      .map(|(index, mode)| {
+        (
+          mode.text.to_owned(),
+          json!({ "patterns": self.mode(index + 1) }),
+        )
+      })
+      .collect::<Map<String, Value>>();
+
+    json!({
+      "name": self.name,
+      "patterns": self.mode(0),
+      "repository": repository,
+      "scopeName": format!("source.{}", self.name),
+    })
+  }
+
   fn kind(&self, token: &TokenDeclaration) -> SyntaxKind {
     self
       .language
@@ -230,36 +252,10 @@ impl Emit for TextmateGrammar<'_, '_> {
       return Err(diagnostics);
     }
 
-    Ok(vec![Artifact::new(
+    Ok(vec![Artifact::json(
       &format!("{}.tmLanguage.json", textmate.name),
-      textmate,
+      &textmate.json(),
     )])
-  }
-}
-
-impl Display for TextmateGrammar<'_, '_> {
-  fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-    let repository = self
-      .grammar
-      .modes
-      .iter()
-      .enumerate()
-      .map(|(index, mode)| {
-        (
-          mode.text.to_owned(),
-          json!({ "patterns": self.mode(index + 1) }),
-        )
-      })
-      .collect::<Map<String, Value>>();
-
-    let grammar = json!({
-      "name": self.name,
-      "patterns": self.mode(0),
-      "repository": repository,
-      "scopeName": format!("source.{}", self.name),
-    });
-
-    writeln!(f, "{grammar:#}")
   }
 }
 

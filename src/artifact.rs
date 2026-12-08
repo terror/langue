@@ -7,6 +7,10 @@ pub struct Artifact {
 }
 
 impl Artifact {
+  pub(crate) fn json(path: &str, value: &Value) -> Self {
+    Self::new(path, format!("{value:#}\n"))
+  }
+
   pub(crate) fn new(path: &str, contents: impl Display) -> Self {
     Self {
       contents: contents.to_string(),

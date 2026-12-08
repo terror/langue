@@ -27,8 +27,8 @@ impl VscodeExtension {
     "}
   }
 
-  fn manifest(name: &str) -> String {
-    let manifest = json!({
+  fn manifest(name: &str) -> Value {
+    json!({
       "activationEvents": [format!("onLanguage:{name}")],
       "contributes": {
         "grammars": [{
@@ -49,9 +49,7 @@ impl VscodeExtension {
       "name": Self::package_name(name),
       "publisher": "langue",
       "version": "0.0.0",
-    });
-
-    format!("{manifest:#}\n")
+    })
   }
 
   pub(crate) fn package(
@@ -73,7 +71,7 @@ impl VscodeExtension {
       [
         Artifact::new("extension.js", Self::client(name)),
         Artifact::new(&format!("{name}.langue"), source),
-        Artifact::new("package.json", Self::manifest(name)),
+        Artifact::json("package.json", &Self::manifest(name)),
       ]
       .into_iter()
       .chain(LanguageConfiguration::emit(context, language)?)
