@@ -50,6 +50,7 @@ mod nullable_repetition;
 mod placement_without_scope;
 mod reserved_name;
 mod shadowed_token;
+mod token_order;
 mod undefined_kind;
 mod undefined_mode;
 mod undefined_name;

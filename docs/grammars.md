@@ -59,7 +59,7 @@ Parse errors name the token they found, which shows how the text was split:
 error@0..2: expected `integer`, found `key` `12`
 ```
 
-`langue parse` shows every token.
+`langue parse` shows every token, and `langue check` warns about a token that never matches because an earlier token matches the same text.
 
 Since literals come first, a keyword can't be used where a token is expected. Mark the token `@contextual` to allow it, as described in [Annotations](/docs/annotations).
 

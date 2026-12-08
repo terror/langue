@@ -8,7 +8,7 @@ Each section describes a symptom, its cause and the fix.
 error@32..33: expected one of `integer`, `string`, found `key` `1`
 ```
 
-The lexer runs before the parser and doesn't know what the parser expects. It takes the longest match, and on a tie a literal beats a token and an earlier token beats a later one. Here `key` was declared before `integer` and matches digits too, so `1` is always a `key`.
+The lexer runs before the parser and doesn't know what the parser expects. It takes the longest match, and on a tie a literal beats a token and an earlier token beats a later one. Here `key` was declared before `integer` and matches digits too, so `1` is always a `key`. `langue check` warns with `token_order` when an earlier token matches everything a later one does.
 
 Declare the more specific token first:
 
