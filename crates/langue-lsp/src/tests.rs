@@ -523,6 +523,53 @@ fn completion() {
 }
 
 #[test]
+fn completion_builtins() {
+  let item = |label: &str| lsp_types::CompletionItem {
+    detail: Some("bar".into()),
+    label: label.into(),
+    ..lsp_types::CompletionItem::default()
+  };
+
+  Test::new(
+    r"
+    grammar foo;
+    kind bar: hoisted @builtin(c | b);
+    token name = /[a-z]+/;
+    trivia space = /\s+/;
+    Items = (Def | Use)*;
+    Def = 'def' name @def(bar);
+    Use = 'use' name @ref(bar);
+  ",
+  )
+  .initialize()
+  .open("def a use ")
+  .diagnostics(
+    Some(1),
+    vec![lsp_types::Diagnostic {
+      message: "expected `name`, found end of file".into(),
+      range: Test::range(10, 10),
+      severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+      source: Some("langue".into()),
+      ..lsp_types::Diagnostic::default()
+    }],
+  )
+  .request::<request::Completion>(
+    lsp_types::CompletionParams {
+      context: None,
+      partial_result_params: lsp_types::PartialResultParams::default(),
+      text_document_position: Test::position(10),
+      work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+    },
+    Some(lsp_types::CompletionResponse::Array(vec![
+      item("a"),
+      item("b"),
+      item("c"),
+    ])),
+  )
+  .run();
+}
+
+#[test]
 fn completion_member() {
   Test::new(MEMBERS)
     .initialize()
