@@ -3,6 +3,7 @@ use {
     cursor::Cursor,
     diagnostic_ext::{DiagnosticExt, code_action},
     document::Document,
+    embedded_definition::EmbeddedDefinition,
     embedding::Embedding,
     embeddings::Embeddings,
     entry::Entry,
@@ -60,6 +61,7 @@ pub mod internal {
 mod cursor;
 mod diagnostic_ext;
 mod document;
+mod embedded_definition;
 mod embedding;
 mod embeddings;
 mod entry;
