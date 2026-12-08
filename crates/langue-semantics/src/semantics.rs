@@ -233,7 +233,8 @@ impl<'a> Semantics<'a> {
     value: &SyntaxNode,
     name: &str,
   ) -> Option<Vec<Edit>> {
-    let (definition, offset) = template.instantiate(name, &value.to_string());
+    let (definition, offset) =
+      template.instantiate(name, &SyntaxEditor::dedent(self.language, value));
 
     let insertion = usize::from(anchor.text_range().start());
 
@@ -387,7 +388,7 @@ impl<'a> Semantics<'a> {
         return None;
       }
 
-      editor.replace(parent, &value);
+      editor.replace(parent, SyntaxEditor::dedent(self.language, &value));
     }
 
     let edits = editor.finish(self.language)?;
@@ -695,6 +696,32 @@ mod tests {
   }
 
   #[test]
+  fn extract_indented() {
+    let language = include_str!("../../../examples/python.langue")
+      .parse::<Language>()
+      .unwrap();
+
+    let text = "if a:\n    print([b,\n          c])\n";
+
+    let parse = language.parse(text);
+
+    let start = text.find('[').unwrap();
+
+    let mut text = text.to_owned();
+
+    for edit in Semantics::new(&language, &parse)
+      .extract(start..text.find(']').unwrap() + 1, "x")
+      .unwrap()
+      .iter()
+      .rev()
+    {
+      edit.apply(&mut text);
+    }
+
+    assert_eq!(text, "if a:\n    x = [b,\n          c]\n    print(x)\n");
+  }
+
+  #[test]
   fn inline() {
     #[track_caller]
     fn case(text: &str, offset: u32, expected: Option<&str>) {
@@ -739,6 +766,34 @@ mod tests {
       Some("use (b + c) * (b + c);"),
     );
     case("let a = b; let b = c; use a;", 4, None);
+  }
+
+  #[test]
+  fn inline_indented() {
+    let language = include_str!("../../../examples/python.langue")
+      .parse::<Language>()
+      .unwrap();
+
+    let text = "if a:\n    x = [b,\n         c]\n    print(x)\n";
+
+    let parse = language.parse(text);
+
+    let semantics = Semantics::new(&language, &parse);
+
+    let offset = u32::try_from(text.rfind('x').unwrap()).unwrap();
+
+    let mut text = text.to_owned();
+
+    for edit in semantics
+      .inline(&token(&semantics, offset))
+      .unwrap()
+      .iter()
+      .rev()
+    {
+      edit.apply(&mut text);
+    }
+
+    assert_eq!(text, "if a:\n    print([b,\n         c])\n");
   }
 
   #[test]
