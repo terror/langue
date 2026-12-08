@@ -43,7 +43,7 @@ This runs a [Model Context Protocol](https://modelcontextprotocol.io) server ove
 | `complete_at` | The tokens and names that can appear at a byte offset |
 | `describe_language` | The grammar, its rules, tokens, literals and binding kinds |
 | `format` | The formatted text, or diagnostics if it doesn't parse |
-| `parse` | The syntax tree |
+| `parse` | The syntax tree, with node kinds, byte ranges and token text, and syntax errors |
 | `resolve` | The definition of the name at a byte offset and its references |
 | `sample` | Random programs that parse |
 
