@@ -5,11 +5,14 @@ use {langue::Language, libfuzzer_sys::fuzz_target, std::sync::LazyLock};
 static LANGUAGES: LazyLock<Vec<Language>> = LazyLock::new(|| {
   [
     include_str!("../../examples/graphql.langue"),
+    include_str!("../../examples/ini.langue"),
     include_str!("../../examples/json.langue"),
     include_str!("../../examples/just.langue"),
     include_str!("../../examples/langue.langue"),
     include_str!("../../examples/lua.langue"),
     include_str!("../../examples/modules.langue"),
+    include_str!("../../examples/sql.langue"),
+    include_str!("../../examples/toml.langue"),
   ]
   .into_iter()
   .map(|grammar| grammar.parse().unwrap())

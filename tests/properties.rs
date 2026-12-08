@@ -1,34 +1,14 @@
 use super::*;
 
-const EXAMPLES: [(&str, &str, &str); 9] = [
-  (
-    "examples/graphql.langue",
-    "examples/graphql.graphql",
-    "# foo",
-  ),
-  ("examples/ini.langue", "examples/ini.ini", "; foo"),
-  ("examples/json.langue", "examples/json.json", ""),
-  ("examples/just.langue", "examples/just.just", "# foo"),
-  ("examples/langue.langue", "examples/lua.langue", "// foo"),
-  ("examples/lua.langue", "examples/lua.lua", "-- foo"),
-  ("examples/modules.langue", "examples/modules.mod", "# foo"),
-  ("examples/sql.langue", "examples/sql.sql", "-- foo"),
-  ("examples/toml.langue", "examples/toml.toml", "# foo"),
-];
-
-const GENERATED: [&str; 2] =
-  ["examples/graphql.langue", "examples/json.langue"];
-
-static GENERATORS: LazyLock<Vec<(usize, generators::LarkGenerator)>> =
+static GENERATORS: LazyLock<Vec<(&Example, generators::LarkGenerator)>> =
   LazyLock::new(|| {
     EXAMPLES
       .iter()
-      .enumerate()
-      .filter(|(_, (grammar, _, _))| GENERATED.contains(grammar))
-      .map(|(index, _)| {
+      .filter(|example| example.lark)
+      .map(|example| {
         let generator = generators::from_lark(
           &langue::Backend::Lark
-            .generate(&LANGUAGES[index].0)
+            .generate(example.grammar())
             .unwrap()
             .pop()
             .unwrap()
@@ -43,22 +23,17 @@ static GENERATORS: LazyLock<Vec<(usize, generators::LarkGenerator)>> =
         .max_size(200)
         .max_depth(8);
 
-        (index, generator)
+        (example, generator)
       })
       .collect()
   });
 
-static LANGUAGES: LazyLock<Vec<(String, Language, String)>> =
-  LazyLock::new(|| {
-    EXAMPLES
-      .iter()
-      .map(|(grammar, sample, _)| {
-        let grammar = fs::read_to_string(grammar).unwrap();
-        let language = grammar.parse::<Language>().unwrap();
-        (grammar, language, fs::read_to_string(sample).unwrap())
-      })
-      .collect()
-  });
+static SAMPLES: LazyLock<Vec<(&Example, String)>> = LazyLock::new(|| {
+  EXAMPLES
+    .iter()
+    .flat_map(|example| example.samples().map(move |sample| (example, sample)))
+    .collect()
+});
 
 #[track_caller]
 fn assert_ranges(text: &str, diagnostics: &[Diagnostic]) {
@@ -89,12 +64,8 @@ fn edit(tc: &TestCase, text: &str) -> Edit {
   }
 }
 
-fn example(tc: &TestCase) -> &'static (String, Language, String) {
-  &LANGUAGES[tc.draw(
-    generators::integers::<usize>()
-      .min_value(0)
-      .max_value(LANGUAGES.len() - 1),
-  )]
+fn example(tc: &TestCase) -> &'static (&'static Example, String) {
+  &SAMPLES[index(tc, 0, SAMPLES.len() - 1)]
 }
 
 fn index(tc: &TestCase, min: usize, max: usize) -> usize {
@@ -138,16 +109,18 @@ fn tree(language: &Language, node: &SyntaxNode) -> String {
 
 #[hegel::test]
 fn checking_reports_valid_ranges(tc: TestCase) {
-  let (grammar, _, _) = example(&tc);
+  let (example, _) = example(&tc);
 
-  let text = mutate(&tc, grammar);
+  let text = mutate(&tc, example.grammar());
 
   assert_ranges(&text, &langue::check(&text));
 }
 
 #[hegel::test]
 fn formatting_is_idempotent(tc: TestCase) {
-  let (_, language, sample) = example(&tc);
+  let (example, sample) = example(&tc);
+
+  let language = example.language();
 
   let sample = if tc.draw(generators::booleans()) {
     sample.replace('\n', "\r\n")
@@ -164,11 +137,11 @@ fn formatting_is_idempotent(tc: TestCase) {
 
 #[hegel::test]
 fn formatting_preserves_trees(tc: TestCase) {
-  let i = index(&tc, 0, EXAMPLES.len() - 1);
+  let (example, sample) = example(&tc);
 
-  let (_, language, sample) = &LANGUAGES[i];
+  let language = example.language();
 
-  let comment = format!("{}\n", EXAMPLES[i].2);
+  let comment = format!("{}\n", example.comment);
 
   let lexemes = language
     .lex(sample)
@@ -212,19 +185,21 @@ fn formatting_preserves_trees(tc: TestCase) {
 
 #[hegel::test]
 fn generated_programs_parse(tc: TestCase) {
-  let (index, generator) = &GENERATORS[index(&tc, 0, GENERATORS.len() - 1)];
+  let (example, generator) = &GENERATORS[index(&tc, 0, GENERATORS.len() - 1)];
 
   let text = tc.draw(generator);
 
   assert_eq!(
-    LANGUAGES[*index].1.parse(&text).errors,
+    example.language().parse(&text).errors,
     Vec::<Diagnostic>::new()
   );
 }
 
 #[hegel::test]
 fn parsing_is_lossless(tc: TestCase) {
-  let (_, language, sample) = example(&tc);
+  let (example, sample) = example(&tc);
+
+  let language = example.language();
 
   let text = mutate(&tc, sample);
 
@@ -237,12 +212,12 @@ fn parsing_is_lossless(tc: TestCase) {
 
 #[hegel::test]
 fn sampled_programs_parse(tc: TestCase) {
-  let grammar = GENERATED[index(&tc, 0, GENERATED.len() - 1)];
-
-  let (_, language, _) = &LANGUAGES[EXAMPLES
+  let examples = EXAMPLES
     .iter()
-    .position(|(path, _, _)| *path == grammar)
-    .unwrap()];
+    .filter(|example| example.lark)
+    .collect::<Vec<&Example>>();
+
+  let language = examples[index(&tc, 0, examples.len() - 1)].language();
 
   let sample =
     Sampler::new(language, tc.draw(generators::integers::<u64>()), 8)
@@ -254,7 +229,9 @@ fn sampled_programs_parse(tc: TestCase) {
 
 #[hegel::test]
 fn reparsing_matches_parsing(tc: TestCase) {
-  let (_, language, sample) = example(&tc);
+  let (example, sample) = example(&tc);
+
+  let language = example.language();
 
   let text = mutate(&tc, sample);
 
