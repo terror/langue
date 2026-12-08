@@ -17,4 +17,4 @@ module geometry {
 let side = geometry.size;
 
 --- diagnostics
-5:21: error: `geometry` has no function or module or variable `size`
+5:21: error: `geometry` has no function, module or variable `size`
