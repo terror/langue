@@ -205,6 +205,10 @@ impl Scanner {
       (None, regex) => regex,
     }
   }
+
+  pub(crate) fn tables(&self) -> Option<Vec<DfaTable>> {
+    self.dfas.iter().map(|dfa| dfa.as_ref()?.table()).collect()
+  }
 }
 
 #[cfg(test)]

@@ -13,19 +13,47 @@ module.exports = grammar({
     [$.Justfile],
   ],
 
-  word: $ => $.name,
-
-  reserved: {
-    global: $ => [
-      'alias',
-      'export',
-      'import',
-      'mod',
-      'set',
-      'if',
-      'else',
-    ],
-  },
+  externals: $ => [
+    'alias',
+    ':=',
+    'export',
+    '[',
+    ',',
+    ']',
+    'import',
+    '?',
+    'mod',
+    'set',
+    '@',
+    ':',
+    '&&',
+    '+',
+    '*',
+    '$',
+    '=',
+    '(',
+    ')',
+    '/',
+    'if',
+    '==',
+    '!=',
+    '=~',
+    '{',
+    '}',
+    'else',
+    $.name,
+    $.string,
+    $.backtick,
+    $.indent,
+    $.newline,
+    $.text,
+    $.continuation,
+    $.dedent,
+    $.open,
+    $.close,
+    $.whitespace,
+    $.comment,
+  ],
 
   rules: {
     source_file: $ => optional($.Justfile),
@@ -77,29 +105,5 @@ module.exports = grammar({
     Backtick: $ => $.backtick,
 
     Group: $ => seq('(', $._Expression, ')'),
-
-    name: $ => /[A-Za-z_][A-Za-z0-9_-]*/,
-
-    string: $ => /'[^']*'|"([^"\\]|\\.)*"/,
-
-    backtick: $ => /`[^`]*`/,
-
-    indent: $ => /(\r?\n[ \t]*)*\r?\n[ \t]+/,
-
-    newline: $ => /(\r?\n[ \t]*)+/,
-
-    text: $ => /[^{\n]+|\{/,
-
-    continuation: $ => /(\r?\n[ \t]*)*\r?\n[ \t]+/,
-
-    dedent: $ => /(\r?\n[ \t]*)+/,
-
-    open: $ => /\{\{/,
-
-    close: $ => /\}\}/,
-
-    whitespace: $ => /[ \t]+/,
-
-    comment: $ => /#[^\n]*/,
   },
 });

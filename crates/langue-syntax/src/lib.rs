@@ -86,6 +86,7 @@ pub use self::{
   bump::Bump,
   check::{check, check_and_compile},
   comparison::Comparison,
+  dfa_table::DfaTable,
   diagnostic::Diagnostic,
   display_diagnostic::DisplayDiagnostic,
   display_tree::DisplayTree,
@@ -168,6 +169,7 @@ mod checkpoint;
 mod comparison;
 mod compiler;
 mod context;
+mod dfa_table;
 mod diagnostic;
 mod directive;
 mod dispatch;

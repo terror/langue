@@ -34,12 +34,10 @@ impl Language {
     brackets: &[(String, String)],
   ) -> Option<String> {
     let mut text = text.to_owned();
-
     for range in splices.iter().rev() {
       if Search::node(&self.parse_rule(&text, rule), range.clone()) {
         continue;
       }
-
       text = brackets.iter().find_map(|(open, close)| {
         let wrapped = format!(
           "{}{open}{}{close}{}",
@@ -47,7 +45,6 @@ impl Language {
           &text[range.clone()],
           &text[range.end..],
         );
-
         Search::node(
           &self.parse_rule(&wrapped, rule),
           range.start..range.end + open.len() + close.len(),
@@ -55,15 +52,14 @@ impl Language {
         .then_some(wrapped)
       })?;
     }
-
     self
       .parse_rule(&text, rule)
       .errors
       .is_empty()
       .then_some(text)
   }
-
-  pub(crate) fn contextual(&self, kind: SyntaxKind) -> Option<SyntaxKind> {
+  #[must_use]
+  pub fn contextual(&self, kind: SyntaxKind) -> Option<SyntaxKind> {
     self.contextual.get(kind)
   }
 
@@ -375,6 +371,11 @@ impl Language {
   #[must_use]
   pub fn scope(&self, kind: SyntaxKind) -> bool {
     self.scopes.contains(kind)
+  }
+
+  #[must_use]
+  pub fn tables(&self) -> Option<Vec<DfaTable>> {
+    self.scanner.tables()
   }
 
   #[must_use]
@@ -939,6 +940,36 @@ mod tests {
                 bar@1..2 "a"
               '!'@2..3 "!"
       "#},
+    );
+  }
+
+  #[test]
+  fn tables() {
+    let language = "grammar foo; token bar = /a/; Baz = bar;"
+      .parse::<Language>()
+      .unwrap();
+
+    let bar = language.kind("bar");
+
+    assert_eq!(
+      language.tables(),
+      Some(vec![DfaTable {
+        accepts: vec![None, None, None, bar],
+        classes: (0..=u8::MAX)
+          .map(|byte| match byte {
+            0..b'a' => 0,
+            b'a' => 1,
+            _ => 2,
+          })
+          .collect(),
+        ends: vec![None, None, bar, None],
+        transitions: vec![
+          vec![0, 0, 0],
+          vec![0, 2, 0],
+          vec![3, 3, 3],
+          vec![0, 0, 0],
+        ],
+      }]),
     );
   }
 }

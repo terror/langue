@@ -13,7 +13,7 @@ use {
   },
   indoc::{formatdoc, indoc},
   langue_syntax::{
-    Diagnostic, Language, SyntaxKind,
+    DfaTable, Diagnostic, Language, SyntaxKind,
     internal::{
       Action, Alternative, AnnotationKind, AnnotationsExt, Context, Directive,
       Expression, Fixity, Grammar, HirExt, Inlined, Lookahead, Parser, Pattern,

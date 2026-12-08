@@ -42,32 +42,33 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
       context, language, ..
     } = compilation;
 
-    Backend::TreeSitter.check_tokens(&context.grammar().tokens, |token| {
-      Self::regex(token.regex.contents())
-        .is_none()
-        .then_some(PortableRegex::UNSUPPORTED)
-    })?;
+    let scanner = Self::scanner(context.grammar(), language)?;
 
-    Ok(vec![
-      Artifact::new("grammar.js", TreeSitterGrammar { context, language }),
-      Artifact::new(
-        "queries/highlights.scm",
-        TreeSitterHighlights {
-          grammar: context.grammar(),
-          language,
-        },
-      ),
-      Artifact::new("queries/locals.scm", TreeSitterLocals { context }),
-      Artifact::new("queries/folds.scm", TreeSitterFolds { context }),
-      Artifact::new("queries/tags.scm", TreeSitterTags { context }),
-      Artifact::json(
-        "tree-sitter.json",
-        &TreeSitterConfig {
-          grammar: context.grammar(),
-        }
-        .json(),
-      ),
-    ])
+    Ok(
+      vec![
+        Artifact::new("grammar.js", TreeSitterGrammar { context, language }),
+        Artifact::new(
+          "queries/highlights.scm",
+          TreeSitterHighlights {
+            grammar: context.grammar(),
+            language,
+          },
+        ),
+        Artifact::new("queries/locals.scm", TreeSitterLocals { context }),
+        Artifact::new("queries/folds.scm", TreeSitterFolds { context }),
+        Artifact::new("queries/tags.scm", TreeSitterTags { context }),
+        Artifact::json(
+          "tree-sitter.json",
+          &TreeSitterConfig {
+            grammar: context.grammar(),
+          }
+          .json(),
+        ),
+      ]
+      .into_iter()
+      .chain(scanner)
+      .collect(),
+    )
   }
 
   fn call(function: &str, mut arguments: Vec<String>) -> String {
@@ -271,6 +272,37 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
     Some(format!("/{}/{flags}", Self::unicode(regex.contents)))
   }
 
+  fn scanner(
+    grammar: &Grammar,
+    language: &Language,
+  ) -> CompileResult<Option<Artifact>> {
+    let Some(mode) = grammar.modes.first() else {
+      Backend::TreeSitter.check_tokens(&grammar.tokens, |token| {
+        Self::regex(token.regex.contents())
+          .is_none()
+          .then_some(PortableRegex::UNSUPPORTED)
+      })?;
+
+      return Ok(None);
+    };
+
+    let tables = language.tables().ok_or_else(|| {
+      vec![Backend::TreeSitter.unsupported(
+        "lexer modes whose tokens do not compile to a DFA",
+        mode.range(),
+      )]
+    })?;
+
+    Ok(Some(Artifact::new(
+      "src/scanner.c",
+      TreeSitterScanner {
+        language,
+        name: grammar.name.text,
+        tables,
+      },
+    )))
+  }
+
   fn unicode(contents: &str) -> String {
     let mut output = String::new();
 
@@ -337,6 +369,22 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
     } else {
       writeln!(f, "    source_file: $ => $.{reference},")
     }
+  }
+
+  fn write_externals(&self, f: &mut Formatter) -> fmt::Result {
+    writeln!(f)?;
+    writeln!(f, "  externals: $ => [")?;
+
+    for (kind, pattern) in &self.language.patterns {
+      match pattern {
+        Pattern::Literal(text) => writeln!(f, "    {},", quote(text, '\''))?,
+        Pattern::Regex(_) => {
+          writeln!(f, "    $.{},", self.language.name(*kind))?;
+        }
+      }
+    }
+
+    writeln!(f, "  ],")
   }
 
   fn write_extras(&self, f: &mut Formatter) -> fmt::Result {
@@ -477,9 +525,16 @@ impl Display for TreeSitterGrammar<'_, '_> {
 
     writeln!(f, "  name: '{}',", grammar.name.text)?;
 
+    let modes = !grammar.modes.is_empty();
+
     self.write_extras(f)?;
     self.write_conflicts(f)?;
-    self.write_word(f)?;
+
+    if modes {
+      self.write_externals(f)?;
+    } else {
+      self.write_word(f)?;
+    }
 
     writeln!(f)?;
     writeln!(f, "  rules: {{")?;
@@ -487,7 +542,10 @@ impl Display for TreeSitterGrammar<'_, '_> {
     self.write_entry(f)?;
     self.write_rules(f)?;
     self.write_labels(f)?;
-    self.write_tokens(f)?;
+
+    if !modes {
+      self.write_tokens(f)?;
+    }
 
     writeln!(f, "  }},")?;
     writeln!(f, "}});")
