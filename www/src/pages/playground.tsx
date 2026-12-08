@@ -1,12 +1,14 @@
+import { Artifacts } from '@/components/artifacts';
 import { Diagnostics } from '@/components/diagnostics';
 import { Editor, type EditorHandle } from '@/components/editor';
 import { ExamplesMenu } from '@/components/examples-menu';
 import { Logo } from '@/components/logo';
 import { Pane, PaneAction } from '@/components/pane';
+import { Stale } from '@/components/stale';
+import { Tabs } from '@/components/tabs';
 import { TreeView } from '@/components/tree-view';
 import { type Example, examples } from '@/lib/examples';
-import { Session, hasErrors, highlighter, ready } from '@/lib/langue';
-import { rust } from '@/lib/rust';
+import { Session, highlighter, ready } from '@/lib/langue';
 import {
   type State,
   type Tab,
@@ -15,10 +17,10 @@ import {
   encode,
   serialize,
 } from '@/lib/share';
-import { spans } from '@/lib/spans';
 import { find, nodeAt } from '@/lib/tree';
 import type { Diagnostic } from '@/lib/types';
 import { useCopied } from '@/lib/use-copied';
+import { useGrammar } from '@/lib/use-grammar';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { use, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -84,19 +86,18 @@ export const PlaygroundPage = () => {
 
   const [session] = useState(() => new Session());
 
-  const [grammar, setGrammar] = useState(start.grammar);
+  const {
+    change: changeGrammar,
+    diagnostics: grammarDiagnostics,
+    grammar,
+    stale,
+    valid: validGrammar,
+  } = useGrammar(session, start.grammar);
+
   const [input, setInput] = useState(start.input);
   const [tab, setTab] = useState(start.tab);
   const [pane, setPane] = useState<PaneName>('input');
   const [selected, setSelected] = useState<string>();
-
-  const [grammarDiagnostics, setGrammarDiagnostics] = useState(() =>
-    session.compile(start.grammar)
-  );
-
-  const [validGrammar, setValidGrammar] = useState(() =>
-    hasErrors(grammarDiagnostics) ? undefined : start.grammar
-  );
 
   const grammarEditor = useRef<EditorHandle>(null);
   const inputEditor = useRef<EditorHandle>(null);
@@ -128,27 +129,6 @@ export const PlaygroundPage = () => {
         : Session.generate(validGrammar, tab),
     [tab, validGrammar]
   );
-
-  const rustHighlights = useMemo(
-    () =>
-      generated?.artifacts.map((artifact) =>
-        artifact.path.endsWith('.rs') ? rust(artifact.contents) : undefined
-      ),
-    [generated]
-  );
-
-  const stale = validGrammar !== undefined && hasErrors(grammarDiagnostics);
-
-  const changeGrammar = (text: string) => {
-    const diagnostics = session.compile(text);
-
-    setGrammar(text);
-    setGrammarDiagnostics(diagnostics);
-
-    if (!hasErrors(diagnostics)) {
-      setValidGrammar(text);
-    }
-  };
 
   const loadExample = (example: Example) => {
     changeGrammar(example.grammar);
@@ -271,70 +251,20 @@ export const PlaygroundPage = () => {
           <PaneAction onClick={copyOutput}>Copy</PaneAction>
         )
       }
-      label={
-        <span className='flex h-9 items-stretch gap-4' role='tablist'>
-          {tabs.map(({ label, value }) => (
-            <button
-              aria-selected={tab === value}
-              className={`border-b-[1.5px] text-xs font-medium ${
-                tab === value
-                  ? 'border-text text-text'
-                  : 'text-text-3 hover:text-text border-transparent'
-              }`}
-              key={value}
-              onClick={() => setTab(value)}
-              role='tab'
-              type='button'
-            >
-              {label}
-            </button>
-          ))}
-        </span>
-      }
+      label={<Tabs onSelect={setTab} selected={tab} tabs={tabs} />}
     >
-      <div className='flex h-full flex-col'>
-        {stale && (
-          <p className='text-text-3 shrink-0 px-5 pt-2 text-xs'>
-            Grammar has errors. Showing the last valid result.
-          </p>
-        )}
-        <div className={`min-h-0 flex-1 ${stale ? 'opacity-45' : ''}`}>
-          {tab === 'tree'
-            ? analysis && (
-                <TreeView
-                  input={input}
-                  onSelect={setSelected}
-                  selected={selected}
-                  tree={analysis.tree}
-                />
-              )
-            : generated && (
-                <div className='h-full overflow-auto p-5 font-mono text-xs leading-5'>
-                  {generated.artifacts.map((artifact, index) => (
-                    <div className='mb-6' key={artifact.path}>
-                      {generated.artifacts.length > 1 && (
-                        <div className='text-text-3 mb-2'>{artifact.path}</div>
-                      )}
-                      <pre>
-                        {rustHighlights?.[index]
-                          ? spans(artifact.contents, rustHighlights[index]).map(
-                              (span, key) => (
-                                <span
-                                  className={span.name && `hl-${span.name}`}
-                                  key={key}
-                                >
-                                  {span.text}
-                                </span>
-                              )
-                            )
-                          : artifact.contents}
-                      </pre>
-                    </div>
-                  ))}
-                </div>
-              )}
-        </div>
-      </div>
+      <Stale stale={stale}>
+        {tab === 'tree'
+          ? analysis && (
+              <TreeView
+                input={input}
+                onSelect={setSelected}
+                selected={selected}
+                tree={analysis.tree}
+              />
+            )
+          : generated && <Artifacts artifacts={generated.artifacts} />}
+      </Stale>
     </Pane>
   );
 
