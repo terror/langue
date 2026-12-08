@@ -540,7 +540,8 @@ impl Document {
   ) -> Option<Edit> {
     let (template, content) = self
       .import_template(language)
-      .or_else(|| exports.import_template(language))?;
+      .or_else(|| exports.import_template(language))
+      .or_else(|| Import::sampled(language))?;
 
     let text = format!(
       "{}{path}{}",
@@ -550,7 +551,7 @@ impl Document {
 
     let edit = match self.index.imports.last() {
       Some(last) => {
-        let end = self.import_range(language, last)?.end;
+        let end = last.extent(language, &self.parse)?.end;
 
         Edit {
           range: end..end,
@@ -576,46 +577,15 @@ impl Document {
     valid.then_some(edit)
   }
 
-  fn import_range(
-    &self,
-    language: &Language,
-    import: &Import,
-  ) -> Option<Range<usize>> {
-    let root = self.parse.syntax();
-
-    let node = root
-      .covering_element(TextRange::new(
-        TextSize::try_from(import.range.start).ok()?,
-        TextSize::try_from(import.range.end).ok()?,
-      ))
-      .parent()?;
-
-    let mut tokens = node
-      .descendants_with_tokens()
-      .filter_map(NodeOrToken::into_token)
-      .filter(|token| !language.trivia(token.kind()));
-
-    let first = tokens.next()?;
-
-    let last = tokens.last().unwrap_or_else(|| first.clone());
-
-    Some(first.text_range().start().into()..last.text_range().end().into())
-  }
-
   pub(crate) fn import_template(
     &self,
     language: &Language,
   ) -> Option<(String, Range<usize>)> {
-    let import = self.index.imports.first()?;
-
-    let range = self.import_range(language, import)?;
-
-    let content = import.content();
-
-    Some((
-      self.text()[range.clone()].to_owned(),
-      content.start - range.start..content.end - range.start,
-    ))
+    self
+      .index
+      .imports
+      .first()?
+      .template(language, &self.parse, &self.text())
   }
 
   pub(crate) fn index(&self) -> &Index {

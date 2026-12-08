@@ -34,7 +34,7 @@ use {
     request::{self, Request},
   },
   ropey::Rope,
-  rowan::{NodeOrToken, TextRange, TextSize},
+  rowan::{NodeOrToken, TextSize},
   std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     fs, io, iter,

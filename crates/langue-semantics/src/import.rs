@@ -16,6 +16,29 @@ impl Import {
     }
   }
 
+  #[must_use]
+  pub fn extent(
+    &self,
+    language: &Language,
+    parse: &Parse,
+  ) -> Option<Range<usize>> {
+    let node = parse
+      .syntax()
+      .covering_element(Indexer::text_range(&self.range)?)
+      .parent()?;
+
+    let mut tokens = node
+      .descendants_with_tokens()
+      .filter_map(NodeOrToken::into_token)
+      .filter(|token| !language.trivia(token.kind()));
+
+    let first = tokens.next()?;
+
+    let last = tokens.last().unwrap_or_else(|| first.clone());
+
+    Some(first.text_range().start().into()..last.text_range().end().into())
+  }
+
   fn removal(&self, language: &Language, parse: &Parse) -> Option<Edit> {
     let root = parse.syntax();
 
@@ -40,6 +63,37 @@ impl Import {
     editor.delete(NodeOrToken::Node(node));
 
     editor.finish(language)?.pop()
+  }
+
+  #[must_use]
+  pub fn sampled(language: &Language) -> Option<(String, Range<usize>)> {
+    let (samples, _) = Sampler::new(language, 0, 8).cover();
+
+    samples.iter().find_map(|sample| {
+      let parse = language.parse(sample);
+
+      Index::new(language, &parse)
+        .imports
+        .first()?
+        .template(language, &parse, sample)
+    })
+  }
+
+  #[must_use]
+  pub fn template(
+    &self,
+    language: &Language,
+    parse: &Parse,
+    text: &str,
+  ) -> Option<(String, Range<usize>)> {
+    let range = self.extent(language, parse)?;
+
+    let content = self.content();
+
+    Some((
+      text.get(range.clone())?.to_owned(),
+      content.start - range.start..content.end - range.start,
+    ))
   }
 
   pub(crate) fn unresolved(&self, parse: &Parse) -> Diagnostic {
