@@ -1,3 +1,4 @@
+import { foldGutter, foldKeymap, foldService } from '@codemirror/language';
 import {
   LSPClient,
   LSPPlugin,
@@ -565,68 +566,224 @@ const occurrenceField = StateField.define<DecorationSet>({
   },
 });
 
-const occurrencePlugin = ViewPlugin.fromClass(
-  class {
-    timeout: ReturnType<typeof setTimeout> | undefined;
+const requester = (
+  relevant: (update: ViewUpdate) => boolean,
+  request: (view: EditorView, plugin: LSPPlugin) => void
+) =>
+  ViewPlugin.fromClass(
+    class {
+      timeout: ReturnType<typeof setTimeout> | undefined;
 
-    view: EditorView;
+      view: EditorView;
 
-    constructor(view: EditorView) {
-      this.view = view;
-    }
-
-    destroy() {
-      clearTimeout(this.timeout);
-    }
-
-    request() {
-      const plugin = LSPPlugin.get(this.view);
-
-      if (!plugin) {
-        return;
+      constructor(view: EditorView) {
+        this.view = view;
+        this.schedule();
       }
 
-      const doc = this.view.state.doc;
+      destroy() {
+        clearTimeout(this.timeout);
+      }
 
-      const head = this.view.state.selection.main.head;
+      schedule() {
+        clearTimeout(this.timeout);
 
-      plugin.client.sync();
+        this.timeout = setTimeout(() => {
+          const plugin = LSPPlugin.get(this.view);
 
-      plugin.client
-        .request<unknown, { range: Range }[] | null>(
-          'textDocument/documentHighlight',
-          {
-            position: plugin.toPosition(head),
-            textDocument: { uri: plugin.uri },
+          if (plugin) {
+            request(this.view, plugin);
           }
-        )
-        .then(
-          (highlights) => {
-            if (
-              this.view.state.doc !== doc ||
-              this.view.state.selection.main.head !== head
-            ) {
-              return;
-            }
-
-            this.view.dispatch({
-              effects: setOccurrences.of(occurrences(doc, highlights)),
-            });
-          },
-          () => {}
-        );
-    }
-
-    update(update: ViewUpdate) {
-      if (!update.selectionSet && !update.docChanged) {
-        return;
+        }, 100);
       }
 
-      clearTimeout(this.timeout);
-      this.timeout = setTimeout(() => this.request(), 100);
+      update(update: ViewUpdate) {
+        if (relevant(update)) {
+          this.schedule();
+        }
+      }
     }
+  );
+
+const occurrencePlugin = requester(
+  (update) => update.selectionSet || update.docChanged,
+  (view, plugin) => {
+    const doc = view.state.doc;
+
+    const head = view.state.selection.main.head;
+
+    plugin.client.sync();
+
+    plugin.client
+      .request<unknown, { range: Range }[] | null>(
+        'textDocument/documentHighlight',
+        {
+          position: plugin.toPosition(head),
+          textDocument: { uri: plugin.uri },
+        }
+      )
+      .then(
+        (highlights) => {
+          if (
+            view.state.doc !== doc ||
+            view.state.selection.main.head !== head
+          ) {
+            return;
+          }
+
+          view.dispatch({
+            effects: setOccurrences.of(occurrences(doc, highlights)),
+          });
+        },
+        () => {}
+      );
   }
 );
+
+type Fold = { from: number; to: number };
+
+type FoldingRange = { endLine: number; kind?: string; startLine: number };
+
+export const folds = (doc: Text, ranges: FoldingRange[] | null): Fold[] =>
+  (ranges ?? []).flatMap(({ endLine, kind, startLine }) => {
+    if (startLine >= doc.lines || endLine >= doc.lines) {
+      return [];
+    }
+
+    const start = doc.line(startLine + 1);
+
+    const end = doc.line(endLine + 1);
+
+    const content = end.text.trimStart();
+
+    const to =
+      kind !== 'comment' && /^[)\]}]/.test(content)
+        ? end.from + end.text.length - content.length
+        : end.to;
+
+    return to > start.to ? [{ from: start.to, to }] : [];
+  });
+
+const setFolds = StateEffect.define<Fold[]>();
+
+const foldField = StateField.define<Fold[]>({
+  create: () => [],
+  update: (current, transaction) => {
+    for (const effect of transaction.effects) {
+      if (effect.is(setFolds)) {
+        return effect.value;
+      }
+    }
+
+    if (!transaction.docChanged) {
+      return current;
+    }
+
+    return current.map(({ from, to }) => ({
+      from: transaction.changes.mapPos(from),
+      to: transaction.changes.mapPos(to),
+    }));
+  },
+});
+
+const foldPlugin = requester(
+  (update) => update.docChanged,
+  (view, plugin) => {
+    const doc = view.state.doc;
+
+    plugin.client.sync();
+
+    plugin.client
+      .request<unknown, FoldingRange[] | null>('textDocument/foldingRange', {
+        textDocument: { uri: plugin.uri },
+      })
+      .then(
+        (ranges) => {
+          if (view.state.doc === doc) {
+            view.dispatch({ effects: setFolds.of(folds(doc, ranges)) });
+          }
+        },
+        () => {}
+      );
+  }
+);
+
+const folding: Extension = [
+  foldField,
+  foldPlugin,
+  foldService.of(
+    (state, _, lineEnd) =>
+      state.field(foldField, false)?.find((fold) => fold.from === lineEnd) ??
+      null
+  ),
+  foldGutter({
+    foldingChanged: (update) =>
+      update.transactions.some((transaction) =>
+        transaction.effects.some((effect) => effect.is(setFolds))
+      ),
+  }),
+  keymap.of(foldKeymap),
+];
+
+type SelectionRange = { parent?: SelectionRange; range: Range };
+
+export const expansion = (
+  doc: Text,
+  chain: SelectionRange | undefined,
+  from: number,
+  to: number
+): { from: number; to: number } | undefined => {
+  for (let current = chain; current; current = current.parent) {
+    const start = offset(doc, current.range.start);
+
+    const end = offset(doc, current.range.end);
+
+    if (start <= from && to <= end && (start < from || to < end)) {
+      return { from: start, to: end };
+    }
+  }
+
+  return undefined;
+};
+
+const expand = (view: EditorView) => {
+  const plugin = LSPPlugin.get(view);
+
+  if (!plugin) {
+    return false;
+  }
+
+  const doc = view.state.doc;
+
+  const selection = view.state.selection.main;
+
+  plugin.client.sync();
+
+  plugin.client
+    .request<unknown, SelectionRange[] | null>('textDocument/selectionRange', {
+      positions: [plugin.toPosition(selection.from)],
+      textDocument: { uri: plugin.uri },
+    })
+    .then(
+      (ranges) => {
+        if (
+          view.state.doc !== doc ||
+          !view.state.selection.main.eq(selection)
+        ) {
+          return;
+        }
+
+        const next = expansion(doc, ranges?.[0], selection.from, selection.to);
+
+        if (next) {
+          view.dispatch({ selection: { anchor: next.from, head: next.to } });
+        }
+      },
+      (error) => plugin.reportError('Selection range request failed', error)
+    );
+
+  return true;
+};
 
 const ignore: Callbacks = {
   display: async () => {},
@@ -652,6 +809,10 @@ export const connect = (
       codeActions,
       occurrenceField,
       occurrencePlugin,
+      folding,
+      Prec.high(
+        keymap.of([{ key: 'Mod-i', preventDefault: true, run: expand }])
+      ),
       hoverTooltips(),
       serverCompletion(),
       keymap.of([
