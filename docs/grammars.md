@@ -33,6 +33,23 @@ Every grammar starts with `grammar` and a name.
 
 Literals in rules, such as `'let'` and `'+'`, are tokens too. They don't need a definition.
 
+## Lexing
+
+At each position, the lexer picks the token or literal that matches the most text. A regex matches as much text as it can, too, so `/=|==/` matches all of `==` rather than stopping at `=`.
+
+When several match the same text:
+
+1. A literal wins over a token.
+2. Otherwise, the token defined first wins.
+
+With `token name = /[a-z]+/` and the literal `'let'`, `let` is the literal and `letter` is a `name`.
+
+Since a regex always matches as much text as it can, lazy quantifiers such as `*?` and `+?` have no effect, and `langue check` warns about them. To end a token at a delimiter, keep the delimiter out of the repetition instead. A block comment is `/\/\*([^*]|\*+[^*\/])*\*+\//`, not `/\/\*(?s:.)*?\*\//`.
+
+### Exports
+
+Tree-sitter picks tokens the same way. Lark and TextMate use backtracking regex engines, which take the first alternative that matches rather than the longest. `langue generate lark` and `langue generate textmate` refuse a token whose regex would match less text there, such as `/=|==/`. Reorder the regex so that the first match is the longest, such as `/==?/`.
+
 ## Rules
 
 A rule has a name, `=`, and a sequence of elements. Each rule becomes a node in the syntax tree, named after the rule.
