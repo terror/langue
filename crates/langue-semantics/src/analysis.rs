@@ -36,6 +36,15 @@ impl Analysis {
 
   #[must_use]
   pub fn new(language: &Language, text: &str) -> Self {
+    Self::with_hooks(language, text, &())
+  }
+
+  #[must_use]
+  pub fn with_hooks(
+    language: &Language,
+    text: &str,
+    hooks: &dyn Hooks,
+  ) -> Self {
     let parse = language.parse(text);
 
     let mut tokens = Vec::new();
@@ -44,7 +53,9 @@ impl Analysis {
       tokens.push((Range::<usize>::from(token.text_range()), token.kind()));
     });
 
-    let diagnostics = semantics.diagnostics();
+    let mut diagnostics = semantics.diagnostics();
+
+    hooks.validate(&semantics, &mut diagnostics);
 
     let highlights = Self::highlights(language, tokens, &semantics.index);
 
@@ -97,6 +108,31 @@ mod tests {
           range: 6..9,
         },
       ],
+    );
+  }
+
+  #[test]
+  fn with_hooks() {
+    struct Foo;
+
+    impl Hooks for Foo {
+      fn validate(
+        &self,
+        semantics: &Semantics,
+        diagnostics: &mut Vec<Diagnostic>,
+      ) {
+        diagnostics
+          .push(Diagnostic::warning(semantics.root().to_string(), 0..1));
+      }
+    }
+
+    let language = r"grammar foo; token bar = /[a-z]+/; Baz = bar;"
+      .parse::<Language>()
+      .unwrap();
+
+    assert_eq!(
+      Analysis::with_hooks(&language, "qux", &Foo).diagnostics,
+      vec![Diagnostic::warning("qux", 0..1)],
     );
   }
 }
