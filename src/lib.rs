@@ -137,13 +137,13 @@ use {
 #[cfg(feature = "mcp")]
 use {
   rmcp::{
-    ServerHandler, ServiceExt,
+    Json, ServerHandler, ServiceExt,
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
     model::{Implementation, ServerCapabilities, ServerConfig},
     tool, tool_handler, tool_router,
   },
   schemars::JsonSchema,
-  serde::Deserialize,
+  serde::{Deserialize, Serialize},
 };
 
 #[cfg(test)]
