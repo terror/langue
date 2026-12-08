@@ -211,6 +211,24 @@ fn parsing_is_lossless(tc: TestCase) {
 }
 
 #[hegel::test]
+fn prefixes_are_viable(tc: TestCase) {
+  let (example, sample) = example(&tc);
+
+  let boundaries = sample
+    .char_indices()
+    .map(|(i, _)| i)
+    .chain([sample.len()])
+    .collect::<Vec<usize>>();
+
+  let prefix = &sample[..boundaries[index(&tc, 0, boundaries.len() - 1)]];
+
+  assert!(
+    Viability::new(example.language()).viable(prefix),
+    "{prefix:?}",
+  );
+}
+
+#[hegel::test]
 fn sampled_programs_parse(tc: TestCase) {
   let examples = EXAMPLES
     .iter()

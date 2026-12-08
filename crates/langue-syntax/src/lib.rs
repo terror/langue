@@ -146,6 +146,7 @@ pub use self::{
   syntax_kind::SyntaxKind,
   tag::Tag,
   token_summary::TokenSummary,
+  viability::Viability,
   visibility::Visibility,
 };
 
@@ -298,4 +299,5 @@ mod token_summary;
 mod trace;
 #[cfg(test)]
 mod tree;
+mod viability;
 mod visibility;

@@ -1003,7 +1003,7 @@ impl Language {
     self.scanner.tables()
   }
 
-  fn transition(&self, modes: &mut Vec<usize>, kind: SyntaxKind) {
+  pub(crate) fn transition(&self, modes: &mut Vec<usize>, kind: SyntaxKind) {
     match self.modes.action(kind) {
       Some(Action::Pop) if modes.len() > 1 => {
         modes.pop();
