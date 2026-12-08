@@ -9,11 +9,16 @@ pub struct Fixture {
 impl Fixture {
   #[must_use]
   pub fn bless(&self, language: &Language) -> String {
+    self.bless_with(language, &())
+  }
+
+  #[must_use]
+  pub fn bless_with(&self, language: &Language, hooks: &impl Hooks) -> String {
     let edits = self
       .cases
       .iter()
       .flat_map(|case| {
-        let (mut edits, missing) = case.bless(language);
+        let (mut edits, missing) = case.bless(language, hooks);
 
         if let Some(diagnostics) = missing {
           edits.push((
@@ -255,6 +260,32 @@ mod tests {
     );
   }
 
+  #[test]
+  fn bless_with() {
+    struct Foo;
+
+    impl Hooks for Foo {
+      fn validate(
+        &self,
+        _root: &SyntaxNode,
+        diagnostics: &mut Vec<Diagnostic>,
+      ) {
+        diagnostics.push(Diagnostic::warning("bar", 0..1));
+      }
+    }
+
+    let language = r"grammar foo; trivia bar = /\s+/; Baz = 'a';"
+      .parse::<Language>()
+      .unwrap();
+
+    assert_eq!(
+      "=== foo\na\n"
+        .parse::<Fixture>()
+        .unwrap()
+        .bless_with(&language, &Foo),
+      "=== foo\na\n\n--- diagnostics\n1:1: warning: bar\n",
+    );
+  }
   #[test]
   fn errors() {
     #[track_caller]

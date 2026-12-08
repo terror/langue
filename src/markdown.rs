@@ -97,6 +97,15 @@ pub struct Markdown {
 impl Markdown {
   #[must_use]
   pub fn bless(&self, default: Option<&str>) -> String {
+    self.bless_with(default, &())
+  }
+
+  #[must_use]
+  pub fn bless_with(
+    &self,
+    default: Option<&str>,
+    hooks: &impl Hooks,
+  ) -> String {
     let compiled = self.compile();
 
     let default = default.map(Compiled::new);
@@ -111,7 +120,7 @@ impl Markdown {
       if let Ok(Some(language)) =
         Self::language(input, &compiled, default.as_ref())
       {
-        blessed.push((&input.case, input.case.bless(language)));
+        blessed.push((&input.case, input.case.bless(language, hooks)));
       }
     }
 
@@ -295,6 +304,15 @@ impl Markdown {
 
   #[must_use]
   pub fn run(&self, default: Option<&str>) -> Vec<(&Case, Vec<Failure>)> {
+    self.run_with(default, &())
+  }
+
+  #[must_use]
+  pub fn run_with(
+    &self,
+    default: Option<&str>,
+    hooks: &impl Hooks,
+  ) -> Vec<(&Case, Vec<Failure>)> {
     let compiled = self.compile();
 
     let default = default.map(Compiled::new);
@@ -308,7 +326,7 @@ impl Markdown {
     for input in &self.inputs {
       match Self::language(input, &compiled, default.as_ref()) {
         Ok(Some(language)) => {
-          results.push((&input.case, input.case.run(language)));
+          results.push((&input.case, input.case.run_with(language, hooks)));
         }
         Ok(None) => {}
         Err(failure) => results.push((&input.case, vec![failure])),
@@ -635,6 +653,28 @@ mod tests {
   }
 
   #[test]
+  fn bless_with() {
+    struct Foo;
+
+    impl Hooks for Foo {
+      fn validate(
+        &self,
+        _root: &SyntaxNode,
+        diagnostics: &mut Vec<Diagnostic>,
+      ) {
+        diagnostics.push(Diagnostic::warning("bar", 0..1));
+      }
+    }
+
+    assert_eq!(
+      "```foo\na\n```\n"
+        .parse::<Markdown>()
+        .unwrap()
+        .bless_with(Some(GRAMMAR), &Foo),
+      "```foo\na\n```\n\n```diagnostics\n1:1: warning: bar\n```\n",
+    );
+  }
+  #[test]
   fn errors() {
     #[track_caller]
     fn case(text: &str, expected: &[Diagnostic]) {
@@ -949,6 +989,26 @@ mod tests {
     );
   }
 
+  #[test]
+  fn run_with() {
+    struct Foo;
+
+    impl Hooks for Foo {
+      fn validate(
+        &self,
+        _root: &SyntaxNode,
+        diagnostics: &mut Vec<Diagnostic>,
+      ) {
+        diagnostics.push(Diagnostic::warning("bar", 0..1));
+      }
+    }
+
+    let markdown = "```foo\na\n```\n\n```diagnostics\n1:1: warning: bar\n```\n"
+      .parse::<Markdown>()
+      .unwrap();
+
+    assert_eq!(markdown.run_with(Some(GRAMMAR), &Foo)[0].1, Vec::new(),);
+  }
   #[test]
   fn snapshots() {
     let markdown = indoc! {"
