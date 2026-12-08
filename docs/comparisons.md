@@ -13,7 +13,7 @@ langue is young. It's at version 0.0.0, it's installed from Git rather than crat
 Langium is the better choice if:
 
 - your tools are written in TypeScript, or you want to customize the language server with TypeScript code;
-- you need what langue doesn't have yet, such as scoping for member access and qualified names, a type system library, or code generators;
+- you need what langue doesn't have yet, such as scoping based on types, a type system library, or code generators;
 - you want a mature project with many users.
 
 langue is the better choice if:
@@ -62,6 +62,6 @@ It's also much more code.
 
 - The grammar is ambiguous or needs more lookahead. langue's parser looks at most two tokens ahead, and `langue check` rejects alternatives it can't tell apart.
 - The language is indentation-sensitive, like Python. The lexer can't produce indent and dedent tokens.
-- Names need more than lexical scopes and file imports, such as member access (`a.b`), qualified names or types. Checks written in Rust can add diagnostics, quick fixes and hover text, but can't change how names resolve.
+- Names need more than lexical scopes, members and file imports, such as members of an expression's type. Checks written in Rust can add diagnostics, quick fixes and hover text, but can't change how names resolve.
 - You need a stable API, or a release on crates.io.
 - Files are very large and edited constantly. After each edit, langue lexes the whole file again, and reparses it unless the edit stays within one token.

@@ -23,8 +23,8 @@ Using an annotation on the wrong target, or with the wrong arguments, is reporte
 
 | Annotation | Applies to | Arguments |
 | --- | --- | --- |
-| `@def` | Item | A kind, and optionally `outer` |
-| `@ref` | Item | Kinds separated by `|` |
+| `@def` | Item | A kind, and optionally `outer` or `members` |
+| `@ref` | Item | Kinds separated by `|`, and optionally `member` |
 | `@scope` | Rule | None |
 | `@import` | Item | None |
 | `@export` | Kind | None |

@@ -35,6 +35,38 @@ A rule marked `@scope` is a scope. Definitions inside it aren't visible outside 
 
 `@def(kind, outer)` adds the definition to the enclosing scope instead. Above, a function's name is visible next to the function, while its body is a scope of its own.
 
+## Members
+
+`@def(kind, members)` adds the definition to the enclosing scope, like `outer`, and makes the scope of its rule the definition's members. `@ref(kinds, member)` makes a reference to a member of whatever precedes it in the same rule, such as `b` in `a.b` or `a::b`:
+
+```langue
+grammar modules;
+
+kind function: hoisted;
+kind module: hoisted;
+kind variable: sequential;
+
+token name = /[a-z]+/;
+token number = /[0-9]+/;
+trivia whitespace = /\s+/;
+
+File = Item*;
+Item @inline = Module | Function | Let;
+Module @scope = 'module' name @def(module, members) '{' Item* '}';
+Function @scope = 'fn' name @def(function, outer) '(' name @def(variable) ')' '=' Expr ';';
+Let = 'let' name @def(variable) '=' Expr ';';
+
+Expr =
+  | Call: Expr '(' Expr ')' @prec(1, postfix)
+  | Member: Expr '.' name @ref(function | module | variable, member) @prec(1, postfix)
+  | Name: name @ref(function | module | variable)
+  | Number: number;
+```
+
+In `geometry.circle.area(1)`, `geometry` resolves as usual, `circle` is looked up among the members of `geometry`, and `area` among the members of `circle`. Literals such as `.` and `::` are skipped when finding what a member follows.
+
+A member that doesn't exist is reported as an error only when what precedes it has members. A member of something langue can't resolve, such as the result of a call, isn't reported.
+
 ## Imports and exports
 
 `@export` on a kind makes its definitions visible from other files in the workspace with the same extension:
