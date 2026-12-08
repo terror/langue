@@ -1,5 +1,9 @@
 `langue serve` runs a language server for a grammar over standard input and output, so any editor with a language server client can use it.
 
+## VS Code
+
+`langue package vscode` generates an extension that starts the server. See [Packaging](/docs/packaging).
+
 ## Neovim
 
 ```lua
