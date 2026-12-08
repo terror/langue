@@ -1,23 +1,25 @@
 use super::*;
 
-pub(crate) type Sequences<'src> = BTreeSet<Sequence<'src>>;
+pub(crate) type Sequences = BTreeSet<Sequence>;
 
 pub(crate) const EOF: &str = "eof";
 
 pub(crate) struct Lookahead<'src> {
-  first: HashMap<&'src str, Sequences<'src>>,
-  follow: HashMap<&'src str, Sequences<'src>>,
+  first: HashMap<&'src str, Sequences>,
+  follow: HashMap<&'src str, Sequences>,
+  ids: HashMap<&'src str, TerminalId>,
+  terminals: Vec<Terminal<'src>>,
 }
 
 impl<'src> Lookahead<'src> {
   pub(crate) fn concat(
-    prefixes: &Sequences<'src>,
-    suffixes: &Sequences<'src>,
-  ) -> Sequences<'src> {
+    prefixes: &Sequences,
+    suffixes: &Sequences,
+  ) -> Sequences {
     let mut heads = suffixes
       .iter()
       .map(|suffix| suffix.as_slice().first().copied())
-      .collect::<Vec<Option<Terminal>>>();
+      .collect::<Vec<Option<TerminalId>>>();
 
     heads.dedup();
 
@@ -38,21 +40,30 @@ impl<'src> Lookahead<'src> {
     sequences
   }
 
-  pub(crate) fn continuation(&self, rule: &Rule<'src>) -> Sequences<'src> {
+  pub(crate) fn continuation(&self, rule: &Rule<'src>) -> Sequences {
     self.follow.get(rule.name.text).cloned().unwrap_or_default()
   }
 
-  pub(crate) fn first(&self, expression: &Expression<'src>) -> Sequences<'src> {
+  pub(crate) fn display(&self, sequence: &Sequence) -> String {
+    sequence
+      .as_slice()
+      .iter()
+      .map(|terminal| self.terminal(*terminal).to_string())
+      .collect::<Vec<String>>()
+      .join(" ")
+  }
+
+  pub(crate) fn first(&self, expression: &Expression<'src>) -> Sequences {
     match expression {
       Expression::Annotated { expression, .. }
       | Expression::Field { expression, .. } => self.first(expression),
-      Expression::Eof(_) => BTreeSet::from([Sequence::from(Terminal::End)]),
+      Expression::Eof(_) => BTreeSet::from([Sequence::from(TerminalId::END)]),
       Expression::Literal(token) => {
-        BTreeSet::from([Sequence::from(Terminal::Token(token.text))])
+        BTreeSet::from([Sequence::from(self.ids[token.text])])
       }
       Expression::Name(token) => match self.first.get(token.text) {
         Some(first) => first.clone(),
-        None => BTreeSet::from([Sequence::from(Terminal::Token(token.text))]),
+        None => BTreeSet::from([Sequence::from(self.ids[token.text])]),
       },
       Expression::Choice(expressions) => expressions
         .iter()
@@ -86,6 +97,17 @@ impl<'src> Lookahead<'src> {
   }
 
   pub(crate) fn new(grammar: &Grammar<'src>) -> Self {
+    let terminals = Self::terminals(grammar);
+
+    let ids = terminals
+      .iter()
+      .enumerate()
+      .filter_map(|(index, terminal)| match terminal {
+        Terminal::End => None,
+        Terminal::Token(text) => Some((*text, TerminalId::new(index))),
+      })
+      .collect();
+
     let mut lookahead = Self {
       first: grammar
         .rules
@@ -93,6 +115,8 @@ impl<'src> Lookahead<'src> {
         .map(|rule| (rule.name.text, BTreeSet::new()))
         .collect(),
       follow: HashMap::new(),
+      ids,
+      terminals,
     };
 
     lookahead.solve_first(&grammar.rules);
@@ -103,9 +127,9 @@ impl<'src> Lookahead<'src> {
   }
 
   pub(crate) fn overlap<'a>(
-    a: &'a Sequences<'src>,
-    b: &'a Sequences<'src>,
-  ) -> Option<&'a Sequence<'src>> {
+    a: &'a Sequences,
+    b: &'a Sequences,
+  ) -> Option<&'a Sequence> {
     a.iter().find_map(|a| {
       b.iter().find(|b| a.overlaps(b)).map(|b| {
         if a.as_slice().len() < b.as_slice().len() {
@@ -120,8 +144,8 @@ impl<'src> Lookahead<'src> {
   fn references(
     &self,
     expression: &Expression<'src>,
-    continuation: &Sequences<'src>,
-  ) -> Vec<(&'src str, Sequences<'src>)> {
+    continuation: &Sequences,
+  ) -> Vec<(&'src str, Sequences)> {
     let mut references = Vec::new();
 
     self.walk(expression, continuation, &mut |expression, continuation| {
@@ -138,8 +162,8 @@ impl<'src> Lookahead<'src> {
   pub(crate) fn repeat(
     &self,
     repetition: &Expression<'src>,
-    continuation: &Sequences<'src>,
-  ) -> Sequences<'src> {
+    continuation: &Sequences,
+  ) -> Sequences {
     match repetition {
       Expression::Repetition { operator, .. }
         if operator.kind != TokenKind::Question =>
@@ -155,8 +179,8 @@ impl<'src> Lookahead<'src> {
   pub(crate) fn sequence(
     &self,
     expressions: &[Expression<'src>],
-    continuation: &Sequences<'src>,
-  ) -> (Sequences<'src>, Vec<Sequences<'src>>) {
+    continuation: &Sequences,
+  ) -> (Sequences, Vec<Sequences>) {
     let mut continuations = Vec::new();
 
     let mut continuation = continuation.clone();
@@ -214,7 +238,7 @@ impl<'src> Lookahead<'src> {
     if let Some(entry) = grammar.entry() {
       self.follow.insert(
         entry.name.text,
-        BTreeSet::from([Sequence::from(Terminal::End)]),
+        BTreeSet::from([Sequence::from(TerminalId::END)]),
       );
     }
 
@@ -260,11 +284,39 @@ impl<'src> Lookahead<'src> {
     }
   }
 
+  pub(crate) fn terminal(&self, id: TerminalId) -> Terminal<'src> {
+    self.terminals[id.index()]
+  }
+
+  fn terminals(grammar: &Grammar<'src>) -> Vec<Terminal<'src>> {
+    let rules = grammar
+      .rules
+      .iter()
+      .map(|rule| rule.name.text)
+      .collect::<HashSet<&str>>();
+
+    let mut terminals = BTreeSet::from([Terminal::End]);
+
+    for rule in &grammar.rules {
+      rule.walk(&mut |expression| match expression {
+        Expression::Literal(token) => {
+          terminals.insert(Terminal::Token(token.text));
+        }
+        Expression::Name(token) if !rules.contains(token.text) => {
+          terminals.insert(Terminal::Token(token.text));
+        }
+        _ => {}
+      });
+    }
+
+    terminals.into_iter().collect()
+  }
+
   pub(crate) fn walk(
     &self,
     expression: &Expression<'src>,
-    continuation: &Sequences<'src>,
-    f: &mut impl FnMut(&Expression<'src>, &Sequences<'src>),
+    continuation: &Sequences,
+    f: &mut impl FnMut(&Expression<'src>, &Sequences),
   ) {
     f(expression, continuation);
 
@@ -300,14 +352,14 @@ impl<'src> Lookahead<'src> {
 mod tests {
   use super::*;
 
-  fn sequences<'src>(sequences: &[&[&'src str]]) -> Sequences<'src> {
+  fn sequences(lookahead: &Lookahead, sequences: &[&[&str]]) -> Sequences {
     sequences
       .iter()
       .map(|sequence| {
         sequence
           .iter()
-          .fold(Sequence::default(), |sequence, &token| {
-            sequence.push(Terminal::Token(token))
+          .fold(Sequence::default(), |sequence, token| {
+            sequence.push(lookahead.ids[token])
           })
       })
       .collect()
@@ -321,9 +373,11 @@ mod tests {
 
       let grammar = Parser::parse(&source).unwrap();
 
+      let lookahead = Lookahead::new(&grammar);
+
       assert_eq!(
-        Lookahead::new(&grammar).continuation(grammar.rules.last().unwrap()),
-        sequences(expected),
+        lookahead.continuation(grammar.rules.last().unwrap()),
+        sequences(&lookahead, expected),
       );
     }
 
@@ -342,10 +396,11 @@ mod tests {
 
       let grammar = Parser::parse(&source).unwrap();
 
+      let lookahead = Lookahead::new(&grammar);
+
       assert_eq!(
-        Lookahead::new(&grammar)
-          .first(&grammar.rules[0].alternatives[0].expression),
-        sequences(expected),
+        lookahead.first(&grammar.rules[0].alternatives[0].expression),
+        sequences(&lookahead, expected),
       );
     }
 
@@ -356,9 +411,11 @@ mod tests {
 
   #[test]
   fn overlap() {
-    let short = sequences(&[&["foo"]]);
+    let foo = Sequence::from(TerminalId::new(1));
 
-    let long = sequences(&[&["foo", "bar"]]);
+    let short = BTreeSet::from([foo]);
+
+    let long = BTreeSet::from([foo.push(TerminalId::new(2))]);
 
     assert_eq!(Lookahead::overlap(&short, &long), short.first());
     assert_eq!(Lookahead::overlap(&long, &short), short.first());

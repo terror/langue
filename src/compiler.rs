@@ -32,7 +32,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
   fn branch(
     &self,
     expression: &Expression<'src>,
-    continuation: &Sequences<'src>,
+    continuation: &Sequences,
   ) -> Branch {
     Branch {
       prefixes: self.prefixes(&Lookahead::concat(
@@ -274,7 +274,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
     &self,
     rule: &Rule<'src>,
     alternative: &Alternative<'src>,
-    continuation: &Sequences<'src>,
+    continuation: &Sequences,
   ) -> Option<Operator> {
     let (fixity, precedence) = alternative.precedence()?;
 
@@ -304,7 +304,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
         sequence
           .as_slice()
           .iter()
-          .map(|terminal| match terminal {
+          .map(|terminal| match self.lookahead.terminal(*terminal) {
             Terminal::End => None,
             Terminal::Token(name) => Some(self.kinds[name]),
           })
@@ -363,7 +363,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
   fn sequence(
     &self,
     expressions: &[Expression<'src>],
-    continuation: &Sequences<'src>,
+    continuation: &Sequences,
   ) -> Branch {
     let (first, continuations) =
       self.lookahead.sequence(expressions, continuation);
@@ -383,7 +383,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
   fn term(
     &self,
     expression: &Expression<'src>,
-    continuation: &Sequences<'src>,
+    continuation: &Sequences,
   ) -> Term {
     match expression {
       Expression::Annotated {

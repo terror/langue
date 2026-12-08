@@ -7,7 +7,10 @@ define_lint! {
 }
 
 impl AmbiguousAlternativesLint {
-  fn ambiguous(alternatives: &[(Range<usize>, Sequences)]) -> Vec<Diagnostic> {
+  fn ambiguous(
+    lookahead: &Lookahead,
+    alternatives: &[(Range<usize>, Sequences)],
+  ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
 
     for (i, (range, later)) in alternatives.iter().enumerate() {
@@ -17,6 +20,8 @@ impl AmbiguousAlternativesLint {
         });
 
       if let Some((earlier, example)) = conflict {
+        let example = lookahead.display(example);
+
         diagnostics.push(
           Diagnostic::new(
             format!("ambiguous alternatives: both can begin with `{example}`"),
@@ -57,7 +62,7 @@ impl AmbiguousAlternativesLint {
         })
         .collect::<Vec<(Range<usize>, Sequences)>>();
 
-      diagnostics.extend(Self::ambiguous(&alternatives));
+      diagnostics.extend(Self::ambiguous(lookahead, &alternatives));
 
       for alternative in &rule.alternatives {
         lookahead.walk(
@@ -78,7 +83,7 @@ impl AmbiguousAlternativesLint {
                 })
                 .collect::<Vec<(Range<usize>, Sequences)>>();
 
-              diagnostics.extend(Self::ambiguous(&alternatives));
+              diagnostics.extend(Self::ambiguous(lookahead, &alternatives));
             }
           },
         );

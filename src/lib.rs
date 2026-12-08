@@ -63,6 +63,7 @@ use {
     target::Target,
     term::Term,
     terminal::Terminal,
+    terminal_id::TerminalId,
     textmate_grammar::TextmateGrammar,
     token::Token,
     token_declaration::TokenDeclaration,
@@ -275,6 +276,7 @@ mod tag;
 mod target;
 mod term;
 mod terminal;
+mod terminal_id;
 mod textmate_grammar;
 mod token;
 mod token_declaration;

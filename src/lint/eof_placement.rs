@@ -10,7 +10,7 @@ impl EofPlacementLint {
   fn run(context: &Context) -> Vec<Diagnostic> {
     let lookahead = context.lookahead();
 
-    let end = Sequence::from(Terminal::End);
+    let end = Sequence::from(TerminalId::END);
 
     let mut diagnostics = Vec::new();
 
