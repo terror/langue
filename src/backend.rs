@@ -13,6 +13,46 @@ pub enum Backend {
 }
 
 impl Backend {
+  pub(crate) fn check_modes(self, grammar: &Grammar) -> CompileResult<()> {
+    let Some(mode) = grammar.modes.first() else {
+      return Ok(());
+    };
+
+    Err(vec![
+      self.unsupported("grammars with lexer modes", mode.range()),
+    ])
+  }
+
+  pub(crate) fn check_tokens<'a, 'src: 'a>(
+    self,
+    tokens: impl IntoIterator<Item = &'a TokenDeclaration<'src>>,
+    feature: impl Fn(&TokenDeclaration<'src>) -> Option<&'static str>,
+  ) -> CompileResult<()> {
+    let diagnostics = tokens
+      .into_iter()
+      .filter_map(|token| {
+        Some(self.unsupported(feature(token)?, token.regex.range()))
+      })
+      .collect::<Vec<Diagnostic>>();
+
+    if diagnostics.is_empty() {
+      Ok(())
+    } else {
+      Err(diagnostics)
+    }
+  }
+
+  fn display_name(self) -> &'static str {
+    match self {
+      Self::Gbnf => "GBNF",
+      Self::LanguageConfiguration => "a language configuration",
+      Self::Lark => "Lark",
+      Self::Rust => "Rust",
+      Self::Textmate => "TextMate",
+      Self::TreeSitter => "Tree-sitter",
+    }
+  }
+
   pub fn generate(
     self,
     source: &str,
@@ -27,6 +67,13 @@ impl Backend {
       Self::Textmate => TextmateGrammar::artifacts(compilation),
       Self::TreeSitter => TreeSitterGrammar::artifacts(compilation),
     })
+  }
+
+  fn unsupported(self, feature: &str, range: Range<usize>) -> Diagnostic {
+    Diagnostic::new(
+      format!("cannot export {feature} to {}", self.display_name()),
+      range,
+    )
   }
 }
 

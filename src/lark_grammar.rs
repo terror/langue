@@ -13,29 +13,14 @@ impl<'src> LarkGrammar<'_, 'src> {
       context, language, ..
     } = compilation;
 
-    if let Some(mode) = context.grammar().modes.first() {
-      return Err(vec![Diagnostic::new(
-        "cannot export grammars with lexer modes to Lark",
-        mode.range(),
-      )]);
-    }
+    let grammar = context.grammar();
 
-    let diagnostics = context
-      .grammar()
-      .tokens
-      .iter()
-      .filter(|token| TokenRegex::first_match_shorter(token.regex.contents()))
-      .map(|token| {
-        Diagnostic::new(
-          "cannot export regexes whose first match is shorter than their longest match to Lark",
-          token.regex.range(),
-        )
-      })
-      .collect::<Vec<Diagnostic>>();
+    Backend::Lark.check_modes(grammar)?;
 
-    if !diagnostics.is_empty() {
-      return Err(diagnostics);
-    }
+    Backend::Lark.check_tokens(&grammar.tokens, |token| {
+      TokenRegex::first_match_shorter(token.regex.contents())
+        .then_some(TokenRegex::FIRST_MATCH_SHORTER)
+    })?;
 
     Ok(vec![Artifact::new(
       "grammar.lark",

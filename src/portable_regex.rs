@@ -4,6 +4,9 @@ pub(crate) struct PortableRegex<'src> {
 }
 
 impl<'src> PortableRegex<'src> {
+  pub(crate) const UNSUPPORTED: &'static str =
+    "inline regex flags or `(?P<name>...)` groups";
+
   pub(crate) fn new(contents: &'src str) -> Option<Self> {
     let (contents, insensitive) = match contents.strip_prefix("(?i)") {
       Some(contents) => (contents, true),

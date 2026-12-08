@@ -26,30 +26,20 @@ impl<'src> GbnfGrammar<'_, 'src> {
 
     let grammar = context.grammar();
 
-    if let Some(mode) = grammar.modes.first() {
-      return Err(vec![Diagnostic::new(
-        "cannot export grammars with lexer modes to GBNF",
-        mode.range(),
-      )]);
-    }
+    Backend::Gbnf.check_modes(grammar)?;
 
-    let mut patterns = Vec::new();
+    let pattern = |token: &TokenDeclaration| {
+      Self::pattern(token, &compilation.language.keywords(token))
+    };
 
-    let mut diagnostics = Vec::new();
+    Backend::Gbnf
+      .check_tokens(&grammar.tokens, |token| pattern(token).err())?;
 
-    for token in &grammar.tokens {
-      match Self::pattern(token, &compilation.language.keywords(token)) {
-        Ok(pattern) => patterns.push(pattern),
-        Err(feature) => diagnostics.push(Diagnostic::new(
-          format!("cannot export {feature} to GBNF"),
-          token.regex.range(),
-        )),
-      }
-    }
-
-    if !diagnostics.is_empty() {
-      return Err(diagnostics);
-    }
+    let patterns = grammar
+      .tokens
+      .iter()
+      .filter_map(|token| pattern(token).ok())
+      .collect();
 
     let trivia = grammar
       .tokens

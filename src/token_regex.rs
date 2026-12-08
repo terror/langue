@@ -7,6 +7,9 @@ pub(crate) struct TokenRegex {
 }
 
 impl TokenRegex {
+  pub(crate) const FIRST_MATCH_SHORTER: &'static str =
+    "regexes whose first match is shorter than their longest match";
+
   pub(crate) fn as_str(&self) -> &str {
     &self.pattern
   }

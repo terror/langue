@@ -28,26 +28,20 @@ impl TextmateGrammar<'_, '_> {
       name: compilation.name(),
     };
 
-    let diagnostics = grammar
+    let emitted = grammar
       .tokens
       .iter()
-      .filter(|token| textmate.emitted(textmate.kind(token)))
-      .filter_map(|token| {
-        let message = if Self::regex(token).is_none() {
-          "cannot export inline regex flags or `(?P<name>...)` groups to TextMate"
-        } else if TokenRegex::first_match_shorter(token.regex.contents()) {
-          "cannot export regexes whose first match is shorter than their longest match to TextMate"
-        } else {
-          return None;
-        };
+      .filter(|token| textmate.emitted(textmate.kind(token)));
 
-        Some(Diagnostic::new(message, token.regex.range()))
-      })
-      .collect::<Vec<Diagnostic>>();
-
-    if !diagnostics.is_empty() {
-      return Err(diagnostics);
-    }
+    Backend::Textmate.check_tokens(emitted, |token| {
+      if Self::regex(token).is_none() {
+        Some(PortableRegex::UNSUPPORTED)
+      } else if TokenRegex::first_match_shorter(token.regex.contents()) {
+        Some(TokenRegex::FIRST_MATCH_SHORTER)
+      } else {
+        None
+      }
+    })?;
 
     Ok(vec![Artifact::json(
       &format!("{}.tmLanguage.json", textmate.name),
