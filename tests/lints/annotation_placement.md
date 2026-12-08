@@ -1,5 +1,18 @@
 # annotation_placement
 
+## Immediate
+
+```langue
+grammar foo; token bar = /baz/; Qux = bar 'quux' @immediate bar @immediate;
+```
+
+## Immediate rule
+
+```langue
+grammar foo; Bar = 'baz' Qux @immediate; Qux = 'quux';
+//                            ^^^^^^^^^ error[annotation_placement]: `@immediate` can only be applied to a token or literal
+```
+
 ## Item
 
 ```langue

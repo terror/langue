@@ -70,6 +70,19 @@ pub enum Backend {
 }
 
 impl Backend {
+  pub(crate) fn check_annotation(
+    self,
+    grammar: &Grammar,
+    kind: AnnotationKind,
+    feature: &str,
+  ) -> CompileResult<()> {
+    let Some(annotation) = grammar.annotation(kind) else {
+      return Ok(());
+    };
+
+    Err(vec![self.unsupported(feature, annotation.name.range())])
+  }
+
   pub(crate) fn check_modes(self, grammar: &Grammar) -> CompileResult<()> {
     let Some(mode) = grammar.modes.first() else {
       return Ok(());
@@ -191,6 +204,13 @@ mod tests {
       "grammar foo; token bar = /baz/; Qux = 'baz' bar;",
       "cannot export tokens that only match keywords to GBNF",
       25..30,
+    );
+
+    case(
+      Backend::Lark,
+      "grammar foo; Bar = 'baz' 'qux' @immediate;",
+      "cannot export immediate tokens to Lark",
+      32..41,
     );
 
     case(

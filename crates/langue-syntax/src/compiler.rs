@@ -3,6 +3,7 @@ use super::*;
 pub(crate) struct Compiler<'a, 'src> {
   anchors: HashSet<&'src str>,
   grammar: &'a Grammar<'src>,
+  immediates: HashMap<&'src str, SyntaxKind>,
   kinds: HashMap<&'src str, SyntaxKind>,
   lookahead: &'a Lookahead<'src>,
   name_kinds: HashMap<&'src str, usize>,
@@ -23,7 +24,22 @@ impl<'a, 'src> Compiler<'a, 'src> {
     inner: &Expression<'src>,
     continuation: &Sequences,
   ) -> Term {
-    let term = self.term(rule, inner, continuation);
+    let immediate = match inner {
+      Expression::Literal(token) | Expression::Name(token)
+        if annotations.has(AnnotationKind::Immediate) =>
+      {
+        self.immediates.get(token.text)
+      }
+      _ => None,
+    };
+
+    let term = match immediate {
+      Some(kind) => Term::Token {
+        kind: *kind,
+        site: self.site(),
+      },
+      None => self.term(rule, inner, continuation),
+    };
 
     let term = if annotations.has(AnnotationKind::Type) {
       Term::Type(Box::new(term))
@@ -118,6 +134,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
     compiler.literals();
     compiler.tokens()?;
     compiler.nodes();
+    compiler.immediates();
 
     compiler.language()
   }
@@ -202,6 +219,33 @@ impl<'a, 'src> Compiler<'a, 'src> {
     )
   }
 
+  fn immediates(&mut self) {
+    let mut tokens = Vec::new();
+
+    for rule in &self.grammar.rules {
+      rule.walk(&mut |expression| tokens.extend(expression.immediate()));
+    }
+
+    for token in tokens {
+      if self.rules.contains_key(token.text)
+        || self.immediates.contains_key(token.text)
+      {
+        continue;
+      }
+
+      let Some(base) = self.kinds.get(token.text).copied() else {
+        continue;
+      };
+
+      let kind =
+        SyntaxKind(u16::try_from(self.names.len()).unwrap_or(u16::MAX));
+
+      self.names.push(self.names[usize::from(base.0)].clone());
+
+      self.immediates.insert(token.text, kind);
+    }
+  }
+
   fn imports(&self) -> bool {
     self
       .grammar
@@ -271,6 +315,11 @@ impl<'a, 'src> Compiler<'a, 'src> {
       contextual: self.contextual().into_iter().collect(),
       entry: grammar.entry().map(|rule| self.rules[rule.name.text]),
       highlights: self.highlights(),
+      immediates: self
+        .immediates
+        .iter()
+        .map(|(name, immediate)| (self.kinds[name], *immediate))
+        .collect(),
       imports: self.imports(),
       indent: grammar
         .indent
@@ -364,6 +413,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
     Self {
       anchors,
       grammar,
+      immediates: HashMap::new(),
       kinds: HashMap::new(),
       lookahead: context.lookahead(),
       name_kinds: grammar
@@ -462,6 +512,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
           .iter()
           .map(|terminal| match self.lookahead.terminal(*terminal) {
             Terminal::End => None,
+            Terminal::Immediate(name) => Some(self.immediates[name]),
             Terminal::Token(name) => Some(self.kinds[name]),
           })
           .collect()

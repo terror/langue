@@ -17,11 +17,13 @@ impl<'a> Sampler<'a> {
   fn append(&mut self, text: &str, kinds: &[SyntaxKind]) -> Option<String> {
     let kind = *kinds.last()?;
 
+    let base = self.language.immediates.base(kind);
+
     for _ in 0..ATTEMPTS {
-      let lexeme = self.lexeme(kind)?;
+      let lexeme = self.lexeme(base)?;
 
       for separator in [" ", ""] {
-        if text.is_empty() && !separator.is_empty() {
+        if (text.is_empty() || base != kind) && !separator.is_empty() {
           continue;
         }
 
@@ -327,10 +329,11 @@ impl<'a> Sampler<'a> {
       .collect::<Vec<Lexeme>>();
 
     lexemes.len() == kinds.len()
-      && lexemes
-        .iter()
-        .zip(kinds)
-        .all(|(lexeme, kind)| self.language.accepts(lexeme.kind, *kind))
+      && lexemes.iter().zip(kinds).all(|(lexeme, kind)| {
+        self
+          .language
+          .accepts(lexeme.kind, self.language.immediates.base(*kind))
+      })
   }
 
   #[must_use]
@@ -553,6 +556,11 @@ mod tests {
       Some("a a"),
     );
     case("Bar = 'b' 'c';", 8, Some("bc"));
+    case(
+      "token bar = /a/; trivia baz = / /; Qux = bar bar @immediate;",
+      8,
+      Some("aa"),
+    );
     case(
       "token bar = /if|a/; trivia baz = / /; Qux = 'if' bar;",
       8,

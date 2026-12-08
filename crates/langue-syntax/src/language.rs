@@ -5,6 +5,7 @@ pub struct Language {
   pub(crate) contextual: KindMap<SyntaxKind>,
   pub(crate) entry: Option<usize>,
   pub highlights: Highlights,
+  pub(crate) immediates: Immediates,
   pub imports: bool,
   pub indent: usize,
   pub kinds: Vec<Kind>,
@@ -1314,6 +1315,50 @@ mod tests {
             space@4..5 " "
             HOLE@5..7 "$b"
             '}'@7..8 "}"
+      "#},
+    );
+  }
+
+  #[test]
+  fn immediate() {
+    assert_tree(
+      r"
+        grammar foo;
+        token bar = /[a-z]+/;
+        trivia space = /\s+/;
+        Baz = Qux*;
+        Qux = Quux: bar '(' @immediate bar ')' | Corge: bar | Grault: '(' bar ')';
+      ",
+      "a(b) c (d)",
+      indoc! {r#"
+        ROOT@0..10
+          Baz@0..10
+            Quux@0..4
+              bar@0..1 "a"
+              '('@1..2 "("
+              bar@2..3 "b"
+              ')'@3..4 ")"
+            space@4..5 " "
+            Corge@5..6
+              bar@5..6 "c"
+            space@6..7 " "
+            Grault@7..10
+              '('@7..8 "("
+              bar@8..9 "d"
+              ')'@9..10 ")"
+      "#},
+    );
+
+    assert_tree(
+      r"grammar foo; trivia bar = /\s+/; Baz = 'qux' 'quux' @immediate;",
+      "qux quux",
+      indoc! {r#"
+        ROOT@0..8
+          Baz@0..8
+            'qux'@0..3 "qux"
+            bar@3..4 " "
+            'quux'@4..8 "quux"
+        error@4..8: expected no trivia before `'quux'`
       "#},
     );
   }

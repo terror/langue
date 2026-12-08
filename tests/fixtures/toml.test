@@ -25,3 +25,9 @@ key =
 
 --- diagnostics
 2:1: error: expected one of `'['`, `'true'`, `'false'`, `'{'`, `datetime`, `time`, `integer`, `float`, `multiline`, `string`, `multiline_literal`, `literal`, found end of file
+
+=== spaced array table
+[[foo] ]
+
+--- diagnostics
+1:8: error: expected no trivia before `']'`

@@ -22,6 +22,7 @@ pub enum Directive<'src> {
   Highlight {
     name: Token<'src>,
   },
+  Immediate,
   Import,
   Inline,
   Mode {
