@@ -34,7 +34,39 @@ impl ZedExtension {
     })
   }
 
-  fn library(name: &str) -> String {
+  fn library(name: &str, server: Option<&str>) -> String {
+    if let Some(server) = server {
+      return formatdoc! {r#"
+        use zed_extension_api::{{
+          Command, Extension, LanguageServerId, Result, Worktree, register_extension,
+        }};
+
+        struct Langue;
+
+        impl Extension for Langue {{
+          fn language_server_command(
+            &mut self,
+            _: &LanguageServerId,
+            worktree: &Worktree,
+          ) -> Result<Command> {{
+            let command = worktree.which({server:?}).ok_or({missing:?})?;
+
+            Ok(Command {{
+              command,
+              args: vec!["serve".into()],
+              env: Vec::new(),
+            }})
+          }}
+
+          fn new() -> Self {{
+            Self
+          }}
+        }}
+
+        register_extension!(Langue);
+      "#, missing = format!("`{server}` not found")};
+    }
+
     formatdoc! {r#"
       use {{
         std::{{env, fs}},
@@ -110,6 +142,7 @@ impl ZedExtension {
   pub(crate) fn package(
     compilation: &Compilation,
     root: &str,
+    server: Option<&str>,
   ) -> CompileResult<Vec<Artifact>> {
     let name = compilation.name();
 
@@ -151,7 +184,7 @@ impl ZedExtension {
           &Self::config(compilation),
         ),
         Artifact::new(&format!("{language}/highlights.scm"), highlights),
-        Artifact::new("src/lib.rs", Self::library(name)),
+        Artifact::new("src/lib.rs", Self::library(name, server)),
       ])
       .collect(),
     )

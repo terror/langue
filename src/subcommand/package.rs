@@ -6,6 +6,8 @@ pub(crate) struct Package {
   grammar: PathBuf,
   #[arg(long, short)]
   output: Option<PathBuf>,
+  #[arg(long)]
+  server: Option<String>,
 }
 
 impl Package {
@@ -29,8 +31,9 @@ impl Package {
 
     let root = root.to_str().context(error::Unicode { path: &root })?;
 
-    let artifacts =
-      grammar(&self.grammar, |source| self.editor.package(source, root))?;
+    let artifacts = grammar(&self.grammar, |source| {
+      self.editor.package(source, root, self.server.as_deref())
+    })?;
 
     write(&output, artifacts)
   }

@@ -3,7 +3,15 @@ use super::*;
 pub(crate) struct VscodeExtension;
 
 impl VscodeExtension {
-  fn client(name: &str) -> String {
+  fn client(name: &str, server: Option<&str>) -> String {
+    let (command, args) = match server {
+      Some(server) => (json!(server).to_string(), "['serve']".into()),
+      None => (
+        "'langue'".into(),
+        format!("['serve', context.asAbsolutePath('{name}.langue')]"),
+      ),
+    };
+
     formatdoc! {"
       const {{ LanguageClient }} = require('vscode-languageclient/node');
 
@@ -14,8 +22,8 @@ impl VscodeExtension {
           '{name}',
           '{name}',
           {{
-            command: 'langue',
-            args: ['serve', context.asAbsolutePath('{name}.langue')],
+            command: {command},
+            args: {args},
           }},
           {{ documentSelector: [{{ language: '{name}' }}] }},
         );
@@ -56,6 +64,7 @@ impl VscodeExtension {
 
   pub(crate) fn package(
     compilation: &Compilation,
+    server: Option<&str>,
   ) -> CompileResult<Vec<Artifact>> {
     let name = compilation.name();
 
@@ -65,7 +74,7 @@ impl VscodeExtension {
 
     Ok(
       [
-        Artifact::new("extension.js", Self::client(name)),
+        Artifact::new("extension.js", Self::client(name, server)),
         Artifact::new(&format!("{name}.langue"), compilation.source),
         Artifact::json("package.json", &Self::manifest(compilation)),
       ]

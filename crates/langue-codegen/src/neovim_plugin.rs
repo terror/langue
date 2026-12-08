@@ -5,10 +5,23 @@ pub(crate) struct NeovimPlugin;
 impl NeovimPlugin {
   pub(crate) fn package(
     compilation: &Compilation,
+    server: Option<&str>,
   ) -> CompileResult<Vec<Artifact>> {
     let name = compilation.name();
 
     let context = compilation.context;
+
+    let cmd = match server {
+      Some(server) => vec![json!(server).to_string(), "'serve'".into()],
+      None => vec![
+        "'langue'".into(),
+        "'serve'".into(),
+        format!(
+          "vim.api.nvim_get_runtime_file('langue/{name}.langue', false)[1]"
+        ),
+      ],
+    }
+    .join(",\n    ");
 
     let server = format!("langue-{}", compilation.package_name());
 
@@ -32,9 +45,7 @@ impl NeovimPlugin {
           formatdoc! {"
             return {{
               cmd = {{
-                'langue',
-                'serve',
-                vim.api.nvim_get_runtime_file('langue/{name}.langue', false)[1],
+                {cmd},
               }},
               filetypes = {{ '{name}' }},
             }}
