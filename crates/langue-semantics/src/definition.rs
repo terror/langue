@@ -1,14 +1,14 @@
 use super::*;
 
 #[derive(Clone, Debug)]
-pub(crate) struct Definition {
-  pub(crate) kind: usize,
+pub struct Definition {
+  pub kind: usize,
   pub(crate) members: Option<usize>,
-  pub(crate) name: String,
-  pub(crate) node: Range<usize>,
-  pub(crate) range: Range<usize>,
-  pub(crate) scope: usize,
-  pub(crate) token: SyntaxKind,
+  pub name: String,
+  pub node: Range<usize>,
+  pub range: Range<usize>,
+  pub scope: usize,
+  pub token: SyntaxKind,
 }
 
 impl Definition {
@@ -16,7 +16,8 @@ impl Definition {
     self.scope == 0 && self.kind(language).exported
   }
 
-  pub(crate) fn kind<'a>(&self, language: &'a Language) -> &'a Kind {
+  #[must_use]
+  pub fn kind<'a>(&self, language: &'a Language) -> &'a Kind {
     &language.kinds[self.kind]
   }
 

@@ -151,6 +151,7 @@ version = "0.0.0"
 dependencies = [
  "fastrand",
  "indoc",
+ "langue-semantics",
  "langue-syntax",
  "regex",
  "regex-syntax",
@@ -167,6 +168,16 @@ version = "0.0.0"
 dependencies = [
  "langue",
  "libfuzzer-sys",
+]
+
+[[package]]
+name = "langue-semantics"
+version = "0.0.0"
+dependencies = [
+ "langue-syntax",
+ "regex-syntax",
+ "rowan",
+ "strum",
 ]
 
 [[package]]

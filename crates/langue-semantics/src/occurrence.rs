@@ -1,5 +1,5 @@
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Occurrence {
+pub enum Occurrence {
   Definition,
   Reference,
 }

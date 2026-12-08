@@ -1,6 +1,6 @@
 use super::*;
 
-pub(crate) struct Indexer<'a> {
+pub struct Indexer<'a> {
   index: Index,
   language: &'a Language,
   stack: Vec<usize>,
@@ -112,7 +112,7 @@ impl<'a> Indexer<'a> {
     }
   }
 
-  pub(crate) fn qualifier(
+  pub fn qualifier(
     language: &Language,
     element: Option<SyntaxElement>,
   ) -> Option<SyntaxToken> {
