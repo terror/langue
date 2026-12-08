@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Document {
-  embeddings: Vec<Embedding>,
+  embeddings: Embeddings,
   index: Index,
   pub(crate) parse: Parse,
   rope: Rope,
@@ -67,7 +67,8 @@ impl Document {
       }
     };
 
-    self.embeddings = Embedding::all(language, &parse, &text, &self.embeddings);
+    self.embeddings =
+      Embeddings::new(language, &parse, &text, &self.embeddings);
 
     self.parse = parse;
 
@@ -242,9 +243,7 @@ impl Document {
       None => hooks.validate(&semantics, &mut diagnostics),
     }
 
-    for embedding in &self.embeddings {
-      diagnostics.extend(embedding.diagnostics(language));
-    }
+    diagnostics.extend(self.embeddings.diagnostics(language));
 
     diagnostics
   }
@@ -273,17 +272,22 @@ impl Document {
     language: &Language,
     offset: usize,
   ) -> Option<(Range<usize>, String)> {
-    let path = Embedding::path(&self.embeddings, offset);
+    let path = self.embeddings.at(offset);
 
-    let embedding = path.last()?;
+    let (embeddings, run) = *path.last()?;
 
-    let language = path.iter().try_fold(language, |language, embedding| {
-      language.embedded(&embedding.language)
-    })?;
+    let embedding = &embeddings.embeddings[run];
+
+    let language =
+      path
+        .iter()
+        .try_fold(language, |language, (embeddings, run)| {
+          language.embedded(&embeddings.embeddings[*run].language)
+        })?;
 
     let start = path
       .iter()
-      .map(|embedding| embedding.range.start)
+      .map(|(embeddings, run)| embeddings.embeddings[*run].range.start)
       .sum::<usize>();
 
     let offset = offset - start;
@@ -295,7 +299,10 @@ impl Document {
       (range, definition.kind, &definition.name)
     } else {
       let reference = embedding.index.reference_at(offset)?;
-      (reference.range.clone(), reference.builtin?, &reference.name)
+      let kind = reference
+        .builtin
+        .or_else(|| embeddings.kind(run, reference))?;
+      (reference.range.clone(), kind, &reference.name)
     };
 
     Some((
@@ -658,20 +665,32 @@ impl Document {
   ) -> Option<lsp_types::Location> {
     let offset = self.rope.lsp_position_to_byte(position);
 
-    let path = Embedding::path(&self.embeddings, offset);
+    let path = self.embeddings.at(offset);
 
-    if let Some(embedding) = path.last() {
+    if let Some((embeddings, run)) = path.last().copied() {
+      let embedding = &embeddings.embeddings[run];
+
       let start = path
         .iter()
-        .map(|embedding| embedding.range.start)
+        .map(|(embeddings, run)| embeddings.embeddings[*run].range.start)
         .sum::<usize>();
 
-      if let Some(definition) = embedding.index.definition_at(offset - start) {
-        let range = &embedding.index.definitions[definition].range;
+      let base = start - embedding.range.start;
 
+      let offset = offset - start;
+
+      let target = embedding
+        .index
+        .definition_at(offset)
+        .map(|definition| (run, definition))
+        .or_else(|| {
+          embeddings.resolve(run, embedding.index.reference_at(offset)?)
+        });
+
+      if let Some((run, definition)) = target {
         return Some(lsp_types::Location::new(
           uri.clone(),
-          self.lsp_range(range.start + start..range.end + start),
+          self.lsp_range(embeddings.definition_range(run, definition, base)),
         ));
       }
     }
@@ -765,7 +784,12 @@ impl Document {
     let parse = language.parse(text);
 
     Self {
-      embeddings: Embedding::all(language, &parse, text, &[]),
+      embeddings: Embeddings::new(
+        language,
+        &parse,
+        text,
+        &Embeddings::default(),
+      ),
       index: Index::new(language, &parse),
       parse,
       rope: Rope::from_str(text),
@@ -832,38 +856,37 @@ impl Document {
           self.lsp_range(reference.range.clone()),
         )
       })
-      .chain(
-        Embedding::flatten(&self.embeddings, 0)
-          .into_iter()
-          .flat_map(|(embedding, start)| {
-            embedding
-              .index
-              .references
-              .iter()
-              .filter_map(move |reference| {
-                let definition =
-                  &embedding.index.definitions[reference.resolved?];
+      .chain(self.embeddings.flatten(0).into_iter().flat_map(
+        |(embeddings, run, base)| {
+          let embedding = &embeddings.embeddings[run];
 
-                let location = lsp_types::Location::new(
+          let start = base + embedding.range.start;
+
+          embedding
+            .index
+            .references
+            .iter()
+            .filter_map(move |reference| {
+              let (other, definition) = embeddings.resolve(run, reference)?;
+
+              let location = lsp_types::Location::new(
+                uri.clone(),
+                self.lsp_range(
+                  embeddings.definition_range(other, definition, base),
+                ),
+              );
+
+              (location == *target).then(|| {
+                lsp_types::Location::new(
                   uri.clone(),
                   self.lsp_range(
-                    definition.range.start + start
-                      ..definition.range.end + start,
+                    reference.range.start + start..reference.range.end + start,
                   ),
-                );
-
-                (location == *target).then(|| {
-                  lsp_types::Location::new(
-                    uri.clone(),
-                    self.lsp_range(
-                      reference.range.start + start
-                        ..reference.range.end + start,
-                    ),
-                  )
-                })
+                )
               })
-          }),
-      )
+            })
+        },
+      ))
       .collect()
   }
 
@@ -1038,14 +1061,14 @@ impl Document {
     language: &'a Language,
     parse: &Parse,
     index: &Index,
-    embeddings: &[Embedding],
+    embeddings: &Embeddings,
     external: &dyn Fn(&Reference) -> Option<usize>,
     offset: usize,
     spans: &mut Vec<(Range<usize>, &'a str, u32)>,
   ) {
     let names = index.kinds(external);
 
-    let mut pending = embeddings.iter().peekable();
+    let mut pending = embeddings.embeddings.iter().enumerate().peekable();
 
     for token in parse
       .syntax()
@@ -1054,8 +1077,8 @@ impl Document {
     {
       let range = Range::<usize>::from(token.text_range());
 
-      while let Some(embedding) =
-        pending.next_if(|embedding| embedding.range.start <= range.start)
+      while let Some((run, embedding)) =
+        pending.next_if(|(_, embedding)| embedding.range.start <= range.start)
       {
         let Some(embedded) = language.embedded(&embedding.language) else {
           continue;
@@ -1066,13 +1089,13 @@ impl Document {
           &embedding.parse,
           &embedding.index,
           &embedding.embeddings,
-          &|_| None,
+          &|reference| embeddings.kind(run, reference),
           offset + embedding.range.start,
           spans,
         );
       }
 
-      if embeddings.iter().any(|embedding| {
+      if embeddings.embeddings.iter().any(|embedding| {
         embedding.range.start <= range.start && range.end <= embedding.range.end
       }) {
         continue;

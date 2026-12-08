@@ -1273,6 +1273,70 @@ fn diagnostics_injection_nested() {
 }
 
 #[test]
+fn injection_runs() {
+  let mut language = r"
+    grammar foo;
+    token bar = /<[^>]*>/ @inject(baz);
+    trivia space = / /;
+    Qux = bar*;
+  "
+  .parse::<Language>()
+  .unwrap();
+
+  language.embed(
+    "baz",
+    NAMES
+      .replace("hoisted", "hoisted @export")
+      .replace("Items = (Def | Use)*", "Items = '<' (Def | Use)* '>'")
+      .parse::<Language>()
+      .unwrap(),
+  );
+
+  Test::language(language, ())
+    .initialize()
+    .open("<def a> <use a>")
+    .diagnostics(Some(1), Vec::new())
+    .request::<request::HoverRequest>(
+      lsp_types::HoverParams {
+        text_document_position_params: Test::position(13),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Some(lsp_types::Hover {
+        contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
+          kind: lsp_types::MarkupKind::PlainText,
+          value: "bar a".into(),
+        }),
+        range: Some(Test::range(13, 14)),
+      }),
+    )
+    .request::<request::GotoDefinition>(
+      lsp_types::GotoDefinitionParams {
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        text_document_position_params: Test::position(13),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Some(lsp_types::GotoDefinitionResponse::Scalar(
+        lsp_types::Location::new(Test::uri(), Test::range(5, 6)),
+      )),
+    )
+    .request::<request::References>(
+      lsp_types::ReferenceParams {
+        context: lsp_types::ReferenceContext {
+          include_declaration: false,
+        },
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        text_document_position: Test::position(5),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Some(vec![lsp_types::Location::new(
+        Test::uri(),
+        Test::range(13, 14),
+      )]),
+    )
+    .run();
+}
+
+#[test]
 fn injection_navigation() {
   let mut language = r"
     grammar foo;
