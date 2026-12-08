@@ -45,13 +45,17 @@ impl UnusedRuleLint {
 
 #[cfg(test)]
 mod tests {
-  use super::*;
+  use {super::*, indoc::indoc};
 
   #[test]
   fn entry() {
-    AnalyzerTest::new("grammar foo; Bar = 'baz'; Qux @entry = 'quux';")
-      .warning("unused rule `Bar`", 13..16)
-      .run();
+    AnalyzerTest::new(indoc! {"
+      grammar foo;
+      Bar = 'baz';
+      ^^^ warning: unused rule `Bar`
+      Qux @entry = 'quux';
+    "})
+    .run();
   }
 
   #[test]
@@ -61,8 +65,12 @@ mod tests {
 
   #[test]
   fn unreachable() {
-    AnalyzerTest::new("grammar foo; Bar = 'baz'; Qux = 'quux';")
-      .warning("unused rule `Qux`", 26..29)
-      .run();
+    AnalyzerTest::new(indoc! {"
+      grammar foo;
+      Bar = 'baz';
+      Qux = 'quux';
+      ^^^ warning: unused rule `Qux`
+    "})
+    .run();
   }
 }

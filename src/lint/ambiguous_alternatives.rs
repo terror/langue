@@ -96,7 +96,7 @@ impl AmbiguousAlternativesLint {
 
 #[cfg(test)]
 mod tests {
-  use super::*;
+  use {super::*, indoc::indoc};
 
   #[test]
   fn distinguished_by_second_token() {
@@ -108,25 +108,23 @@ mod tests {
 
   #[test]
   fn labeled_alternatives() {
-    AnalyzerTest::new(
-      "grammar foo; Bar = Baz: 'qux' 'quux' | Corge: 'qux' 'quux';",
-    )
-    .error(
-      "ambiguous alternatives: both can begin with `'qux' 'quux'`",
-      39..58,
-    )
-    .label("conflicting alternative", 19..36)
+    AnalyzerTest::new(indoc! {"
+      grammar foo;
+      Bar = Baz: 'qux' 'quux' | Corge: 'qux' 'quux';
+            ^^^^^^^^^^^^^^^^^ label: conflicting alternative
+                                ^^^^^^^^^^^^^^^^^^^ error: ambiguous alternatives: both can begin with `'qux' 'quux'`
+    "})
     .run();
   }
 
   #[test]
   fn nested_choice() {
-    AnalyzerTest::new("grammar foo; Bar = ('baz' | 'baz') 'qux';")
-      .error(
-        "ambiguous alternatives: both can begin with `'baz' 'qux'`",
-        28..33,
-      )
-      .label("conflicting alternative", 20..25)
-      .run();
+    AnalyzerTest::new(indoc! {"
+      grammar foo;
+      Bar = ('baz' | 'baz') 'qux';
+             ^^^^^ label: conflicting alternative
+                     ^^^^^ error: ambiguous alternatives: both can begin with `'baz' 'qux'`
+    "})
+    .run();
   }
 }
