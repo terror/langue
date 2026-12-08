@@ -309,41 +309,11 @@ mod tests {
           },
         ],
         tree: vec![
-          Element {
-            from: 0,
-            kind: "ROOT".into(),
-            parent: None,
-            to: 3,
-            token: false,
-          },
-          Element {
-            from: 0,
-            kind: "Qux".into(),
-            parent: Some(0),
-            to: 3,
-            token: false,
-          },
-          Element {
-            from: 0,
-            kind: "bar".into(),
-            parent: Some(1),
-            to: 1,
-            token: true,
-          },
-          Element {
-            from: 1,
-            kind: "space".into(),
-            parent: Some(1),
-            to: 2,
-            token: true,
-          },
-          Element {
-            from: 2,
-            kind: "bar".into(),
-            parent: Some(1),
-            to: 3,
-            token: true,
-          },
+          node("ROOT", 0, 3, None),
+          node("Qux", 0, 3, Some(0)),
+          token("bar", 0, 1, 1),
+          token("space", 1, 2, 1),
+          token("bar", 2, 3, 1),
         ],
       }),
     );
@@ -416,5 +386,25 @@ mod tests {
         diagnostics: Vec::new(),
       },
     );
+  }
+
+  fn node(kind: &str, from: u32, to: u32, parent: Option<u32>) -> Element {
+    Element {
+      from,
+      kind: kind.into(),
+      parent,
+      to,
+      token: false,
+    }
+  }
+
+  fn token(kind: &str, from: u32, to: u32, parent: u32) -> Element {
+    Element {
+      from,
+      kind: kind.into(),
+      parent: Some(parent),
+      to,
+      token: true,
+    }
   }
 }
