@@ -37,6 +37,7 @@ mod inconsistent_label_fields;
 mod invalid_annotation_arguments;
 mod invalid_literal;
 mod invalid_precedence;
+mod lazy_repetition;
 mod left_recursion;
 mod nullable_repetition;
 mod outer_without_scope;
