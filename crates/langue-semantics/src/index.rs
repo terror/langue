@@ -420,7 +420,7 @@ mod tests {
         unused("d", 26..27).fix(
           "Remove unused bar `d`",
           vec![Edit {
-            range: 22..28,
+            range: 21..28,
             text: String::new(),
           }],
         ),
