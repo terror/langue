@@ -1,6 +1,7 @@
 use super::*;
 
 pub struct Indexer<'a> {
+  anchored: Vec<(usize, SyntaxToken, String)>,
   index: Index,
   language: &'a Language,
   owners: FxHashMap<SyntaxNode, Vec<usize>>,
@@ -8,14 +9,49 @@ pub struct Indexer<'a> {
 }
 
 impl<'a> Indexer<'a> {
+  fn anchor_references(&mut self, parse: &Parse) {
+    let root = parse.syntax();
+
+    let labels = parse
+      .labels
+      .iter()
+      .filter_map(|(name, range)| {
+        Some((name.as_str(), range, Self::owner(&root, range)?))
+      })
+      .collect::<Vec<(&str, &Range<usize>, SyntaxNode)>>();
+
+    for (reference, token, field) in mem::take(&mut self.anchored) {
+      let Some(range) = iter::successors(token.parent(), SyntaxNode::parent)
+        .find_map(|ancestor| {
+          labels
+            .iter()
+            .find(|(name, _, owner)| *name == field && *owner == ancestor)
+            .map(|(_, range, _)| *range)
+        })
+      else {
+        continue;
+      };
+
+      let Some(qualifier) = self.first_reference(range) else {
+        continue;
+      };
+
+      self.index.references[reference].lookup = Lookup::Member { qualifier };
+    }
+  }
+
   fn bind(&mut self, token: &SyntaxToken, binding: &Binding) {
     match binding {
       Binding::Definition { kind, placement } => {
         self.define(token, *kind, *placement);
       }
       Binding::Import => self.import(token),
-      Binding::Reference { kinds, member } => {
-        self.refer(token, kinds, *member);
+      Binding::Reference {
+        field,
+        kinds,
+        member,
+      } => {
+        self.refer(token, kinds, *member, field.as_deref());
       }
     }
   }
@@ -85,6 +121,20 @@ impl<'a> Indexer<'a> {
     }
   }
 
+  fn first_reference(&self, range: &Range<usize>) -> Option<usize> {
+    let reference = self
+      .index
+      .references
+      .partition_point(|reference| reference.range.start < range.start);
+
+    self
+      .index
+      .references
+      .get(reference)
+      .filter(|reference| reference.range.end <= range.end)
+      .map(|_| reference)
+  }
+
   fn import(&mut self, token: &SyntaxToken) {
     self.index.imports.push(Self::unquote(token.text()).into());
   }
@@ -95,6 +145,7 @@ impl<'a> Indexer<'a> {
     mut visit: impl FnMut(&SyntaxToken),
   ) -> Index {
     let mut indexer = Self {
+      anchored: Vec::new(),
       index: Index::default(),
       language,
       owners: FxHashMap::default(),
@@ -122,6 +173,8 @@ impl<'a> Indexer<'a> {
       }
     }
 
+    indexer.anchor_references(parse);
+
     indexer.type_definitions(parse);
 
     indexer.resolve()
@@ -142,6 +195,17 @@ impl<'a> Indexer<'a> {
     })
     .take(self.index.definitions.len())
     .find_map(|definition| self.index.definitions[definition].members)
+  }
+
+  fn owner(root: &SyntaxNode, range: &Range<usize>) -> Option<SyntaxNode> {
+    let range = Self::text_range(range)?;
+
+    iter::successors(Some(root.covering_element(range)), |element| {
+      element.parent().map(NodeOrToken::Node)
+    })
+    .take_while(|element| element.text_range() == range)
+    .last()?
+    .parent()
   }
 
   pub fn qualifier(
@@ -186,10 +250,26 @@ impl<'a> Indexer<'a> {
     }
   }
 
-  fn refer(&mut self, token: &SyntaxToken, kinds: &[usize], member: bool) {
+  fn refer(
+    &mut self,
+    token: &SyntaxToken,
+    kinds: &[usize],
+    member: bool,
+    field: Option<&str>,
+  ) {
     let name = token.text().to_owned();
 
-    let lookup = if member {
+    if let Some(field) = field {
+      self.anchored.push((
+        self.index.references.len(),
+        token.clone(),
+        field.into(),
+      ));
+    }
+
+    let lookup = if field.is_some() {
+      Lookup::Opaque
+    } else if member {
       self.qualify(token)
     } else {
       Lookup::Lexical
@@ -264,6 +344,13 @@ impl<'a> Indexer<'a> {
     node.kind() == SyntaxKind::ROOT || self.language.scope(node.kind())
   }
 
+  fn text_range(range: &Range<usize>) -> Option<TextRange> {
+    Some(TextRange::new(
+      TextSize::try_from(range.start).ok()?,
+      TextSize::try_from(range.end).ok()?,
+    ))
+  }
+
   fn type_definitions(&mut self, parse: &Parse) {
     let root = parse.syntax();
 
@@ -272,7 +359,7 @@ impl<'a> Indexer<'a> {
         continue;
       };
 
-      let Some(reference) = self.type_reference(range) else {
+      let Some(reference) = self.first_reference(range) else {
         continue;
       };
 
@@ -282,31 +369,12 @@ impl<'a> Indexer<'a> {
     }
   }
 
-  fn type_reference(&self, range: &Range<usize>) -> Option<usize> {
-    let reference = self
-      .index
-      .references
-      .partition_point(|reference| reference.range.start < range.start);
-
-    self
-      .index
-      .references
-      .get(reference)
-      .filter(|reference| reference.range.end <= range.end)
-      .map(|_| reference)
-  }
-
   fn typed(
     &self,
     root: &SyntaxNode,
     range: &Range<usize>,
   ) -> Option<SyntaxNode> {
-    let range = TextRange::new(
-      TextSize::try_from(range.start).ok()?,
-      TextSize::try_from(range.end).ok()?,
-    );
-
-    let node = match root.covering_element(range) {
+    let node = match root.covering_element(Self::text_range(range)?) {
       NodeOrToken::Node(node) => node,
       NodeOrToken::Token(token) => token.parent()?,
     };

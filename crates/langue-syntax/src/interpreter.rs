@@ -9,6 +9,7 @@ pub(crate) struct Interpreter<'a, T: Trace> {
   completion_bindings: Vec<Binding>,
   completions: BTreeSet<SyntaxKind>,
   errors: Vec<Diagnostic>,
+  labels: Vec<(String, Range<usize>)>,
   language: &'a Language,
   lexemes: Vec<Lexeme>,
   position: usize,
@@ -285,6 +286,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       errors: Vec::new(),
       completion_bindings: Vec::new(),
       completions: BTreeSet::new(),
+      labels: Vec::new(),
       language,
       lexemes,
       position: 0,
@@ -321,6 +323,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       errors: interpreter.errors,
       completions: interpreter.completions,
       green: interpreter.builder.finish(),
+      labels: interpreter.labels,
       lexemes: interpreter.lexemes,
       site: interpreter.site,
       types: interpreter.types,
@@ -538,6 +541,14 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       .or(Some(fallback))
   }
 
+  fn span(&self, start: usize) -> Option<Range<usize>> {
+    let first = self.lexemes[start..self.position]
+      .iter()
+      .find(|lexeme| !self.language.trivia(lexeme.kind))?;
+
+    Some(first.range.start..self.lexemes[self.position - 1].range.end)
+  }
+
   fn start(&mut self, kind: SyntaxKind) -> bool {
     if !self.fits(self.builder.depth(None)) {
       return false;
@@ -582,7 +593,16 @@ impl<'a, T: Trace> Interpreter<'a, T> {
         self.recovery.pop();
       }
       Task::Term(term) => self.term(term),
-      Task::Type { start } => self.typed(start),
+      Task::Label { name, start } => {
+        if let Some(range) = self.span(start) {
+          self.labels.push((name.into(), range));
+        }
+      }
+      Task::Type { start } => {
+        if let Some(range) = self.span(start) {
+          self.types.push(range);
+        }
+      }
     }
   }
 
@@ -630,6 +650,14 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       Term::Sequence(terms) => {
         self.tasks.extend(terms.iter().rev().map(Task::Term));
       }
+      Term::Label { name, term } => {
+        self.tasks.push(Task::Label {
+          name,
+          start: self.position,
+        });
+
+        self.tasks.push(Task::Term(term));
+      }
       Term::Type(term) => {
         self.tasks.push(Task::Type {
           start: self.position,
@@ -667,18 +695,5 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       self.token(&lexeme);
       self.position += 1;
     }
-  }
-
-  fn typed(&mut self, start: usize) {
-    let Some(first) = self.lexemes[start..self.position]
-      .iter()
-      .find(|lexeme| !self.language.trivia(lexeme.kind))
-    else {
-      return;
-    };
-
-    self
-      .types
-      .push(first.range.start..self.lexemes[self.position - 1].range.end);
   }
 }

@@ -40,7 +40,7 @@ impl AnnotationKind {
       }
       Self::Push => "`@push` expects a mode",
       Self::Ref => {
-        "`@ref` expects kinds separated by `|` and optionally `member`"
+        "`@ref` expects kinds separated by `|` and optionally `member` or `in: field`"
       }
       Self::Scope => "`@scope` takes no arguments",
       Self::Type => "`@type` takes no arguments",

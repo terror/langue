@@ -8,6 +8,7 @@ pub enum Binding {
   },
   Import,
   Reference {
+    field: Option<String>,
     kinds: Vec<usize>,
     member: bool,
   },

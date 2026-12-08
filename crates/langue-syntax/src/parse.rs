@@ -7,6 +7,7 @@ pub struct Parse {
   pub completions: BTreeSet<SyntaxKind>,
   pub errors: Vec<Diagnostic>,
   pub green: GreenNode,
+  pub labels: Vec<(String, Range<usize>)>,
   pub lexemes: Vec<Lexeme>,
   pub(crate) site: Option<usize>,
   pub types: Vec<Range<usize>>,
@@ -96,6 +97,13 @@ impl Parse {
         token.kind().into(),
         &text[lexeme.range.start..end],
       )),
+      labels: self
+        .labels
+        .iter()
+        .map(|(name, range)| {
+          (name.clone(), shift(range.start)..shift(range.end))
+        })
+        .collect(),
       lexemes: lexemes.to_vec(),
       site: self.site,
       types: self

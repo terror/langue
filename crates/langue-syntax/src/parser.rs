@@ -71,14 +71,33 @@ impl<'src> Parser<'src> {
     self.separated(TokenKind::Pipe, Self::alternative)
   }
 
-  fn annotation_argument(&mut self) -> Option<Vec<Token<'src>>> {
-    self.separated(TokenKind::Pipe, Self::annotation_atom)
+  fn annotation_argument(&mut self) -> Option<Argument<'src>> {
+    let key = self.annotation_key();
+
+    let values = self.separated(TokenKind::Pipe, Self::annotation_atom)?;
+
+    Some(Argument { key, values })
   }
 
   fn annotation_atom(&mut self) -> Option<Token<'src>> {
     self.expect_with("identifier or number", |token| {
       matches!(token.kind, TokenKind::Ident | TokenKind::Number)
     })
+  }
+
+  fn annotation_key(&mut self) -> Option<Token<'src>> {
+    let [key, colon] = self.tokens.get(self.position..self.position + 2)?
+    else {
+      return None;
+    };
+
+    if key.kind != TokenKind::Ident || colon.kind != TokenKind::Colon {
+      return None;
+    }
+
+    self.position += 2;
+
+    Some(*key)
   }
 
   fn annotations(&mut self) -> Option<Vec<Annotation<'src>>> {
@@ -881,6 +900,12 @@ mod tests {
     name: nested_label_is_field,
     text: "grammar foo; Bar = (Baz: qux);",
     tree: "(grammar (rule Bar Baz:qux))",
+  }
+
+  test! {
+    name: keyed_annotation_argument,
+    text: "grammar foo; Bar = baz @ref(qux, in: quux);",
+    tree: "(grammar (rule Bar (@ref(qux, in: quux) baz)))",
   }
 
   test! {

@@ -14,7 +14,12 @@ grammar foo; kind bar: hoisted; token baz = /qux/; Quux = baz @def(bar | bar);
 
 ```langue
 grammar foo; kind bar: hoisted; token baz = /qux/; Quux = baz @ref(bar, bar);
-//                                                             ^^^ error[invalid_annotation_arguments]: `@ref` expects kinds separated by `|` and optionally `member`
+//                                                             ^^^ error[invalid_annotation_arguments]: `@ref` expects kinds separated by `|` and optionally `member` or `in: field`
+```
+
+```langue
+grammar foo; kind bar: hoisted; token baz = /qux/; Quux = baz @ref(bar, of: baz);
+//                                                             ^^^ error[invalid_annotation_arguments]: `@ref` expects kinds separated by `|` and optionally `member` or `in: field`
 ```
 
 ```langue
@@ -50,5 +55,5 @@ grammar foo; Bar = Baz: Bar '+' Bar @prec(left) | Quux: 'qux';
 ## Valid
 
 ```langue
-grammar foo; kind bar: hoisted; token baz = /qux/ @highlight(keyword); Quux @scope = baz @def(bar, outer) baz @def(bar, members) baz @ref(bar | bar) baz @ref(bar, member);
+grammar foo; kind bar: hoisted; token baz = /qux/ @highlight(keyword); Quux @scope = baz @def(bar, outer) baz @def(bar, members) baz @ref(bar | bar) baz @ref(bar, member) corge:baz @ref(bar, in: corge);
 ```

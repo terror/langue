@@ -11,6 +11,10 @@ pub(crate) enum Task<'a> {
     repetition: &'a Repetition,
     start: usize,
   },
+  Label {
+    name: &'a str,
+    start: usize,
+  },
   Operand {
     min: u64,
     production: &'a Production,
