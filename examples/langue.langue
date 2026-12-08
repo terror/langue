@@ -48,4 +48,4 @@ Primary =
 
 Annotation = annotation | annotation_call Argument (',' Argument)* ')';
 
-Argument = (name | number) ('|' (name | number))*;
+Argument = (name ':')? (name | number) ('|' (name | number))*;

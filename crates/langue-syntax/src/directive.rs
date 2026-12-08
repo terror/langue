@@ -35,6 +35,7 @@ pub enum Directive<'src> {
     mode: Token<'src>,
   },
   Ref {
+    field: Option<Token<'src>>,
     kinds: Vec<Token<'src>>,
     member: Option<Token<'src>>,
   },

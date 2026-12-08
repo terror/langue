@@ -16,7 +16,7 @@ use {
     cmp::Reverse,
     collections::HashSet,
     fmt::{self, Debug, Formatter},
-    iter,
+    iter, mem,
     ops::Range,
     ptr,
   },

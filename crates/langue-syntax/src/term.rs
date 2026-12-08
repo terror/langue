@@ -14,6 +14,10 @@ pub(crate) enum Term {
   Eof {
     site: usize,
   },
+  Label {
+    name: String,
+    term: Box<Term>,
+  },
   Repetition(Repetition),
   Rule(usize),
   Sequence(Vec<Term>),

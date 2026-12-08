@@ -32,11 +32,17 @@ impl Tree for Annotation<'_> {
         .arguments
         .iter()
         .map(|argument| {
-          argument
+          let values = argument
+            .values
             .iter()
             .map(|atom| atom.text)
             .collect::<Vec<&str>>()
-            .join(" | ")
+            .join(" | ");
+
+          match argument.key {
+            Some(key) => format!("{}: {values}", key.text),
+            None => values,
+          }
         })
         .collect::<Vec<String>>()
         .join(", "),

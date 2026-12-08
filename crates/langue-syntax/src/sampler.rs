@@ -176,7 +176,9 @@ impl<'a> Sampler<'a> {
 
   fn ends(term: &Term) -> bool {
     match term {
-      Term::Bind { term, .. } | Term::Type(term) => Self::ends(term),
+      Term::Bind { term, .. } | Term::Label { term, .. } | Term::Type(term) => {
+        Self::ends(term)
+      }
       Term::Choice { branches, .. } => {
         branches.iter().any(|branch| Self::ends(&branch.term))
       }
@@ -247,7 +249,9 @@ impl<'a> Sampler<'a> {
 
   fn height(heights: &[u32], term: &Term) -> u32 {
     match term {
-      Term::Bind { term, .. } | Term::Type(term) => Self::height(heights, term),
+      Term::Bind { term, .. } | Term::Label { term, .. } | Term::Type(term) => {
+        Self::height(heights, term)
+      }
       Term::Choice { branches, .. } => branches
         .iter()
         .map(|branch| Self::height(heights, &branch.term))
@@ -452,7 +456,7 @@ impl<'a> Sampler<'a> {
     kinds: &mut Vec<SyntaxKind>,
   ) {
     match term {
-      Term::Bind { term, .. } | Term::Type(term) => {
+      Term::Bind { term, .. } | Term::Label { term, .. } | Term::Type(term) => {
         self.term(term, depth, kinds);
       }
       Term::Choice { branches, .. } => {

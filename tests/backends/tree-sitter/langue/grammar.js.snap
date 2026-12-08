@@ -11,6 +11,7 @@ module.exports = grammar({
 
   conflicts: $ => [
     [$.Element],
+    [$.Argument],
   ],
 
   word: $ => $.name,
@@ -42,7 +43,7 @@ module.exports = grammar({
 
     Annotation: $ => choice($.annotation, seq($.annotation_call, $.Argument, repeat(seq(',', $.Argument)), ')')),
 
-    Argument: $ => seq(choice($.name, $.number), repeat(seq('|', choice($.name, $.number)))),
+    Argument: $ => seq(optional(seq($.name, ':')), choice($.name, $.number), repeat(seq('|', choice($.name, $.number)))),
 
     Reference: $ => $.name,
 

@@ -1,6 +1,7 @@
 use super::*;
 
 pub(crate) struct Compiler<'a, 'src> {
+  anchors: HashSet<&'src str>,
   grammar: &'a Grammar<'src>,
   kinds: HashMap<&'src str, SyntaxKind>,
   lookahead: &'a Lookahead<'src>,
@@ -49,7 +50,12 @@ impl<'a, 'src> Compiler<'a, 'src> {
         placement: placement.map(|(placement, _)| placement),
       }),
       Directive::Import => Some(Binding::Import),
-      Directive::Ref { kinds, member } => Some(Binding::Reference {
+      Directive::Ref {
+        field,
+        kinds,
+        member,
+      } => Some(Binding::Reference {
+        field: field.map(|field| field.text.into()),
         kinds: kinds
           .iter()
           .map(|kind| self.name_kinds[kind.text])
@@ -136,6 +142,25 @@ impl<'a, 'src> Compiler<'a, 'src> {
     }
 
     contextual
+  }
+
+  fn field(
+    &self,
+    rule: &Rule<'src>,
+    name: Token<'src>,
+    expression: &Expression<'src>,
+    continuation: &Sequences,
+  ) -> Term {
+    let term = self.term(rule, expression, continuation);
+
+    if self.anchors.contains(name.text) {
+      Term::Label {
+        name: name.text.into(),
+        term: Box::new(term),
+      }
+    } else {
+      term
+    }
   }
 
   fn highlights(&self) -> Highlights {
@@ -317,7 +342,19 @@ impl<'a, 'src> Compiler<'a, 'src> {
   fn new(context: &'a Context<'_, 'src>) -> Self {
     let grammar = context.grammar();
 
+    let anchors = grammar
+      .annotations()
+      .into_iter()
+      .filter_map(|(_, annotation)| match annotation.directive()? {
+        Directive::Ref {
+          field: Some(field), ..
+        } => Some(field.text),
+        _ => None,
+      })
+      .collect();
+
     Self {
+      anchors,
       grammar,
       kinds: HashMap::new(),
       lookahead: context.lookahead(),
@@ -576,8 +613,9 @@ impl<'a, 'src> Compiler<'a, 'src> {
         expression: inner,
       } => self.annotated(rule, annotations, inner, continuation),
       Expression::Field {
-        expression: inner, ..
-      } => self.term(rule, inner, continuation),
+        expression: inner,
+        name,
+      } => self.field(rule, *name, inner, continuation),
       Expression::Eof(_) => Term::Eof { site: self.site() },
       Expression::Literal(token) => Term::Token {
         kind: self.kinds[token.text],

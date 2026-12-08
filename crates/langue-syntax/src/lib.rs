@@ -6,6 +6,7 @@ use {
     annotation::Annotation,
     annotation_target::AnnotationTarget,
     annotations_ext::AnnotationsExt,
+    argument::Argument,
     branch::Branch,
     builder::Builder,
     checkpoint::Checkpoint,
@@ -167,6 +168,7 @@ mod annotation;
 mod annotation_kind;
 mod annotation_target;
 mod annotations_ext;
+mod argument;
 mod ast_node;
 mod binding;
 mod branch;
