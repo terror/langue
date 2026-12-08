@@ -227,4 +227,4 @@ The formatter collapses runs of spaces into one, keeps at most one blank line, a
 ## Next steps
 
 - [Names and scopes](/docs/names-and-scopes) adds functions, blocks and imports.
-- [Rust API](/docs/rust-api) shows how to use the grammar from Rust.
+- [Using the typed Rust API](/docs/typed-rust-api) writes an interpreter for this language in Rust.
