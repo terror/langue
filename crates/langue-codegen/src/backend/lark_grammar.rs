@@ -374,7 +374,7 @@ impl<'src> LarkGrammar<'_, 'src> {
     }
   }
 
-  fn perl_class(class: bool, character: char) -> Option<String> {
+  fn perl_class(in_class: bool, character: char) -> Option<String> {
     if !matches!(character, 's' | 'S' | 'w' | 'W') {
       return None;
     }
@@ -390,7 +390,11 @@ impl<'src> LarkGrammar<'_, 'src> {
       })
       .collect::<String>();
 
-    Some(if class { ranges } else { format!("[{ranges}]") })
+    Some(if in_class {
+      ranges
+    } else {
+      format!("[{ranges}]")
+    })
   }
 
   fn preempted(

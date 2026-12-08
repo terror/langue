@@ -17,7 +17,7 @@ impl<'src> PortableRegex<'src> {
 
     let mut characters = contents.chars();
 
-    let mut class = false;
+    let mut in_class = false;
 
     while let Some(character) = characters.next() {
       let rest = characters.as_str();
@@ -26,10 +26,10 @@ impl<'src> PortableRegex<'src> {
         '\\' => {
           characters.next();
         }
-        '[' => class = true,
-        ']' => class = false,
+        '[' => in_class = true,
+        ']' => in_class = false,
         '('
-          if !class
+          if !in_class
             && rest.starts_with('?')
             && !rest.starts_with("?:")
             && !rest.starts_with("?<") =>
@@ -70,7 +70,7 @@ impl<'src> PortableRegex<'src> {
 
     let mut characters = contents.chars();
 
-    let mut class = false;
+    let mut in_class = false;
 
     while let Some(character) = characters.next() {
       match character {
@@ -80,7 +80,7 @@ impl<'src> PortableRegex<'src> {
             break;
           };
 
-          if let Some(replacement) = perl(class, escaped) {
+          if let Some(replacement) = perl(in_class, escaped) {
             output.push_str(&replacement);
           } else {
             output.push(character);
@@ -88,11 +88,11 @@ impl<'src> PortableRegex<'src> {
           }
         }
         '[' => {
-          class = true;
+          in_class = true;
           output.push(character);
         }
         ']' => {
-          class = false;
+          in_class = false;
           output.push(character);
         }
         _ => output.push(character),
