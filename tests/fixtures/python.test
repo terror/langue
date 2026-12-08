@@ -65,5 +65,4 @@ x
   y
 
 --- diagnostics
-2:3: error: expected one of `'def'`, `'('`, `'if'`, `'while'`, `'for'`, `'return'`, `'pass'`, `'not'`, `'-'`, `'['`, `'True'`, `'False'`, `'None'`, `name`, `number`, `string`, end of file, found `indent`
-2:4: error: expected one of `'def'`, `'('`, `'if'`, `'while'`, `'for'`, `'return'`, `'pass'`, `'not'`, `'-'`, `'['`, `'True'`, `'False'`, `'None'`, `name`, `number`, `string`, end of file, found `dedent`
+2:3: error: unexpected indent

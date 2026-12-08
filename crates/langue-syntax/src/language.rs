@@ -1457,6 +1457,45 @@ mod tests {
   }
 
   #[test]
+  fn layout_errors() {
+    #[track_caller]
+    fn case(text: &str, expected: &[&str]) {
+      let language = r"
+        grammar foo;
+        layout indent: indent;
+        layout dedent: dedent;
+        layout newline: newline;
+        token bar = /[a-z]+/;
+        trivia baz = /\s+/;
+        Qux = Quux*;
+        Quux = bar ':' newline indent Quux+ dedent | bar newline;
+      "
+      .parse::<Language>()
+      .unwrap();
+
+      assert_eq!(
+        language
+          .parse(text)
+          .errors
+          .iter()
+          .map(|error| format!(
+            "{}..{}: {}",
+            error.range.start, error.range.end, error.message
+          ))
+          .collect::<Vec<String>>(),
+        expected,
+      );
+    }
+
+    case("a:\nb\n", &["3..4: expected an indented block"]);
+    case(
+      "a:\n    b\n  c\n",
+      &["11..11: unindent does not match any outer indentation level"],
+    );
+    case("a\n  b\n", &["4..4: unexpected indent"]);
+  }
+
+  #[test]
   fn injections() {
     let language = r#"
       grammar foo;

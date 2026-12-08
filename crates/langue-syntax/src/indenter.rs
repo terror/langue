@@ -10,6 +10,7 @@ pub(crate) struct Indenter<'a> {
   language: &'a Language,
   lexemes: Vec<Lexeme>,
   line: Line,
+  mismatch: bool,
   modes: usize,
   text: &'a str,
 }
@@ -37,6 +38,18 @@ impl<'a> Indenter<'a> {
 
   fn dedent(&mut self, column: usize, position: usize) {
     while column < self.current() {
+      let outer = self.indents[self.indents.len() - 2];
+
+      if outer < column && self.language.layouts.contains_key(&Layout::Dedent) {
+        if let Some(current) = self.indents.last_mut() {
+          *current = column;
+        }
+
+        self.mismatch = true;
+
+        return;
+      }
+
       self.indents.pop();
       self.emit(Layout::Dedent, position);
     }
@@ -92,6 +105,7 @@ impl<'a> Indenter<'a> {
       language,
       lexemes: Vec::with_capacity(lexemes.len()),
       line: Line::Start,
+      mismatch: false,
       modes: 0,
       text,
     };
@@ -110,6 +124,14 @@ impl<'a> Indenter<'a> {
       self.line = Line::Start;
     } else if !self.language.trivia(lexeme.kind) {
       if self.line == Line::Start {
+        if self.mismatch {
+          self.mismatch = false;
+          self.lexemes.push(Lexeme {
+            kind: SyntaxKind::ERROR_TOKEN,
+            range: lexeme.range.start..lexeme.range.start,
+          });
+        }
+
         self.indent(self.column(rest), lexeme.range.start);
       }
 
@@ -206,6 +228,21 @@ mod tests {
         "dedent@6..6",
         "baz@7..8",
         "newline@8..8",
+      ],
+    );
+
+    case(
+      "a\n    b\n  c",
+      &[
+        "baz@0..1",
+        "newline@1..1",
+        "indent@6..6",
+        "baz@6..7",
+        "newline@7..7",
+        "ERROR_TOKEN@10..10",
+        "baz@10..11",
+        "newline@11..11",
+        "dedent@11..11",
       ],
     );
 
