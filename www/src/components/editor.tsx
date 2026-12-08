@@ -219,6 +219,10 @@ const theme = EditorView.theme({
     outline: 'none',
     padding: '2px 6px',
   },
+  '.cm-lsp-occurrence': {
+    backgroundColor: 'color-mix(in srgb, var(--accent) 16%, transparent)',
+    borderRadius: '2px',
+  },
   '.cm-tooltip .cm-code-actions': {
     fontFamily: 'var(--sans)',
     fontSize: '12px',

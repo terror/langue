@@ -17,8 +17,12 @@ import {
   type Text,
 } from '@codemirror/state';
 import {
-  type EditorView,
+  Decoration,
+  type DecorationSet,
+  EditorView,
   type Tooltip,
+  ViewPlugin,
+  type ViewUpdate,
   keymap,
   showTooltip,
 } from '@codemirror/view';
@@ -532,6 +536,98 @@ export const codeActions: Extension = [
   keymap.of([{ key: 'Mod-.', preventDefault: true, run: openMenu }]),
 ];
 
+export const occurrences = (
+  doc: Text,
+  highlights: { range: Range }[] | null
+): DecorationSet =>
+  Decoration.set(
+    (highlights ?? []).map(({ range }) =>
+      occurrence.range(offset(doc, range.start), offset(doc, range.end))
+    ),
+    true
+  );
+
+const occurrence = Decoration.mark({ class: 'cm-lsp-occurrence' });
+
+const setOccurrences = StateEffect.define<DecorationSet>();
+
+const occurrenceField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  provide: (field) => EditorView.decorations.from(field),
+  update: (decorations, transaction) => {
+    for (const effect of transaction.effects) {
+      if (effect.is(setOccurrences)) {
+        return effect.value;
+      }
+    }
+
+    return transaction.docChanged ? Decoration.none : decorations;
+  },
+});
+
+const occurrencePlugin = ViewPlugin.fromClass(
+  class {
+    timeout: ReturnType<typeof setTimeout> | undefined;
+
+    view: EditorView;
+
+    constructor(view: EditorView) {
+      this.view = view;
+    }
+
+    destroy() {
+      clearTimeout(this.timeout);
+    }
+
+    request() {
+      const plugin = LSPPlugin.get(this.view);
+
+      if (!plugin) {
+        return;
+      }
+
+      const doc = this.view.state.doc;
+
+      const head = this.view.state.selection.main.head;
+
+      plugin.client.sync();
+
+      plugin.client
+        .request<unknown, { range: Range }[] | null>(
+          'textDocument/documentHighlight',
+          {
+            position: plugin.toPosition(head),
+            textDocument: { uri: plugin.uri },
+          }
+        )
+        .then(
+          (highlights) => {
+            if (
+              this.view.state.doc !== doc ||
+              this.view.state.selection.main.head !== head
+            ) {
+              return;
+            }
+
+            this.view.dispatch({
+              effects: setOccurrences.of(occurrences(doc, highlights)),
+            });
+          },
+          () => {}
+        );
+    }
+
+    update(update: ViewUpdate) {
+      if (!update.selectionSet && !update.docChanged) {
+        return;
+      }
+
+      clearTimeout(this.timeout);
+      this.timeout = setTimeout(() => this.request(), 100);
+    }
+  }
+);
+
 const ignore: Callbacks = {
   display: async () => {},
   publish: () => {},
@@ -554,6 +650,8 @@ export const connect = (
   const client = new LSPClient({
     extensions: [
       codeActions,
+      occurrenceField,
+      occurrencePlugin,
       hoverTooltips(),
       serverCompletion(),
       keymap.of([
