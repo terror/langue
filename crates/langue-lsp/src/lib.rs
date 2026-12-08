@@ -44,7 +44,7 @@ use {
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     fs,
     io::{self, Write},
-    iter,
+    iter, mem,
     num::NonZero,
     ops::Range,
     panic::{self, AssertUnwindSafe},

@@ -215,7 +215,10 @@ impl<'a> State<'a> {
       return Err(Layer::Parse);
     }
 
-    let index = self.index.update(self.language, &self.parse, &parse, edit);
+    let index = self
+      .index
+      .clone()
+      .update(self.language, &self.parse, &parse);
 
     if Self::index(self.language, &parse, &index)
       != Self::index(self.language, &full, &Index::new(self.language, &full))

@@ -11,7 +11,9 @@ use {
     RewriteError, Search, SyntaxEditor, SyntaxElement, SyntaxKind, SyntaxNode,
     SyntaxToken, Tag, Visibility, check,
   },
-  rowan::{NodeOrToken, TextRange, TextSize, WalkEvent},
+  rowan::{
+    GreenNodeData, GreenTokenData, NodeOrToken, TextRange, TextSize, WalkEvent,
+  },
   rustc_hash::{FxHashMap, FxHashSet},
   slot::Slot,
   std::{

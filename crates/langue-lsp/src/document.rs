@@ -90,7 +90,8 @@ impl Document {
       [] => return,
       [edit] => {
         let parse = language.reparse(&self.parse, edit, &text);
-        let index = self.index.update(language, &self.parse, &parse, edit);
+        let index =
+          mem::take(&mut self.index).update(language, &self.parse, &parse);
         (parse, index)
       }
       _ => {
