@@ -1,5 +1,36 @@
 use super::*;
 
+const EOF: &str = indoc! {r#"
+  #include "tree_sitter/parser.h"
+
+  #include <stdbool.h>
+
+  enum TokenType {
+    END_OF_FILE,
+  };
+
+  void *tree_sitter_NAME_external_scanner_create(void) {
+    return NULL;
+  }
+
+  void tree_sitter_NAME_external_scanner_destroy(void *payload) {}
+
+  unsigned tree_sitter_NAME_external_scanner_serialize(void *payload, char *buffer) {
+    return 0;
+  }
+
+  void tree_sitter_NAME_external_scanner_deserialize(void *payload, const char *buffer, unsigned length) {}
+
+  bool tree_sitter_NAME_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
+    if (valid_symbols[END_OF_FILE] && lexer->eof(lexer)) {
+      lexer->result_symbol = END_OF_FILE;
+      return true;
+    }
+
+    return false;
+  }
+"#};
+
 const EXACT: &str = indoc! {r"
 
   #define PHASE_NONE 0
@@ -287,6 +318,11 @@ const SCAN: &str = indoc! {r"
         }
       }
 
+      if (END_OF_FILE >= 0 && valid_symbols[END_OF_FILE]) {
+        lexer->result_symbol = END_OF_FILE;
+        return true;
+      }
+
       return false;
     }
 
@@ -318,6 +354,7 @@ const SCAN: &str = indoc! {r"
 
 pub(crate) struct TreeSitterScanner<'a> {
   pub(crate) comment: Option<String>,
+  pub(crate) eof: bool,
   pub(crate) language: &'a Language,
   pub(crate) layouts: Vec<Layout>,
   pub(crate) name: &'a str,
@@ -463,6 +500,21 @@ impl TreeSitterScanner<'_> {
     writeln!(f, "}}")
   }
 
+  fn write_eof(&self, f: &mut Formatter) -> fmt::Result {
+    if !self.eof {
+      return Ok(());
+    }
+
+    writeln!(
+      f,
+      "  if (valid_symbols[END_OF_FILE] && lexer->eof(lexer)) {{"
+    )?;
+    writeln!(f, "    lexer->result_symbol = END_OF_FILE;")?;
+    writeln!(f, "    return true;")?;
+    writeln!(f, "  }}")?;
+    writeln!(f)
+  }
+
   fn write_exact(&self, f: &mut Formatter) -> fmt::Result {
     f.write_str(EXACT)?;
     writeln!(f)?;
@@ -512,12 +564,16 @@ impl TreeSitterScanner<'_> {
       .filter(|layout| !self.layouts.contains(layout))
       .collect::<Vec<&Layout>>();
 
-    if !undeclared.is_empty() {
+    if !undeclared.is_empty() || !self.eof {
       writeln!(f)?;
     }
 
     for layout in undeclared {
       writeln!(f, "#define {} -1", layout.to_string().to_uppercase())?;
+    }
+
+    if !self.eof {
+      writeln!(f, "#define END_OF_FILE -1")?;
     }
 
     f.write_str(EXACT_TYPES)
@@ -701,6 +757,7 @@ impl TreeSitterScanner<'_> {
     )?;
     writeln!(f, "  Scanner *scanner = payload;")?;
     writeln!(f)?;
+    self.write_eof(f)?;
 
     if modes {
       self.write_lex(f)?;
@@ -1030,6 +1087,25 @@ impl TreeSitterScanner<'_> {
       }
 
       writeln!(f, "  ERROR_SENTINEL,")?;
+
+      if self.eof {
+        writeln!(f, "  END_OF_FILE,")?;
+      }
+
+      writeln!(f, "}};")?;
+    } else if self.eof {
+      writeln!(f)?;
+      writeln!(f, "enum TokenType {{")?;
+      writeln!(
+        f,
+        "  END_OF_FILE = {},",
+        self.language.patterns.len()
+          + self
+            .immediates()
+            .iter()
+            .filter(|index| **index >= 0)
+            .count()
+      )?;
       writeln!(f, "}};")?;
     }
 
@@ -1073,6 +1149,10 @@ impl TreeSitterScanner<'_> {
 
 impl Display for TreeSitterScanner<'_> {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
+    if self.tables.is_none() && self.layouts.is_empty() {
+      return write!(f, "{}", EOF.replace("NAME", self.name));
+    }
+
     writeln!(f, "#include \"tree_sitter/parser.h\"")?;
     writeln!(f)?;
     writeln!(f, "#include <stdbool.h>")?;
@@ -1095,6 +1175,47 @@ impl Display for TreeSitterScanner<'_> {
 #[cfg(test)]
 mod tests {
   use {super::*, indoc::indoc, pretty_assertions::assert_eq};
+
+  #[test]
+  fn eof() {
+    let artifacts = Backend::TreeSitter
+      .generate("grammar foo; Bar = 'baz' eof;", None)
+      .unwrap();
+
+    assert_eq!(
+      artifacts[6].contents,
+      indoc! {r#"
+        #include "tree_sitter/parser.h"
+
+        #include <stdbool.h>
+
+        enum TokenType {
+          END_OF_FILE,
+        };
+
+        void *tree_sitter_foo_external_scanner_create(void) {
+          return NULL;
+        }
+
+        void tree_sitter_foo_external_scanner_destroy(void *payload) {}
+
+        unsigned tree_sitter_foo_external_scanner_serialize(void *payload, char *buffer) {
+          return 0;
+        }
+
+        void tree_sitter_foo_external_scanner_deserialize(void *payload, const char *buffer, unsigned length) {}
+
+        bool tree_sitter_foo_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
+          if (valid_symbols[END_OF_FILE] && lexer->eof(lexer)) {
+            lexer->result_symbol = END_OF_FILE;
+            return true;
+          }
+
+          return false;
+        }
+      "#},
+    );
+  }
 
   #[test]
   fn layouts_and_modes() {
@@ -1122,6 +1243,7 @@ mod tests {
 
         #define DEDENT -1
         #define INDENT -1
+        #define END_OF_FILE -1
 
         typedef struct {
           bool trivia;
@@ -1560,6 +1682,11 @@ mod tests {
                 lexer->result_symbol = DEDENT;
                 return true;
               }
+            }
+
+            if (END_OF_FILE >= 0 && valid_symbols[END_OF_FILE]) {
+              lexer->result_symbol = END_OF_FILE;
+              return true;
             }
 
             return false;

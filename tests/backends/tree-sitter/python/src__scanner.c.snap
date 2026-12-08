@@ -18,6 +18,8 @@ enum TokenType {
   ERROR_SENTINEL,
 };
 
+#define END_OF_FILE -1
+
 typedef struct {
   bool trivia;
   bool content;
@@ -614,6 +616,11 @@ static bool scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
         lexer->result_symbol = DEDENT;
         return true;
       }
+    }
+
+    if (END_OF_FILE >= 0 && valid_symbols[END_OF_FILE]) {
+      lexer->result_symbol = END_OF_FILE;
+      return true;
     }
 
     return false;

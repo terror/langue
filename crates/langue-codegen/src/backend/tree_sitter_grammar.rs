@@ -2,6 +2,7 @@ use super::*;
 
 pub(crate) struct TreeSitterGrammar<'a, 'src> {
   pub(crate) context: &'a Context<'a, 'src>,
+  pub(crate) eof: bool,
   pub(crate) language: &'a Language,
   pub(crate) scanned: bool,
 }
@@ -49,7 +50,9 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
 
     let layouts = Self::layouts(context.grammar());
 
-    let artifact = (scanned || !layouts.is_empty()).then(|| {
+    let eof = Self::eof(context.grammar());
+
+    let artifact = (scanned || eof || !layouts.is_empty()).then(|| {
       Artifact::new(
         "src/scanner.c",
         TreeSitterScanner {
@@ -59,6 +62,7 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
           }
           .line_comment()
           .filter(|comment| comment.is_ascii()),
+          eof,
           language,
           layouts,
           name: context.grammar().name.text,
@@ -83,6 +87,7 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
           "grammar.js",
           TreeSitterGrammar {
             context,
+            eof,
             language,
             scanned,
           },
@@ -182,6 +187,18 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
     conflicts
   }
 
+  fn eof(grammar: &Grammar) -> bool {
+    grammar
+      .rules
+      .iter()
+      .flat_map(|rule| &rule.alternatives)
+      .any(|alternative| {
+        alternative
+          .expression
+          .any(&|expression| matches!(expression, Expression::Eof(_)))
+      })
+  }
+
   fn expression(&self, expression: &Expression<'src>) -> String {
     match expression {
       Expression::Annotated {
@@ -193,7 +210,7 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
         Some(immediate) => immediate,
         None => self.expression(inner),
       },
-      Expression::Eof(_) => "blank()".into(),
+      Expression::Eof(_) => "$._eof".into(),
       Expression::Literal(token) => quote(&token.unescape(), '\''),
       Expression::Name(token)
         if self.context.nullable().contains(token.text) =>
@@ -299,7 +316,7 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
 
     match expression {
       Expression::Annotated { expression, .. } => self.nonempty(expression),
-      Expression::Eof(_) => None,
+      Expression::Eof(_) => Some("$._eof".into()),
       Expression::Literal(token) | Expression::Name(token) => {
         Some(format!("$.{}", self.reference(token.text)))
       }
@@ -516,7 +533,7 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
   fn write_externals(&self, f: &mut Formatter) -> fmt::Result {
     let grammar = self.context.grammar();
 
-    if !self.scanned && grammar.layouts.is_empty() {
+    if !self.scanned && !self.eof && grammar.layouts.is_empty() {
       return Ok(());
     }
 
@@ -552,6 +569,10 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
 
     if !grammar.layouts.is_empty() {
       writeln!(f, "    $._error_sentinel,")?;
+    }
+
+    if self.eof {
+      writeln!(f, "    $._eof,")?;
     }
 
     writeln!(f, "  ],")
@@ -851,6 +872,40 @@ mod tests {
     case(
       "grammar foo; token bar = /[0-9]+/; token baz = /[0-9a-z]+/; Qux = bar baz;",
       true,
+    );
+  }
+
+  #[test]
+  fn eof() {
+    let artifacts = Backend::TreeSitter
+      .generate(
+        "grammar foo; token bar = /[a-z]+/; Baz = bar (';' | eof);",
+        None,
+      )
+      .unwrap();
+
+    assert_eq!(
+      artifacts[0].contents,
+      indoc! {"
+        module.exports = grammar({
+          name: 'foo',
+
+          extras: $ => [
+          ],
+
+          externals: $ => [
+            $._eof,
+          ],
+
+          rules: {
+            source_file: $ => $.Baz,
+
+            Baz: $ => prec.right(seq($.bar, choice(';', $._eof))),
+
+            bar: $ => /[a-z]+/,
+          },
+        });
+      "},
     );
   }
 

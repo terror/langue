@@ -53,6 +53,7 @@ module.exports = grammar({
     $.close,
     $.whitespace,
     $.comment,
+    $._eof,
   ],
 
   rules: {
@@ -60,21 +61,21 @@ module.exports = grammar({
 
     Justfile: $ => repeat1(choice($.Alias, $.Assignment, $.Attribute, $.Import, $.Module, $.Recipe, $.Setting, $.newline)),
 
-    Alias: $ => prec.right(seq('alias', field('name', $.name), ':=', field('target', $.name), choice($.newline, blank()))),
+    Alias: $ => prec.right(seq('alias', field('name', $.name), ':=', field('target', $.name), choice($.newline, $._eof))),
 
-    Assignment: $ => prec.right(seq(optional('export'), field('name', $.name), ':=', field('value', $._Expression), choice($.newline, blank()))),
+    Assignment: $ => prec.right(seq(optional('export'), field('name', $.name), ':=', field('value', $._Expression), choice($.newline, $._eof))),
 
-    Attribute: $ => prec.right(seq('[', field('names', $.name), repeat(seq(',', $.name)), ']', choice($.newline, blank()))),
+    Attribute: $ => prec.right(seq('[', field('names', $.name), repeat(seq(',', $.name)), ']', choice($.newline, $._eof))),
 
-    Import: $ => prec.right(seq('import', optional('?'), field('path', $.string), choice($.newline, blank()))),
+    Import: $ => prec.right(seq('import', optional('?'), field('path', $.string), choice($.newline, $._eof))),
 
-    Module: $ => prec.right(seq('mod', optional('?'), field('name', $.name), field('path', optional($.string)), choice($.newline, blank()))),
+    Module: $ => prec.right(seq('mod', optional('?'), field('name', $.name), field('path', optional($.string)), choice($.newline, $._eof))),
 
-    Setting: $ => prec.right(seq('set', field('name', $.name), optional(seq(':=', field('value', choice($._Expression, seq('[', optional($.Arguments), ']'))))), choice($.newline, blank()))),
+    Setting: $ => prec.right(seq('set', field('name', $.name), optional(seq(':=', field('value', choice($._Expression, seq('[', optional($.Arguments), ']'))))), choice($.newline, $._eof))),
 
-    Recipe: $ => prec.right(seq(optional('@'), field('name', $.name), field('parameters', repeat($.Parameter)), ':', field('dependencies', repeat($.Dependency)), optional(seq('&&', repeat($.Dependency))), choice($.newline, blank(), field('body', $.Body)))),
+    Recipe: $ => prec.right(seq(optional('@'), field('name', $.name), field('parameters', repeat($.Parameter)), ':', field('dependencies', repeat($.Dependency)), optional(seq('&&', repeat($.Dependency))), choice($.newline, $._eof, field('body', $.Body)))),
 
-    Body: $ => prec.right(seq($.indent, $.Line, repeat(seq($.continuation, $.Line)), choice($.dedent, blank()))),
+    Body: $ => prec.right(seq($.indent, $.Line, repeat(seq($.continuation, $.Line)), choice($.dedent, $._eof))),
 
     Line: $ => repeat1(choice($.text, $.Interpolation)),
 
