@@ -5,7 +5,7 @@ use {
   ariadne::{Color, Config, IndexType, Label, Report, ReportKind, Source},
   clap::{Parser, ValueEnum, builder::styling},
   langue::{
-    Artifact, Backend, Checker, Diagnostic, Editor, Fixture, Language,
+    Artifact, Backend, Checker, Diagnostic, Editor, Fixture, Language, Lint,
     McpServer, Sampler, Server, Severity, SyntaxElement,
   },
   rowan::NodeOrToken,
@@ -21,6 +21,7 @@ use {
     path::{Path, PathBuf},
     process::ExitCode,
   },
+  strum::IntoEnumIterator,
 };
 
 mod arguments;

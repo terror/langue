@@ -7,6 +7,7 @@ use {
 mod check;
 mod format;
 mod generate;
+mod lints;
 mod mcp;
 mod new;
 mod package;
@@ -23,6 +24,8 @@ pub(crate) enum Subcommand {
   Format(Format),
   #[clap(about = "Generate code from a grammar")]
   Generate(Generate),
+  #[clap(about = "List lints and their severities")]
+  Lints,
   #[clap(about = "Run a Model Context Protocol server for a grammar")]
   Mcp(Mcp),
   #[clap(about = "Create a new language project")]
@@ -45,6 +48,7 @@ impl Subcommand {
       Self::Check(check) => check.run(),
       Self::Format(format) => format.run(),
       Self::Generate(generate) => generate.run(),
+      Self::Lints => lints::run(),
       Self::Mcp(mcp) => mcp.run(),
       Self::New(new) => new.run(),
       Self::Package(package) => package.run(),

@@ -32,7 +32,7 @@ mod unused_rule;
 
 #[derive(Clone, Copy, Debug, EnumIter, IntoStaticStr, PartialEq)]
 #[strum(serialize_all = "snake_case")]
-pub(crate) enum Lint {
+pub enum Lint {
   AmbiguousAlternatives,
   AmbiguousRepetition,
   AnnotationPlacement,
@@ -65,7 +65,8 @@ pub(crate) enum Lint {
 }
 
 impl Lint {
-  pub(crate) fn code(self) -> &'static str {
+  #[must_use]
+  pub fn code(self) -> &'static str {
     self.into()
   }
 
@@ -105,7 +106,8 @@ impl Lint {
     }
   }
 
-  pub(crate) fn severity(self) -> Severity {
+  #[must_use]
+  pub fn severity(self) -> Severity {
     match self {
       Self::AmbiguousAlternatives
       | Self::AmbiguousRepetition
