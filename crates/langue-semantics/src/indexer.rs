@@ -402,7 +402,7 @@ impl<'a> Indexer<'a> {
     node.kind() == SyntaxKind::ROOT || self.language.scope(node.kind())
   }
 
-  fn text_range(range: &Range<usize>) -> Option<TextRange> {
+  pub(crate) fn text_range(range: &Range<usize>) -> Option<TextRange> {
     Some(TextRange::new(
       TextSize::try_from(range.start).ok()?,
       TextSize::try_from(range.end).ok()?,

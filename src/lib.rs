@@ -56,9 +56,9 @@ pub use langue_syntax::{
   DisplayDiagnostic, DisplayTree, Edit, Fix, Highlight, Kind, Label, Language,
   Lexeme, Lint, Match, Origin, Parse, Placement, Point, PointKind, Position,
   Reducer, Rewrite, RewriteError, RuleSummary, Sampler, Search, Segment,
-  Severity, Splice, State, Summary, Syntax, SyntaxElement, SyntaxKind,
-  SyntaxNode, SyntaxNodePtr, SyntaxToken, Tag, TokenSummary, Visibility, check,
-  check_and_compile,
+  Severity, Splice, State, Summary, Syntax, SyntaxEditor, SyntaxElement,
+  SyntaxKind, SyntaxNode, SyntaxNodePtr, SyntaxToken, Tag, TokenSummary,
+  Visibility, check, check_and_compile,
 };
 
 pub use langue_codegen::{Artifact, Backend, Editor, build};

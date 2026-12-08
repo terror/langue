@@ -126,6 +126,7 @@ pub use self::{
   state::State,
   summary::Summary,
   syntax::{Syntax, SyntaxElement, SyntaxNode, SyntaxNodePtr, SyntaxToken},
+  syntax_editor::SyntaxEditor,
   syntax_kind::SyntaxKind,
   tag::Tag,
   token_summary::TokenSummary,
@@ -246,6 +247,7 @@ mod state;
 mod substitution;
 mod summary;
 mod syntax;
+mod syntax_editor;
 mod syntax_kind;
 mod tag;
 mod task;
