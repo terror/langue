@@ -25,6 +25,11 @@ fn construction(language: &Language, text: &str) -> Option<Violation> {
 
   let root = parse.syntax();
 
+  let layout = parse
+    .lexemes
+    .iter()
+    .any(|lexeme| language.layout(lexeme.kind).is_some());
+
   for node in root.descendants().skip(1).take(64) {
     let kind = node.kind();
 
@@ -39,7 +44,11 @@ fn construction(language: &Language, text: &str) -> Option<Violation> {
       })
     };
 
-    let Some(literal) = quote(&node.to_string(), &[]) else {
+    let indentation = if layout { indentation(text, &node) } else { "" };
+
+    let Some(literal) =
+      quote(&dedent(language, &node.to_string(), indentation), &[])
+    else {
       if standalone(language, &parse, &node) {
         return Some(Violation::Quote);
       }
@@ -47,14 +56,27 @@ fn construction(language: &Language, text: &str) -> Option<Violation> {
       continue;
     };
 
-    let template = template(&node);
+    if !aligned(language, &node.to_string(), indentation) {
+      continue;
+    }
+
+    if !identity(language, &root, &node, indentation) {
+      return Some(Violation::Editor);
+    }
+
+    let template = dedent(language, &template(&node), indentation);
 
     let children = node.children().collect::<Vec<SyntaxNode>>();
 
     let splices = children
       .iter()
       .enumerate()
-      .map(|(index, child)| (format!("c{index}"), child.to_string()))
+      .map(|(index, child)| {
+        (
+          format!("c{index}"),
+          dedent(language, &child.to_string(), indentation),
+        )
+      })
       .collect::<Vec<(String, String)>>();
 
     if quote(&template, &splices).is_none_or(|quoted| {
@@ -76,7 +98,8 @@ fn construction(language: &Language, text: &str) -> Option<Violation> {
 
       let mut splices = splices.clone();
 
-      splices[index].1 = splice(child, &replacement);
+      splices[index].1 =
+        dedent(language, &splice(child, &replacement), indentation);
 
       let Some(quoted) = quote(&template, &splices) else {
         continue;
@@ -90,10 +113,6 @@ fn construction(language: &Language, text: &str) -> Option<Violation> {
         return Some(Violation::Reparse);
       }
 
-      if printed.contains('\n') && column(text, &node) != 0 {
-        continue;
-      }
-
       if !edit(language, &root, &node, &quoted) {
         return Some(Violation::Editor);
       }
@@ -101,6 +120,46 @@ fn construction(language: &Language, text: &str) -> Option<Violation> {
   }
 
   None
+}
+
+fn aligned(language: &Language, text: &str, indentation: &str) -> bool {
+  breaks(language, text).into_iter().all(|end| {
+    let line = text[end..].split('\n').next().unwrap_or_default();
+    line.trim().is_empty() || line.starts_with(indentation)
+  })
+}
+
+fn breaks(language: &Language, text: &str) -> Vec<usize> {
+  language
+    .lex(text)
+    .into_iter()
+    .filter(|lexeme| language.trivia(lexeme.kind))
+    .flat_map(|lexeme| {
+      text[lexeme.range.clone()]
+        .match_indices('\n')
+        .map(move |(offset, _)| lexeme.range.start + offset + 1)
+    })
+    .collect()
+}
+
+fn dedent(language: &Language, text: &str, indentation: &str) -> String {
+  let mut dedented = String::new();
+
+  let mut start = 0;
+
+  for end in breaks(language, text) {
+    dedented.push_str(&text[start..end]);
+
+    start = if text[end..].starts_with(indentation) {
+      end + indentation.len()
+    } else {
+      end
+    };
+  }
+
+  dedented.push_str(&text[start..]);
+
+  dedented
 }
 
 fn edit(
@@ -129,20 +188,13 @@ fn edit(
 
   let end = start + edits[0].text.len();
 
-  let placed = language
-    .parse(&edited)
-    .syntax()
-    .descendants()
-    .find(|other| {
-      let range = Range::<usize>::from(other.text_range());
-      other.kind() == node.kind()
-        && start <= range.start
-        && range.start < end
-        && other.to_string().trim() == printed.trim()
-    });
-
-  placed
-    .is_some_and(|placed| shape(language, &placed) == shape(language, quoted))
+  language.parse(&edited).syntax().descendants().any(|other| {
+    let range = Range::<usize>::from(other.text_range());
+    other.kind() == node.kind()
+      && start <= range.start
+      && range.start < end
+      && shape(language, &other) == shape(language, quoted)
+  })
 }
 
 fn formatting(language: &Language, text: &str) -> Option<Violation> {
@@ -165,6 +217,57 @@ fn formatting(language: &Language, text: &str) -> Option<Violation> {
   }
 
   None
+}
+
+fn identity(
+  language: &Language,
+  root: &SyntaxNode,
+  node: &SyntaxNode,
+  indentation: &str,
+) -> bool {
+  let tokens = node
+    .descendants_with_tokens()
+    .filter_map(NodeOrToken::into_token)
+    .filter(|token| !language.trivia(token.kind()))
+    .collect::<Vec<SyntaxToken>>();
+
+  let (Some(first), Some(last)) = (tokens.first(), tokens.last()) else {
+    return true;
+  };
+
+  let original = root.to_string();
+
+  let text = dedent(
+    language,
+    &original[usize::from(first.text_range().start())
+      ..usize::from(last.text_range().end())],
+    indentation,
+  );
+
+  let mut editor = SyntaxEditor::new(root.clone());
+
+  editor.replace(node.clone(), text.as_str());
+
+  let Some(edits) = editor.finish(language) else {
+    return false;
+  };
+
+  let mut edited = root.to_string();
+
+  for edit in edits.iter().rev() {
+    edit.apply(&mut edited);
+  }
+
+  edited == original
+}
+
+fn indentation<'a>(text: &'a str, node: &SyntaxNode) -> &'a str {
+  let start = usize::from(node.text_range().start());
+
+  let line =
+    &text[text[..start].rfind('\n').map_or(0, |newline| newline + 1)..start];
+
+  &line[..line.len() - line.trim_start().len()]
 }
 
 fn respace(language: &Language, rng: &mut fastrand::Rng, text: &str) -> String {
