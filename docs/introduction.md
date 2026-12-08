@@ -33,5 +33,6 @@ Annotations such as `@def` and `@ref` describe how names bind, which adds go to 
 ## Where to go next
 
 - [Installation](/docs/installation) covers installing the command line tool.
+- [A calculator language](/docs/calculator) walks through writing a grammar and using the tools it gives you.
 - [Grammars](/docs/grammars) explains how grammars are written.
 - The [playground](/playground) runs langue in your browser, so you can try a grammar without installing anything.
