@@ -109,7 +109,7 @@ use {
 
 use self::{
   capture::Capture, message_entry::MessageEntry, repairer::Repairer,
-  skeleton::Skeleton, substitution::Substitution,
+  rewriter::Rewriter, skeleton::Skeleton,
 };
 
 #[cfg(test)]
@@ -307,6 +307,7 @@ mod repairer;
 mod repetition;
 mod rewrite;
 mod rewrite_error;
+mod rewriter;
 mod rule;
 mod rule_summary;
 mod sampler;
@@ -321,7 +322,6 @@ mod splice;
 mod standard_highlight;
 mod state;
 mod stop;
-mod substitution;
 mod summary;
 mod syntax;
 mod syntax_editor;
