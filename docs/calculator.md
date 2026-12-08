@@ -147,7 +147,7 @@ print y;
 let y = 1;
 ```
 
-Defining the same variable twice is reported as `` duplicate definition of `y` ``. See [Name resolution](/docs/name-resolution) for more.
+Defining the same variable twice is reported as `` duplicate definition of `y` ``. [Names and scopes](/docs/names-and-scopes) goes further, with functions, blocks and imports.
 
 ## Errors
 
@@ -226,5 +226,5 @@ The formatter collapses runs of spaces into one, keeps at most one blank line, a
 
 ## Next steps
 
-- [Name resolution](/docs/name-resolution) covers scopes, functions and imports.
+- [Names and scopes](/docs/names-and-scopes) adds functions, blocks and imports.
 - [Rust API](/docs/rust-api) shows how to use the grammar from Rust.
