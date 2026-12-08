@@ -291,6 +291,18 @@ const NAMES: &str = r"
   Use = 'use' name @ref(bar);
 ";
 
+const PATHS: &str = r#"
+  grammar foo;
+  kind bar: hoisted @export;
+  token name = /[a-z]+/;
+  token path = /"[^"]*"/;
+  trivia space = /\s+/;
+  Items = (Import | Def | Use)*;
+  Import = 'import' path @import;
+  Def = 'def' name @def(bar);
+  Use = 'use' name @ref(bar);
+"#;
+
 const TOKENS: &str = r"
   grammar foo;
   token bar = /[a-z]+/;
@@ -723,37 +735,31 @@ fn completion() {
 fn completion_import_path() {
   let a = "file:///a".parse::<lsp_types::Url>().unwrap();
 
-  Test::new(
-    &NAMES
-      .replace("hoisted", "hoisted @export")
-      .replace("(Def | Use)*", "(Import | Def | Use)*")
-      .replace("Use =", "Import = 'import' path @import; Use =")
-      .replace("trivia", "token path = /\"[^\"]*\"/; trivia"),
-  )
-  .initialize()
-  .open_at(a.clone(), "def a")
-  .diagnostics_at(a, Some(1), Vec::new())
-  .open("import \"a\" use a")
-  .diagnostics(Some(1), Vec::new())
-  .request::<request::Completion>(
-    lsp_types::CompletionParams {
-      context: None,
-      partial_result_params: lsp_types::PartialResultParams::default(),
-      text_document_position: Test::position(8),
-      work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
-    },
-    Some(lsp_types::CompletionResponse::Array(vec![
-      lsp_types::CompletionItem {
-        kind: Some(lsp_types::CompletionItemKind::FILE),
-        label: "a".into(),
-        text_edit: Some(lsp_types::CompletionTextEdit::Edit(
-          lsp_types::TextEdit::new(Test::range(8, 9), "a".into()),
-        )),
-        ..lsp_types::CompletionItem::default()
+  Test::new(PATHS)
+    .initialize()
+    .open_at(a.clone(), "def a")
+    .diagnostics_at(a, Some(1), Vec::new())
+    .open("import \"a\" use a")
+    .diagnostics(Some(1), Vec::new())
+    .request::<request::Completion>(
+      lsp_types::CompletionParams {
+        context: None,
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        text_document_position: Test::position(8),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
       },
-    ])),
-  )
-  .run();
+      Some(lsp_types::CompletionResponse::Array(vec![
+        lsp_types::CompletionItem {
+          kind: Some(lsp_types::CompletionItemKind::FILE),
+          label: "a".into(),
+          text_edit: Some(lsp_types::CompletionTextEdit::Edit(
+            lsp_types::TextEdit::new(Test::range(8, 9), "a".into()),
+          )),
+          ..lsp_types::CompletionItem::default()
+        },
+      ])),
+    )
+    .run();
 }
 
 #[test]
@@ -1153,29 +1159,87 @@ fn ambiguous_related_information() {
 }
 
 #[test]
+fn will_rename_capability() {
+  assert_eq!(
+    Server::capabilities(&PATHS.parse::<Language>().unwrap()).workspace,
+    Some(lsp_types::WorkspaceServerCapabilities {
+      file_operations: Some(
+        lsp_types::WorkspaceFileOperationsServerCapabilities {
+          will_rename: Some(lsp_types::FileOperationRegistrationOptions {
+            filters: vec![lsp_types::FileOperationFilter {
+              pattern: lsp_types::FileOperationPattern {
+                glob: "**/*".into(),
+                matches: None,
+                options: None,
+              },
+              scheme: Some("file".into()),
+            }],
+          }),
+          ..lsp_types::WorkspaceFileOperationsServerCapabilities::default()
+        },
+      ),
+      workspace_folders: None,
+    }),
+  );
+}
+
+#[test]
+fn will_rename_files() {
+  let a = "file:///x/a".parse::<lsp_types::Url>().unwrap();
+
+  let rename = |old: &str, new: &str| lsp_types::RenameFilesParams {
+    files: vec![lsp_types::FileRename {
+      new_uri: new.into(),
+      old_uri: old.into(),
+    }],
+  };
+
+  let edit = |path: &str| {
+    Some(lsp_types::WorkspaceEdit::new(HashMap::from([(
+      Test::uri(),
+      vec![lsp_types::TextEdit::new(Test::range(8, 11), path.into())],
+    )])))
+  };
+
+  Test::new(PATHS)
+    .initialize()
+    .open_at(a.clone(), "def a")
+    .diagnostics_at(a, Some(1), Vec::new())
+    .open("import \"x/a\" use a")
+    .diagnostics(Some(1), Vec::new())
+    .request::<request::WillRenameFiles>(
+      rename("file:///x/a", "file:///z"),
+      edit("z"),
+    )
+    .request::<request::WillRenameFiles>(
+      rename(Test::uri().as_str(), "file:///y/foo"),
+      edit("../x/a"),
+    )
+    .request::<request::WillRenameFiles>(
+      rename("file:///x", "file:///w"),
+      edit("w/a"),
+    )
+    .run();
+}
+
+#[test]
 fn imports_outside_folders() {
   let dir = tempfile::tempdir().unwrap();
 
   fs::write(dir.path().join("foo.baz"), "def a").unwrap();
 
-  Test::new(
-    &NAMES
-      .replace("hoisted", "hoisted @export")
-      .replace("(Def | Use)*", "(Import | Def | Use)*")
-      .replace("Use =", "Import = 'import' path @import; Use =")
-      .replace("trivia", "token path = /\"[^\"]*\"/; trivia"),
-  )
-  .initialize()
-  .open_at(
-    lsp_types::Url::from_file_path(dir.path().join("bar.baz")).unwrap(),
-    "import \"foo.baz\" use a",
-  )
-  .diagnostics_at(
-    lsp_types::Url::from_file_path(dir.path().join("bar.baz")).unwrap(),
-    Some(1),
-    Vec::new(),
-  )
-  .run();
+  Test::new(PATHS)
+    .initialize()
+    .open_at(
+      lsp_types::Url::from_file_path(dir.path().join("bar.baz")).unwrap(),
+      "import \"foo.baz\" use a",
+    )
+    .diagnostics_at(
+      lsp_types::Url::from_file_path(dir.path().join("bar.baz")).unwrap(),
+      Some(1),
+      Vec::new(),
+    )
+    .run();
 }
 
 #[test]

@@ -7,6 +7,15 @@ pub struct Import {
 }
 
 impl Import {
+  #[must_use]
+  pub fn content(&self) -> Range<usize> {
+    if self.path.len() + 2 == self.range.len() {
+      self.range.start + 1..self.range.end - 1
+    } else {
+      self.range.clone()
+    }
+  }
+
   fn removal(&self, language: &Language, parse: &Parse) -> Option<Edit> {
     let root = parse.syntax();
 

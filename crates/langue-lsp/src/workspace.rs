@@ -173,6 +173,29 @@ impl Workspace {
     dirty
   }
 
+  fn moved(
+    renames: &[(lsp_types::Url, lsp_types::Url)],
+    uri: &lsp_types::Url,
+  ) -> lsp_types::Url {
+    for (old, new) in renames {
+      if uri == old {
+        return new.clone();
+      }
+
+      let prefix = format!("{}/", old.as_str().trim_end_matches('/'));
+
+      if let Some(rest) = uri.as_str().strip_prefix(&prefix)
+        && let Ok(moved) =
+          format!("{}/{rest}", new.as_str().trim_end_matches('/'))
+            .parse::<lsp_types::Url>()
+      {
+        return moved;
+      }
+    }
+
+    uri.clone()
+  }
+
   pub(crate) fn new(language: &Language) -> Self {
     Self {
       extensions: BTreeSet::new(),
@@ -445,6 +468,56 @@ impl Workspace {
           .flatten()
           .any(|entry| entry.path() == path)
       })
+  }
+
+  pub(crate) fn will_rename_files(
+    &self,
+    renames: &[lsp_types::FileRename],
+  ) -> lsp_types::WorkspaceEdit {
+    let renames = renames
+      .iter()
+      .filter_map(|rename| {
+        Some((
+          Self::normalize(&rename.old_uri.parse().ok()?),
+          Self::normalize(&rename.new_uri.parse().ok()?),
+        ))
+      })
+      .collect::<Vec<(lsp_types::Url, lsp_types::Url)>>();
+
+    let changes = self
+      .documents()
+      .filter_map(|(uri, document)| {
+        let source = Self::moved(&renames, uri);
+
+        let edits = document
+          .index()
+          .imports
+          .iter()
+          .filter_map(|import| {
+            let target = uri.join(&import.path).ok()?;
+
+            let moved = Self::moved(&renames, &target);
+
+            if source == *uri && moved == target {
+              return None;
+            }
+
+            let path = source.make_relative(&moved)?;
+
+            (path != import.path).then(|| {
+              lsp_types::TextEdit::new(
+                document.lsp_range(import.content()),
+                path,
+              )
+            })
+          })
+          .collect::<Vec<lsp_types::TextEdit>>();
+
+        (!edits.is_empty()).then(|| (uri.clone(), edits))
+      })
+      .collect::<HashMap<lsp_types::Url, Vec<lsp_types::TextEdit>>>();
+
+    lsp_types::WorkspaceEdit::new(changes)
   }
 }
 

@@ -81,6 +81,26 @@ impl Server {
       text_document_sync: Some(lsp_types::TextDocumentSyncCapability::Kind(
         lsp_types::TextDocumentSyncKind::INCREMENTAL,
       )),
+      workspace: language.imports.then(|| {
+        lsp_types::WorkspaceServerCapabilities {
+          file_operations: Some(
+            lsp_types::WorkspaceFileOperationsServerCapabilities {
+              will_rename: Some(lsp_types::FileOperationRegistrationOptions {
+                filters: vec![lsp_types::FileOperationFilter {
+                  pattern: lsp_types::FileOperationPattern {
+                    glob: "**/*".into(),
+                    matches: None,
+                    options: None,
+                  },
+                  scheme: Some("file".into()),
+                }],
+              }),
+              ..lsp_types::WorkspaceFileOperationsServerCapabilities::default()
+            },
+          ),
+          workspace_folders: None,
+        }
+      }),
       workspace_symbol_provider: Some(lsp_types::OneOf::Left(true)),
       ..lsp_types::ServerCapabilities::default()
     }
@@ -257,6 +277,12 @@ impl Server {
         self.read::<request::SemanticTokensRangeRequest, _>(
           request,
           Snapshot::semantic_tokens_range,
+        );
+      }
+      request::WillRenameFiles::METHOD => {
+        self.read::<request::WillRenameFiles, _>(
+          request,
+          Snapshot::will_rename_files,
         );
       }
       request::WorkspaceSymbolRequest::METHOD => {
