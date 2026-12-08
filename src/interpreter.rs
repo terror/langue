@@ -1,13 +1,12 @@
 use super::*;
 
-const MAX_DEPTH: usize = 256;
+const MAX_DEPTH: usize = 1024;
 
 pub(crate) struct Interpreter<'a> {
   aborted: bool,
   bindings: HashMap<usize, Binding>,
-  builder: GreenNodeBuilder<'static>,
+  builder: Builder,
   completions: BTreeSet<SyntaxKind>,
-  depth: usize,
   errors: Vec<Diagnostic>,
   language: &'a Language,
   lexemes: Vec<Lexeme>,
@@ -24,7 +23,7 @@ impl<'a> Interpreter<'a> {
     if let Some(lexeme) = self.lexemes.get(self.position).cloned() {
       self
         .builder
-        .token(kind.unwrap_or(lexeme.kind).into(), &self.text[lexeme.range]);
+        .token(kind.unwrap_or(lexeme.kind), &self.text[lexeme.range]);
       self.position += 1;
     }
   }
@@ -63,31 +62,6 @@ impl<'a> Interpreter<'a> {
     }
   }
 
-  fn descend(&mut self) -> bool {
-    if self.aborted {
-      return false;
-    }
-
-    if self.depth == MAX_DEPTH {
-      self.trivia();
-
-      self.errors.push(Diagnostic::new(
-        "maximum nesting depth exceeded",
-        self.found(),
-      ));
-
-      self.aborted = true;
-
-      self.rest();
-
-      return false;
-    }
-
-    self.depth += 1;
-
-    true
-  }
-
   fn error(&mut self, expected: &str) {
     if !self.reportable() {
       return;
@@ -123,6 +97,29 @@ impl<'a> Interpreter<'a> {
       [expected] => expected.clone(),
       expected => format!("one of {}", expected.join(", ")),
     }
+  }
+
+  fn fits(&mut self, depth: usize) -> bool {
+    if self.aborted {
+      return false;
+    }
+
+    if depth <= MAX_DEPTH {
+      return true;
+    }
+
+    self.trivia();
+
+    self.errors.push(Diagnostic::new(
+      "maximum nesting depth exceeded",
+      self.found(),
+    ));
+
+    self.aborted = true;
+
+    self.rest();
+
+    false
   }
 
   fn found(&self) -> Range<usize> {
@@ -164,7 +161,11 @@ impl<'a> Interpreter<'a> {
       return;
     };
 
-    self.builder.start_node_at(checkpoint, operator.kind.into());
+    if !self.fits(self.builder.depth(Some(checkpoint))) {
+      return;
+    }
+
+    self.builder.start_node_at(checkpoint, operator.kind);
 
     self.tasks.push(Task::Operators {
       checkpoint,
@@ -196,9 +197,8 @@ impl<'a> Interpreter<'a> {
   ) -> Parse {
     let mut interpreter = Self {
       aborted: false,
-      depth: 0,
       bindings: HashMap::new(),
-      builder: GreenNodeBuilder::new(),
+      builder: Builder::default(),
       errors: Vec::new(),
       completions: BTreeSet::new(),
       language,
@@ -209,7 +209,7 @@ impl<'a> Interpreter<'a> {
       text,
     };
 
-    interpreter.builder.start_node(SyntaxKind::ROOT.into());
+    interpreter.builder.start_node(SyntaxKind::ROOT);
 
     if let Some(entry) = language.entry {
       interpreter.rule(entry);
@@ -276,7 +276,10 @@ impl<'a> Interpreter<'a> {
         let (kind, branch) = &production.branches[index];
 
         if let Some(kind) = kind {
-          self.builder.start_node((*kind).into());
+          if !self.start(*kind) {
+            return;
+          }
+
           self.tasks.push(Task::Finish);
         }
 
@@ -285,7 +288,9 @@ impl<'a> Interpreter<'a> {
       Some(index) => {
         let operator = &production.prefix[index - production.branches.len()];
 
-        self.builder.start_node(operator.kind.into());
+        if !self.start(operator.kind) {
+          return;
+        }
 
         self.tasks.push(Task::Finish);
 
@@ -297,13 +302,11 @@ impl<'a> Interpreter<'a> {
         self.tasks.push(Task::Term(&operator.branch.term));
       }
       None => {
-        if let Some(kind) = production.kind {
-          self.builder.start_node(kind.into());
-        }
+        let started = production.kind.is_some_and(|kind| self.start(kind));
 
         self.recover(options);
 
-        if production.kind.is_some() {
+        if started {
           self.builder.finish_node();
         }
       }
@@ -318,7 +321,7 @@ impl<'a> Interpreter<'a> {
 
     if !self.recovering() {
       self.trivia();
-      self.builder.start_node(SyntaxKind::ERROR.into());
+      self.builder.start_node(SyntaxKind::ERROR);
       self.advance(None);
       self.builder.finish_node();
     }
@@ -361,7 +364,7 @@ impl<'a> Interpreter<'a> {
   }
 
   fn rest(&mut self) {
-    self.builder.start_node(SyntaxKind::ERROR.into());
+    self.builder.start_node(SyntaxKind::ERROR);
 
     while let Some(lexeme) = self.lexemes.get(self.position).cloned() {
       self.token(&lexeme);
@@ -372,10 +375,6 @@ impl<'a> Interpreter<'a> {
   }
 
   fn rule(&mut self, index: usize) {
-    if !self.descend() {
-      return;
-    }
-
     let production = &self.language.productions[index];
 
     self.recovery.push(&production.follow);
@@ -410,9 +409,18 @@ impl<'a> Interpreter<'a> {
       .or(Some(fallback))
   }
 
+  fn start(&mut self, kind: SyntaxKind) -> bool {
+    if !self.fits(self.builder.depth(None)) {
+      return false;
+    }
+
+    self.builder.start_node(kind);
+
+    true
+  }
+
   fn step(&mut self, task: Task<'a>) {
     match task {
-      Task::Ascend => self.depth -= 1,
       Task::Bind { binding, start } => {
         if self.position > start {
           self.bindings.insert(
@@ -427,12 +435,7 @@ impl<'a> Interpreter<'a> {
           self.tasks.push(Task::Repetition(repetition));
         }
       }
-      Task::Operand { min, production } => {
-        if self.descend() {
-          self.tasks.push(Task::Ascend);
-          self.production(production, min);
-        }
-      }
+      Task::Operand { min, production } => self.production(production, min),
       Task::Operators {
         checkpoint,
         min,
@@ -441,7 +444,6 @@ impl<'a> Interpreter<'a> {
       Task::Repetition(repetition) => self.repetition(repetition),
       Task::Return => {
         self.recovery.pop();
-        self.depth -= 1;
       }
       Task::Term(term) => self.term(term),
     }
@@ -500,7 +502,7 @@ impl<'a> Interpreter<'a> {
   fn token(&mut self, lexeme: &Lexeme) {
     self
       .builder
-      .token(lexeme.kind.into(), &self.text[lexeme.range.clone()]);
+      .token(lexeme.kind, &self.text[lexeme.range.clone()]);
   }
 
   fn trivia(&mut self) {

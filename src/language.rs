@@ -389,18 +389,20 @@ mod tests {
     let operators = "
       grammar foo;
       token bar = /[a-z]+/;
-      Baz = Qux: Baz '^' Baz @prec(1, right) | Quux: '-' Baz @prec(2, prefix) | Corge: bar;
+      Baz = Qux: Baz '^' Baz @prec(2, right) | Grault: Baz '+' Baz @prec(1, left) | Quux: '-' Baz @prec(3, prefix) | Corge: bar;
     ";
 
     case(
       include_str!("../examples/json.langue"),
       &"[".repeat(100_000),
-      128..129,
+      512..513,
     );
 
-    case(operators, &"-".repeat(100_000), 256..257);
+    case(operators, &"-".repeat(100_000), 1023..1024);
 
-    case(operators, &"a^".repeat(100_000), 512..513);
+    case(operators, &"a^".repeat(100_000), 2045..2046);
+
+    case(operators, &"a+".repeat(100_000), 2045..2046);
 
     case(
       &format!(
@@ -408,8 +410,8 @@ mod tests {
         "('a' ".repeat(64),
         " | 'b')".repeat(64),
       ),
-      &format!("({}", "a".repeat(64)).repeat(1000),
-      16640..16641,
+      &format!("({}", "a".repeat(64)).repeat(2000),
+      66495..66496,
     );
   }
 
