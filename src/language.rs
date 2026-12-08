@@ -291,19 +291,18 @@ mod tests {
 
   #[test]
   fn bindings() {
-    let language = r"
+    let grammar = r"
       grammar foo;
       kind bar: hoisted;
       kind baz: hoisted;
       token qux = /[a-z]+/;
       trivia space = /\s+/;
       Quux = qux @def(bar) qux @ref(bar | baz);
-    "
-    .parse::<Language>()
-    .unwrap();
+    ";
 
-    assert_eq!(
-      language.tree(&language.parse("a a")).to_string(),
+    assert_tree(
+      grammar,
+      "a a",
       indoc! {r#"
         ROOT@0..3
           Quux@0..3
@@ -316,17 +315,16 @@ mod tests {
 
   #[test]
   fn contextual() {
-    let language = r"
+    let grammar = r"
       grammar foo;
       token bar = /[a-z]+/ @contextual;
       trivia space = /\s+/;
       Baz = ('qux' bar)*;
-    "
-    .parse::<Language>()
-    .unwrap();
+    ";
 
-    assert_eq!(
-      language.tree(&language.parse("qux qux")).to_string(),
+    assert_tree(
+      grammar,
+      "qux qux",
       indoc! {r#"
         ROOT@0..7
           Baz@0..7
@@ -341,18 +339,16 @@ mod tests {
   fn contextual_lookahead() {
     #[track_caller]
     fn case(rule: &str, text: &str, expected: &str) {
-      let language = format!(
+      let grammar = format!(
         r"
           grammar foo;
           token bar = /[a-z]+/ @contextual;
           trivia space = /\s+/;
           {rule}
         "
-      )
-      .parse::<Language>()
-      .unwrap();
+      );
 
-      assert_eq!(language.tree(&language.parse(text)).to_string(), expected);
+      assert_tree(&grammar, text, expected);
     }
 
     case(
@@ -409,17 +405,10 @@ mod tests {
 
   #[test]
   fn eof() {
-    #[track_caller]
-    fn case(text: &str, expected: &str) {
-      let language =
-        "grammar foo; token bar = /[a-z]+/; Baz = bar (';' | eof);"
-          .parse::<Language>()
-          .unwrap();
+    let grammar = "grammar foo; token bar = /[a-z]+/; Baz = bar (';' | eof);";
 
-      assert_eq!(language.tree(&language.parse(text)).to_string(), expected);
-    }
-
-    case(
+    assert_tree(
+      grammar,
       "a",
       indoc! {r#"
         ROOT@0..1
@@ -428,7 +417,8 @@ mod tests {
       "#},
     );
 
-    case(
+    assert_tree(
+      grammar,
       "a;",
       indoc! {r#"
         ROOT@0..2
@@ -441,12 +431,11 @@ mod tests {
 
   #[test]
   fn inline() {
-    let language = "grammar foo; Bar @inline = Baz; Baz = 'qux';"
-      .parse::<Language>()
-      .unwrap();
+    let grammar = "grammar foo; Bar @inline = Baz; Baz = 'qux';";
 
-    assert_eq!(
-      language.tree(&language.parse("qux")).to_string(),
+    assert_tree(
+      grammar,
+      "qux",
       indoc! {r#"
         ROOT@0..3
           Baz@0..3
@@ -525,7 +514,7 @@ mod tests {
 
   #[test]
   fn modes() {
-    let language = r"
+    let grammar = r"
       grammar foo;
       mode bar;
       token baz = /[a-z]+/;
@@ -533,12 +522,11 @@ mod tests {
       token close = />/ @mode(bar) @pop;
       token qux = /[^>]+/ @mode(bar);
       Quux = (baz | open qux close)*;
-    "
-    .parse::<Language>()
-    .unwrap();
+    ";
 
-    assert_eq!(
-      language.tree(&language.parse("a<b c>d")).to_string(),
+    assert_tree(
+      grammar,
+      "a<b c>d",
       indoc! {r#"
         ROOT@0..7
           Quux@0..7
@@ -553,19 +541,18 @@ mod tests {
 
   #[test]
   fn operator_lookahead() {
-    let language = "
+    let grammar = "
       grammar foo;
       token bar = /[a-z]+/;
       Baz =
         | Qux: Baz '?' Baz ':' Baz @prec(1, right)
         | Quux: Baz '?' @prec(2, postfix)
         | Corge: bar;
-    "
-    .parse::<Language>()
-    .unwrap();
+    ";
 
-    assert_eq!(
-      language.tree(&language.parse("a?")).to_string(),
+    assert_tree(
+      grammar,
+      "a?",
       indoc! {r#"
         ROOT@0..2
           Quux@0..2
@@ -578,22 +565,16 @@ mod tests {
 
   #[test]
   fn parse() {
-    #[track_caller]
-    fn case(text: &str, expected: &str) {
-      let language = r"
-        grammar foo;
-        token bar = /[a-z]+/;
-        trivia space = /\s+/;
-        Baz = Qux* ';';
-        Qux = Corge: '(' bar ')' | Grault: bar;
-      "
-      .parse::<Language>()
-      .unwrap();
+    let grammar = r"
+      grammar foo;
+      token bar = /[a-z]+/;
+      trivia space = /\s+/;
+      Baz = Qux* ';';
+      Qux = Corge: '(' bar ')' | Grault: bar;
+    ";
 
-      assert_eq!(language.tree(&language.parse(text)).to_string(), expected);
-    }
-
-    case(
+    assert_tree(
+      grammar,
       "(a) b;",
       indoc! {r#"
         ROOT@0..6
@@ -609,7 +590,8 @@ mod tests {
       "#},
     );
 
-    case(
+    assert_tree(
+      grammar,
       "(a b;",
       indoc! {r#"
         ROOT@0..5
@@ -625,7 +607,8 @@ mod tests {
       "#},
     );
 
-    case(
+    assert_tree(
+      grammar,
       "a ) b;",
       indoc! {r#"
         ROOT@0..6
@@ -643,7 +626,8 @@ mod tests {
       "#},
     );
 
-    case(
+    assert_tree(
+      grammar,
       "a; b",
       indoc! {r#"
         ROOT@0..4
@@ -676,26 +660,20 @@ mod tests {
 
   #[test]
   fn precedence() {
-    #[track_caller]
-    fn case(text: &str, expected: &str) {
-      let language = "
-        grammar foo;
-        token bar = /[a-z]+/;
-        Baz =
-          | Qux: Baz '+' Baz @prec(1, left)
-          | Quux: Baz '*' Baz @prec(2, left)
-          | Corge: Baz '^' Baz @prec(3, right)
-          | Garply: '-' Baz @prec(4, prefix)
-          | Waldo: Baz '!' @prec(5, postfix)
-          | Grault: bar;
-      "
-      .parse::<Language>()
-      .unwrap();
+    let grammar = "
+      grammar foo;
+      token bar = /[a-z]+/;
+      Baz =
+        | Qux: Baz '+' Baz @prec(1, left)
+        | Quux: Baz '*' Baz @prec(2, left)
+        | Corge: Baz '^' Baz @prec(3, right)
+        | Garply: '-' Baz @prec(4, prefix)
+        | Waldo: Baz '!' @prec(5, postfix)
+        | Grault: bar;
+    ";
 
-      assert_eq!(language.tree(&language.parse(text)).to_string(), expected);
-    }
-
-    case(
+    assert_tree(
+      grammar,
       "a+b*c",
       indoc! {r#"
         ROOT@0..5
@@ -712,7 +690,8 @@ mod tests {
       "#},
     );
 
-    case(
+    assert_tree(
+      grammar,
       "a+b+c",
       indoc! {r#"
         ROOT@0..5
@@ -729,7 +708,8 @@ mod tests {
       "#},
     );
 
-    case(
+    assert_tree(
+      grammar,
       "a^b^c",
       indoc! {r#"
         ROOT@0..5
@@ -746,7 +726,8 @@ mod tests {
       "#},
     );
 
-    case(
+    assert_tree(
+      grammar,
       "-a*b",
       indoc! {r#"
         ROOT@0..4
@@ -761,7 +742,8 @@ mod tests {
       "#},
     );
 
-    case(
+    assert_tree(
+      grammar,
       "-a!",
       indoc! {r#"
         ROOT@0..3
