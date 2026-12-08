@@ -1,11 +1,11 @@
 [package]
 name = "langue-changelog"
-version = "0.0.0"
-edition = "2024"
+version.workspace = true
+edition.workspace = true
 publish = false
 
 [lints]
 workspace = true
 
 [dependencies]
-regex = "1.13.2"
+regex.workspace = true
