@@ -21,7 +21,8 @@ This writes a grammar, its queries and its metadata:
 
 Tree-sitter's queries can't express everything langue's name resolution can:
 
-- Definitions marked `@def(kind, outer)` are left out of `locals.scm`, because Tree-sitter always adds a definition to its innermost scope. They're still tagged in `tags.scm`.
+- Definitions marked `@def(kind, outer)` or `@def(kind, members)` are left out of `locals.scm`, because Tree-sitter always adds a definition to its innermost scope. They're still tagged in `tags.scm`.
+- References marked `@ref(kinds, member)` are left out of `locals.scm`, because Tree-sitter would resolve them to whatever definition is in scope.
 - `locals.scm` ignores kinds, so a reference matches any earlier definition with the same name. Hoisted definitions are only visible after they appear.
 - A `@ref` with several kinds, such as `@ref(function | variable)`, has no tag, since its tag would be ambiguous. Other tags are named after the kind, such as `@definition.function` or `@reference.type`.
 - An element is only captured when every token the query would match has the same binding. For example, `name` tokens without a field are left out if only some of them are definitions.
