@@ -106,11 +106,18 @@ use {
 use {
   self::{
     cursor::Cursor, document::Document, entry::Entry, event::Event,
-    exports::Exports, outline::Outline, phase::Phase, rope_ext::RopeExt,
-    snapshot::Snapshot, source::Source, symbol::Symbol, workspace::Workspace,
+    exports::Exports, outline::Outline, phase::Phase, pool::Pool,
+    rope_ext::RopeExt, snapshot::Snapshot, source::Source, symbol::Symbol,
+    workspace::Workspace,
   },
   crossbeam_channel::{Receiver, Sender},
   ropey::Rope,
+  std::{
+    num::NonZero,
+    panic::{self, AssertUnwindSafe},
+    sync::Arc,
+    thread,
+  },
 };
 
 #[cfg(test)]
@@ -230,6 +237,8 @@ mod parser;
 mod pattern;
 #[cfg(feature = "server")]
 mod phase;
+#[cfg(feature = "server")]
+mod pool;
 mod portable_regex;
 mod position;
 mod prefixes;

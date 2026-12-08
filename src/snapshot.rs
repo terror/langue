@@ -1,12 +1,12 @@
 use super::*;
 
-pub(crate) struct Snapshot<'a> {
-  pub(crate) hooks: &'a dyn Hooks,
-  pub(crate) language: &'a Language,
-  pub(crate) workspace: &'a Workspace,
+pub(crate) struct Snapshot {
+  pub(crate) hooks: Arc<dyn Hooks>,
+  pub(crate) language: Arc<Language>,
+  pub(crate) workspace: Arc<Workspace>,
 }
 
-impl Snapshot<'_> {
+impl Snapshot {
   pub(crate) fn code_action(
     &self,
     params: &lsp_types::CodeActionParams,
@@ -31,7 +31,7 @@ impl Snapshot<'_> {
 
     self.document(&text_document.uri, |document| {
       lsp_types::CompletionResponse::Array(
-        document.completions(self.language, *position),
+        document.completions(&self.language, *position),
       )
     })
   }
@@ -61,7 +61,9 @@ impl Snapshot<'_> {
     params: &lsp_types::DocumentSymbolParams,
   ) -> Option<lsp_types::DocumentSymbolResponse> {
     self.document(&params.text_document.uri, |document| {
-      lsp_types::DocumentSymbolResponse::Nested(document.symbols(self.language))
+      lsp_types::DocumentSymbolResponse::Nested(
+        document.symbols(&self.language),
+      )
     })
   }
 
@@ -83,7 +85,7 @@ impl Snapshot<'_> {
     params: &lsp_types::FoldingRangeParams,
   ) -> Option<Vec<lsp_types::FoldingRange>> {
     self.document(&params.text_document.uri, |document| {
-      document.folding_ranges(self.language)
+      document.folding_ranges(&self.language)
     })
   }
 
@@ -93,7 +95,7 @@ impl Snapshot<'_> {
   ) -> Option<Vec<lsp_types::TextEdit>> {
     self
       .document(&params.text_document.uri, |document| {
-        document.formatting(self.language)
+        document.formatting(&self.language)
       })
       .flatten()
   }
@@ -126,7 +128,7 @@ impl Snapshot<'_> {
 
     self
       .document_with_exports(&text_document.uri, |document, exports, uri| {
-        document.hover(self.language, self.hooks, *position, uri, exports)
+        document.hover(&self.language, &*self.hooks, *position, uri, exports)
       })
       .flatten()
   }
@@ -174,7 +176,7 @@ impl Snapshot<'_> {
     self
       .workspace
       .rename(
-        self.language,
+        &self.language,
         &text_document.uri,
         *position,
         &params.new_name,
@@ -214,7 +216,7 @@ impl Snapshot<'_> {
       &params.text_document.uri,
       |document, exports, uri| {
         lsp_types::SemanticTokensResult::Tokens(lsp_types::SemanticTokens {
-          data: document.semantic_tokens(self.language, uri, exports),
+          data: document.semantic_tokens(&self.language, uri, exports),
           result_id: None,
         })
       },

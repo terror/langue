@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Workspace {
   documents: BTreeMap<lsp_types::Url, Source>,
   exports: Exports,

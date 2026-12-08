@@ -7,16 +7,28 @@ use {
 };
 
 pub struct Server {
-  hooks: Box<dyn Hooks>,
-  language: Language,
+  hooks: Arc<dyn Hooks>,
+  language: Arc<Language>,
   phase: Phase,
+  pool: Pool,
   requests: lsp_server::ReqQueue<(), ()>,
   sender: Sender<lsp_server::Message>,
   watching: bool,
-  workspace: Workspace,
+  workspace: Arc<Workspace>,
 }
 
 impl Server {
+  fn cancel(&mut self, params: lsp_types::CancelParams) {
+    let id = match params.id {
+      lsp_types::NumberOrString::Number(id) => lsp_server::RequestId::from(id),
+      lsp_types::NumberOrString::String(id) => lsp_server::RequestId::from(id),
+    };
+
+    if let Some(response) = self.requests.incoming.cancel(id) {
+      self.send(response);
+    }
+  }
+
   fn capabilities(language: &Language) -> lsp_types::ServerCapabilities {
     lsp_types::ServerCapabilities {
       code_action_provider: Some(
@@ -116,7 +128,7 @@ impl Server {
     });
   }
 
-  fn dispatch(&self, request: lsp_server::Request) {
+  fn dispatch(&mut self, request: lsp_server::Request) {
     match request.method.as_str() {
       request::CodeActionRequest::METHOD => {
         self.read::<request::CodeActionRequest, _>(
@@ -198,6 +210,11 @@ impl Server {
       Event::Response(response) => {
         self.requests.outgoing.complete(response.id);
       }
+      Event::Task(response) => {
+        if self.requests.incoming.complete(&response.id).is_some() {
+          self.send(response);
+        }
+      }
     }
   }
 
@@ -212,6 +229,9 @@ impl Server {
     }
 
     match notification.method.as_str() {
+      notification::Cancel::METHOD => {
+        self.notify::<notification::Cancel>(notification, Self::cancel);
+      }
       notification::DidChangeTextDocument::METHOD => {
         self.notify::<notification::DidChangeTextDocument>(
           notification,
@@ -287,7 +307,7 @@ impl Server {
       None => params.root_uri.into_iter().collect::<Vec<lsp_types::Url>>(),
     };
 
-    self.workspace.add_folders(
+    Arc::make_mut(&mut self.workspace).add_folders(
       folders
         .into_iter()
         .filter_map(|uri| uri.to_file_path().ok()),
@@ -342,13 +362,21 @@ impl Server {
     let workspace = Workspace::new(&language);
 
     Self {
-      hooks: Box::new(hooks),
-      language,
+      hooks: Arc::new(hooks),
+      language: Arc::new(language),
       phase: Phase::Uninitialized,
+      pool: Pool::new(thread::available_parallelism().map_or(1, NonZero::get)),
       requests: lsp_server::ReqQueue::default(),
       sender,
       watching: false,
-      workspace,
+      workspace: Arc::new(workspace),
+    }
+  }
+
+  fn next(&self, receiver: &Receiver<lsp_server::Message>) -> Option<Event> {
+    crossbeam_channel::select! {
+      recv(receiver) -> message => message.ok().map(Event::from),
+      recv(self.pool.receiver()) -> response => response.ok().map(Event::Task),
     }
   }
 
@@ -394,12 +422,16 @@ impl Server {
     ));
   }
 
-  fn read<'a, R: Request, T: Into<R::Result>>(
-    &'a self,
+  fn read<R, T>(
+    &mut self,
     request: lsp_server::Request,
-    handler: fn(&Snapshot<'a>, &R::Params) -> T,
-  ) {
-    self.try_read::<R>(request, |snapshot, params| {
+    handler: fn(&Snapshot, &R::Params) -> T,
+  ) where
+    R: Request + 'static,
+    R::Params: Send,
+    T: Into<R::Result> + 'static,
+  {
+    self.try_read::<R>(request, move |snapshot, params| {
       Ok(handler(snapshot, params).into())
     });
   }
@@ -422,15 +454,20 @@ impl Server {
     id: lsp_server::RequestId,
     result: Result<R::Result, lsp_server::ResponseError>,
   ) {
-    let response = match result {
+    self.send(Self::response::<R>(id, result));
+  }
+
+  fn response<R: Request>(
+    id: lsp_server::RequestId,
+    result: Result<R::Result, lsp_server::ResponseError>,
+  ) -> lsp_server::Response {
+    match result {
       Ok(result) => lsp_server::Response::new_ok(id, result),
       Err(error) => lsp_server::Response {
         id,
         response_result: Err(error),
       },
-    };
-
-    self.send(response);
+    }
   }
 
   pub fn run(language: Language, hooks: impl Hooks) -> io::Result<()> {
@@ -447,41 +484,63 @@ impl Server {
 
   fn serve(mut self, receiver: &Receiver<lsp_server::Message>) {
     while self.phase != Phase::Exited {
-      let Ok(message) = receiver.recv() else {
+      let Some(event) = self.next(receiver) else {
         return;
       };
 
-      self.handle(Event::from(message));
+      self.handle(event);
     }
   }
 
-  fn snapshot(&self) -> Snapshot<'_> {
+  fn snapshot(&self) -> Snapshot {
     Snapshot {
-      hooks: &*self.hooks,
-      language: &self.language,
-      workspace: &self.workspace,
+      hooks: self.hooks.clone(),
+      language: self.language.clone(),
+      workspace: self.workspace.clone(),
     }
   }
 
-  fn try_read<'a, R: Request>(
-    &'a self,
+  fn try_read<R>(
+    &mut self,
     request: lsp_server::Request,
     handler: impl FnOnce(
-      &Snapshot<'a>,
+      &Snapshot,
       &R::Params,
-    ) -> Result<R::Result, lsp_server::ResponseError>,
-  ) {
-    let result = Self::params::<R>(request.params)
-      .and_then(|params| handler(&self.snapshot(), &params));
+    ) -> Result<R::Result, lsp_server::ResponseError>
+    + Send
+    + 'static,
+  ) where
+    R: Request + 'static,
+    R::Params: Send,
+  {
+    let params = match Self::params::<R>(request.params) {
+      Ok(params) => params,
+      Err(error) => {
+        self.respond::<R>(request.id, Err(error));
+        return;
+      }
+    };
 
-    self.respond::<R>(request.id, result);
+    let id = request.id;
+
+    self.requests.incoming.register(id.clone(), ());
+
+    let snapshot = self.snapshot();
+
+    self.pool.spawn(id.clone(), move || {
+      Self::response::<R>(id, handler(&snapshot, &params))
+    });
   }
 
   fn update(
     &mut self,
     f: impl FnOnce(&mut Workspace, &Language, &dyn Hooks) -> Vec<lsp_types::Url>,
   ) {
-    let uris = f(&mut self.workspace, &self.language, &*self.hooks);
+    let uris = f(
+      Arc::make_mut(&mut self.workspace),
+      &self.language,
+      &*self.hooks,
+    );
 
     for uri in uris {
       self.publish(uri);
@@ -707,6 +766,8 @@ mod tests {
 
         self.server.handle(Event::from(message));
 
+        settle(&mut self.server);
+
         let actual = self
           .client
           .try_iter()
@@ -749,6 +810,13 @@ mod tests {
     }
   }
 
+  fn settle(server: &mut Server) {
+    while server.requests.incoming.has_pending() {
+      let response = server.pool.receiver().recv().unwrap();
+      server.handle(Event::Task(response));
+    }
+  }
+
   const NAMES: &str = r"
     grammar foo;
     kind bar: hoisted;
@@ -758,6 +826,48 @@ mod tests {
     Def = 'def' name @def(bar);
     Use = 'use' name @ref(bar);
   ";
+
+  #[test]
+  fn cancel() {
+    let (sender, client) = crossbeam_channel::unbounded();
+
+    let mut server =
+      Server::new(sender, NAMES.parse::<Language>().unwrap(), ());
+
+    server.phase = Phase::Initialized;
+
+    for message in [
+      json!({
+        "id": 0,
+        "method": "textDocument/hover",
+        "params": {
+          "textDocument": {"uri": "file:///foo"},
+          "position": {"line": 0, "character": 0},
+        },
+      }),
+      json!({"method": "$/cancelRequest", "params": {"id": 0}}),
+      json!({"method": "$/cancelRequest", "params": {"id": 0}}),
+    ] {
+      server.handle(Event::from(
+        serde_json::from_value::<lsp_server::Message>(message).unwrap(),
+      ));
+    }
+
+    let response = server.pool.receiver().recv().unwrap();
+
+    server.handle(Event::Task(response));
+
+    assert_eq!(
+      client
+        .try_iter()
+        .map(|message| serde_json::to_value(message).unwrap())
+        .collect::<Vec<Value>>(),
+      vec![json!({
+        "id": 0,
+        "error": {"code": -32800, "message": "canceled by client"},
+      })],
+    );
+  }
 
   #[test]
   fn capabilities() {
@@ -1804,6 +1914,35 @@ mod tests {
   }
 
   #[test]
+  fn handler_panic() {
+    struct Foo;
+
+    impl Hooks for Foo {
+      fn hover(&self, _token: &SyntaxToken) -> Option<String> {
+        panic!("foo")
+      }
+    }
+
+    Test::hooks(NAMES, Foo)
+      .initialize()
+      .open("def a")
+      .diagnostics(Some(1), Vec::new())
+      .respond::<request::HoverRequest>(
+        lsp_types::HoverParams {
+          text_document_position_params: Test::position(1),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Err(lsp_server::ResponseError {
+          code: lsp_server::ErrorCode::InternalError as i32,
+          data: None,
+          message: "request handler panicked".into(),
+        }),
+      )
+      .run();
+  }
+
+  #[test]
   fn hover() {
     Test::new(NAMES)
       .initialize()
@@ -1946,6 +2085,8 @@ mod tests {
       message: lsp_server::Message,
     ) -> Option<lsp_server::Response> {
       server.handle(Event::from(message));
+
+      settle(server);
 
       let messages = client.try_iter().collect::<Vec<lsp_server::Message>>();
 
@@ -2544,6 +2685,78 @@ mod tests {
         )),
       )
       .run();
+  }
+
+  #[test]
+  fn snapshot() {
+    let (sender, client) = crossbeam_channel::unbounded();
+
+    let mut server =
+      Server::new(sender, NAMES.parse::<Language>().unwrap(), ());
+
+    server.phase = Phase::Initialized;
+
+    for message in [
+      json!({
+        "method": "textDocument/didOpen",
+        "params": {
+          "textDocument": {
+            "uri": "file:///foo",
+            "languageId": "foo",
+            "version": 1,
+            "text": "def a",
+          },
+        },
+      }),
+      json!({
+        "id": 0,
+        "method": "textDocument/hover",
+        "params": {
+          "textDocument": {"uri": "file:///foo"},
+          "position": {"line": 0, "character": 4},
+        },
+      }),
+      json!({
+        "method": "textDocument/didChange",
+        "params": {
+          "textDocument": {"uri": "file:///foo", "version": 2},
+          "contentChanges": [{"text": "def b"}],
+        },
+      }),
+    ] {
+      server.handle(Event::from(
+        serde_json::from_value::<lsp_server::Message>(message).unwrap(),
+      ));
+    }
+
+    settle(&mut server);
+
+    assert_eq!(
+      client
+        .try_iter()
+        .map(|message| serde_json::to_value(message).unwrap())
+        .collect::<Vec<Value>>(),
+      vec![
+        json!({
+          "method": "textDocument/publishDiagnostics",
+          "params": {"uri": "file:///foo", "diagnostics": [], "version": 1},
+        }),
+        json!({
+          "method": "textDocument/publishDiagnostics",
+          "params": {"uri": "file:///foo", "diagnostics": [], "version": 2},
+        }),
+        json!({
+          "id": 0,
+          "result": {
+            "contents": {"kind": "plaintext", "value": "bar a"},
+            "range": {
+              "start": {"line": 0, "character": 4},
+              "end": {"line": 0, "character": 5},
+            },
+          },
+        }),
+      ],
+    );
   }
 
   #[test]
