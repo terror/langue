@@ -812,6 +812,7 @@ dependencies = [
  "ignore",
  "indoc",
  "inventory",
+ "lsp-types",
  "pretty_assertions",
  "regex",
  "regex-syntax",

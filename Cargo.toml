@@ -55,6 +55,7 @@ clap = { version = "4.6.10", features = ["derive"], optional = true }
 ignore = { version = "0.4.35", optional = true }
 indoc = "2.0.8"
 inventory = "0.3.25"
+lsp-types = { version = "0.94.1", optional = true }
 regex = "1.13.2"
 regex-syntax = "0.8.12"
 ropey = { version = "1.6.1", optional = true, default-features = false, features = ["cr_lines", "simd"] }
@@ -70,6 +71,7 @@ default = ["cli", "server"]
 cli = ["dep:ariadne", "dep:clap", "server"]
 server = [
   "dep:ignore",
+  "dep:lsp-types",
   "dep:ropey",
   "dep:tokio",
   "dep:tower-lsp",
