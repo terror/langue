@@ -31,14 +31,6 @@ impl GbnfGrammar {
     Backend::Gbnf
       .check_tokens(&grammar.tokens, |token| pattern(token).err())?;
 
-    let trivia = grammar
-      .tokens
-      .iter()
-      .filter(|token| token.trivia)
-      .map(|token| Self::name("t", token.name.text))
-      .collect::<Vec<String>>()
-      .join(" | ");
-
     let mut compiler = GbnfCompiler::new(compilation);
 
     let mut rules = compiler.rules();
@@ -48,6 +40,8 @@ impl GbnfGrammar {
     }));
 
     rules.extend(compiler.restricted);
+
+    let trivia = compiler.trivia.join(" | ");
 
     if !trivia.is_empty() {
       rules.push(("ws".into(), format!("({trivia})*")));
@@ -217,6 +211,53 @@ impl GbnfGrammar {
       hir::HirKind::Look(_) => Err("anchors or word boundaries"),
       hir::HirKind::Repetition(repetition) => Self::repetition(repetition),
     }
+  }
+
+  pub(crate) fn rename(body: &str, names: &HashMap<String, String>) -> String {
+    let mut renamed = String::new();
+
+    let mut characters = body.chars().peekable();
+
+    while let Some(character) = characters.next() {
+      if character == '"' || character == '[' {
+        let close = if character == '"' { '"' } else { ']' };
+
+        renamed.push(character);
+
+        while let Some(character) = characters.next() {
+          renamed.push(character);
+
+          if character == '\\' {
+            renamed.extend(characters.next());
+          } else if character == close {
+            break;
+          }
+        }
+
+        continue;
+      }
+
+      if !(character.is_ascii_alphanumeric() || character == '-') {
+        renamed.push(character);
+        continue;
+      }
+
+      let mut word = character.to_string();
+
+      while let Some(&character) = characters.peek() {
+        if !(character.is_ascii_alphanumeric() || character == '-') {
+          break;
+        }
+
+        word.push(character);
+
+        characters.next();
+      }
+
+      renamed.push_str(names.get(&word).unwrap_or(&word));
+    }
+
+    renamed
   }
 
   fn repetition(repetition: &hir::Repetition) -> Result<String, &'static str> {
@@ -470,23 +511,26 @@ mod tests {
         grammar foo;
         token bar = /(?i)bar/;
         token baz = /[a-z]+/;
-        trivia qux = / +/;
-        Quux = 'if' baz bar;
+        trivia qux = /[ \n]+/;
+        trivia quux = /#[^\n]*/;
+        Corge = 'if' baz bar;
       ",
         None,
       ),
       Ok(vec![Artifact::new(
         "grammar.gbnf",
-        indoc! {r#"
-          root ::= ws r-Quux
-          r-Quux ::= "if" sep t-baz (sep t-bar ws | t8-bar ws)
+        indoc! {r##"
+          root ::= ws r-Corge (t-quux)?
+          r-Corge ::= "if" sep t-baz (sep t-bar ws | t20-bar ws)
           t-bar ::= [Bb] [Aa] [Rr]
           t-baz ::= ("b" ("" | "a" ("" | "r" ([a-z] [a-z]*) | [a-qs-z] [a-z]*) | [b-z] [a-z]*) | "i" ("" | "f" ([a-z] [a-z]*) | [a-eg-z] [a-z]*) | [ac-hj-z] [a-z]*)
-          t-qux ::= " "+
-          t8-bar ::= "B" [Aa] [Rr]
-          ws ::= (t-qux)*
-          sep ::= (t-qux)+
-        "#},
+          t-qux ::= [\n ]+
+          t-quux ::= "#" [^\n]*
+          f-quux ::= "\n" [\n ]*
+          t20-bar ::= "B" [Aa] [Rr]
+          ws ::= (t-qux | t-quux f-quux)*
+          sep ::= (t-qux | t-quux f-quux)+
+        "##},
       )]),
     );
   }
@@ -542,5 +586,16 @@ mod tests {
     );
     case("^a", Err("anchors or word boundaries"));
     case("a*?", Err("lazy repetitions"));
+  }
+
+  #[test]
+  fn rename() {
+    assert_eq!(
+      GbnfGrammar::rename(
+        r#"foo "foo\"" [foo\]] (foo-bar | foo)*"#,
+        &HashMap::from([("foo".into(), "baz".into())]),
+      ),
+      r#"baz "foo\"" [foo\]] (foo-bar | baz)*"#,
+    );
   }
 }
