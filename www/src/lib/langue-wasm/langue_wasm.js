@@ -18,10 +18,10 @@ export class LanguageServer {
      * @param {string} uri
      * @returns {any}
      */
-    diagnostics(uri) {
+    document(uri) {
         const ptr0 = passStringToWasm0(uri, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.languageserver_diagnostics(this.__wbg_ptr, ptr0, len0);
+        const ret = wasm.languageserver_document(this.__wbg_ptr, ptr0, len0);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }

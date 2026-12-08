@@ -9,7 +9,7 @@ export class LanguageServer {
      *
      * Returns a `JsError` if serialization fails.
      */
-    diagnostics(uri: string): any;
+    document(uri: string): any;
     handle(message: string): string[];
     constructor(grammar: string);
 }
@@ -45,7 +45,7 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_languageserver_free: (a: number, b: number) => void;
     readonly __wbg_playground_free: (a: number, b: number) => void;
-    readonly languageserver_diagnostics: (a: number, b: number, c: number) => [number, number, number];
+    readonly languageserver_document: (a: number, b: number, c: number) => [number, number, number];
     readonly languageserver_handle: (a: number, b: number, c: number) => [number, number];
     readonly languageserver_new: (a: number, b: number) => [number, number, number];
     readonly playground_analyze: (a: number, b: number, c: number) => [number, number, number];

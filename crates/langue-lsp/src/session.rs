@@ -38,6 +38,20 @@ impl Session {
   }
 
   #[must_use]
+  pub fn highlights(&self, uri: &str) -> Option<(String, Vec<Highlight>)> {
+    let uri = Workspace::normalize(&lsp_types::Url::parse(uri).ok()?);
+
+    let workspace = &self.server.workspace;
+
+    let document = &workspace.entry(&uri)?.document;
+
+    Some((
+      document.text(),
+      document.highlights(&self.server.language, &uri, workspace.exports()),
+    ))
+  }
+
+  #[must_use]
   pub fn new(language: Language, hooks: impl Hooks) -> Self {
     let (sender, client) = crossbeam_channel::unbounded();
 
@@ -110,6 +124,72 @@ mod tests {
       Some((
         "use a".into(),
         vec![Diagnostic::new("undefined bar `a`", 4..5).code("undefined_name"),],
+      )),
+    );
+  }
+
+  #[test]
+  fn highlights() {
+    let mut session = Session::new(
+      "
+        grammar foo;
+        kind bar: hoisted @export;
+        token name = /[a-z]+/;
+        trivia space = /\\s+/;
+        Items = (Def | Use)*;
+        Def = 'def' name @def(bar);
+        Use = 'use' name @ref(bar);
+      "
+      .parse::<Language>()
+      .unwrap(),
+      (),
+    );
+
+    for message in [
+      json!({"id": 0, "method": "initialize", "params": {"capabilities": {}}}),
+      json!({"method": "initialized", "params": {}}),
+      json!({
+        "method": "textDocument/didOpen",
+        "params": {
+          "textDocument": {
+            "languageId": "foo",
+            "text": "def a",
+            "uri": "file:///foo",
+            "version": 1,
+          },
+        },
+      }),
+      json!({
+        "method": "textDocument/didOpen",
+        "params": {
+          "textDocument": {
+            "languageId": "foo",
+            "text": "use a",
+            "uri": "file:///bar",
+            "version": 1,
+          },
+        },
+      }),
+    ] {
+      session.handle(&message.to_string());
+    }
+
+    assert_eq!(session.highlights("file:///baz"), None);
+
+    assert_eq!(
+      session.highlights("file:///bar"),
+      Some((
+        "use a".into(),
+        vec![
+          Highlight {
+            name: "keyword".into(),
+            range: 0..3,
+          },
+          Highlight {
+            name: "bar".into(),
+            range: 4..5,
+          },
+        ],
       )),
     );
   }

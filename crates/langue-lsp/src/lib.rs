@@ -24,7 +24,7 @@ use {
     internal::{DefinitionData, Index, Indexer, Lookup, Reference},
   },
   langue_syntax::{
-    Binding, Diagnostic, Edit, Fix, Kind, Language, Parse, Severity,
+    Binding, Diagnostic, Edit, Fix, Highlight, Kind, Language, Parse, Severity,
     SyntaxKind, SyntaxToken, Tag,
   },
   lsp_types::{

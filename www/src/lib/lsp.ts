@@ -11,11 +11,11 @@ import type { Extension, Text } from '@codemirror/state';
 import { type EditorView, keymap } from '@codemirror/view';
 
 import { LanguageServer } from './langue-wasm/langue_wasm.js';
-import type { Diagnostic } from './types';
+import type { Document } from './types';
 
 export type Callbacks = {
   display: (uri: string) => Promise<void>;
-  publish: (uri: string, diagnostics: Diagnostic[]) => void;
+  publish: (uri: string, document: Document) => void;
 };
 
 export type Connection = {
@@ -135,7 +135,7 @@ export const transport = (
 };
 
 export const published = (
-  server: Pick<LanguageServer, 'diagnostics'>,
+  server: Pick<LanguageServer, 'document'>,
   replies: string[]
 ) =>
   replies.flatMap((reply) => {
@@ -150,7 +150,7 @@ export const published = (
 
     return [
       {
-        diagnostics: server.diagnostics(params.uri) as Diagnostic[],
+        document: server.document(params.uri) as Document,
         uri: params.uri,
       },
     ];
@@ -188,8 +188,8 @@ export const connect = (
         const updates = published(server, replies);
 
         queueMicrotask(() => {
-          for (const { diagnostics, uri } of updates) {
-            publish(uri, diagnostics);
+          for (const { document, uri } of updates) {
+            publish(uri, document);
           }
         });
 
