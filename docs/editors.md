@@ -51,4 +51,4 @@ The server provides:
 - quick fixes for diagnostics that have them, such as removing an unused definition;
 - completion of keywords and visible names;
 - document symbols, workspace symbols, folding ranges and selection ranges;
-- formatting.
+- formatting of whole documents and ranges.

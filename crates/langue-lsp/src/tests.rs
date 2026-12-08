@@ -351,6 +351,7 @@ fn capabilities() {
       completion_provider: Some(lsp_types::CompletionOptions::default()),
       definition_provider: Some(lsp_types::OneOf::Left(true)),
       document_formatting_provider: Some(lsp_types::OneOf::Left(true)),
+      document_range_formatting_provider: Some(lsp_types::OneOf::Left(true)),
       document_highlight_provider: Some(lsp_types::OneOf::Left(true)),
       document_symbol_provider: Some(lsp_types::OneOf::Left(true)),
       folding_range_provider: Some(
@@ -1514,6 +1515,33 @@ fn formatting() {
       Some(vec![lsp_types::TextEdit {
         new_text: "def a".into(),
         range: Test::range(0, 6),
+      }]),
+    )
+    .run();
+}
+
+#[test]
+fn range_formatting() {
+  Test::new(NAMES)
+    .initialize()
+    .open("def  a\ndef  b")
+    .diagnostics(Some(1), Vec::new())
+    .request::<request::RangeFormatting>(
+      lsp_types::DocumentRangeFormattingParams {
+        options: lsp_types::FormattingOptions::default(),
+        range: lsp_types::Range::new(
+          lsp_types::Position::new(1, 0),
+          lsp_types::Position::new(1, 6),
+        ),
+        text_document: lsp_types::TextDocumentIdentifier::new(Test::uri()),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Some(vec![lsp_types::TextEdit {
+        new_text: " ".into(),
+        range: lsp_types::Range::new(
+          lsp_types::Position::new(1, 3),
+          lsp_types::Position::new(1, 5),
+        ),
       }]),
     )
     .run();
