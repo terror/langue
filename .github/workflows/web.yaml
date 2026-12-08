@@ -24,6 +24,26 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v7
 
+    - name: Setup Rust
+      uses: actions-rust-lang/setup-rust-toolchain@v1
+      with:
+        target: wasm32-unknown-unknown
+
+    - name: Find wasm-bindgen version
+      id: versions
+      run: echo "wasm-bindgen=$(cargo pkgid wasm-bindgen | sed 's/.*@//')" >> "$GITHUB_OUTPUT"
+
+    - name: Install wasm-bindgen and typeshare
+      uses: taiki-e/install-action@v2
+      with:
+        tool: wasm-bindgen@${{ steps.versions.outputs.wasm-bindgen }},typeshare-cli@1.13.4
+
+    - name: Build wasm
+      run: ./bin/build-wasm
+
+    - name: Check types
+      run: git diff --exit-code www/src/lib/types.ts
+
     - name: Setup Bun
       uses: oven-sh/setup-bun@v2
       with:
