@@ -128,6 +128,7 @@ pub use self::{
   display_diagnostic::DisplayDiagnostic,
   display_tree::DisplayTree,
   edit::Edit,
+  file_id::FileId,
   fix::Fix,
   highlight::Highlight,
   injection::Injection,
@@ -235,6 +236,7 @@ mod display_diagnostic;
 mod display_tree;
 mod edit;
 mod expression;
+mod file_id;
 mod fix;
 mod fixity;
 mod frame;

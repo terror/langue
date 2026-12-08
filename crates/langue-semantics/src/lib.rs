@@ -1,13 +1,13 @@
 use {
   self::{
-    definition_data::DefinitionData, file::File, file_id::FileId,
-    import::Import, index::Index, indexer::Indexer, lookup::Lookup,
-    range_ext::RangeExt, reference::Reference, scope::Scope,
+    definition_data::DefinitionData, file::File, import::Import, index::Index,
+    indexer::Indexer, lookup::Lookup, range_ext::RangeExt,
+    reference::Reference, scope::Scope,
   },
   langue_syntax::{
-    AstNode, Binding, Bundle, Diagnostic, Edit, Highlight, Kind, Language,
-    Parse, Placement, Rewrite, SyntaxEditor, SyntaxElement, SyntaxKind,
-    SyntaxNode, SyntaxToken, Tag, Visibility, check,
+    AstNode, Binding, Bundle, Diagnostic, Edit, FileId, Highlight, Kind,
+    Language, Parse, Placement, Rewrite, SyntaxEditor, SyntaxElement,
+    SyntaxKind, SyntaxNode, SyntaxToken, Tag, Visibility, check,
   },
   rowan::{NodeOrToken, TextRange, TextSize, WalkEvent},
   rustc_hash::{FxHashMap, FxHashSet},
@@ -33,9 +33,9 @@ pub use self::{
 #[doc(hidden)]
 pub mod internal {
   pub use crate::{
-    definition_data::DefinitionData, file_id::FileId, import::Import,
-    index::Index, indexer::Indexer, lookup::Lookup, occurrence::Occurrence,
-    project::Project, reference::Reference, scope::Scope,
+    definition_data::DefinitionData, import::Import, index::Index,
+    indexer::Indexer, lookup::Lookup, occurrence::Occurrence, project::Project,
+    reference::Reference, scope::Scope,
   };
 }
 
@@ -46,7 +46,6 @@ mod checks;
 mod definition;
 mod definition_data;
 mod file;
-mod file_id;
 mod hooks;
 mod hygiene;
 mod import;

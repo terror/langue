@@ -21,11 +21,11 @@ use {
   langue_fmt::format,
   langue_semantics::{
     Hooks, Semantics,
-    internal::{DefinitionData, FileId, Index, Indexer, Project, Reference},
+    internal::{DefinitionData, Index, Indexer, Project, Reference},
   },
   langue_syntax::{
-    Binding, Diagnostic, Edit, Fix, Highlight, Kind, Language, Parse, Severity,
-    SyntaxEditor, SyntaxKind, SyntaxToken, Tag,
+    Binding, Diagnostic, Edit, FileId, Fix, Highlight, Kind, Language, Parse,
+    Severity, SyntaxEditor, SyntaxKind, SyntaxToken, Tag,
   },
   lsp_types::{
     notification::{self, Notification},

@@ -5,9 +5,15 @@ pub(crate) trait DiagnosticExt {
     &self,
     rope: &Rope,
     uri: &lsp_types::Url,
+    exports: Exports,
   ) -> Vec<lsp_types::CodeActionOrCommand>;
 
-  fn lsp(&self, rope: &Rope, uri: &lsp_types::Url) -> lsp_types::Diagnostic;
+  fn lsp(
+    &self,
+    rope: &Rope,
+    uri: &lsp_types::Url,
+    exports: Exports,
+  ) -> lsp_types::Diagnostic;
 }
 
 impl DiagnosticExt for Diagnostic {
@@ -15,8 +21,9 @@ impl DiagnosticExt for Diagnostic {
     &self,
     rope: &Rope,
     uri: &lsp_types::Url,
+    exports: Exports,
   ) -> Vec<lsp_types::CodeActionOrCommand> {
-    let diagnostic = self.lsp(rope, uri);
+    let diagnostic = self.lsp(rope, uri, exports);
 
     self
       .fixes
@@ -33,7 +40,12 @@ impl DiagnosticExt for Diagnostic {
       .collect()
   }
 
-  fn lsp(&self, rope: &Rope, uri: &lsp_types::Url) -> lsp_types::Diagnostic {
+  fn lsp(
+    &self,
+    rope: &Rope,
+    uri: &lsp_types::Url,
+    exports: Exports,
+  ) -> lsp_types::Diagnostic {
     let message = match &self.help {
       Some(help) => format!("{}\n\nhelp: {help}", self.message),
       None => self.message.clone(),
@@ -49,12 +61,19 @@ impl DiagnosticExt for Diagnostic {
         self
           .labels
           .iter()
-          .map(|label| lsp_types::DiagnosticRelatedInformation {
-            location: lsp_types::Location::new(
-              uri.clone(),
-              rope.lsp_range(label.range.clone()),
-            ),
-            message: label.message.clone(),
+          .filter_map(|label| {
+            let location = match label.file {
+              Some(file) => exports.location(file, label.range.clone())?,
+              None => lsp_types::Location::new(
+                uri.clone(),
+                rope.lsp_range(label.range.clone()),
+              ),
+            };
+
+            Some(lsp_types::DiagnosticRelatedInformation {
+              location,
+              message: label.message.clone(),
+            })
           })
           .collect()
       }),

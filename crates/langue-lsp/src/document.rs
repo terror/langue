@@ -77,6 +77,7 @@ impl Document {
     diagnostics: &[Diagnostic],
     range: lsp_types::Range,
     uri: &lsp_types::Url,
+    exports: Exports,
   ) -> Vec<lsp_types::CodeActionOrCommand> {
     let start = self.rope.lsp_position_to_byte(range.start);
 
@@ -89,11 +90,10 @@ impl Document {
       })
       .cloned()
       .collect::<Vec<Diagnostic>>();
-
     language
       .repair(&self.rope.to_string(), &self.parse, &diagnostics)
       .iter()
-      .flat_map(|diagnostic| diagnostic.code_actions(&self.rope, uri))
+      .flat_map(|diagnostic| diagnostic.code_actions(&self.rope, uri, exports))
       .chain(self.inline(language, start, uri))
       .collect()
   }
@@ -408,10 +408,11 @@ impl Document {
     &self,
     diagnostics: &[Diagnostic],
     uri: &lsp_types::Url,
+    exports: Exports,
   ) -> Vec<lsp_types::Diagnostic> {
     diagnostics
       .iter()
-      .map(|diagnostic| diagnostic.lsp(&self.rope, uri))
+      .map(|diagnostic| diagnostic.lsp(&self.rope, uri, exports))
       .collect()
   }
 

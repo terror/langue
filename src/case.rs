@@ -154,6 +154,7 @@ impl Case {
         Assertion::Help(help) => assertions.help(help, &position),
         Assertion::Label(message) => assertions.label(
           Label {
+            file: None,
             message: message.into(),
             range: span.unwrap_or_default(),
           },

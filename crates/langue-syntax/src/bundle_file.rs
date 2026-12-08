@@ -39,6 +39,7 @@ impl BundleFile {
         .into_iter()
         .filter(|label| self.contains(&label.range))
         .map(|label| Label {
+          file: None,
           message: label.message,
           range: shift(&label.range),
         })

@@ -98,6 +98,7 @@ impl AnalyzerTest {
         "error" => Severity::Error,
         "label" => {
           labels.push(Label {
+            file: None,
             message: message.into(),
             range,
           });

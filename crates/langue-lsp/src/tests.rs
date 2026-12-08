@@ -1076,6 +1076,46 @@ fn document_link() {
 }
 
 #[test]
+fn ambiguous_related_information() {
+  let a = "file:///a".parse::<lsp_types::Url>().unwrap();
+  let b = "file:///b".parse::<lsp_types::Url>().unwrap();
+  let c = "file:///c".parse::<lsp_types::Url>().unwrap();
+
+  let related =
+    |uri: &lsp_types::Url| lsp_types::DiagnosticRelatedInformation {
+      location: lsp_types::Location::new(uri.clone(), Test::range(4, 5)),
+      message: "exported here".into(),
+    };
+
+  Test::new(
+    &NAMES
+      .replace("hoisted", "hoisted @export")
+      .replace("(Def | Use)*", "(Import | Def | Use)*")
+      .replace("Use =", "Import = 'import' name @import; Use ="),
+  )
+  .initialize()
+  .open_at(a.clone(), "def a")
+  .diagnostics_at(a.clone(), Some(1), Vec::new())
+  .open_at(b.clone(), "def a")
+  .diagnostics_at(b.clone(), Some(1), Vec::new())
+  .open_at(c.clone(), "import a import b use a")
+  .diagnostics_at(
+    c,
+    Some(1),
+    vec![lsp_types::Diagnostic {
+      code: Some(lsp_types::NumberOrString::String("ambiguous_name".into())),
+      message: "ambiguous bar `a`".into(),
+      range: Test::range(22, 23),
+      related_information: Some(vec![related(&a), related(&b)]),
+      severity: Some(lsp_types::DiagnosticSeverity::WARNING),
+      source: Some("langue".into()),
+      ..lsp_types::Diagnostic::default()
+    }],
+  )
+  .run();
+}
+
+#[test]
 fn imports_outside_folders() {
   let dir = tempfile::tempdir().unwrap();
 
@@ -2213,7 +2253,7 @@ fn model(tc: hegel::TestCase) {
 
       assert_eq!(
         published.get(*uri),
-        Some(&document.lsp_diagnostics(&diagnostics, uri)),
+        Some(&document.lsp_diagnostics(&diagnostics, uri, exports)),
       );
 
       assert_eq!(
