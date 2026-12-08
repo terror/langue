@@ -88,12 +88,16 @@ impl<'a> Indexer<'a> {
       stack: Vec::new(),
     };
 
+    let mut bindings = parse.bindings.iter().peekable();
+
     for event in parse.syntax().preorder_with_tokens() {
       match event {
         WalkEvent::Enter(NodeOrToken::Node(node)) => indexer.enter(&node),
         WalkEvent::Enter(NodeOrToken::Token(token)) => {
-          if let Some(binding) =
-            parse.bindings.get(&usize::from(token.text_range().start()))
+          let start = usize::from(token.text_range().start());
+
+          if let Some((_, binding)) =
+            bindings.next_if(|(offset, _)| *offset == start)
           {
             indexer.bind(&token, binding);
           }

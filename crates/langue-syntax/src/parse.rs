@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Parse {
-  pub bindings: FxHashMap<usize, Binding>,
+  pub bindings: Vec<(usize, Binding)>,
   pub completion_bindings: Vec<Binding>,
   pub completions: BTreeSet<SyntaxKind>,
   pub errors: Vec<Diagnostic>,
@@ -11,6 +11,16 @@ pub struct Parse {
 }
 
 impl Parse {
+  #[must_use]
+  pub fn binding(&self, offset: usize) -> Option<&Binding> {
+    let index = self
+      .bindings
+      .binary_search_by_key(&offset, |(offset, _)| *offset)
+      .ok()?;
+
+    Some(&self.bindings[index].1)
+  }
+
   pub(crate) fn relex(
     &self,
     edit: &Edit,

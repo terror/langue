@@ -24,8 +24,8 @@ impl Definition {
   fn removal(&self, language: &Language, parse: &Parse) -> Option<Edit> {
     let bindings = parse
       .bindings
-      .keys()
-      .filter(|offset| self.node.contains(offset))
+      .iter()
+      .filter(|(offset, _)| self.node.contains(offset))
       .count();
 
     if bindings > 1 {
