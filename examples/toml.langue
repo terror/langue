@@ -1,0 +1,30 @@
+grammar toml;
+
+token datetime = /[0-9]{4}-[0-9]{2}-[0-9]{2}([Tt ][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})?)?/ @highlight(number);
+token time = /[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?/ @highlight(number);
+token integer = /[+-]?(0x[0-9A-Fa-f_]+|0o[0-7_]+|0b[01_]+|[0-9][0-9_]*)/ @highlight(number);
+token float = /[+-]?([0-9][0-9_]*(\.[0-9_]+)?([eE][+-]?[0-9_]+)?|inf|nan)/ @highlight(number);
+token bare = /[A-Za-z0-9_-]+/ @contextual;
+token multiline = /"""([^"\\]|\\(.|\n)|"[^"]|""[^"])*"""/ @highlight(string);
+token string = /"([^"\\\n]|\\.)*"/ @highlight(string);
+token multiline_literal = /'''([^']|'[^']|''[^'])*'''/ @highlight(string);
+token literal = /'[^'\n]*'/ @highlight(string);
+trivia whitespace = /\s+/;
+trivia comment = /#[^\n]*/;
+
+Document = Item*;
+Item @inline = Pair | Table | ArrayTable;
+Table = '[' key:Key ']';
+ArrayTable = '[' '[' key:Key ']' ']';
+Pair = key:Key '=' value:Value;
+Key = Simple ('.' Simple)*;
+Simple @inline = bare | string | literal | integer;
+Value =
+  | String: (string | multiline | literal | multiline_literal)
+  | Integer: integer
+  | Float: float
+  | DateTime: (datetime | time)
+  | True: 'true'
+  | False: 'false'
+  | Array: '[' (Value (',' Value)* ','?)? ']'
+  | InlineTable: '{' (Pair (',' Pair)*)? '}';

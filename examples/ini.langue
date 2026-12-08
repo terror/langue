@@ -1,0 +1,16 @@
+grammar ini;
+
+mode value;
+
+token name = /[^\s=\[\];#]+/;
+token equals = /=/ @push(value);
+token text = /[^ \t\n][^\n]*/ @mode(value) @highlight(string);
+token end = /\n/ @mode(value) @pop;
+trivia whitespace = /\s+/;
+trivia blank = /[ \t]+/ @mode(value);
+trivia comment = /[;#][^\n]*/;
+
+File = Item*;
+Item @inline = Section | Property;
+Section = '[' name:name ']';
+Property = key:name equals value:text? end?;
