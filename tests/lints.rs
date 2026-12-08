@@ -37,6 +37,7 @@ fn lints() {
       unknown_annotation           error
       unproductive_rule            error
       unqualified_member           error
+      unresolved_import            error
       unused_rule                  warning
     "})
     .success();

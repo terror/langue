@@ -32,6 +32,7 @@ mod undefined_name;
 mod unknown_annotation;
 mod unproductive_rule;
 mod unqualified_member;
+mod unresolved_import;
 mod unused_rule;
 
 #[derive(Clone, Copy, Debug, EnumIter, IntoStaticStr, PartialEq)]
@@ -69,6 +70,7 @@ pub enum Lint {
   UnknownAnnotation,
   UnproductiveRule,
   UnqualifiedMember,
+  UnresolvedImport,
   UnusedRule,
 }
 
@@ -114,6 +116,7 @@ impl Lint {
       Self::UnknownAnnotation => unknown_annotation::run(context),
       Self::UnproductiveRule => unproductive_rule::run(context),
       Self::UnqualifiedMember => unqualified_member::run(context),
+      Self::UnresolvedImport => unresolved_import::run(context),
       Self::UnusedRule => unused_rule::run(context),
     }
   }
@@ -145,7 +148,8 @@ impl Lint {
       | Self::UndefinedName
       | Self::UnknownAnnotation
       | Self::UnproductiveRule
-      | Self::UnqualifiedMember => Severity::Error,
+      | Self::UnqualifiedMember
+      | Self::UnresolvedImport => Severity::Error,
       Self::CapitalizedField
       | Self::EmptyToken
       | Self::LazyRepetition

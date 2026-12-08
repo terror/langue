@@ -39,6 +39,22 @@ pub struct Diagnostics {
 
 impl Diagnostics {
   #[must_use]
+  pub fn files(files: &[(&Path, &str, Vec<Diagnostic>)]) -> Self {
+    Self {
+      diagnostics: files
+        .iter()
+        .flat_map(|(path, text, diagnostics)| {
+          diagnostics.iter().map(|diagnostic| Problem {
+            path: Some(path.display().to_string()),
+            ..Problem::new(text, diagnostic)
+          })
+        })
+        .collect(),
+      messages: None,
+    }
+  }
+
+  #[must_use]
   pub fn messages(self, text: &str, diagnostics: &[Diagnostic]) -> Self {
     Self {
       messages: Some(Problem::all(text, diagnostics)),
@@ -208,6 +224,8 @@ struct Problem {
   help: Option<String>,
   labels: Vec<Label>,
   message: String,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  path: Option<String>,
   range: Region,
   severity: &'static str,
 }
@@ -252,6 +270,7 @@ impl Problem {
       help: diagnostic.help.clone(),
       labels,
       message: diagnostic.message.clone(),
+      path: None,
       range: Region::new(text, &diagnostic.range),
       severity: diagnostic.severity.into(),
     }

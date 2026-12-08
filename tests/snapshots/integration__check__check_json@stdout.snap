@@ -25,6 +25,7 @@ source: tests/test.rs
         }
       ],
       "message": "ambiguous alternatives: both can begin with `'qux' end of file`",
+      "path": "foo.langue",
       "range": {
         "end": {
           "column": 20,

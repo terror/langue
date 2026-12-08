@@ -26,6 +26,7 @@ A grammar starts with `grammar` and a name, followed by declarations in any orde
 
 | Declaration | Meaning |
 | --- | --- |
+| `import 'file.langue';` | Adds the declarations and rules of another grammar file, relative to this one. |
 | `mode name;` | A lexer mode. `default` always exists. |
 | `kind name: hoisted;` | A kind of name for name resolution. `hoisted` definitions are visible everywhere in their scope, `sequential` ones only after the definition. |
 | `token name = /regex/;` | A token, matched with a Rust regular expression. |

@@ -54,30 +54,38 @@ impl Check {
   }
 
   pub(crate) fn run(self) -> Result {
-    let source = fs::read_to_string(&self.grammar).context(error::Read {
+    let bundle = Bundle::load(&self.grammar).context(error::Read {
       path: &self.grammar,
     })?;
 
-    let diagnostics = langue::check(&source);
+    let diagnostics = if bundle.diagnostics().is_empty() {
+      langue::check(bundle.text())
+    } else {
+      bundle.diagnostics().to_vec()
+    };
 
     let invalid = diagnostics.iter().any(Diagnostic::is_error);
 
     let messages = if invalid {
       None
     } else {
-      self.messages(&source)?
+      self.messages(bundle.text())?
     };
+
+    let files = bundle.files(diagnostics);
 
     match self.output {
       OutputFormat::Human => {
-        report(&self.grammar, &source, &diagnostics)?;
+        for (path, source, diagnostics) in &files {
+          report(path, source, diagnostics)?;
+        }
 
         if let Some((path, text, diagnostics)) = &messages {
           report(path, text, diagnostics)?;
         }
       }
       OutputFormat::Json => {
-        let json = Diagnostics::new(&source, &diagnostics);
+        let json = Diagnostics::files(&files);
 
         let json = match &messages {
           Some((_, text, diagnostics)) => json.messages(text, diagnostics),

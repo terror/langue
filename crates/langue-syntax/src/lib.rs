@@ -9,6 +9,7 @@ use {
     argument::Argument,
     branch::Branch,
     builder::Builder,
+    bundle_file::BundleFile,
     checkpoint::Checkpoint,
     compiler::Compiler,
     context::Context,
@@ -19,6 +20,7 @@ use {
     grammar::Grammar,
     highlights::Highlights,
     immediates::Immediates,
+    import_declaration::ImportDeclaration,
     indenter::Indenter,
     injections::Injections,
     interpreter::{Interpreter, MAX_DEPTH},
@@ -70,10 +72,11 @@ use {
     cmp::{Ordering, Reverse},
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     fmt::{self, Display, Formatter},
-    iter,
+    fs, io, iter,
     marker::PhantomData,
     mem,
     ops::Range,
+    path::{Path, PathBuf},
     slice,
     str::FromStr,
   },
@@ -98,6 +101,7 @@ pub use self::{
   ast_ptr::AstPtr,
   binding::Binding,
   bump::Bump,
+  bundle::Bundle,
   catalogue::Catalogue,
   check::{check, check_and_compile},
   comparison::Comparison,
@@ -189,6 +193,8 @@ mod binding;
 mod branch;
 mod builder;
 mod bump;
+mod bundle;
+mod bundle_file;
 mod capture;
 mod catalogue;
 mod check;
@@ -212,6 +218,7 @@ mod highlight;
 mod highlights;
 mod hir_ext;
 mod immediates;
+mod import_declaration;
 mod indenter;
 mod injection;
 mod injections;
