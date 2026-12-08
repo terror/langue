@@ -81,7 +81,7 @@ impl Language {
   ) -> Option<String> {
     let mut text = text.to_owned();
     for range in splices.iter().rev() {
-      if Search::node(&self.parse_rule(&text, rule), range.clone()) {
+      if Search::node(self, &self.parse_rule(&text, rule), range.clone()) {
         continue;
       }
       text = brackets.iter().find_map(|(open, close)| {
@@ -92,6 +92,7 @@ impl Language {
           &text[range.end..],
         );
         Search::node(
+          self,
           &self.parse_rule(&wrapped, rule),
           range.start..range.end + open.len() + close.len(),
         )

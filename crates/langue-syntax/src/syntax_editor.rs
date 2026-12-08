@@ -195,7 +195,7 @@ impl SyntaxEditor {
 
       let range = start..start + edit.text.len();
 
-      if Search::node(&language.parse(&text), range.clone()) {
+      if Search::node(language, &language.parse(&text), range.clone()) {
         continue;
       }
 
@@ -208,6 +208,7 @@ impl SyntaxEditor {
         );
 
         Search::node(
+          language,
           &language.parse(&wrapped),
           range.start..range.end + open.len() + close.len(),
         )
