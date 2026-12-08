@@ -23,6 +23,12 @@ fn mcp() {
 
   fs::write(tempdir.path().join("foo.langue"), grammar).unwrap();
 
+  fs::write(
+    tempdir.path().join("foo.messages"),
+    "> let\nexpected a name\n",
+  )
+  .unwrap();
+
   let requests = [
     json!({
       "id": 0,

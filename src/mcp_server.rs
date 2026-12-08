@@ -226,6 +226,10 @@ impl McpServer {
     Ok(Json(matches))
   }
 
+  pub fn messages(&mut self, text: &str) -> Vec<Diagnostic> {
+    self.language.messages(text)
+  }
+
   pub fn new(source: &str) -> Result<Self, Vec<Diagnostic>> {
     let language = source.parse::<Language>()?;
 

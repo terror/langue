@@ -15,10 +15,11 @@ impl Editor {
   pub fn package(
     self,
     source: &str,
+    messages: Option<&str>,
     root: &str,
     server: Option<&str>,
   ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
-    Compilation::run(source, None, |compilation| match self {
+    Compilation::run(source, messages, |compilation| match self {
       Self::Helix => HelixConfig::package(compilation, root, server),
       Self::Neovim => NeovimPlugin::package(compilation, server),
       Self::Vscode => VscodeExtension::package(compilation, server),

@@ -322,7 +322,7 @@ fn assert_package(editor: Editor, source: &str, expected: &[(&str, &str)]) {
 
   expected.sort_by(|a, b| a.path.cmp(&b.path));
 
-  let mut actual = editor.package(source, "/foo", None).unwrap();
+  let mut actual = editor.package(source, None, "/foo", None).unwrap();
 
   actual.sort_by(|a, b| a.path.cmp(&b.path));
 
@@ -383,7 +383,7 @@ fn helix() {
 #[test]
 fn indent() {
   let artifacts = Editor::Neovim
-    .package("grammar foo; indent 4; Bar = 'baz';", "/foo", None)
+    .package("grammar foo; indent 4; Bar = 'baz';", None, "/foo", None)
     .unwrap();
 
   let artifact = artifacts
@@ -398,6 +398,138 @@ fn indent() {
       vim.bo.shiftwidth = 4
       vim.bo.softtabstop = 4
     "},
+  );
+}
+
+#[test]
+fn messages() {
+  #[track_caller]
+  fn case(editor: Editor, path: &str, expected: &str) {
+    let artifacts = editor
+      .package(
+        "grammar foo; Bar = 'baz';",
+        Some("> qux\nquux\n"),
+        "/foo",
+        None,
+      )
+      .unwrap();
+
+    let artifact = artifacts
+      .iter()
+      .find(|artifact| artifact.path == Path::new(path))
+      .unwrap();
+
+    assert_eq!(artifact.contents, expected);
+  }
+
+  case(Editor::Helix, "foo.messages", "> qux\nquux\n");
+  case(Editor::Neovim, "langue/foo.messages", "> qux\nquux\n");
+  case(Editor::Vscode, "foo.messages", "> qux\nquux\n");
+  case(
+    Editor::VscodeWasm,
+    "src/extension.js",
+    indoc! {"
+      const { Uri, workspace } = require('vscode');
+      const { LanguageClient } = require('vscode-languageclient/browser');
+      const { Wasm } = require('@vscode/wasm-wasi/v1');
+      const {
+        createStdioOptions,
+        createUriConverters,
+        startServer,
+      } = require('@vscode/wasm-wasi-lsp');
+
+      let client;
+
+      exports.activate = async (context) => {
+        const wasm = await Wasm.load();
+
+        const read = (path) =>
+          workspace.fs.readFile(Uri.joinPath(context.extensionUri, path));
+
+        const server = async () => {
+          const grammar = await wasm.createMemoryFileSystem();
+
+          grammar.createFile('foo.langue', await read('foo.langue'));
+          grammar.createFile('foo.messages', await read('foo.messages'));
+
+          const process = await wasm.createProcess(
+            'foo',
+            WebAssembly.compile(await read('langue.wasm')),
+            {
+              args: ['/grammar/foo.langue'],
+              mountPoints: [
+                { kind: 'workspaceFolder' },
+                { kind: 'memoryFileSystem', fileSystem: grammar, mountPoint: '/grammar' },
+              ],
+              stdio: createStdioOptions(),
+            },
+          );
+
+          return startServer(process);
+        };
+
+        client = new LanguageClient('foo', 'foo', server, {
+          documentSelector: [{ language: 'foo' }],
+          uriConverters: createUriConverters(),
+        });
+
+        await client.start();
+      };
+
+      exports.deactivate = () => client?.stop();
+    "},
+  );
+  case(
+    Editor::Zed,
+    "src/lib.rs",
+    indoc! {r#"
+      use {
+        std::{env, fs},
+        zed_extension_api::{
+          Command, Extension, LanguageServerId, Result, Worktree,
+          register_extension,
+        },
+      };
+
+      struct Langue;
+
+      impl Extension for Langue {
+        fn language_server_command(
+          &mut self,
+          _: &LanguageServerId,
+          worktree: &Worktree,
+        ) -> Result<Command> {
+          let command = worktree.which("langue").ok_or("`langue` not found")?;
+
+          let grammar = env::current_dir()
+            .map_err(|error| error.to_string())?
+            .join("foo.langue");
+
+          fs::write(&grammar, include_str!("../foo.langue"))
+            .map_err(|error| error.to_string())?;
+
+          fs::write(
+            grammar.with_extension("messages"),
+            include_str!("../foo.messages"),
+          )
+          .map_err(|error| error.to_string())?;
+
+          let grammar = grammar.to_str().ok_or("invalid grammar path")?;
+
+          Ok(Command {
+            command,
+            args: vec!["serve".into(), grammar.into()],
+            env: Vec::new(),
+          })
+        }
+
+        fn new() -> Self {
+          Self
+        }
+      }
+
+      register_extension!(Langue);
+    "#},
   );
 }
 
@@ -460,7 +592,7 @@ fn server() {
   #[track_caller]
   fn case(editor: Editor, path: &str, expected: &str) {
     let artifacts = editor
-      .package("grammar foo; Bar = 'baz';", "/foo", Some("bar"))
+      .package("grammar foo; Bar = 'baz';", None, "/foo", Some("bar"))
       .unwrap();
 
     let artifact = artifacts

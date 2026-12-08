@@ -143,7 +143,7 @@ expression: "serde_json::to_string_pretty(&responses).unwrap()"
       "content": [
         {
           "type": "text",
-          "text": "{\"diagnostics\":[{\"code\":null,\"fixes\":[],\"help\":null,\"labels\":[],\"message\":\"expected `baz`, found end of file\",\"range\":{\"end\":{\"column\":4,\"line\":1,\"offset\":3},\"start\":{\"column\":4,\"line\":1,\"offset\":3}},\"severity\":\"error\"}],\"formatted\":null}"
+          "text": "{\"diagnostics\":[{\"code\":null,\"fixes\":[],\"help\":null,\"labels\":[],\"message\":\"expected a name\",\"range\":{\"end\":{\"column\":4,\"line\":1,\"offset\":3},\"start\":{\"column\":4,\"line\":1,\"offset\":3}},\"severity\":\"error\"}],\"formatted\":null}"
         }
       ],
       "structuredContent": {
@@ -153,7 +153,7 @@ expression: "serde_json::to_string_pretty(&responses).unwrap()"
             "fixes": [],
             "help": null,
             "labels": [],
-            "message": "expected `baz`, found end of file",
+            "message": "expected a name",
             "range": {
               "end": {
                 "column": 4,

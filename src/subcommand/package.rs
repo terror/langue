@@ -31,8 +31,17 @@ impl Package {
 
     let root = root.to_str().context(error::Unicode { path: &root })?;
 
+    language(&self.grammar)?;
+
+    let messages = messages_file(&self.grammar)?.map(|(_, text)| text);
+
     let artifacts = grammar(&self.grammar, |source| {
-      self.editor.package(source, root, self.server.as_deref())
+      self.editor.package(
+        source,
+        messages.as_deref(),
+        root,
+        self.server.as_deref(),
+      )
     })?;
 
     write(&output, artifacts)

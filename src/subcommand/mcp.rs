@@ -7,7 +7,9 @@ pub(crate) struct Mcp {
 
 impl Mcp {
   pub(crate) fn run(self) -> Result {
-    let server = grammar(&self.grammar, McpServer::new)?;
+    let mut server = grammar(&self.grammar, McpServer::new)?;
+
+    messages(&self.grammar, |text| server.messages(text))?;
 
     let runtime = tokio::runtime::Builder::new_current_thread()
       .enable_all()

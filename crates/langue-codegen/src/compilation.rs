@@ -57,6 +57,19 @@ impl Compilation<'_, '_> {
 
     name.into()
   }
+
+  pub(crate) fn sources(&self, directory: &str) -> Vec<Artifact> {
+    let name = self.name();
+
+    iter::once(Artifact::new(
+      &format!("{directory}{name}.langue"),
+      self.source,
+    ))
+    .chain(self.messages.map(|messages| {
+      Artifact::new(&format!("{directory}{name}.messages"), messages)
+    }))
+    .collect()
+  }
 }
 
 #[cfg(test)]

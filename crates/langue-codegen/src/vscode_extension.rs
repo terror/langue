@@ -11,13 +11,12 @@ impl VscodeExtension {
       .map(|artifact| artifact.nest("syntaxes"));
 
     Ok(
-      iter::once(Artifact::new(
-        &format!("{}.langue", compilation.name()),
-        compilation.source,
-      ))
-      .chain(LanguageConfiguration::artifacts(compilation))
-      .chain(syntaxes)
-      .collect(),
+      compilation
+        .sources("")
+        .into_iter()
+        .chain(LanguageConfiguration::artifacts(compilation))
+        .chain(syntaxes)
+        .collect(),
     )
   }
 

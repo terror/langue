@@ -35,7 +35,7 @@ impl ZedExtension {
     })
   }
 
-  fn library(name: &str, server: Option<&str>) -> String {
+  fn library(name: &str, messages: bool, server: Option<&str>) -> String {
     if let Some(server) = server {
       return formatdoc! {r#"
         use zed_extension_api::{{
@@ -92,7 +92,7 @@ impl ZedExtension {
             .join("{name}.langue");
 
           fs::write(&grammar, include_str!("../{name}.langue"))
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| error.to_string())?;{messages}
 
           let grammar = grammar.to_str().ok_or("invalid grammar path")?;
 
@@ -109,7 +109,13 @@ impl ZedExtension {
       }}
 
       register_extension!(Langue);
-    "#}
+    "#, messages = if messages {
+      format!(
+        "\n\n    fs::write(\n      grammar.with_extension(\"messages\"),\n      include_str!(\"../{name}.messages\"),\n    )\n    .map_err(|error| error.to_string())?;"
+      )
+    } else {
+      String::new()
+    }}
   }
 
   fn manifest(compilation: &Compilation, root: &str) -> Value {
@@ -175,9 +181,9 @@ impl ZedExtension {
           }),
         ),
         Artifact::toml("extension.toml", &Self::manifest(compilation, root)),
-        Artifact::new(&format!("{name}.langue"), compilation.source),
       ]
       .into_iter()
+      .chain(compilation.sources(""))
       .chain(grammar)
       .chain([
         Artifact::toml(
@@ -185,7 +191,10 @@ impl ZedExtension {
           &Self::config(compilation),
         ),
         Artifact::new(&format!("{language}/highlights.scm"), highlights),
-        Artifact::new("src/lib.rs", Self::library(name, server)),
+        Artifact::new(
+          "src/lib.rs",
+          Self::library(name, compilation.messages.is_some(), server),
+        ),
       ])
       .collect(),
     )

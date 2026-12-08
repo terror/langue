@@ -118,17 +118,20 @@ pub(crate) fn print_json(value: &impl Serialize) -> Result {
 pub(crate) fn language(path: &Path) -> Result<Language> {
   let mut language = grammar(path, str::parse::<Language>)?;
 
-  messages(path, &mut language)?;
+  messages(path, |text| language.messages(text))?;
 
   Ok(language)
 }
 
-pub(crate) fn messages(grammar: &Path, language: &mut Language) -> Result {
+pub(crate) fn messages(
+  grammar: &Path,
+  apply: impl FnOnce(&str) -> Vec<Diagnostic>,
+) -> Result {
   let Some((path, text)) = messages_file(grammar)? else {
     return Ok(());
   };
 
-  let diagnostics = language.messages(&text);
+  let diagnostics = apply(&text);
 
   if diagnostics.is_empty() {
     return Ok(());
