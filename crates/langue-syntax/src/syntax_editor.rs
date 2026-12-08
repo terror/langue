@@ -245,7 +245,7 @@ impl SyntaxEditor {
       edit.text = format!("{open}{}{close}", edit.text);
     }
 
-    language.parse(&text).errors.is_empty().then_some(edits)
+    language.valid(&text).then_some(edits)
   }
 
   fn push(&mut self, range: Range<usize>, text: impl Splice) {

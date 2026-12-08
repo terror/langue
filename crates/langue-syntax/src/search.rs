@@ -96,13 +96,6 @@ impl<'a> Search<'a> {
     brackets
   }
 
-  fn children(&self, node: &SyntaxNode) -> Vec<SyntaxElement> {
-    node
-      .children_with_tokens()
-      .filter(|child| !self.language.trivia(child.kind()))
-      .collect()
-  }
-
   pub(crate) fn element(
     language: &Language,
     root: &SyntaxNode,
@@ -264,8 +257,8 @@ impl<'a> Search<'a> {
       (NodeOrToken::Node(pattern), NodeOrToken::Node(target)) => {
         pattern.kind() == target.kind()
           && self.sequence(
-            &self.children(pattern),
-            &self.children(target),
+            &self.language.children(pattern),
+            &self.language.children(target),
             usize::from(target.text_range().end()),
             captures,
           )
@@ -448,10 +441,7 @@ impl<'a> Search<'a> {
         return Some(element);
       };
 
-      let children = node
-        .children_with_tokens()
-        .filter(|child| !language.trivia(child.kind()))
-        .collect::<Vec<SyntaxElement>>();
+      let children = language.children(node);
 
       match children.as_slice() {
         [child] => element = child.clone(),
