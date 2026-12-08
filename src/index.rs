@@ -57,7 +57,7 @@ impl Index {
       .references
       .iter()
       .filter(|reference| self.checked(reference) && !external(reference))
-      .filter_map(|reference| reference.undefined(language));
+      .filter_map(|reference| self.undefined(language, reference));
 
     let mut diagnostics = duplicates
       .chain(undefined)
@@ -170,6 +170,30 @@ impl Index {
       }
       Lookup::Opaque => None,
     }
+  }
+
+  fn undefined(
+    &self,
+    language: &Language,
+    reference: &Reference,
+  ) -> Option<Diagnostic> {
+    if reference.resolved.is_some() || reference.builtin.is_some() {
+      return None;
+    }
+
+    let kinds = language.kind_names(&reference.kinds, " or ");
+
+    let message = match reference.lookup {
+      Lookup::Lexical | Lookup::Opaque => {
+        format!("undefined {kinds} `{}`", reference.name)
+      }
+      Lookup::Member { qualifier } => format!(
+        "`{}` has no {kinds} `{}`",
+        self.references[qualifier].name, reference.name,
+      ),
+    };
+
+    Some(Diagnostic::new(message, reference.range.clone()))
   }
 
   fn unused(&self, language: &Language, parse: &Parse) -> Vec<Diagnostic> {
@@ -411,7 +435,7 @@ mod tests {
     case(
       "mod a { use a.b; let b; }",
       &[(12, Some(4)), (14, None)],
-      &[Diagnostic::new("undefined module or variable `b`", 14..15)],
+      &[Diagnostic::new("`a` has no module or variable `b`", 14..15)],
     );
     case("let a; use a.b;", &[(11, Some(4)), (13, None)], &[]);
     case(
