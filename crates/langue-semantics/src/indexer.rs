@@ -70,7 +70,7 @@ impl<'a> Indexer<'a> {
       self.stack.push(self.index.scopes.len());
 
       self.index.scopes.push(Scope {
-        definitions: HashMap::new(),
+        definitions: FxHashMap::default(),
         parent: self.stack.iter().rev().nth(1).copied(),
         range: node.text_range().into(),
       });

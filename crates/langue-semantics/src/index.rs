@@ -108,7 +108,7 @@ impl Index {
   pub fn kinds(
     &self,
     external: impl Fn(&Reference) -> Option<usize>,
-  ) -> HashMap<usize, (usize, bool)> {
+  ) -> FxHashMap<usize, (usize, bool)> {
     let definitions = self
       .definitions
       .iter()
@@ -210,7 +210,7 @@ impl Index {
       .references
       .iter()
       .filter_map(|reference| reference.resolved)
-      .collect::<HashSet<usize>>();
+      .collect::<FxHashSet<usize>>();
 
     self
       .definitions

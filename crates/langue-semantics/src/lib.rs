@@ -9,11 +9,8 @@ use {
     Visibility, check,
   },
   rowan::{NodeOrToken, WalkEvent},
-  std::{
-    collections::{HashMap, HashSet},
-    iter,
-    ops::Range,
-  },
+  rustc_hash::{FxHashMap, FxHashSet},
+  std::{collections::HashSet, iter, ops::Range},
 };
 
 pub use self::{

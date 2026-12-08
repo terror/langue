@@ -4,7 +4,7 @@ const MAX_DEPTH: usize = 1024;
 
 pub(crate) struct Interpreter<'a> {
   aborted: bool,
-  bindings: HashMap<usize, Binding>,
+  bindings: FxHashMap<usize, Binding>,
   builder: Builder,
   completion_bindings: Vec<Binding>,
   completions: BTreeSet<SyntaxKind>,
@@ -248,7 +248,7 @@ impl<'a> Interpreter<'a> {
   ) -> Parse {
     let mut interpreter = Self {
       aborted: false,
-      bindings: HashMap::new(),
+      bindings: FxHashMap::default(),
       builder: Builder::default(),
       errors: Vec::new(),
       completion_bindings: Vec::new(),
