@@ -204,6 +204,10 @@ mod tests {
         include_str!("../examples/lua.langue"),
         include_str!("../examples/lua.lua"),
       ),
+      (
+        include_str!("../examples/modules.langue"),
+        include_str!("../examples/modules.mod"),
+      ),
     ]
     .into_iter()
     .map(|(grammar, sample)| (grammar.parse::<Language>().unwrap(), sample))

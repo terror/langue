@@ -306,6 +306,10 @@ mod tests {
       include_str!("../examples/lua.langue"),
       include_str!("../examples/lua.lua"),
     );
+    case(
+      include_str!("../examples/modules.langue"),
+      include_str!("../examples/modules.mod"),
+    );
   }
 
   #[test]

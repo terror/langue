@@ -44,6 +44,7 @@ fn examples() {
   case("examples/langue.langue", "examples/langue.langue");
   case("examples/langue.langue", "examples/lua.langue");
   case("examples/lua.langue", "examples/lua.lua");
+  case("examples/modules.langue", "examples/modules.mod");
 }
 
 #[test]
