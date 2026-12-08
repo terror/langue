@@ -10,6 +10,10 @@ source: tests/backends.rs
 
 #define MAX_MODES 512
 
+enum TokenType {
+  END_OF_FILE = 39,
+};
+
 typedef struct {
   uint32_t depth;
   uint16_t modes[MAX_MODES];
@@ -395,6 +399,11 @@ static int32_t run(const Dfa *dfa, TSLexer *lexer, bool peek) {
 
 bool tree_sitter_just_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
   Scanner *scanner = payload;
+
+  if (valid_symbols[END_OF_FILE] && lexer->eof(lexer)) {
+    lexer->result_symbol = END_OF_FILE;
+    return true;
+  }
 
   const Dfa *dfa = &DFAS[scanner->depth == 0 ? 0 : scanner->modes[scanner->depth - 1]];
 
