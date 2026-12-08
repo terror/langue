@@ -26,4 +26,5 @@ fn examples() {
   case("json");
   case("langue");
   case("lua");
+  case("modules");
 }

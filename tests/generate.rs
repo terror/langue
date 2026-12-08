@@ -29,6 +29,11 @@ pub mod lua {
   include!("generated/lua.rs");
 }
 
+#[allow(dead_code)]
+pub mod modules {
+  include!("generated/modules.rs");
+}
+
 #[test]
 fn accessors() {
   let language = include_str!("../examples/lua.langue")
@@ -122,4 +127,5 @@ fn generated() {
   case("just");
   case("langue");
   case("lua");
+  case("modules");
 }

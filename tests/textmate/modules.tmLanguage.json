@@ -1,0 +1,23 @@
+{
+  "name": "modules",
+  "patterns": [
+    {
+      "match": "[0-9]+",
+      "name": "constant.numeric.modules"
+    },
+    {
+      "match": "#[^\\n]*",
+      "name": "comment.modules"
+    },
+    {
+      "match": "\\b(?:module|let|fn)\\b",
+      "name": "keyword.other.modules"
+    },
+    {
+      "match": "\\{|\\}|\\(|\\)|=|;|,|\\+|\\-|\\*|/|\\.",
+      "name": "keyword.operator.modules"
+    }
+  ],
+  "repository": {},
+  "scopeName": "source.modules"
+}

@@ -71,4 +71,5 @@ fn fixtures() {
   case("examples/just.langue", "tests/fixtures/just.test");
   case("examples/langue.langue", "tests/fixtures/langue.test");
   case("examples/lua.langue", "tests/fixtures/lua.test");
+  case("examples/modules.langue", "tests/fixtures/modules.test");
 }

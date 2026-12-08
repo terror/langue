@@ -1,0 +1,20 @@
+=== members
+module geometry {
+#      ^^^^^^^^ def geometry
+  let unit = 1;
+  #   ^^^^ def unit
+}
+
+let side = geometry.unit;
+#          ^^^^^^^^ ref geometry
+#                   ^^^^ ref unit
+
+=== missing member
+module geometry {
+  let unit = 1;
+}
+
+let side = geometry.size;
+
+--- diagnostics
+5:21: error: undefined function or module or variable `size`
