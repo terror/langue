@@ -53,6 +53,7 @@ mod properties;
 mod reduce;
 mod rewrite;
 mod sample;
+mod semver;
 mod serve;
 mod skills;
 mod subcommand_test;

@@ -1,7 +1,7 @@
 use {
   super::*, check::Check, format::Format, generate::Generate, grep::Grep,
   mcp::Mcp, new::New, package::Package, parse::Parse, reduce::Reduce,
-  rewrite::Rewrite, sample::Sample, serve::Serve, test::Test,
+  rewrite::Rewrite, sample::Sample, semver::Semver, serve::Serve, test::Test,
 };
 
 mod check;
@@ -16,6 +16,7 @@ mod parse;
 mod reduce;
 mod rewrite;
 mod sample;
+mod semver;
 mod serve;
 mod test;
 
@@ -45,6 +46,8 @@ pub(crate) enum Subcommand {
   Rewrite(Rewrite),
   #[clap(about = "Generate random programs from a grammar")]
   Sample(Sample),
+  #[clap(about = "Suggest a version bump for a grammar change")]
+  Semver(Semver),
   #[clap(about = "Run a language server for a grammar")]
   Serve(Serve),
   #[clap(about = "Run test fixtures against a grammar")]
@@ -66,6 +69,7 @@ impl Subcommand {
       Self::Reduce(reduce) => reduce.run(),
       Self::Rewrite(rewrite) => rewrite.run(),
       Self::Sample(sample) => sample.run(),
+      Self::Semver(semver) => semver.run(),
       Self::Serve(serve) => serve.run(),
       Self::Test(test) => test.run(),
     }

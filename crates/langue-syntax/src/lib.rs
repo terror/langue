@@ -79,7 +79,9 @@ use self::{
 pub use self::{
   ast_node::AstNode,
   binding::Binding,
+  bump::Bump,
   check::{check, check_and_compile},
+  comparison::Comparison,
   diagnostic::Diagnostic,
   display_diagnostic::DisplayDiagnostic,
   display_tree::DisplayTree,
@@ -150,8 +152,10 @@ mod ast_node;
 mod binding;
 mod branch;
 mod builder;
+mod bump;
 mod check;
 mod checkpoint;
+mod comparison;
 mod compiler;
 mod context;
 mod diagnostic;
