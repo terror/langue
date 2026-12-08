@@ -1,6 +1,11 @@
 use super::*;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, EnumDiscriminants, PartialEq)]
+#[strum_discriminants(
+  name(AnnotationKind),
+  derive(Display, EnumString, VariantArray),
+  strum(serialize_all = "lowercase")
+)]
 pub(crate) enum Directive<'src> {
   Builtin {
     names: Vec<Token<'src>>,

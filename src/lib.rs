@@ -6,7 +6,6 @@ use {
     alternative::Alternative,
     analyzer::Analyzer,
     annotation::Annotation,
-    annotation_kind::AnnotationKind,
     annotation_target::AnnotationTarget,
     annotations_ext::AnnotationsExt,
     backend::{LanguageConfiguration, TextmateGrammar},
@@ -18,7 +17,7 @@ use {
     compiler::Compiler,
     context::Context,
     definition::Definition,
-    directive::Directive,
+    directive::{AnnotationKind, Directive},
     display_diagnostic::DisplayDiagnostic,
     expression::Expression,
     fixity::Fixity,
@@ -100,8 +99,8 @@ use {
     str::FromStr,
   },
   strum::{
-    Display, EnumIter, EnumString, IntoEnumIterator, IntoStaticStr,
-    VariantArray,
+    Display, EnumDiscriminants, EnumIter, EnumString, IntoEnumIterator,
+    IntoStaticStr, VariantArray,
   },
 };
 

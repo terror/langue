@@ -1,26 +1,5 @@
 use super::*;
 
-#[derive(Clone, Copy, Debug, Display, EnumString, PartialEq, VariantArray)]
-#[strum(serialize_all = "lowercase")]
-pub(crate) enum AnnotationKind {
-  Builtin,
-  Contextual,
-  Def,
-  Entry,
-  Export,
-  Greedy,
-  Highlight,
-  Import,
-  Inline,
-  Mode,
-  Pop,
-  Prec,
-  Push,
-  Ref,
-  Scope,
-  Unused,
-}
-
 impl AnnotationKind {
   pub(crate) fn target(self) -> AnnotationTarget {
     match self {
@@ -59,6 +38,23 @@ impl AnnotationKind {
       }
       Self::Scope => "`@scope` takes no arguments",
       Self::Unused => "`@unused` takes no arguments",
+    }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn documented() {
+    let annotations = fs::read_to_string("docs/annotations.md").unwrap();
+
+    for kind in AnnotationKind::VARIANTS {
+      assert!(
+        annotations.contains(&format!("`@{kind}")),
+        "`@{kind}` is missing from docs/annotations.md",
+      );
     }
   }
 }
