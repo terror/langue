@@ -35,7 +35,7 @@ const features = [
   },
   {
     description:
-      'Exports a Tree-sitter grammar with highlight queries, or a Lark grammar, from the same source.',
+      'Exports a Tree-sitter grammar with highlight, locals, folds and tags queries, or a Lark grammar, from the same source.',
     title: 'Tree-sitter and Lark',
   },
   {
