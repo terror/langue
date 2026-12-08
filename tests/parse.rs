@@ -32,18 +32,7 @@ fn parse_invalid_grammar() {
     "},
     )
     .args(["parse", "foo.langue"])
-    .stderr(indoc! {"
-      error[undefined_name]: undefined rule or token `baz`
-         ╭─[ foo.langue:2:7 ]
-         │
-       2 │ Bar = baz;
-         │       ─┬─
-         │        ╰─── undefined rule or token `baz`
-         │
-         │ Help: define a rule, such as `baz = 'foo';`, or a token, such as `token baz = /foo/;`
-      ───╯
-      error: invalid grammar `foo.langue`
-    "})
+    .stderr_snapshot()
     .failure();
 }
 
@@ -62,16 +51,7 @@ fn parse_syntax_error() {
           ERROR_TOKEN@2..3 \"x\"
       error@0..1: expected `'baz'`, found `q`
     "})
-    .stderr(indoc! {"
-      error: expected `'baz'`, found `q`
-         ╭─[ <stdin>:1:1 ]
-         │
-       1 │ qux
-         │ ┬
-         │ ╰── expected `'baz'`, found `q`
-      ───╯
-      error: failed to parse `<stdin>`
-    "})
+    .stderr_snapshot()
     .failure();
 }
 
@@ -81,66 +61,7 @@ fn parse_json() {
     .write("foo.langue", "grammar foo; Bar = 'baz';")
     .args(["parse", "--format", "json", "foo.langue"])
     .stdin("q")
-    .stdout(indoc! {r#"
-      {
-        "diagnostics": [
-          {
-            "code": null,
-            "fixes": [],
-            "help": null,
-            "labels": [],
-            "message": "expected `'baz'`, found `q`",
-            "range": {
-              "end": {
-                "column": 2,
-                "line": 1,
-                "offset": 1
-              },
-              "start": {
-                "column": 1,
-                "line": 1,
-                "offset": 0
-              }
-            },
-            "severity": "error"
-          }
-        ],
-        "tree": {
-          "children": [
-            {
-              "children": [],
-              "kind": "Bar",
-              "range": {
-                "end": 0,
-                "start": 0
-              }
-            },
-            {
-              "children": [
-                {
-                  "kind": "ERROR_TOKEN",
-                  "range": {
-                    "end": 1,
-                    "start": 0
-                  },
-                  "text": "q"
-                }
-              ],
-              "kind": "ERROR",
-              "range": {
-                "end": 1,
-                "start": 0
-              }
-            }
-          ],
-          "kind": "ROOT",
-          "range": {
-            "end": 1,
-            "start": 0
-          }
-        }
-      }
-    "#})
+    .stdout_snapshot()
     .stderr("error: failed to parse `<stdin>`\n")
     .failure();
 }

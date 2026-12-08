@@ -1,0 +1,269 @@
+---
+source: tests/mcp.rs
+expression: "serde_json::to_string_pretty(&responses).unwrap()"
+---
+[
+  {
+    "jsonrpc": "2.0",
+    "id": 0,
+    "result": {
+      "protocolVersion": "2025-06-18",
+      "capabilities": {
+        "tools": {}
+      },
+      "serverInfo": {
+        "name": "langue",
+        "version": "0.0.0"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"diagnostics\":[{\"message\":\"undefined bar `a`\",\"range\":{\"end\":5,\"start\":4},\"severity\":\"error\"}]}"
+        }
+      ],
+      "structuredContent": {
+        "diagnostics": [
+          {
+            "message": "undefined bar `a`",
+            "range": {
+              "end": 5,
+              "start": 4
+            },
+            "severity": "error"
+          }
+        ]
+      },
+      "isError": false
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"names\":[\"a\"],\"tokens\":[\"'let'\",\"'use'\"]}"
+        }
+      ],
+      "structuredContent": {
+        "names": [
+          "a"
+        ],
+        "tokens": [
+          "'let'",
+          "'use'"
+        ]
+      },
+      "isError": false
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 3,
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"entry\":\"Qux\",\"grammar\":\"grammar foo;\\nkind bar: hoisted;\\ntoken baz = /[a-z]+/;\\ntrivia space = / +/;\\nQux = ('let' baz @def(bar) | 'use' baz @ref(bar))*;\\n\",\"kinds\":[\"bar\"],\"literals\":[\"let\",\"use\"],\"name\":\"foo\",\"rules\":[{\"labels\":[],\"name\":\"Qux\"}],\"tokens\":[{\"name\":\"baz\",\"pattern\":\"[a-z]+\",\"trivia\":false},{\"name\":\"space\",\"pattern\":\" +\",\"trivia\":true}]}"
+        }
+      ],
+      "structuredContent": {
+        "entry": "Qux",
+        "grammar": "grammar foo;\nkind bar: hoisted;\ntoken baz = /[a-z]+/;\ntrivia space = / +/;\nQux = ('let' baz @def(bar) | 'use' baz @ref(bar))*;\n",
+        "kinds": [
+          "bar"
+        ],
+        "literals": [
+          "let",
+          "use"
+        ],
+        "name": "foo",
+        "rules": [
+          {
+            "labels": [],
+            "name": "Qux"
+          }
+        ],
+        "tokens": [
+          {
+            "name": "baz",
+            "pattern": "[a-z]+",
+            "trivia": false
+          },
+          {
+            "name": "space",
+            "pattern": " +",
+            "trivia": true
+          }
+        ]
+      },
+      "isError": false
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"text\":\"let a\"}"
+        }
+      ],
+      "structuredContent": {
+        "text": "let a"
+      },
+      "isError": false
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 5,
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"diagnostics\":[{\"message\":\"expected `baz`, found end of file\",\"range\":{\"end\":3,\"start\":3},\"severity\":\"error\"}]}"
+        }
+      ],
+      "structuredContent": {
+        "diagnostics": [
+          {
+            "message": "expected `baz`, found end of file",
+            "range": {
+              "end": 3,
+              "start": 3
+            },
+            "severity": "error"
+          }
+        ]
+      },
+      "isError": true
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 6,
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"diagnostics\":[],\"tree\":{\"children\":[{\"children\":[{\"kind\":\"'let'\",\"range\":{\"end\":3,\"start\":0},\"text\":\"let\"},{\"kind\":\"space\",\"range\":{\"end\":4,\"start\":3},\"text\":\" \"},{\"kind\":\"baz\",\"range\":{\"end\":5,\"start\":4},\"text\":\"a\"}],\"kind\":\"Qux\",\"range\":{\"end\":5,\"start\":0}}],\"kind\":\"ROOT\",\"range\":{\"end\":5,\"start\":0}}}"
+        }
+      ],
+      "structuredContent": {
+        "diagnostics": [],
+        "tree": {
+          "children": [
+            {
+              "children": [
+                {
+                  "kind": "'let'",
+                  "range": {
+                    "end": 3,
+                    "start": 0
+                  },
+                  "text": "let"
+                },
+                {
+                  "kind": "space",
+                  "range": {
+                    "end": 4,
+                    "start": 3
+                  },
+                  "text": " "
+                },
+                {
+                  "kind": "baz",
+                  "range": {
+                    "end": 5,
+                    "start": 4
+                  },
+                  "text": "a"
+                }
+              ],
+              "kind": "Qux",
+              "range": {
+                "end": 5,
+                "start": 0
+              }
+            }
+          ],
+          "kind": "ROOT",
+          "range": {
+            "end": 5,
+            "start": 0
+          }
+        }
+      },
+      "isError": false
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"definition\":{\"kind\":\"bar\",\"name\":\"a\",\"range\":{\"end\":5,\"start\":4}},\"references\":[{\"end\":11,\"start\":10}]}"
+        }
+      ],
+      "structuredContent": {
+        "definition": {
+          "kind": "bar",
+          "name": "a",
+          "range": {
+            "end": 5,
+            "start": 4
+          }
+        },
+        "references": [
+          {
+            "end": 11,
+            "start": 10
+          }
+        ]
+      },
+      "isError": false
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 8,
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "no definition found at offset 3"
+        }
+      ],
+      "isError": true
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 9,
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"samples\":[\"\"]}"
+        }
+      ],
+      "structuredContent": {
+        "samples": [
+          ""
+        ]
+      },
+      "isError": false
+    }
+  }
+]

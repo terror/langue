@@ -1,0 +1,11 @@
+---
+source: tests/test.rs
+---
+error[export]: cannot generate `Bar`: rule mixes labeled and unlabeled alternatives
+   ╭─[ foo.langue:1:14 ]
+   │
+ 1 │ grammar foo; Bar = Baz: 'baz' | 'qux';
+   │              ─┬─
+   │               ╰─── cannot generate `Bar`: rule mixes labeled and unlabeled alternatives
+───╯
+error: invalid grammar `foo.langue`

@@ -1,11 +1,45 @@
 use super::*;
 
+#[derive(Debug, PartialEq)]
+enum Expected {
+  Snapshot,
+  Text(String),
+}
+
+impl Expected {
+  fn compare(&self, name: &str, actual: &str) -> bool {
+    match self {
+      Self::Snapshot => false,
+      Self::Text(expected) => compare_string(name, actual, expected),
+    }
+  }
+
+  fn snapshot(&self, name: &str, actual: &str) {
+    let Self::Snapshot = self else {
+      return;
+    };
+
+    let test = thread::current().name().unwrap().replace("::", "__");
+
+    insta::with_settings!(
+      {
+        omit_expression => true,
+        prepend_module_to_snapshot => false,
+        snapshot_suffix => name,
+      },
+      {
+        assert_snapshot!(format!("integration__{test}"), actual);
+      }
+    );
+  }
+}
+
 pub(crate) struct Test {
   args: Vec<String>,
   expected_files: BTreeMap<String, String>,
-  stderr: String,
+  stderr: Expected,
   stdin: String,
-  stdout: String,
+  stdout: Expected,
   tempdir: TempDir,
   written: BTreeSet<String>,
 }
@@ -87,13 +121,16 @@ impl Test {
 
     let mismatches = [
       compare("status", &output.status.code(), &Some(status)),
-      compare_string("stdout", stdout, &self.stdout),
-      compare_string("stderr", stderr, &self.stderr),
+      self.stdout.compare("stdout", stdout),
+      self.stderr.compare("stderr", stderr),
       compare("files", &actual, &expected),
     ]
     .into_iter()
     .chain(contents)
     .collect::<Vec<bool>>();
+
+    self.stdout.snapshot("stdout", stdout);
+    self.stderr.snapshot("stderr", stderr);
 
     assert!(
       !mismatches.contains(&true),
@@ -105,8 +142,14 @@ impl Test {
   }
 
   pub(crate) fn stderr(mut self, stderr: impl Into<String>) -> Self {
-    assert_eq!(self.stderr, "");
-    self.stderr = stderr.into();
+    assert_eq!(self.stderr, Expected::Text(String::new()));
+    self.stderr = Expected::Text(stderr.into());
+    self
+  }
+
+  pub(crate) fn stderr_snapshot(mut self) -> Self {
+    assert_eq!(self.stderr, Expected::Text(String::new()));
+    self.stderr = Expected::Snapshot;
     self
   }
 
@@ -117,8 +160,14 @@ impl Test {
   }
 
   pub(crate) fn stdout(mut self, stdout: impl Into<String>) -> Self {
-    assert_eq!(self.stdout, "");
-    self.stdout = stdout.into();
+    assert_eq!(self.stdout, Expected::Text(String::new()));
+    self.stdout = Expected::Text(stdout.into());
+    self
+  }
+
+  pub(crate) fn stdout_snapshot(mut self) -> Self {
+    assert_eq!(self.stdout, Expected::Text(String::new()));
+    self.stdout = Expected::Snapshot;
     self
   }
 
@@ -131,9 +180,9 @@ impl Test {
     Self {
       args: Vec::new(),
       expected_files: BTreeMap::new(),
-      stderr: String::new(),
+      stderr: Expected::Text(String::new()),
       stdin: String::new(),
-      stdout: String::new(),
+      stdout: Expected::Text(String::new()),
       tempdir,
       written,
     }
