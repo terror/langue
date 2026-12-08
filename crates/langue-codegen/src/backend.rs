@@ -12,7 +12,6 @@ use {
     rust_part::RustPart, rust_position::RustPosition, rust_syntax::RustSyntax,
     tree_sitter_captures::TreeSitterCaptures,
     tree_sitter_config::TreeSitterConfig,
-    tree_sitter_injections::TreeSitterInjections,
     tree_sitter_occurrence::TreeSitterOccurrence,
     tree_sitter_pattern::TreeSitterPattern,
     tree_sitter_scanner::TreeSitterScanner, tree_sitter_tags::TreeSitterTags,
@@ -25,6 +24,7 @@ pub(crate) use self::{
   textmate_grammar::TextmateGrammar, tree_sitter_folds::TreeSitterFolds,
   tree_sitter_grammar::TreeSitterGrammar,
   tree_sitter_highlights::TreeSitterHighlights,
+  tree_sitter_injections::TreeSitterInjections,
   tree_sitter_locals::TreeSitterLocals,
 };
 

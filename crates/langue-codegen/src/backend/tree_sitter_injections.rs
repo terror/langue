@@ -6,6 +6,19 @@ pub(crate) struct TreeSitterInjections<'a, 'src> {
 }
 
 impl<'a, 'src> TreeSitterInjections<'a, 'src> {
+  pub(crate) fn artifact(
+    compilation: &Compilation,
+    path: &str,
+  ) -> Option<Artifact> {
+    let injections = TreeSitterInjections {
+      grammar: compilation.context.grammar(),
+      language: compilation.language,
+    };
+
+    (!injections.injections().is_empty())
+      .then(|| Artifact::new(path, injections))
+  }
+
   fn content(&self, mode: usize) -> Vec<&'a TokenDeclaration<'src>> {
     self
       .grammar

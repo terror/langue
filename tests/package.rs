@@ -431,6 +431,39 @@ fn indent() {
 }
 
 #[test]
+fn injections() {
+  #[track_caller]
+  fn case(editor: Editor, path: &str) {
+    let artifacts = editor
+      .package(
+        "grammar foo; token bar = /<[^>]*>/ @inject(baz); Qux = bar;",
+        None,
+        &[],
+        "/foo",
+        None,
+      )
+      .unwrap();
+
+    let artifact = artifacts
+      .iter()
+      .find(|artifact| artifact.path == Path::new(path))
+      .unwrap();
+
+    assert_eq!(
+      artifact.contents,
+      indoc! {r#"
+        ((bar) @injection.content
+          (#set! injection.language "baz"))
+      "#},
+    );
+  }
+
+  case(Editor::Helix, "runtime/queries/foo/injections.scm");
+  case(Editor::Neovim, "queries/foo/injections.scm");
+  case(Editor::Zed, "languages/foo/injections.scm");
+}
+
+#[test]
 fn languages() {
   #[track_caller]
   fn case(editor: Editor, path: &str, expected: &str) {
