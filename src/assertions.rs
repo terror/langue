@@ -109,7 +109,7 @@ impl<'a> Assertions<'a> {
     let Some(definition) = index
       .definitions
       .iter()
-      .position(|definition| definition.range == *range)
+      .find(|definition| definition.range == *range)
     else {
       self.fail(format!("expected definition at {position}"));
       return;
@@ -118,7 +118,7 @@ impl<'a> Assertions<'a> {
     if let Some(label) = label
       && self
         .definitions
-        .insert(label, index.definitions[definition].range.clone())
+        .insert(label, definition.range.clone())
         .is_some()
     {
       self.fail(format!("duplicate label `{label}`"));
