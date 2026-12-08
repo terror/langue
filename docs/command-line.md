@@ -111,7 +111,7 @@ With `--fail-on major`, the command fails after printing a `major` bump, and wit
 langue package <editor> <grammar> [--output <directory>]
 ```
 
-Packages an editor extension for a grammar. The editor is `helix`, `neovim`, `vscode` or `zed`. Without `--output`, the extension is written to a directory named after the editor and the grammar file, like `vscode-calc`. See [Packaging](/docs/packaging).
+Packages an editor extension for a grammar. The editor is `helix`, `neovim`, `vscode`, `vscode-wasm` or `zed`. Without `--output`, the extension is written to a directory named after the editor and the grammar file, like `vscode-calc`. See [Packaging](/docs/packaging).
 
 ## test
 

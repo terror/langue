@@ -3,6 +3,24 @@ use super::*;
 pub(crate) struct VscodeExtension;
 
 impl VscodeExtension {
+  pub(crate) fn assets(
+    compilation: &Compilation,
+  ) -> CompileResult<Vec<Artifact>> {
+    let syntaxes = TextmateGrammar::artifacts(compilation)?
+      .into_iter()
+      .map(|artifact| artifact.nest("syntaxes"));
+
+    Ok(
+      iter::once(Artifact::new(
+        &format!("{}.langue", compilation.name()),
+        compilation.source,
+      ))
+      .chain(LanguageConfiguration::artifacts(compilation))
+      .chain(syntaxes)
+      .collect(),
+    )
+  }
+
   fn client(name: &str, server: Option<&str>) -> String {
     let (command, args) = match server {
       Some(server) => (json!(server).to_string(), "['serve']".into()),
@@ -35,23 +53,27 @@ impl VscodeExtension {
     "}
   }
 
+  pub(crate) fn contributes(name: &str) -> Value {
+    json!({
+      "grammars": [{
+        "language": name,
+        "path": format!("./syntaxes/{name}.tmLanguage.json"),
+        "scopeName": format!("source.{name}"),
+      }],
+      "languages": [{
+        "configuration": "./language-configuration.json",
+        "extensions": [format!(".{name}")],
+        "id": name,
+      }],
+    })
+  }
+
   fn manifest(compilation: &Compilation) -> Value {
     let name = compilation.name();
 
     json!({
       "activationEvents": [format!("onLanguage:{name}")],
-      "contributes": {
-        "grammars": [{
-          "language": name,
-          "path": format!("./syntaxes/{name}.tmLanguage.json"),
-          "scopeName": format!("source.{name}"),
-        }],
-        "languages": [{
-          "configuration": "./language-configuration.json",
-          "extensions": [format!(".{name}")],
-          "id": name,
-        }],
-      },
+      "contributes": Self::contributes(name),
       "dependencies": { "vscode-languageclient": "^9.0.1" },
       "displayName": name,
       "engines": { "vscode": "^1.82.0" },
@@ -66,21 +88,13 @@ impl VscodeExtension {
     compilation: &Compilation,
     server: Option<&str>,
   ) -> CompileResult<Vec<Artifact>> {
-    let name = compilation.name();
-
-    let syntaxes = TextmateGrammar::artifacts(compilation)?
-      .into_iter()
-      .map(|artifact| artifact.nest("syntaxes"));
-
     Ok(
       [
-        Artifact::new("extension.js", Self::client(name, server)),
-        Artifact::new(&format!("{name}.langue"), compilation.source),
+        Artifact::new("extension.js", Self::client(compilation.name(), server)),
         Artifact::json("package.json", &Self::manifest(compilation)),
       ]
       .into_iter()
-      .chain(LanguageConfiguration::artifacts(compilation))
-      .chain(syntaxes)
+      .chain(Self::assets(compilation)?)
       .collect(),
     )
   }

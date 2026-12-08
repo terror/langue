@@ -5,7 +5,7 @@ use {
     test::Test,
   },
   hegel::{TestCase, generators},
-  indoc::indoc,
+  indoc::{formatdoc, indoc},
   insta::assert_snapshot,
   langue::{
     Analysis, Artifact, Backend, Checks, Diagnostic, Edit, Editor, Failure,
