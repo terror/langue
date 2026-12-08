@@ -10,6 +10,7 @@ const sections: [string, [string, string][]][] = [
     [
       ['introduction', 'Introduction'],
       ['installation', 'Installation'],
+      ['comparisons', 'Comparisons'],
     ],
   ],
   [
