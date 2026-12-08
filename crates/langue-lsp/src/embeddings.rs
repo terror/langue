@@ -21,6 +21,15 @@ impl Embeddings {
       .collect()
   }
 
+  pub(crate) fn base(path: &[(&Self, usize)]) -> usize {
+    path
+      .iter()
+      .rev()
+      .skip(1)
+      .map(|(embeddings, run)| embeddings.embeddings[*run].range.start)
+      .sum()
+  }
+
   pub(crate) fn definition_range(
     &self,
     run: usize,

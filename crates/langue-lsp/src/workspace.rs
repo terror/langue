@@ -327,6 +327,19 @@ impl Workspace {
   ) -> Result<Option<lsp_types::WorkspaceEdit>, String> {
     let uri = &Self::normalize(uri);
 
+    let embedded = self.entry(uri).and_then(|entry| {
+      entry.document.embedded_rename(language, position, name)
+    });
+
+    if let Some(edits) = embedded {
+      return edits.map(|edits| {
+        Some(lsp_types::WorkspaceEdit::new(HashMap::from([(
+          uri.clone(),
+          edits,
+        )])))
+      });
+    }
+
     let Some(symbol) = self.symbol(uri, position) else {
       return Ok(None);
     };

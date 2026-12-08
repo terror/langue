@@ -1273,6 +1273,71 @@ fn diagnostics_injection_nested() {
 }
 
 #[test]
+fn injection_rename() {
+  fn params(new_name: &str) -> lsp_types::RenameParams {
+    lsp_types::RenameParams {
+      new_name: new_name.into(),
+      text_document_position: Test::position(19),
+      work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+    }
+  }
+
+  let mut language = r"
+    grammar foo;
+    token bar = /<[^>]*>/ @inject(baz);
+    trivia space = / /;
+    Qux = bar*;
+  "
+  .parse::<Language>()
+  .unwrap();
+
+  language.embed(
+    "baz",
+    NAMES
+      .replace("hoisted", "hoisted @export")
+      .replace("Items = (Def | Use)*", "Items = '<' (Def | Use)* '>'")
+      .parse::<Language>()
+      .unwrap(),
+  );
+
+  let error = |message: &str| {
+    Err(lsp_server::ResponseError {
+      code: lsp_server::ErrorCode::InvalidParams as i32,
+      data: None,
+      message: message.into(),
+    })
+  };
+
+  Test::language(language, ())
+    .initialize()
+    .open("<def a def c> <use a>")
+    .diagnostics(Some(1), Vec::new())
+    .request::<request::PrepareRenameRequest>(
+      Test::position(19),
+      Some(lsp_types::PrepareRenameResponse::Range(Test::range(19, 20))),
+    )
+    .request::<request::Rename>(
+      params("b"),
+      Some(lsp_types::WorkspaceEdit::new(HashMap::from([(
+        Test::uri(),
+        vec![
+          lsp_types::TextEdit::new(Test::range(5, 6), "b".into()),
+          lsp_types::TextEdit::new(Test::range(19, 20), "b".into()),
+        ],
+      )]))),
+    )
+    .respond::<request::Rename>(
+      params("use"),
+      error("`use` is not a valid `name`"),
+    )
+    .respond::<request::Rename>(
+      params("c"),
+      error("`c` would be defined twice"),
+    )
+    .run();
+}
+
+#[test]
 fn injection_runs() {
   let mut language = r"
     grammar foo;

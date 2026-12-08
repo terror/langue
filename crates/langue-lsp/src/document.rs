@@ -267,6 +267,37 @@ impl Document {
       .collect()
   }
 
+  fn embedded_definition(
+    &self,
+    offset: usize,
+  ) -> Option<EmbeddedDefinition<'_>> {
+    let path = self.embeddings.at(offset);
+
+    let (embeddings, run) = *path.last()?;
+
+    let embedding = &embeddings.embeddings[run];
+
+    let start = Embeddings::base(&path) + embedding.range.start;
+
+    let offset = offset - start;
+
+    let (range, (run, definition)) = if let Some((range, definition)) =
+      embedding.index.occurrence_at(offset)
+    {
+      (range, (run, definition))
+    } else {
+      let reference = embedding.index.reference_at(offset)?;
+      (reference.range.clone(), embeddings.resolve(run, reference)?)
+    };
+
+    Some(EmbeddedDefinition {
+      definition,
+      path,
+      range: range.start + start..range.end + start,
+      run,
+    })
+  }
+
   fn embedded_hover(
     &self,
     language: &Language,
@@ -309,6 +340,91 @@ impl Document {
       range.start + start..range.end + start,
       format!("{} {name}", language.kinds[kind].name),
     ))
+  }
+
+  pub(crate) fn embedded_rename(
+    &self,
+    language: &Language,
+    position: lsp_types::Position,
+    name: &str,
+  ) -> Option<Result<Vec<lsp_types::TextEdit>, String>> {
+    let offset = self.rope.lsp_position_to_byte(position);
+
+    let EmbeddedDefinition {
+      definition,
+      path,
+      run,
+      ..
+    } = self.embedded_definition(offset)?;
+
+    let (embeddings, _) = *path.last()?;
+
+    let language =
+      path
+        .iter()
+        .try_fold(language, |language, (embeddings, run)| {
+          language.embedded(&embeddings.embeddings[*run].language)
+        })?;
+
+    let base = Embeddings::base(&path);
+
+    let token = embeddings.embeddings[run].index.definitions[definition].token;
+
+    if !language.lexes_as(name, token) {
+      return Some(Err(format!(
+        "`{name}` is not a valid `{}`",
+        language.name(token),
+      )));
+    }
+
+    let mut edits = Vec::new();
+
+    for (other, embedding) in embeddings.embeddings.iter().enumerate() {
+      let mut ranges = embedding
+        .index
+        .references
+        .iter()
+        .filter(|reference| {
+          embeddings.resolve(other, reference) == Some((run, definition))
+        })
+        .map(|reference| reference.range.clone())
+        .collect::<Vec<Range<usize>>>();
+
+      if other == run {
+        ranges.push(embedding.index.definitions[definition].range.clone());
+      }
+
+      ranges.sort_by_key(|range| range.start);
+
+      let local = ranges
+        .iter()
+        .map(|range| Edit {
+          range: range.clone(),
+          text: name.into(),
+        })
+        .collect::<Vec<Edit>>();
+
+      let conflict =
+        Semantics::from_index(language, &embedding.parse, &embedding.index)
+          .conflicts(&local)
+          .into_iter()
+          .next();
+
+      if let Some(conflict) = conflict {
+        return Some(Err(conflict.message));
+      }
+
+      let start = base + embedding.range.start;
+
+      edits.extend(ranges.into_iter().map(|range| {
+        lsp_types::TextEdit::new(
+          self.lsp_range(range.start + start..range.end + start),
+          name.into(),
+        )
+      }));
+    }
+
+    Some(Ok(edits))
   }
 
   fn extract(
@@ -633,34 +749,23 @@ impl Document {
   ) -> Option<lsp_types::Location> {
     let offset = self.rope.lsp_position_to_byte(position);
 
-    let path = self.embeddings.at(offset);
+    if let Some(EmbeddedDefinition {
+      definition,
+      path,
+      run,
+      ..
+    }) = self.embedded_definition(offset)
+    {
+      let (embeddings, _) = path.last()?;
 
-    if let Some((embeddings, run)) = path.last().copied() {
-      let embedding = &embeddings.embeddings[run];
-
-      let start = path
-        .iter()
-        .map(|(embeddings, run)| embeddings.embeddings[*run].range.start)
-        .sum::<usize>();
-
-      let base = start - embedding.range.start;
-
-      let offset = offset - start;
-
-      let target = embedding
-        .index
-        .definition_at(offset)
-        .map(|definition| (run, definition))
-        .or_else(|| {
-          embeddings.resolve(run, embedding.index.reference_at(offset)?)
-        });
-
-      if let Some((run, definition)) = target {
-        return Some(lsp_types::Location::new(
-          uri.clone(),
-          self.lsp_range(embeddings.definition_range(run, definition, base)),
-        ));
-      }
+      return Some(lsp_types::Location::new(
+        uri.clone(),
+        self.lsp_range(embeddings.definition_range(
+          run,
+          definition,
+          Embeddings::base(&path),
+        )),
+      ));
     }
 
     self
@@ -771,6 +876,10 @@ impl Document {
     exports: Exports,
   ) -> Option<lsp_types::Range> {
     let offset = self.rope.lsp_position_to_byte(position);
+
+    if let Some(definition) = self.embedded_definition(offset) {
+      return Some(self.rope.lsp_range(definition.range));
+    }
 
     if let Some((range, _)) = self.index.occurrence_at(offset) {
       return Some(self.rope.lsp_range(range));
