@@ -60,6 +60,15 @@ impl Snapshot {
     self.workspace.highlights(&text_document.uri, *position)
   }
 
+  pub(crate) fn document_link(
+    &self,
+    params: &lsp_types::DocumentLinkParams,
+  ) -> Option<Vec<lsp_types::DocumentLink>> {
+    let uri = &params.text_document.uri;
+
+    self.document(uri, |document| document.document_links(uri))
+  }
+
   pub(crate) fn document_symbol(
     &self,
     params: &lsp_types::DocumentSymbolParams,

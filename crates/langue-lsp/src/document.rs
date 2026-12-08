@@ -195,6 +195,25 @@ impl Document {
     diagnostics
   }
 
+  pub(crate) fn document_links(
+    &self,
+    uri: &lsp_types::Url,
+  ) -> Vec<lsp_types::DocumentLink> {
+    self
+      .index
+      .imports
+      .iter()
+      .filter_map(|import| {
+        Some(lsp_types::DocumentLink {
+          data: None,
+          range: self.rope.lsp_range(import.range.clone()),
+          target: Some(uri.join(&import.path).ok()?),
+          tooltip: None,
+        })
+      })
+      .collect()
+  }
+
   pub(crate) fn exports(
     &self,
     language: &Language,
@@ -347,7 +366,7 @@ impl Document {
       .index
       .imports
       .iter()
-      .filter_map(|import| uri.join(import).ok())
+      .filter_map(|import| uri.join(&import.path).ok())
       .collect()
   }
 

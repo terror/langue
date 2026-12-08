@@ -35,6 +35,11 @@ impl Server {
       definition_provider: Some(lsp_types::OneOf::Left(true)),
       document_highlight_provider: Some(lsp_types::OneOf::Left(true)),
       document_formatting_provider: Some(lsp_types::OneOf::Left(true)),
+      document_link_provider: Some(lsp_types::DocumentLinkOptions {
+        resolve_provider: Some(false),
+        work_done_progress_options: lsp_types::WorkDoneProgressOptions::default(
+        ),
+      }),
       document_range_formatting_provider: Some(lsp_types::OneOf::Left(true)),
       document_symbol_provider: Some(lsp_types::OneOf::Left(true)),
       folding_range_provider: Some(
@@ -182,6 +187,12 @@ impl Server {
         self.read::<request::DocumentHighlightRequest, _>(
           request,
           Snapshot::document_highlight,
+        );
+      }
+      request::DocumentLinkRequest::METHOD => {
+        self.read::<request::DocumentLinkRequest, _>(
+          request,
+          Snapshot::document_link,
         );
       }
       request::DocumentSymbolRequest::METHOD => {
