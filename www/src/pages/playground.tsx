@@ -4,6 +4,7 @@ import { Editor, type EditorHandle } from '@/components/editor';
 import { ExamplesMenu } from '@/components/examples-menu';
 import { Logo } from '@/components/logo';
 import { Pane, PaneAction } from '@/components/pane';
+import { Panes } from '@/components/panes';
 import { Stale } from '@/components/stale';
 import { Tabs } from '@/components/tabs';
 import { TreeView } from '@/components/tree-view';
@@ -23,12 +24,6 @@ import { useCopied } from '@/lib/use-copied';
 import { useGrammar } from '@/lib/use-grammar';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { use, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Group,
-  Panel,
-  Separator,
-  useDefaultLayout,
-} from 'react-resizable-panels';
 import { Link, useLocation } from 'react-router';
 
 const tabs: { label: string; value: Tab }[] = [
@@ -120,10 +115,6 @@ export const PlaygroundPage = () => {
   const inputEditor = useRef<EditorHandle>(null);
 
   const narrow = useMediaQuery('(max-width: 767px)');
-
-  const columns = useDefaultLayout({ id: 'columns', storage: localStorage });
-
-  const rows = useDefaultLayout({ id: 'rows', storage: localStorage });
 
   useEffect(() => {
     localStorage.setItem(key, serialize({ grammar, input, tab }));
@@ -340,33 +331,12 @@ export const PlaygroundPage = () => {
           <main className='min-h-0 flex-1'>{contents[pane]}</main>
         </>
       ) : (
-        <Group
-          className='min-h-0 flex-1'
-          defaultLayout={columns.defaultLayout}
-          onLayoutChanged={columns.onLayoutChanged}
-          orientation='horizontal'
-        >
-          <Panel defaultSize='50' id='grammar' minSize='20'>
-            {grammarPane}
-          </Panel>
-          <Separator className='bg-border hover:bg-accent data-[separator=active]:bg-accent w-px transition-colors' />
-          <Panel defaultSize='50' id='right' minSize='20'>
-            <Group
-              className='h-full'
-              defaultLayout={rows.defaultLayout}
-              onLayoutChanged={rows.onLayoutChanged}
-              orientation='vertical'
-            >
-              <Panel defaultSize='50' id='input' minSize='15'>
-                {inputPane}
-              </Panel>
-              <Separator className='bg-border hover:bg-accent data-[separator=active]:bg-accent h-px transition-colors' />
-              <Panel defaultSize='50' id='output' minSize='15'>
-                {outputPane}
-              </Panel>
-            </Group>
-          </Panel>
-        </Group>
+        <Panes
+          grammar={grammarPane}
+          id='playground'
+          input={inputPane}
+          output={outputPane}
+        />
       )}
     </div>
   );
