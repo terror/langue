@@ -13,7 +13,7 @@ const PlaygroundPage = lazy(() =>
 );
 
 export const App = () => (
-  <BrowserRouter>
+  <BrowserRouter basename={import.meta.env.BASE_URL}>
     <Suspense fallback={<div className='bg-bg h-dvh' />}>
       <Routes>
         <Route element={<HomePage />} path='/' />
