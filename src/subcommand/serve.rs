@@ -12,7 +12,7 @@ impl Serve {
       None => Server::run(
         compile(
           Path::new("langue.langue"),
-          include_str!("../../examples/langue.langue"),
+          LANGUE_GRAMMAR,
           str::parse::<Language>,
         )?,
         Checker,

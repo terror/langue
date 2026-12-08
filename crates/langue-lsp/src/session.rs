@@ -67,9 +67,7 @@ impl Session {
   ) -> Vec<lsp_server::Message> {
     self.server.handle(Event::from(message));
 
-    while let Ok(response) = self.server.pool.receiver().try_recv() {
-      self.server.handle(Event::Task(response));
-    }
+    self.server.drain_tasks();
 
     self.client.try_iter().collect()
   }

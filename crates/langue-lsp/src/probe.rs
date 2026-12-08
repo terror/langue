@@ -13,8 +13,11 @@ impl Probe {
     file: usize,
     offset: usize,
   ) -> Vec<String> {
-    self
-      .document(file)
+    let Some(document) = self.document(file) else {
+      return Vec::new();
+    };
+
+    document
       .completions(
         language,
         self.position(file, offset),
@@ -32,7 +35,7 @@ impl Probe {
     file: usize,
     offset: usize,
   ) -> Option<(usize, Range<usize>)> {
-    let symbol = self.document(file).symbol(
+    let symbol = self.document(file)?.symbol(
       self.position(file, offset),
       &self.files[file].0,
       self.workspace.exports(),
@@ -54,8 +57,8 @@ impl Probe {
     ))
   }
 
-  fn document(&self, file: usize) -> &Document {
-    self.workspace.entry(&self.files[file].0).unwrap().document
+  fn document(&self, file: usize) -> Option<&Document> {
+    Some(self.workspace.entry(&self.files[file].0)?.document)
   }
 
   #[must_use]
@@ -67,7 +70,7 @@ impl Probe {
   ) -> Option<String> {
     let position = self.position(file, offset);
 
-    let tokens = self.document(file).semantic_tokens(
+    let tokens = self.document(file)?.semantic_tokens(
       language,
       &self.files[file].0,
       self.workspace.exports(),
@@ -108,7 +111,7 @@ impl Probe {
     file: usize,
     offset: usize,
   ) -> Option<String> {
-    let hover = self.document(file).hover(
+    let hover = self.document(file)?.hover(
       language,
       &(),
       self.position(file, offset),
