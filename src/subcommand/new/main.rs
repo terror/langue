@@ -27,7 +27,7 @@ fn main() -> ExitCode {
 
     let root = analysis.parse.syntax();
 
-    for program in root.children().filter_map({{name}}::Program::cast) {
+    for program in root.children().filter_map({{name}}::syntax::Program::cast) {
         for statement in program.statements() {
             if let Some(name) = statement.name() {
                 println!("{}", name.text());
