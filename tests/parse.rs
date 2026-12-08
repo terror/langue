@@ -60,7 +60,7 @@ fn parse_messages() {
   Test::new()
     .write("foo.langue", "grammar foo; Bar = 'baz';")
     .write("foo.messages", "> qux\nexpected baz\n")
-    .args(["parse", "foo.langue", "--messages", "foo.messages"])
+    .args(["parse", "foo.langue"])
     .stdin("q")
     .stdout(indoc! {"
       ROOT@0..1

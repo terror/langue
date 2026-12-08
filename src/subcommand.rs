@@ -115,12 +115,18 @@ pub(crate) fn print_json(value: &impl Serialize) -> Result {
   print(format!("{:#}\n", json!(value)))
 }
 
-pub(crate) fn messages(language: &mut Language, path: Option<&Path>) -> Result {
-  let Some(path) = path else {
+pub(crate) fn language(path: &Path) -> Result<Language> {
+  let mut language = grammar(path, str::parse::<Language>)?;
+
+  messages(path, &mut language)?;
+
+  Ok(language)
+}
+
+pub(crate) fn messages(grammar: &Path, language: &mut Language) -> Result {
+  let Some((path, text)) = messages_file(grammar)? else {
     return Ok(());
   };
-
-  let text = fs::read_to_string(path).context(error::Read { path })?;
 
   let diagnostics = language.messages(&text);
 
@@ -128,9 +134,21 @@ pub(crate) fn messages(language: &mut Language, path: Option<&Path>) -> Result {
     return Ok(());
   }
 
-  report(path, &text, &diagnostics)?;
+  report(&path, &text, &diagnostics)?;
 
   error::Messages { path }.fail()
+}
+
+pub(crate) fn messages_file(
+  grammar: &Path,
+) -> Result<Option<(PathBuf, String)>> {
+  let path = grammar.with_extension("messages");
+
+  match fs::read_to_string(&path) {
+    Ok(text) => Ok(Some((path, text))),
+    Err(source) if source.kind() == io::ErrorKind::NotFound => Ok(None),
+    Err(source) => Err(error::Input { path }.into_error(source)),
+  }
 }
 
 pub(crate) fn print(output: impl Display) -> Result {

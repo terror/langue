@@ -8,7 +8,7 @@ pub(crate) struct Serve {
 impl Serve {
   pub(crate) fn run(self) -> Result {
     match self.grammar {
-      Some(path) => Server::run(grammar(&path, str::parse::<Language>)?, ()),
+      Some(path) => Server::run(language(&path)?, ()),
       None => Server::run(
         compile(
           Path::new("langue.langue"),

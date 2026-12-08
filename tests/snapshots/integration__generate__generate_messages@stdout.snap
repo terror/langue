@@ -1,0 +1,86 @@
+---
+source: tests/test.rs
+---
+pub mod token {
+  pub const BAR: ::langue::SyntaxKind = ::langue::SyntaxKind(3);
+}
+
+#[must_use]
+pub fn language() -> &'static ::langue::Language {
+  static LANGUAGE: ::std::sync::OnceLock<::langue::Language> =
+    ::std::sync::OnceLock::new();
+
+  LANGUAGE.get_or_init(|| {
+    let mut language = "grammar foo; token bar = /b/; Baz = bar;"
+      .parse::<::langue::Language>()
+      .expect("grammar is valid");
+
+    assert!(
+      language.messages("> qux\nquux\n").is_empty(),
+      "messages are valid"
+    );
+
+    language
+  })
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Baz(::langue::SyntaxNode);
+
+impl Baz {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(4);
+
+  #[must_use]
+  pub fn bar(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(3)))
+  }
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Baz {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Baz {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! baz {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Baz::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Baz`"))
+  };
+}

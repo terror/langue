@@ -10,7 +10,7 @@ pub(crate) struct Format {
 
 impl Format {
   pub(crate) fn run(self) -> Result {
-    let language = grammar(&self.grammar, str::parse::<Language>)?;
+    let language = language(&self.grammar)?;
 
     let text = input(self.input.as_deref())?;
 

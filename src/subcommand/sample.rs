@@ -13,7 +13,7 @@ pub(crate) struct Sample {
 
 impl Sample {
   pub(crate) fn run(self) -> Result {
-    let language = grammar(&self.grammar, str::parse::<Language>)?;
+    let language = language(&self.grammar)?;
 
     let seed = self.seed.unwrap_or_else(|| fastrand::u64(..));
 

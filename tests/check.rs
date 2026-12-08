@@ -81,3 +81,26 @@ fn check_warning() {
     .stderr_snapshot()
     .success();
 }
+
+#[test]
+fn check_messages() {
+  Test::new()
+    .write(
+      "foo.langue",
+      "grammar foo; token bar = /[a-z]+/; trivia space = / +/; Baz = 'let' bar ';';",
+    )
+    .write("foo.messages", "> let\nexpected a name\n")
+    .args(["check", "foo.langue"])
+    .stderr_snapshot()
+    .success();
+}
+
+#[test]
+fn check_invalid_messages() {
+  Test::new()
+    .write("foo.langue", "grammar foo; Bar = 'baz';")
+    .write("foo.messages", "> baz\nqux\n")
+    .args(["check", "foo.langue"])
+    .stderr_snapshot()
+    .failure();
+}

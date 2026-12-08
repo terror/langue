@@ -90,7 +90,7 @@ fn quote() {
 #[test]
 fn current() {
   for example in EXAMPLES {
-    for artifact in Backend::Rust.generate(example.grammar()).unwrap() {
+    for artifact in Backend::Rust.generate(example.grammar(), None).unwrap() {
       assert_file(
         &format!(
           "tests/backends/rust/{}/{}",

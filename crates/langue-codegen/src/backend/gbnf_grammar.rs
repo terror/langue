@@ -440,6 +440,7 @@ mod tests {
           | Garply: Quux '!' @prec(3, postfix)
           | Waldo: bar;
       ",
+        None,
       ),
       Ok(vec![Artifact::new(
         "grammar.gbnf",

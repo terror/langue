@@ -37,7 +37,7 @@ impl Reduce {
   }
 
   pub(crate) fn run(self) -> Result {
-    let language = grammar(&self.grammar, str::parse::<Language>)?;
+    let language = language(&self.grammar)?;
 
     let text = input(Some(&self.input))?;
 

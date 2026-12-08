@@ -1,6 +1,6 @@
 use {
   langue::{Checker, Language, Server},
-  std::{env, fs, process::ExitCode},
+  std::{env, fs, io, path::Path, process::ExitCode},
 };
 
 fn language(path: &str) -> Option<Language> {
@@ -12,15 +12,38 @@ fn language(path: &str) -> Option<Language> {
     }
   };
 
-  match source.parse::<Language>() {
-    Ok(language) => Some(language),
+  let mut language = match source.parse::<Language>() {
+    Ok(language) => language,
     Err(diagnostics) => {
       for diagnostic in diagnostics {
         eprintln!("error: {}", diagnostic.message);
       }
-      None
+      return None;
     }
+  };
+
+  let messages = Path::new(path).with_extension("messages");
+
+  let diagnostics = match fs::read_to_string(&messages) {
+    Ok(text) => language.messages(&text),
+    Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
+    Err(error) => {
+      eprintln!(
+        "error: failed to read messages `{}`: {error}",
+        messages.display(),
+      );
+      return None;
+    }
+  };
+
+  if !diagnostics.is_empty() {
+    for diagnostic in diagnostics {
+      eprintln!("error: {}", diagnostic.message);
+    }
+    return None;
   }
+
+  Some(language)
 }
 
 fn main() -> ExitCode {

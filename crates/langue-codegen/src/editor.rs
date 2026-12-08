@@ -18,7 +18,7 @@ impl Editor {
     root: &str,
     server: Option<&str>,
   ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
-    Compilation::run(source, |compilation| match self {
+    Compilation::run(source, None, |compilation| match self {
       Self::Helix => HelixConfig::package(compilation, root, server),
       Self::Neovim => NeovimPlugin::package(compilation, server),
       Self::Vscode => VscodeExtension::package(compilation, server),

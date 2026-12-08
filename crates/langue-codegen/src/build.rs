@@ -10,24 +10,39 @@ pub fn build(grammar: impl AsRef<Path>) -> io::Result<()> {
 
   println!("cargo:rerun-if-changed={}", utf8(grammar)?);
 
+  let messages = grammar.with_extension("messages");
+
+  if messages.exists() {
+    println!("cargo:rerun-if-changed={}", utf8(&messages)?);
+  }
+
   Ok(())
 }
 
 fn emit(grammar: &Path, directory: &Path) -> io::Result<()> {
   let source = fs::read_to_string(grammar)?;
 
-  let artifacts = Backend::Rust.generate(&source).map_err(|diagnostics| {
-    let path = grammar.display();
+  let messages = messages(grammar)?;
 
-    io::Error::new(
-      io::ErrorKind::InvalidData,
-      diagnostics
-        .iter()
-        .map(|diagnostic| format!("{path}:{}", diagnostic.display(&source)))
-        .collect::<Vec<String>>()
-        .join("\n"),
-    )
-  })?;
+  let artifacts = Backend::Rust
+    .generate(&source, messages.as_deref())
+    .map_err(|diagnostics| invalid(grammar, &source, &diagnostics))?;
+
+  if let Some(messages) = &messages {
+    let mut language = source
+      .parse::<Language>()
+      .map_err(|diagnostics| invalid(grammar, &source, &diagnostics))?;
+
+    let diagnostics = language.messages(messages);
+
+    if !diagnostics.is_empty() {
+      return Err(invalid(
+        &grammar.with_extension("messages"),
+        messages,
+        &diagnostics,
+      ));
+    }
+  }
 
   let stem = grammar.file_stem().ok_or_else(|| {
     io::Error::other(format!("`{}` has no file name", grammar.display()))
@@ -40,6 +55,27 @@ fn emit(grammar: &Path, directory: &Path) -> io::Result<()> {
       .map(|artifact| artifact.contents)
       .collect::<String>(),
   )
+}
+
+fn invalid(path: &Path, text: &str, diagnostics: &[Diagnostic]) -> io::Error {
+  let path = path.display();
+
+  io::Error::new(
+    io::ErrorKind::InvalidData,
+    diagnostics
+      .iter()
+      .map(|diagnostic| format!("{path}:{}", diagnostic.display(text)))
+      .collect::<Vec<String>>()
+      .join("\n"),
+  )
+}
+
+fn messages(grammar: &Path) -> io::Result<Option<String>> {
+  match fs::read_to_string(grammar.with_extension("messages")) {
+    Ok(text) => Ok(Some(text)),
+    Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+    Err(error) => Err(error),
+  }
 }
 
 fn utf8(path: &Path) -> io::Result<&str> {
@@ -67,7 +103,54 @@ mod tests {
 
     assert_eq!(
       fs::read_to_string(directory.path().join("foo.rs")).unwrap(),
-      Backend::Rust.generate("grammar foo; Bar = 'baz';").unwrap()[0].contents,
+      Backend::Rust
+        .generate("grammar foo; Bar = 'baz';", None)
+        .unwrap()[0]
+        .contents,
+    );
+  }
+
+  #[test]
+  fn emit_messages() {
+    let directory = TempDir::new().unwrap();
+
+    let grammar = directory.path().join("foo.langue");
+
+    fs::write(&grammar, "grammar foo; Bar = 'baz';").unwrap();
+
+    fs::write(directory.path().join("foo.messages"), "> qux\nquux\n").unwrap();
+
+    super::emit(&grammar, directory.path()).unwrap();
+
+    assert_eq!(
+      fs::read_to_string(directory.path().join("foo.rs")).unwrap(),
+      Backend::Rust
+        .generate("grammar foo; Bar = 'baz';", Some("> qux\nquux\n"))
+        .unwrap()[0]
+        .contents,
+    );
+  }
+
+  #[test]
+  fn invalid_messages() {
+    let directory = TempDir::new().unwrap();
+
+    let grammar = directory.path().join("foo.langue");
+
+    fs::write(&grammar, "grammar foo; Bar = 'baz';").unwrap();
+
+    let messages = directory.path().join("foo.messages");
+
+    fs::write(&messages, "> baz\nqux\n").unwrap();
+
+    assert_eq!(
+      super::emit(&grammar, directory.path())
+        .unwrap_err()
+        .to_string(),
+      format!(
+        "{}:1:1: error: `baz` does not reach an error",
+        messages.display(),
+      ),
     );
   }
 

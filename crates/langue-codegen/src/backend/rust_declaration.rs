@@ -10,7 +10,10 @@ pub(crate) enum RustDeclaration<'src> {
     shorthand: Option<String>,
     variants: Vec<(&'src str, Vec<&'src str>)>,
   },
-  Language(&'src str),
+  Language {
+    grammar: &'src str,
+    messages: Option<&'src str>,
+  },
   Structure {
     accessors: Vec<RustAccessor<'src>>,
     kind: SyntaxKind,
@@ -151,7 +154,7 @@ impl Display for RustDeclaration<'_> {
 
         Self::splice(f, name, shorthand.as_deref())
       }
-      Self::Language(grammar) => {
+      Self::Language { grammar, messages } => {
         writeln!(f)?;
         writeln!(f, "#[must_use]")?;
         writeln!(f, "pub fn language() -> &'static ::langue::Language {{")?;
@@ -162,9 +165,29 @@ impl Display for RustDeclaration<'_> {
         writeln!(f, "    ::std::sync::OnceLock::new();")?;
         writeln!(f)?;
         writeln!(f, "  LANGUAGE.get_or_init(|| {{")?;
-        writeln!(f, "    {}", quote(grammar, '"'))?;
+
+        let Some(messages) = messages else {
+          writeln!(f, "    {}", quote(grammar, '"'))?;
+          writeln!(f, "      .parse::<::langue::Language>()")?;
+          writeln!(f, "      .expect(\"grammar is valid\")")?;
+          writeln!(f, "  }})")?;
+          return writeln!(f, "}}");
+        };
+
+        writeln!(f, "    let mut language = {}", quote(grammar, '"'))?;
         writeln!(f, "      .parse::<::langue::Language>()")?;
-        writeln!(f, "      .expect(\"grammar is valid\")")?;
+        writeln!(f, "      .expect(\"grammar is valid\");")?;
+        writeln!(f)?;
+        writeln!(f, "    assert!(")?;
+        writeln!(
+          f,
+          "      language.messages({}).is_empty(),",
+          quote(messages, '"')
+        )?;
+        writeln!(f, "      \"messages are valid\"")?;
+        writeln!(f, "    );")?;
+        writeln!(f)?;
+        writeln!(f, "    language")?;
         writeln!(f, "  }})")?;
         writeln!(f, "}}")
       }

@@ -30,7 +30,7 @@ fn render(text: &str, diagnostics: &[Diagnostic]) -> String {
 fn backends() {
   for example in EXAMPLES {
     for backend in Backend::iter().filter(|backend| *backend != Backend::Rust) {
-      let snapshots = match backend.generate(example.grammar()) {
+      let snapshots = match backend.generate(example.grammar(), None) {
         Ok(artifacts) => artifacts
           .into_iter()
           .map(|artifact| {

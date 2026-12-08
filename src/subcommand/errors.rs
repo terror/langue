@@ -9,24 +9,17 @@ pub(crate) struct Errors {
   )]
   count: usize,
   grammar: PathBuf,
-  #[arg(
-    long,
-    help = "Check a messages file, failing if any error state has no message"
-  )]
-  messages: Option<PathBuf>,
   #[arg(default_value_t = 0, long, help = "Sampling seed")]
   seed: u64,
 }
 
 impl Errors {
   pub(crate) fn run(self) -> Result {
-    let mut language = grammar(&self.grammar, str::parse::<Language>)?;
-
-    messages(&mut language, self.messages.as_deref())?;
+    let language = language(&self.grammar)?;
 
     let catalogue = Catalogue::new(&language, self.seed, self.count);
 
-    let mut missing = 0usize;
+    let mut separator = "";
 
     for state in catalogue.states {
       let (Some(example), Some(message)) = (state.example, state.message)
@@ -48,18 +41,12 @@ impl Errors {
           .join("\n")
       };
 
-      let separator = if missing > 0 { "\n" } else { "" };
-
       print(format!(
         "{separator}# {}\n{example}\n{message}\n",
         state.rule
       ))?;
 
-      missing += 1;
-    }
-
-    if let Some(path) = self.messages {
-      ensure!(missing == 0, error::Unmessaged { missing, path });
+      separator = "\n";
     }
 
     Ok(())
