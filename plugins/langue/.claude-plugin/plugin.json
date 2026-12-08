@@ -1,0 +1,9 @@
+{
+  "name": "langue",
+  "description": "Write, check and test langue grammars",
+  "author": {
+    "name": "Liam"
+  },
+  "repository": "https://github.com/terror/langue",
+  "license": "CC0-1.0"
+}
