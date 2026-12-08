@@ -36,6 +36,11 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     path: PathBuf,
   },
+  #[snafu(display("MCP server failed"))]
+  Mcp {
+    backtrace: Option<Backtrace>,
+    source: io::Error,
+  },
   #[snafu(display(
     "invalid project name `{name}`, names must be lowercase letters, digits and underscores, starting with a letter"
   ))]
@@ -57,6 +62,11 @@ pub(crate) enum Error {
   Read {
     backtrace: Option<Backtrace>,
     path: PathBuf,
+    source: io::Error,
+  },
+  #[snafu(display("failed to start async runtime"))]
+  Runtime {
+    backtrace: Option<Backtrace>,
     source: io::Error,
   },
   #[snafu(display("failed to generate a valid sample from `{}`", path.display()))]
