@@ -36,28 +36,3 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
     })
     .collect()
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn members() {
-    AnalyzerTest::new(
-      "grammar foo; kind bar: hoisted; token baz = /qux/; Quux @scope = baz @def(bar, members) '.' baz @ref(bar, member);",
-    )
-    .run();
-  }
-
-  #[test]
-  fn without_members() {
-    AnalyzerTest::new(
-      "grammar foo; kind bar: hoisted; token baz = /qux/; Quux @scope = baz @def(bar, outer) '.' baz @ref(bar, member);",
-    )
-    .warning(
-      "`member` reference cannot resolve without a `@def` with `members`",
-      104..110,
-    )
-    .run();
-  }
-}

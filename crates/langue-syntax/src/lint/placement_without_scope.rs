@@ -33,34 +33,3 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
 
   diagnostics
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn scope() {
-    AnalyzerTest::new(
-      "grammar foo; kind bar: hoisted; token baz = /qux/; Quux @scope = baz @def(bar, outer);",
-    )
-    .run();
-  }
-
-  #[test]
-  fn without_scope() {
-    #[track_caller]
-    fn case(placement: &str) {
-      AnalyzerTest::new(&format!(
-        "grammar foo; kind bar: hoisted; token baz = /qux/; Quux = baz @def(bar, {placement});",
-      ))
-      .error(
-        &format!("`{placement}` can only be used in a `@scope` rule"),
-        72..72 + placement.len(),
-      )
-      .run();
-    }
-
-    case("outer");
-    case("members");
-  }
-}

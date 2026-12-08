@@ -1,0 +1,35 @@
+# annotation_placement
+
+## Item
+
+```langue
+grammar foo; token bar = /baz/; Qux = bar @scope;
+//                                         ^^^^^ error[annotation_placement]: `@scope` cannot be applied to an item
+```
+
+## Non token item
+
+```langue
+grammar foo; kind bar: hoisted; Baz = 'qux' @def(bar);
+//                                           ^^^ error[annotation_placement]: `@def` can only be applied to a token
+```
+
+## Rule
+
+```langue
+grammar foo; Bar @highlight(baz) = 'qux';
+//                ^^^^^^^^^ error[annotation_placement]: `@highlight` cannot be applied to a rule
+```
+
+## Token
+
+```langue
+grammar foo; token bar = /baz/ @scope;
+//                              ^^^^^ error[annotation_placement]: `@scope` cannot be applied to a token
+```
+
+## Valid
+
+```langue
+grammar foo; kind bar: hoisted @unused; token bar = /baz/ @highlight(keyword); Qux @scope @entry = Quux: corge:bar @ref(bar) 'grault'? bar @def(bar, outer);
+```

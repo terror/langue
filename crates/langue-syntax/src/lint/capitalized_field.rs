@@ -25,21 +25,3 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
 
   diagnostics
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn capitalized() {
-    AnalyzerTest::new("grammar foo; Bar = 'baz' (Qux: 'quux' | 'corge');")
-      .warning("field `Qux` is capitalized like a label", 26..29)
-      .help("only alternatives of a rule can be labeled, so inside a group this names a field; move the alternatives into a rule of their own, such as `Tail = Call: '(' ')' | Assign: '=' Expr;`, or write the field in lowercase")
-      .run();
-  }
-
-  #[test]
-  fn lowercase() {
-    AnalyzerTest::new("grammar foo; Bar = Baz: qux:'quux';").run();
-  }
-}

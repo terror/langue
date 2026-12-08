@@ -44,39 +44,3 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
     })
     .collect()
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn shadowed() {
-    #[track_caller]
-    fn case(text: &str) {
-      AnalyzerTest::new(text)
-        .warning("token `bar` is shadowed by literals", 19..22)
-        .help("literals come before tokens, so this token never matches; use the literals instead, or mark the token `@contextual`")
-        .run();
-    }
-
-    case("grammar foo; token bar = /baz/; Qux = bar | 'baz' 'quux';");
-    case("grammar foo; token bar = /baz|qux/; Quux = bar | 'baz' 'qux';");
-  }
-
-  #[test]
-  fn unshadowed() {
-    #[track_caller]
-    fn case(text: &str) {
-      AnalyzerTest::new(text).run();
-    }
-
-    case("grammar foo; token bar = /baz|qux/; Quux = bar | 'baz' 'quux';");
-    case("grammar foo; token bar = /baz+/; Qux = bar | 'baz' 'quux';");
-    case(
-      "grammar foo; token bar = /baz/ @contextual; Qux = bar | 'baz' 'quux';",
-    );
-    case(
-      "grammar foo; mode qux; token bar = /baz/ @mode(qux); Quux = bar | 'baz' 'corge';",
-    );
-  }
-}

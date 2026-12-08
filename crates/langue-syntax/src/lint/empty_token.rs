@@ -14,15 +14,3 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
     })
     .collect()
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn empty() {
-    AnalyzerTest::new("grammar foo; token bar = /[a-z]*/; Baz = bar;")
-      .warning("regex can match empty input", 25..33)
-      .run();
-  }
-}

@@ -58,38 +58,3 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
 
   diagnostics
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn higher_precedence() {
-    AnalyzerTest::new(
-      "grammar foo; Bar = Baz: Bar '!' @prec(1, postfix) | Qux: Bar '!' @prec(2, postfix) | 'quux';",
-    )
-    .run();
-  }
-
-  #[test]
-  fn shadowed() {
-    #[track_caller]
-    fn case(text: &str, range: Range<usize>, earlier: Range<usize>) {
-      AnalyzerTest::new(text)
-        .error("operator can never match", range)
-        .label("shadowing operator", earlier)
-        .run();
-    }
-
-    case(
-      "grammar foo; Bar = Baz: Bar '!' @prec(1, postfix) | Qux: Bar '!' @prec(1, postfix) | 'quux';",
-      52..64,
-      19..31,
-    );
-    case(
-      "grammar foo; Bar = Baz: '-' Bar @prec(2, prefix) | Qux: '-' Bar @prec(1, prefix) | 'quux';",
-      51..63,
-      19..31,
-    );
-  }
-}

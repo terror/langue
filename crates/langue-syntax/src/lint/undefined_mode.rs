@@ -18,23 +18,3 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
     })
     .collect()
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn defined() {
-    AnalyzerTest::new(
-      "grammar foo; mode bar; token baz = /qux/ @push(bar); token quux = /corge/ @mode(default | bar) @pop; Grault = baz quux;",
-    )
-    .run();
-  }
-
-  #[test]
-  fn undefined() {
-    AnalyzerTest::new("grammar foo; token bar = /baz/ @push(qux); Quux = bar;")
-      .error("undefined mode `qux`", 37..40)
-      .run();
-  }
-}

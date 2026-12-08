@@ -9,7 +9,7 @@ use {
   insta::assert_snapshot,
   langue::{
     Analysis, Backend, Checks, Diagnostic, Edit, Failure, Fixture, Hooks,
-    Language, Sampler, Severity, SyntaxNode,
+    Language, Markdown, Sampler, Severity, SyntaxNode,
   },
   pretty_assertions::{Comparison, StrComparison},
   regex::Regex,
@@ -43,6 +43,7 @@ mod examples;
 mod format;
 mod generate;
 mod lints;
+mod markdown;
 mod mcp;
 mod new;
 mod package;

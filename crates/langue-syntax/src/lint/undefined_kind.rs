@@ -25,26 +25,3 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
     })
     .collect()
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn defined() {
-    AnalyzerTest::new(
-      "grammar foo; kind bar: hoisted; token baz = /qux/; Quux = baz @def(bar) baz @ref(bar | bar);",
-    )
-    .run();
-  }
-
-  #[test]
-  fn undefined() {
-    AnalyzerTest::new("grammar foo; token bar = /baz/; Qux = bar @ref(quux);")
-      .error("undefined kind `quux`", 47..51)
-      .help(
-        "declare it, such as `kind quux: sequential;` or `kind quux: hoisted;`",
-      )
-      .run();
-  }
-}

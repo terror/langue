@@ -31,24 +31,3 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
 
   diagnostics
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn invalid() {
-    #[track_caller]
-    fn case(text: &str, message: &str, range: Range<usize>) {
-      AnalyzerTest::new(text).error(message, range).run();
-    }
-
-    case("grammar foo; Bar = '';", "empty literal", 19..21);
-
-    case(
-      r"grammar foo; Bar = 'baz' '\baz' 'baz';",
-      r"literal `'\baz'` is equivalent to `'baz'`",
-      25..31,
-    );
-  }
-}
