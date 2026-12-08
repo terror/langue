@@ -17,6 +17,7 @@ const sections: [string, [string, string][]][] = [
     [
       ['calculator', 'A calculator language'],
       ['names-and-scopes', 'Names and scopes'],
+      ['typed-rust-api', 'Using the typed Rust API'],
     ],
   ],
   [

@@ -198,4 +198,4 @@ The [playground](/playground) and `Language::analyze` look at one file at a time
 ## Next steps
 
 - [Name resolution](/docs/name-resolution) is the reference for these annotations.
-- [Rust API](/docs/rust-api) shows how to use the grammar from Rust.
+- [Using the typed Rust API](/docs/typed-rust-api) writes an interpreter for the calculator in Rust.
