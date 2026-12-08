@@ -2,8 +2,14 @@ use super::*;
 
 #[derive(Debug)]
 pub(crate) enum Term {
-  Bind { binding: Binding, term: Box<Term> },
-  Choice(Vec<Branch>),
+  Bind {
+    binding: Binding,
+    term: Box<Term>,
+  },
+  Choice {
+    branches: Vec<Branch>,
+    dispatch: Dispatch,
+  },
   Eof,
   Repetition(Repetition),
   Rule(usize),

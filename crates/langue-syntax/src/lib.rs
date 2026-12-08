@@ -12,6 +12,7 @@ use {
     compiler::Compiler,
     context::Context,
     directive::{AnnotationKind, Directive},
+    dispatch::Dispatch,
     expression::Expression,
     fixity::Fixity,
     grammar::Grammar,
@@ -165,6 +166,7 @@ mod compiler;
 mod context;
 mod diagnostic;
 mod directive;
+mod dispatch;
 mod display_diagnostic;
 mod display_tree;
 mod edit;

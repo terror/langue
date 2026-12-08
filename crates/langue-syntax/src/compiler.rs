@@ -346,20 +346,35 @@ impl<'a, 'src> Compiler<'a, 'src> {
         operator.fixity == Fixity::Prefix
       });
 
+    let branches = branches
+      .into_iter()
+      .map(|alternative| {
+        (
+          alternative
+            .label
+            .map_or(kind, |label| Some(self.kinds[label.text])),
+          self.branch(&alternative.expression, &continuation),
+        )
+      })
+      .collect::<Vec<(Option<SyntaxKind>, Branch)>>();
+
+    let dispatch = branches
+      .iter()
+      .map(|(_, branch)| &branch.prefixes)
+      .chain(prefix.iter().map(|operator| &operator.branch.prefixes))
+      .collect();
+
+    let operator_dispatch = operators
+      .iter()
+      .map(|operator| &operator.branch.prefixes)
+      .collect();
+
     Production {
-      branches: branches
-        .into_iter()
-        .map(|alternative| {
-          (
-            alternative
-              .label
-              .map_or(kind, |label| Some(self.kinds[label.text])),
-            self.branch(&alternative.expression, &continuation),
-          )
-        })
-        .collect(),
+      branches,
+      dispatch,
       follow: self.prefixes(&continuation),
       kind,
+      operator_dispatch,
       operators,
       prefix,
     }
@@ -428,24 +443,32 @@ impl<'a, 'src> Compiler<'a, 'src> {
         Some(&index) => Term::Rule(index),
         None => Term::Token(self.kinds[token.text]),
       },
-      Expression::Choice(expressions) => Term::Choice(
-        expressions
+      Expression::Choice(expressions) => {
+        let branches = expressions
           .iter()
           .map(|expression| self.branch(expression, continuation))
-          .collect(),
-      ),
+          .collect::<Vec<Branch>>();
+
+        Term::Choice {
+          dispatch: branches.iter().map(|branch| &branch.prefixes).collect(),
+          branches,
+        }
+      }
       Expression::Repetition {
         expression: inner,
         operator,
       } => {
         let repeat = self.lookahead.repeat(expression, continuation);
 
+        let enter = self
+          .prefixes(&Lookahead::concat(&self.lookahead.first(inner), &repeat));
+
+        let exit = self.prefixes(continuation);
+
         Term::Repetition(Repetition {
-          enter: self.prefixes(&Lookahead::concat(
-            &self.lookahead.first(inner),
-            &repeat,
-          )),
-          exit: self.prefixes(continuation),
+          dispatch: [&enter, &exit].into_iter().collect(),
+          enter,
+          exit,
           operator: operator.kind,
           term: Box::new(self.term(inner, &repeat)),
         })
