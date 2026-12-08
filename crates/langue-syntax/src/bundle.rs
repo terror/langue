@@ -248,8 +248,87 @@ impl Bundle {
     bundle
   }
 
+  #[must_use]
+  pub fn package(&self) -> (String, Vec<(String, String)>) {
+    let prefix = Parser::parse(&self.text).map_or_else(
+      |_| "grammar".to_owned(),
+      |grammar| grammar.name.text.into(),
+    );
+
+    let mut names = self
+      .files
+      .first()
+      .and_then(|file| file.path.canonicalize().ok())
+      .map(|path| (path, format!("{prefix}.langue")))
+      .into_iter()
+      .collect::<HashMap<PathBuf, String>>();
+
+    let mut pending = VecDeque::new();
+
+    let text = self.rewrite(&prefix, &mut names, &mut pending);
+
+    let mut languages = Vec::new();
+
+    while let Some((name, bundle)) = pending.pop_front() {
+      let text = bundle.rewrite(&prefix, &mut names, &mut pending);
+      languages.push((name, text));
+    }
+
+    (text, languages)
+  }
+
   pub fn paths(&self) -> impl Iterator<Item = &Path> {
     self.files.iter().map(|file| file.path.as_path())
+  }
+
+  fn rewrite(
+    &self,
+    prefix: &str,
+    names: &mut HashMap<PathBuf, String>,
+    pending: &mut VecDeque<(String, Bundle)>,
+  ) -> String {
+    let mut replacements = Vec::new();
+
+    for language in &self.languages {
+      let Ok(canonical) = language.path.canonicalize() else {
+        continue;
+      };
+
+      let name = if let Some(name) = names.get(&canonical) {
+        name.clone()
+      } else {
+        let Ok(bundle) = Bundle::load(&language.path) else {
+          continue;
+        };
+
+        let name = (1..=names.len() + 1)
+          .map(|index| {
+            if index == 1 {
+              format!("{prefix}.{}.langue", language.name)
+            } else {
+              format!("{prefix}.{}-{index}.langue", language.name)
+            }
+          })
+          .find(|name| !names.values().any(|other| other == name))
+          .unwrap_or_default();
+
+        names.insert(canonical, name.clone());
+
+        pending.push_back((name.clone(), bundle));
+
+        name
+      };
+
+      replacements.push((language.range.clone(), format!("'{name}'")));
+    }
+
+    let mut text = self.text.clone();
+
+    for (range, replacement) in replacements.into_iter().rev() {
+      text.replace_range(range, &replacement);
+    }
+
+    text
   }
 
   #[must_use]
@@ -436,6 +515,40 @@ mod tests {
           ],
         ),
       ],
+    );
+  }
+
+  #[test]
+  fn package() {
+    let (_directory, bundle) = load(&[
+      (
+        "foo.langue",
+        "grammar foo; import 'bar/bar.langue'; language baz = 'baz.langue'; language qux = 'qux.langue';",
+      ),
+      (
+        "bar/bar.langue",
+        "grammar bar; language baz = 'baz.langue'; language quux = '../foo.langue';",
+      ),
+      ("baz.langue", "grammar baz; language foo = 'foo.langue';"),
+      ("bar/baz.langue", "grammar baz;"),
+    ]);
+
+    assert_eq!(
+      bundle.package(),
+      (
+        concat!(
+          "grammar foo;                          language baz = 'foo.baz.langue'; language qux = 'qux.langue';\n",
+          "             language baz = 'foo.baz-2.langue'; language quux = 'foo.langue';",
+        )
+        .into(),
+        vec![
+          (
+            "foo.baz.langue".into(),
+            "grammar baz; language foo = 'foo.langue';".into(),
+          ),
+          ("foo.baz-2.langue".into(), "grammar baz;".into()),
+        ],
+      ),
     );
   }
 

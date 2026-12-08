@@ -5,7 +5,12 @@ const BUILD: &str = "esbuild src/extension.js --bundle --outfile=dist/extension.
 pub(crate) struct VscodeWasmExtension;
 
 impl VscodeWasmExtension {
-  fn client(name: &str, messages: bool, server: Option<&str>) -> String {
+  fn client(
+    name: &str,
+    messages: bool,
+    languages: &[(String, String)],
+    server: Option<&str>,
+  ) -> String {
     let (module, args) = match server {
       Some(server) => (json!(server).to_string(), "['serve']".into()),
       None => (
@@ -35,7 +40,7 @@ impl VscodeWasmExtension {
         const server = async () => {{
           const grammar = await wasm.createMemoryFileSystem();
 
-          grammar.createFile('{name}.langue', await read('{name}.langue'));{messages}
+          grammar.createFile('{name}.langue', await read('{name}.langue'));{messages}{languages}
 
           const process = await wasm.createProcess(
             '{name}',
@@ -66,7 +71,11 @@ impl VscodeWasmExtension {
       format!("\n    grammar.createFile('{name}.messages', await read('{name}.messages'));")
     } else {
       String::new()
-    }}
+    }, languages = languages
+      .iter()
+      .map(|(path, _)| format!("\n    grammar.createFile('{path}', await read('{path}'));"))
+      .collect::<Vec<String>>()
+      .concat()}
   }
 
   fn manifest(compilation: &Compilation, server: Option<&str>) -> Value {
@@ -123,6 +132,7 @@ impl VscodeWasmExtension {
           Self::client(
             compilation.name(),
             compilation.messages.is_some(),
+            compilation.languages,
             server,
           ),
         ),

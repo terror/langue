@@ -35,13 +35,18 @@ impl Package {
 
     let messages = messages_file(&self.grammar)?.map(|(_, text)| text);
 
-    let artifacts = grammar(&self.grammar, |source| {
-      self.editor.package(
-        source,
+    let artifacts = bundle(&self.grammar, |bundle| {
+      let (source, languages) = bundle.package();
+
+      let artifacts = self.editor.package(
+        &source,
         messages.as_deref(),
+        &languages,
         root,
         self.server.as_deref(),
-      )
+      )?;
+
+      Ok((artifacts, Vec::new()))
     })?;
 
     write(&output, artifacts)

@@ -151,7 +151,7 @@ impl Backend {
     source: &str,
     messages: Option<&str>,
   ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
-    Compilation::run(source, messages, |compilation| match self {
+    Compilation::run(source, messages, &[], |compilation| match self {
       Self::Gbnf => GbnfGrammar::artifacts(compilation),
       Self::LanguageConfiguration => {
         Ok(LanguageConfiguration::artifacts(compilation))
