@@ -393,6 +393,12 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
       });
     }
 
+    if !grammar.layouts.is_empty()
+      && let Some(tables) = language.tables()
+    {
+      return Ok(Some(tables));
+    }
+
     Backend::TreeSitter.check_tokens(&grammar.tokens, |token| {
       Self::regex(token.regex.contents())
         .is_none()
