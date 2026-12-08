@@ -74,6 +74,54 @@ impl ::langue::AstNode for Value {
   }
 }
 
+impl From<Value> for ::langue::SyntaxElement {
+  fn from(node: Value) -> Self {
+    node.syntax().clone().into()
+  }
+}
+
+impl From<Array> for Value {
+  fn from(node: Array) -> Self {
+    Self::Array(node)
+  }
+}
+
+impl From<False> for Value {
+  fn from(node: False) -> Self {
+    Self::False(node)
+  }
+}
+
+impl From<Null> for Value {
+  fn from(node: Null) -> Self {
+    Self::Null(node)
+  }
+}
+
+impl From<Number> for Value {
+  fn from(node: Number) -> Self {
+    Self::Number(node)
+  }
+}
+
+impl From<Object> for Value {
+  fn from(node: Object) -> Self {
+    Self::Object(node)
+  }
+}
+
+impl From<String> for Value {
+  fn from(node: String) -> Self {
+    Self::String(node)
+  }
+}
+
+impl From<True> for Value {
+  fn from(node: True) -> Self {
+    Self::True(node)
+  }
+}
+
 impl ::langue::Splice for Value {
   fn splice(&self) -> ::std::string::String {
     self.syntax().to_string()
@@ -128,6 +176,12 @@ impl ::langue::AstNode for Object {
 
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
+  }
+}
+
+impl From<Object> for ::langue::SyntaxElement {
+  fn from(node: Object) -> Self {
+    node.syntax().clone().into()
   }
 }
 
@@ -188,6 +242,12 @@ impl ::langue::AstNode for Array {
   }
 }
 
+impl From<Array> for ::langue::SyntaxElement {
+  fn from(node: Array) -> Self {
+    node.syntax().clone().into()
+  }
+}
+
 impl ::langue::Splice for Array {
   fn splice(&self) -> ::std::string::String {
     self.syntax().to_string()
@@ -214,6 +274,18 @@ impl String {
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn new(
+    string: impl ::langue::Splice,
+  ) -> Option<Self> {
+    Self::quote(
+      "$string",
+      &[
+        ("string", ::langue::Splice::splice(&string)),
+      ],
+    )
   }
 
   #[must_use]
@@ -249,6 +321,12 @@ impl ::langue::AstNode for String {
   }
 }
 
+impl From<String> for ::langue::SyntaxElement {
+  fn from(node: String) -> Self {
+    node.syntax().clone().into()
+  }
+}
+
 impl ::langue::Splice for String {
   fn splice(&self) -> ::std::string::String {
     self.syntax().to_string()
@@ -275,6 +353,18 @@ impl Number {
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn new(
+    number: impl ::langue::Splice,
+  ) -> Option<Self> {
+    Self::quote(
+      "$number",
+      &[
+        ("number", ::langue::Splice::splice(&number)),
+      ],
+    )
   }
 
   #[must_use]
@@ -310,6 +400,12 @@ impl ::langue::AstNode for Number {
   }
 }
 
+impl From<Number> for ::langue::SyntaxElement {
+  fn from(node: Number) -> Self {
+    node.syntax().clone().into()
+  }
+}
+
 impl ::langue::Splice for Number {
   fn splice(&self) -> ::std::string::String {
     self.syntax().to_string()
@@ -339,6 +435,16 @@ impl True {
   }
 
   #[must_use]
+  pub fn new(
+  ) -> Option<Self> {
+    Self::quote(
+      "true",
+      &[
+      ],
+    )
+  }
+
+  #[must_use]
   pub fn quote(
     template: &str,
     splices: &[(&str, ::std::string::String)],
@@ -362,6 +468,12 @@ impl ::langue::AstNode for True {
   }
 }
 
+impl From<True> for ::langue::SyntaxElement {
+  fn from(node: True) -> Self {
+    node.syntax().clone().into()
+  }
+}
+
 impl ::langue::Splice for True {
   fn splice(&self) -> ::std::string::String {
     self.syntax().to_string()
@@ -377,6 +489,16 @@ impl False {
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn new(
+  ) -> Option<Self> {
+    Self::quote(
+      "false",
+      &[
+      ],
+    )
   }
 
   #[must_use]
@@ -403,6 +525,12 @@ impl ::langue::AstNode for False {
   }
 }
 
+impl From<False> for ::langue::SyntaxElement {
+  fn from(node: False) -> Self {
+    node.syntax().clone().into()
+  }
+}
+
 impl ::langue::Splice for False {
   fn splice(&self) -> ::std::string::String {
     self.syntax().to_string()
@@ -418,6 +546,16 @@ impl Null {
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn new(
+  ) -> Option<Self> {
+    Self::quote(
+      "null",
+      &[
+      ],
+    )
   }
 
   #[must_use]
@@ -441,6 +579,12 @@ impl ::langue::AstNode for Null {
 
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
+  }
+}
+
+impl From<Null> for ::langue::SyntaxElement {
+  fn from(node: Null) -> Self {
+    node.syntax().clone().into()
   }
 }
 
@@ -500,6 +644,12 @@ impl ::langue::AstNode for MemberList {
   }
 }
 
+impl From<MemberList> for ::langue::SyntaxElement {
+  fn from(node: MemberList) -> Self {
+    node.syntax().clone().into()
+  }
+}
+
 impl ::langue::Splice for MemberList {
   fn splice(&self) -> ::std::string::String {
     self.syntax().to_string()
@@ -538,6 +688,20 @@ impl Member {
   }
 
   #[must_use]
+  pub fn new(
+    key: impl ::langue::Splice,
+    value: impl Into<Value>,
+  ) -> Option<Self> {
+    Self::quote(
+      "$key : $value",
+      &[
+        ("key", ::langue::Splice::splice(&key)),
+        ("value", ::langue::Splice::splice(&Into::<Value>::into(value))),
+      ],
+    )
+  }
+
+  #[must_use]
   pub fn quote(
     template: &str,
     splices: &[(&str, ::std::string::String)],
@@ -563,6 +727,12 @@ impl ::langue::AstNode for Member {
 
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
+  }
+}
+
+impl From<Member> for ::langue::SyntaxElement {
+  fn from(node: Member) -> Self {
+    node.syntax().clone().into()
   }
 }
 
@@ -619,6 +789,12 @@ impl ::langue::AstNode for ElementList {
 
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
+  }
+}
+
+impl From<ElementList> for ::langue::SyntaxElement {
+  fn from(node: ElementList) -> Self {
+    node.syntax().clone().into()
   }
 }
 

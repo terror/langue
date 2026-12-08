@@ -59,6 +59,12 @@ impl ::langue::AstNode for File {
   }
 }
 
+impl From<File> for ::langue::SyntaxElement {
+  fn from(node: File) -> Self {
+    node.syntax().clone().into()
+  }
+}
+
 impl ::langue::Splice for File {
   fn splice(&self) -> ::std::string::String {
     self.syntax().to_string()
@@ -108,6 +114,24 @@ impl ::langue::AstNode for Item {
   }
 }
 
+impl From<Item> for ::langue::SyntaxElement {
+  fn from(node: Item) -> Self {
+    node.syntax().clone().into()
+  }
+}
+
+impl From<Property> for Item {
+  fn from(node: Property) -> Self {
+    Self::Property(node)
+  }
+}
+
+impl From<Section> for Item {
+  fn from(node: Section) -> Self {
+    Self::Section(node)
+  }
+}
+
 impl ::langue::Splice for Item {
   fn splice(&self) -> ::std::string::String {
     self.syntax().to_string()
@@ -146,6 +170,18 @@ impl Section {
   }
 
   #[must_use]
+  pub fn new(
+    name: impl ::langue::Splice,
+  ) -> Option<Self> {
+    Self::quote(
+      "[ $name ]",
+      &[
+        ("name", ::langue::Splice::splice(&name)),
+      ],
+    )
+  }
+
+  #[must_use]
   pub fn quote(
     template: &str,
     splices: &[(&str, ::std::string::String)],
@@ -166,6 +202,12 @@ impl ::langue::AstNode for Section {
 
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
+  }
+}
+
+impl From<Section> for ::langue::SyntaxElement {
+  fn from(node: Section) -> Self {
+    node.syntax().clone().into()
   }
 }
 
@@ -254,6 +296,12 @@ impl ::langue::AstNode for Property {
 
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
+  }
+}
+
+impl From<Property> for ::langue::SyntaxElement {
+  fn from(node: Property) -> Self {
+    node.syntax().clone().into()
   }
 }
 

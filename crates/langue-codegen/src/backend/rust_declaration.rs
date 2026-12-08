@@ -16,6 +16,7 @@ pub(crate) enum RustDeclaration<'src> {
   },
   Structure {
     accessors: Vec<RustAccessor<'src>>,
+    constructor: Option<RustConstructor<'src>>,
     kind: SyntaxKind,
     name: &'src str,
     shorthand: Option<String>,
@@ -46,6 +47,15 @@ impl RustDeclaration<'_> {
     writeln!(f)?;
     writeln!(f, "  fn syntax(&self) -> &::langue::SyntaxNode {{")?;
     writeln!(f, "    self.syntax()")?;
+    writeln!(f, "  }}")?;
+    writeln!(f, "}}")
+  }
+
+  fn element(f: &mut Formatter, name: &str) -> fmt::Result {
+    writeln!(f)?;
+    writeln!(f, "impl From<{name}> for ::langue::SyntaxElement {{")?;
+    writeln!(f, "  fn from(node: {name}) -> Self {{")?;
+    writeln!(f, "    node.syntax().clone().into()")?;
     writeln!(f, "  }}")?;
     writeln!(f, "}}")
   }
@@ -152,6 +162,17 @@ impl Display for RustDeclaration<'_> {
 
         Self::ast_node(f, name)?;
 
+        Self::element(f, name)?;
+
+        for (variant, _) in variants {
+          writeln!(f)?;
+          writeln!(f, "impl From<{variant}> for {name} {{")?;
+          writeln!(f, "  fn from(node: {variant}) -> Self {{")?;
+          writeln!(f, "    Self::{variant}(node)")?;
+          writeln!(f, "  }}")?;
+          writeln!(f, "}}")?;
+        }
+
         Self::splice(f, name, shorthand.as_deref())
       }
       Self::Language { grammar, messages } => {
@@ -193,6 +214,7 @@ impl Display for RustDeclaration<'_> {
       }
       Self::Structure {
         accessors,
+        constructor,
         kind,
         name,
         shorthand,
@@ -237,6 +259,10 @@ impl Display for RustDeclaration<'_> {
 
         methods.push(("quote", Self::QUOTE.into()));
 
+        if let Some(constructor) = constructor {
+          methods.push(("new", constructor.to_string()));
+        }
+
         methods.sort_by_key(|(name, _)| *name);
 
         for (_, method) in methods {
@@ -246,6 +272,8 @@ impl Display for RustDeclaration<'_> {
         writeln!(f, "}}")?;
 
         Self::ast_node(f, name)?;
+
+        Self::element(f, name)?;
 
         Self::splice(f, name, shorthand.as_deref())
       }
