@@ -187,18 +187,26 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
         [self.get(*file)?.as_ref().definitions[*definition].kind]
         .name;
 
-      Some(
-        Diagnostic::warning(
-          format!("ambiguous {kind} `{}`", reference.name),
-          reference.range.clone(),
-        )
-        .code("ambiguous_name")
-        .help(format!(
-          "`{}` is exported by {} imported files",
-          reference.name,
-          candidates.len(),
-        )),
+      let diagnostic = Diagnostic::warning(
+        format!("ambiguous {kind} `{}`", reference.name),
+        reference.range.clone(),
       )
+      .code("ambiguous_name");
+
+      Some(candidates.iter().fold(
+        diagnostic,
+        |diagnostic, (file, definition)| {
+          let Some(unit) = self.get(*file) else {
+            return diagnostic;
+          };
+
+          diagnostic.label_in(
+            *file,
+            "exported here",
+            unit.as_ref().definitions[*definition].range.clone(),
+          )
+        },
+      ))
     });
 
     let mut diagnostics = imports
@@ -470,7 +478,8 @@ mod tests {
       "import a import b use foo",
       &[Diagnostic::warning("ambiguous bar `foo`", 22..25)
         .code("ambiguous_name")
-        .help("`foo` is exported by 2 imported files")],
+        .label_in(FileId::new(0), "exported here", 4..7)
+        .label_in(FileId::new(1), "exported here", 4..7)],
     );
   }
 

@@ -20,6 +20,7 @@ impl Snapshot {
         entry.diagnostics,
         params.range,
         &uri,
+        self.workspace.exports(),
       )
     })
   }

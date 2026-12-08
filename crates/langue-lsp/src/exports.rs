@@ -18,6 +18,17 @@ impl<'a> Exports<'a> {
       .map_or_default(|file| self.project.diagnostics(language, file, parse))
   }
 
+  pub(crate) fn location(
+    self,
+    file: FileId,
+    range: Range<usize>,
+  ) -> Option<lsp_types::Location> {
+    Some(lsp_types::Location::new(
+      self.project.path(file)?.clone(),
+      self.project.get(file)?.lsp_range(range),
+    ))
+  }
+
   pub(crate) fn new(project: &'a Project<lsp_types::Url, Document>) -> Self {
     Self { project }
   }

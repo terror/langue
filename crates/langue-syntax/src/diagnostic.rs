@@ -55,6 +55,23 @@ impl Diagnostic {
     range: Range<usize>,
   ) -> Self {
     self.labels.push(Label {
+      file: None,
+      message: message.into(),
+      range,
+    });
+
+    self
+  }
+
+  #[must_use]
+  pub fn label_in(
+    mut self,
+    file: FileId,
+    message: impl Into<String>,
+    range: Range<usize>,
+  ) -> Self {
+    self.labels.push(Label {
+      file: Some(file),
       message: message.into(),
       range,
     });

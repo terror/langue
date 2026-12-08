@@ -2,11 +2,13 @@
 pub struct FileId(usize);
 
 impl FileId {
-  pub(crate) fn index(self) -> usize {
+  #[must_use]
+  pub fn index(self) -> usize {
     self.0
   }
 
-  pub(crate) fn new(index: usize) -> Self {
+  #[must_use]
+  pub fn new(index: usize) -> Self {
     Self(index)
   }
 }
