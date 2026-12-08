@@ -3,7 +3,7 @@ use super::*;
 fn help(target: AnnotationTarget) -> String {
   let names = AnnotationKind::VARIANTS
     .iter()
-    .filter(|kind| kind.target() == target)
+    .filter(|kind| kind.applies(target))
     .map(|kind| format!("`@{kind}`"))
     .collect::<Vec<String>>();
 

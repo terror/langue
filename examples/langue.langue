@@ -29,7 +29,7 @@ Layout =
   'layout' name:name @def(variable) ':' layout:('indent' | 'dedent' | 'newline')
   ';';
 
-Mode = 'mode' name:name @def(namespace) ';';
+Mode = 'mode' name:name @def(namespace) annotations:Annotation* ';';
 
 Token =
   ('token' | 'trivia') name:name @def(variable) '=' regex:regex

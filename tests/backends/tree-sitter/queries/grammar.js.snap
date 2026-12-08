@@ -1,0 +1,33 @@
+---
+source: tests/backends.rs
+---
+module.exports = grammar({
+  name: 'queries',
+
+  extras: $ => [
+    $.whitespace,
+    $.comment,
+  ],
+
+  externals: $ => [
+    'query',
+    '=',
+    ';',
+    $.name,
+    $.open,
+    $.close,
+    $.text,
+    $.whitespace,
+    $.comment,
+  ],
+
+  rules: {
+    source_file: $ => optional($.File),
+
+    File: $ => repeat1($.Query),
+
+    Query: $ => seq('query', field('name', $.name), '=', field('body', $.Sql), ';'),
+
+    Sql: $ => seq($.open, optional($.text), $.close),
+  },
+});

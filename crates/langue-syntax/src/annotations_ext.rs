@@ -8,6 +8,8 @@ pub trait AnnotationsExt<'src> {
   fn has(&self, kind: AnnotationKind) -> bool;
 
   fn highlight(&self) -> Option<Token<'src>>;
+
+  fn injection(&self) -> Option<Token<'src>>;
 }
 
 impl<'src> AnnotationsExt<'src> for [Annotation<'src>] {
@@ -31,6 +33,13 @@ impl<'src> AnnotationsExt<'src> for [Annotation<'src>] {
   fn highlight(&self) -> Option<Token<'src>> {
     self.directives().find_map(|directive| match directive {
       Directive::Highlight { name } => Some(name),
+      _ => None,
+    })
+  }
+
+  fn injection(&self) -> Option<Token<'src>> {
+    self.directives().find_map(|directive| match directive {
+      Directive::Inject { language } => Some(language),
       _ => None,
     })
   }

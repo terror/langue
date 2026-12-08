@@ -19,5 +19,5 @@ grammar foo; Bar @baz = 'qux';
 ```langue
 grammar foo; token bar = /baz/ @qux;
 //                              ^^^ error[unknown_annotation]: unknown annotation `qux`
-// help: annotations for a token are `@contextual`, `@highlight`, `@mode`, `@pop` and `@push`
+// help: annotations for a token are `@contextual`, `@highlight`, `@inject`, `@mode`, `@pop` and `@push`
 ```

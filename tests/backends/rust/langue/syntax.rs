@@ -15,7 +15,7 @@ pub fn language() -> &'static ::langue::Language {
     ::std::sync::OnceLock::new();
 
   LANGUAGE.get_or_init(|| {
-    "grammar langue;\n\nkind type: hoisted;\nkind variable: hoisted @builtin(eof);\nkind namespace: hoisted;\n\ntoken name = /[A-Za-z_][A-Za-z0-9_]*/ @contextual;\ntoken annotation = /@[A-Za-z_][A-Za-z0-9_]*/ @highlight(decorator);\ntoken annotation_call = /@[A-Za-z_][A-Za-z0-9_]*\\(/ @highlight(decorator);\ntoken literal = /'([^'\\\\\\n]|\\\\.)*'/ @highlight(string);\ntoken regex = /\\/([^\\/\\\\\\n]|\\\\.)+\\// @highlight(regexp);\ntoken number = /[0-9]+/ @highlight(number);\ntrivia whitespace = /\\s+/;\ntrivia comment = /\\/\\/[^\\n]*/ @highlight(comment);\n\nFile = Header Item*;\n\nHeader = 'grammar' name ';';\n\nItem @inline = Indent | Kind | Layout | Mode | Token | Rule;\n\nIndent = 'indent' width:number ';';\n\nKind =\n  'kind' name:name @def(namespace) ':' visibility:('hoisted' | 'sequential')\n  annotations:Annotation* ';';\n\nLayout =\n  'layout' name:name @def(variable) ':' layout:('indent' | 'dedent' | 'newline')\n  ';';\n\nMode = 'mode' name:name @def(namespace) ';';\n\nToken =\n  ('token' | 'trivia') name:name @def(variable) '=' regex:regex\n  annotations:Annotation* ';';\n\nRule @scope =\n  name:name @def(type, outer) annotations:Annotation* '='\n  '|'? Alternative ('|' Alternative)* ';';\n\nAlternative = Element+;\n\nElement =\n  (name ':')* item:Primary operator:('*' | '+' | '?')?\n  annotations:Annotation*;\n\nPrimary =\n  | Reference: name @ref(type | variable)\n  | Literal: literal\n  | Group: '(' '|'? Alternative ('|' Alternative)* ')';\n\nAnnotation = annotation | annotation_call Argument (',' Argument)* ')';\n\nArgument = (name ':')? (name | number) ('|' (name | number))*;\n"
+    "grammar langue;\n\nkind type: hoisted;\nkind variable: hoisted @builtin(eof);\nkind namespace: hoisted;\n\ntoken name = /[A-Za-z_][A-Za-z0-9_]*/ @contextual;\ntoken annotation = /@[A-Za-z_][A-Za-z0-9_]*/ @highlight(decorator);\ntoken annotation_call = /@[A-Za-z_][A-Za-z0-9_]*\\(/ @highlight(decorator);\ntoken literal = /'([^'\\\\\\n]|\\\\.)*'/ @highlight(string);\ntoken regex = /\\/([^\\/\\\\\\n]|\\\\.)+\\// @highlight(regexp);\ntoken number = /[0-9]+/ @highlight(number);\ntrivia whitespace = /\\s+/;\ntrivia comment = /\\/\\/[^\\n]*/ @highlight(comment);\n\nFile = Header Item*;\n\nHeader = 'grammar' name ';';\n\nItem @inline = Indent | Kind | Layout | Mode | Token | Rule;\n\nIndent = 'indent' width:number ';';\n\nKind =\n  'kind' name:name @def(namespace) ':' visibility:('hoisted' | 'sequential')\n  annotations:Annotation* ';';\n\nLayout =\n  'layout' name:name @def(variable) ':' layout:('indent' | 'dedent' | 'newline')\n  ';';\n\nMode = 'mode' name:name @def(namespace) annotations:Annotation* ';';\n\nToken =\n  ('token' | 'trivia') name:name @def(variable) '=' regex:regex\n  annotations:Annotation* ';';\n\nRule @scope =\n  name:name @def(type, outer) annotations:Annotation* '='\n  '|'? Alternative ('|' Alternative)* ';';\n\nAlternative = Element+;\n\nElement =\n  (name ':')* item:Primary operator:('*' | '+' | '?')?\n  annotations:Annotation*;\n\nPrimary =\n  | Reference: name @ref(type | variable)\n  | Literal: literal\n  | Group: '(' '|'? Alternative ('|' Alternative)* ')';\n\nAnnotation = annotation | annotation_call Argument (',' Argument)* ')';\n\nArgument = (name ':')? (name | number) ('|' (name | number))*;\n"
       .parse::<::langue::Language>()
       .expect("grammar is valid")
   })
@@ -525,6 +525,10 @@ pub struct Mode(::langue::SyntaxNode);
 impl Mode {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(38);
 
+  pub fn annotations(&self) -> impl Iterator<Item = Annotation> {
+    self.0.children().filter_map(Annotation::cast)
+  }
+
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
@@ -537,18 +541,6 @@ impl Mode {
       .children_with_tokens()
       .filter_map(::langue::SyntaxElement::into_token)
       .find(|token| matches!(token.kind(), ::langue::SyntaxKind(24)))
-  }
-
-  #[must_use]
-  pub fn new(
-    name: impl ::langue::Splice,
-  ) -> Option<Self> {
-    Self::quote(
-      "mode $name ;",
-      &[
-        ("name", ::langue::Splice::splice(&name)),
-      ],
-    )
   }
 
   #[must_use]

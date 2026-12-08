@@ -20,6 +20,7 @@ use {
     highlights::Highlights,
     immediates::Immediates,
     indenter::Indenter,
+    injections::Injections,
     interpreter::{Interpreter, MAX_DEPTH},
     keyword::Keyword,
     kind_declaration::KindDeclaration,
@@ -29,6 +30,7 @@ use {
     lexer::Lexer,
     line::Line,
     lookahead::{EOF, Lookahead, Sequences},
+    mode_declaration::ModeDeclaration,
     mode_dfa::ModeDfa,
     modes::{DEFAULT_MODE, Modes},
     operator::Operator,
@@ -107,6 +109,7 @@ pub use self::{
   edit::Edit,
   fix::Fix,
   highlight::Highlight,
+  injection::Injection,
   kind::Kind,
   label::Label,
   language::Language,
@@ -156,6 +159,7 @@ pub mod internal {
     inlined::Inlined,
     layout_declaration::LayoutDeclaration,
     lookahead::{Lookahead, Sequences},
+    mode_declaration::ModeDeclaration,
     modes::Modes,
     parser::Parser,
     pattern::Pattern,
@@ -209,6 +213,8 @@ mod highlights;
 mod hir_ext;
 mod immediates;
 mod indenter;
+mod injection;
+mod injections;
 mod inlined;
 mod interpreter;
 mod keyword;
@@ -226,6 +232,7 @@ mod line;
 mod lint;
 mod lookahead;
 mod message_entry;
+mod mode_declaration;
 mod mode_dfa;
 mod modes;
 mod operator;

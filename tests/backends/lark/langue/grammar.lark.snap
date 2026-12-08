@@ -8,7 +8,7 @@ r_item: r_indent | r_kind | r_layout | r_mode | r_token | r_rule
 r_indent: /indent(?![0-9A-Z\_a-z])/ T_NUMBER ";"
 r_kind: /kind(?![0-9A-Z\_a-z])/ T_NAME ":" (/hoisted(?![0-9A-Z\_a-z])/ | /sequential(?![0-9A-Z\_a-z])/) (r_annotation)* ";"
 r_layout: /layout(?![0-9A-Z\_a-z])/ T_NAME ":" (/indent(?![0-9A-Z\_a-z])/ | /dedent(?![0-9A-Z\_a-z])/ | /newline(?![0-9A-Z\_a-z])/) ";"
-r_mode: /mode(?![0-9A-Z\_a-z])/ T_NAME ";"
+r_mode: /mode(?![0-9A-Z\_a-z])/ T_NAME (r_annotation)* ";"
 r_token: (/token(?![0-9A-Z\_a-z])/ | /trivia(?![0-9A-Z\_a-z])/) T_NAME "=" T_REGEX (r_annotation)* ";"
 r_rule: T_NAME (r_annotation)* "=" ("|")? r_alternative ("|" r_alternative)* ";"
 r_alternative: (r_element)+

@@ -1,0 +1,18 @@
+grammar queries;
+
+mode sql @inject(sql);
+
+kind query: hoisted;
+
+token name = /[a-z_][a-z0-9_]*/;
+token open = /`/ @push(sql) @highlight(string);
+token close = /`/ @mode(sql) @pop @highlight(string);
+token text = /[^`]+/ @mode(sql);
+trivia whitespace = /\s+/;
+trivia comment = /#[^\n]*/ @highlight(comment);
+
+File = Query*;
+
+Query = 'query' name:name @def(query) '=' body:Sql ';';
+
+Sql = open text? close;

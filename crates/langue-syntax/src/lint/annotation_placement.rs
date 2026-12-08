@@ -15,7 +15,7 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
     .filter_map(|(target, annotation)| {
       let kind = annotation.kind()?;
 
-      (kind.target() != target).then(|| {
+      (!kind.applies(target)).then(|| {
         Diagnostic::new(
           format!("`@{kind}` cannot be applied to {target}"),
           annotation.name.range(),

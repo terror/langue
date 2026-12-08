@@ -66,6 +66,7 @@ Annotations follow what they apply to. Arguments are names or numbers, and some 
 | `@mode(a \| b)` | Token | Modes the token is matched in. Without it, only `default` |
 | `@push(mode)` | Token | Enter a mode after the token |
 | `@pop` | Token | Return to the previous mode after the token |
+| `@inject(language)` | Token or mode | The token's text, or the text lexed in the mode, is in another language |
 | `@entry` | Rule | Start parsing here instead of the first rule |
 | `@inline` | Rule | Add the rule's children to its parent instead of making a node |
 | `@scope` | Rule | The rule's node is a scope for names |

@@ -24,6 +24,9 @@ pub enum Directive<'src> {
   },
   Immediate,
   Import,
+  Inject {
+    language: Token<'src>,
+  },
   Inline,
   Mode {
     modes: Vec<Token<'src>>,

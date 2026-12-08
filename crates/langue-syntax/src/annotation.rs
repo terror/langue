@@ -71,6 +71,9 @@ impl<'src> Annotation<'src> {
       }),
       (AnnotationKind::Immediate, []) => Some(Directive::Immediate),
       (AnnotationKind::Import, []) => Some(Directive::Import),
+      (AnnotationKind::Inject, [language]) => Some(Directive::Inject {
+        language: name(language)?,
+      }),
       (AnnotationKind::Inline, []) => Some(Directive::Inline),
       (AnnotationKind::Mode, [modes]) => Some(Directive::Mode {
         modes: names(modes)?,

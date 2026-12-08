@@ -1,0 +1,53 @@
+---
+source: tests/backends.rs
+---
+{
+  "name": "queries",
+  "patterns": [
+    {
+      "begin": "`",
+      "beginCaptures": {
+        "0": {
+          "name": "string.queries"
+        }
+      },
+      "end": "(`)",
+      "endCaptures": {
+        "1": {
+          "name": "string.queries"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#sql"
+        },
+        {
+          "include": "source.sql"
+        }
+      ]
+    },
+    {
+      "match": "#[^\\n]*",
+      "name": "comment.queries"
+    },
+    {
+      "match": "\\b(?:query)\\b",
+      "name": "keyword.other.queries"
+    },
+    {
+      "match": "=|;",
+      "name": "keyword.operator.queries"
+    }
+  ],
+  "repository": {
+    "sql": {
+      "patterns": [
+        {
+          "match": "`",
+          "name": "string.queries"
+        }
+      ]
+    }
+  },
+  "scopeName": "source.queries"
+}

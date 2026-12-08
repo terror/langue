@@ -1,25 +1,32 @@
 use super::*;
 
 impl AnnotationKind {
-  pub(crate) fn binds_token(self) -> bool {
-    matches!(self, Self::Def | Self::Import | Self::Ref)
-  }
-
-  pub(crate) fn target(self) -> AnnotationTarget {
+  pub(crate) fn applies(self, target: AnnotationTarget) -> bool {
     match self {
-      Self::Builtin | Self::Export | Self::Unused => AnnotationTarget::Kind,
-      Self::Def | Self::Immediate | Self::Import | Self::Ref | Self::Type => {
-        AnnotationTarget::Item
+      Self::Builtin | Self::Export | Self::Unused => {
+        target == AnnotationTarget::Kind
       }
-      Self::Entry | Self::Inline | Self::Scope => AnnotationTarget::Rule,
-      Self::Greedy => AnnotationTarget::Repetition,
+      Self::Def | Self::Immediate | Self::Import | Self::Ref | Self::Type => {
+        target == AnnotationTarget::Item
+      }
+      Self::Entry | Self::Inline | Self::Scope => {
+        target == AnnotationTarget::Rule
+      }
+      Self::Greedy => target == AnnotationTarget::Repetition,
       Self::Contextual
       | Self::Highlight
       | Self::Mode
       | Self::Pop
-      | Self::Push => AnnotationTarget::Token,
-      Self::Prec => AnnotationTarget::Alternative,
+      | Self::Push => target == AnnotationTarget::Token,
+      Self::Inject => {
+        matches!(target, AnnotationTarget::Mode | AnnotationTarget::Token)
+      }
+      Self::Prec => target == AnnotationTarget::Alternative,
     }
+  }
+
+  pub(crate) fn binds_token(self) -> bool {
+    matches!(self, Self::Def | Self::Import | Self::Ref)
   }
 
   pub(crate) fn usage(self) -> &'static str {
@@ -35,6 +42,7 @@ impl AnnotationKind {
       Self::Highlight => "`@highlight` expects a highlight name",
       Self::Immediate => "`@immediate` takes no arguments",
       Self::Import => "`@import` takes no arguments",
+      Self::Inject => "`@inject` expects a language name",
       Self::Inline => "`@inline` takes no arguments",
       Self::Mode => "`@mode` expects modes separated by `|`",
       Self::Pop => "`@pop` takes no arguments",

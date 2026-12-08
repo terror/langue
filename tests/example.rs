@@ -57,6 +57,12 @@ pub(crate) const EXAMPLES: &[Example] = &[
     samples: &["python.py"],
   },
   Example {
+    comment: "# foo",
+    lark: false,
+    name: "queries",
+    samples: &["queries.q"],
+  },
+  Example {
     comment: "-- foo",
     lark: false,
     name: "sql",

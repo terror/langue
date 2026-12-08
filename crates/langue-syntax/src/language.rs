@@ -8,6 +8,7 @@ pub struct Language {
   pub(crate) immediates: Immediates,
   pub imports: bool,
   pub indent: usize,
+  pub(crate) injections: Injections,
   pub kinds: Vec<Kind>,
   pub(crate) layouts: BTreeMap<Layout, SyntaxKind>,
   pub(crate) messages: HashMap<usize, String>,
@@ -144,6 +145,65 @@ impl Language {
     }
 
     holes
+  }
+
+  #[must_use]
+  pub fn injection(&self, kind: SyntaxKind) -> Option<&str> {
+    self.injections.token(kind)
+  }
+
+  #[must_use]
+  pub fn injections(&self, parse: &Parse) -> Vec<Injection> {
+    let mut injections = Vec::<Injection>::new();
+
+    let mut modes = vec![0];
+
+    let mut run = false;
+
+    for token in parse
+      .syntax()
+      .descendants_with_tokens()
+      .filter_map(NodeOrToken::into_token)
+    {
+      let range = Range::<usize>::from(token.text_range());
+
+      let action = self.modes.action(token.kind());
+
+      let mode = modes.last().copied().unwrap_or_default();
+
+      if let Some(language) = self.injections.token(token.kind()) {
+        injections.push(Injection {
+          language: language.into(),
+          range,
+        });
+
+        run = false;
+      } else if action.is_none()
+        && let Some(language) = self.injections.mode(mode)
+      {
+        match injections.last_mut() {
+          Some(injection) if run => injection.range.end = range.end,
+          _ => injections.push(Injection {
+            language: language.into(),
+            range,
+          }),
+        }
+
+        run = true;
+      } else {
+        run = false;
+      }
+
+      match action {
+        Some(Action::Pop) if modes.len() > 1 => {
+          modes.pop();
+        }
+        Some(Action::Push(mode)) => modes.push(mode),
+        Some(Action::Pop) | None => {}
+      }
+    }
+
+    injections
   }
 
   #[must_use]
@@ -428,6 +488,11 @@ impl Language {
     }
 
     diagnostics
+  }
+
+  #[must_use]
+  pub fn mode_injection(&self, mode: usize) -> Option<&str> {
+    self.injections.mode(mode)
   }
 
   #[must_use]
@@ -1383,6 +1448,41 @@ mod tests {
             'quux'@4..8 "quux"
         error@4..8: expected no trivia before `'quux'`
       "#},
+    );
+  }
+
+  #[test]
+  fn injections() {
+    let language = r#"
+      grammar foo;
+      mode bar @inject(baz);
+      token qux = /"/ @push(bar);
+      token quux = /"/ @mode(bar) @pop;
+      token corge = /[a-z]+/ @mode(bar);
+      token grault = /[0-9]+/ @mode(bar);
+      token garply = /[A-Z]+/ @inject(waldo);
+      trivia space = / /;
+      Items = (qux (corge | grault)* quux | garply)*;
+    "#
+    .parse::<Language>()
+    .unwrap();
+
+    let parse = language.parse(r#""ab12" CD """#);
+
+    assert_eq!(parse.errors, Vec::new());
+
+    assert_eq!(
+      language.injections(&parse),
+      vec![
+        Injection {
+          language: "baz".into(),
+          range: 1..5,
+        },
+        Injection {
+          language: "waldo".into(),
+          range: 7..9,
+        },
+      ],
     );
   }
 

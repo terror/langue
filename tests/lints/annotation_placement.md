@@ -20,6 +20,13 @@ grammar foo; token bar = /baz/; Qux = bar @scope;
 //                                         ^^^^^ error[annotation_placement]: `@scope` cannot be applied to an item
 ```
 
+## Mode
+
+```langue
+grammar foo; mode bar @inject(baz) @scope;
+//                                  ^^^^^ error[annotation_placement]: `@scope` cannot be applied to a mode
+```
+
 ## Non token item
 
 ```langue
@@ -44,5 +51,5 @@ grammar foo; token bar = /baz/ @scope;
 ## Valid
 
 ```langue
-grammar foo; kind bar: hoisted @unused; token bar = /baz/ @highlight(keyword); Qux @scope @entry = Quux: corge:bar @ref(bar) 'grault'? bar @def(bar, outer);
+grammar foo; kind bar: hoisted @unused; token bar = /baz/ @highlight(keyword); Qux @scope @entry = Quux: corge:bar @ref(bar) 'grault'? bar @def(bar, outer); token garply = /waldo/ @inject(fred);
 ```

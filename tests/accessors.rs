@@ -42,6 +42,11 @@ mod python {
 }
 
 #[allow(dead_code, unreachable_pub)]
+mod queries {
+  include!("backends/rust/queries/syntax.rs");
+}
+
+#[allow(dead_code, unreachable_pub)]
 mod sql {
   include!("backends/rust/sql/syntax.rs");
 }

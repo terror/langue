@@ -13,6 +13,8 @@ import modulesGrammar from '../../../examples/modules.langue?raw';
 import modulesInput from '../../../examples/modules.mod?raw';
 import pythonGrammar from '../../../examples/python.langue?raw';
 import pythonInput from '../../../examples/python.py?raw';
+import queriesGrammar from '../../../examples/queries.langue?raw';
+import queriesInput from '../../../examples/queries.q?raw';
 import sqlGrammar from '../../../examples/sql.langue?raw';
 import sqlInput from '../../../examples/sql.sql?raw';
 import strukGrammar from '../../../examples/struk.langue?raw';
@@ -62,6 +64,7 @@ export const examples: Example[] = [
   example('sql', sqlGrammar, 'sql.sql', sqlInput),
   example('struk', strukGrammar, 'struk.struk', strukInput),
   example('python', pythonGrammar, 'python.py', pythonInput),
+  example('queries', queriesGrammar, 'queries.q', queriesInput),
 ];
 
 export const langue = langueGrammar;
