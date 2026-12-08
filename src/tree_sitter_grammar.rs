@@ -234,6 +234,28 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
       writeln!(f, "    {name}: $ => {body},")
     }
   }
+
+  pub(crate) fn scopes(grammar: &Grammar<'src>) -> Vec<&'src str> {
+    let mut scopes = Vec::new();
+
+    for rule in &grammar.rules {
+      if !rule.annotations.has(AnnotationKind::Scope) {
+        continue;
+      }
+
+      for node in rule.nodes() {
+        if node.text == rule.name.text && Self::hidden(rule) {
+          continue;
+        }
+
+        if !scopes.contains(&node.text) {
+          scopes.push(node.text);
+        }
+      }
+    }
+
+    scopes
+  }
 }
 
 impl Emit for TreeSitterGrammar<'_, '_> {
@@ -267,6 +289,7 @@ impl Emit for TreeSitterGrammar<'_, '_> {
           language,
         },
       ),
+      Artifact::new("queries/locals.scm", TreeSitterLocals { context }),
     ])
   }
 }
