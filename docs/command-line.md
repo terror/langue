@@ -48,6 +48,14 @@ langue package <editor> <grammar> [--output <directory>]
 
 Packages an editor extension for a grammar. The editor is `vscode`. Without `--output`, the extension is written to a directory named after the editor and the grammar file, like `vscode-calc`. See [Packaging](/docs/packaging).
 
+## test
+
+```sh
+langue test <grammar> <fixtures>...
+```
+
+Runs test fixtures against a grammar. See [Testing](/docs/testing).
+
 ## serve
 
 ```sh

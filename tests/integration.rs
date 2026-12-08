@@ -738,3 +738,60 @@ fn new_invalid_name() {
     )
     .run();
 }
+
+#[test]
+fn test() {
+  Test::new()
+    .file(
+      "foo.langue",
+      r"grammar foo; token bar = /[a-z]+/; trivia baz = /\s+/; Qux = bar;",
+    )
+    .file("qux.test", "=== qux\nquux\n")
+    .arguments(&["test", "foo.langue", "qux.test"])
+    .run();
+}
+
+#[test]
+fn test_failure() {
+  Test::new()
+    .file(
+      "foo.langue",
+      r"grammar foo; token bar = /[a-z]+/; trivia baz = /\s+/; Qux = bar;",
+    )
+    .file("qux.test", "=== qux\nquux\n--- format\ncorge\n")
+    .arguments(&["test", "foo.langue", "qux.test"])
+    .expected_status(1)
+    .expected_stderr(indoc! {"
+      error: case `qux` in `qux.test`: format output does not match
+      expected:
+      corge
+      actual:
+      quux
+
+      error: 1 of 1 test cases failed
+    "})
+    .run();
+}
+
+#[test]
+fn test_invalid_fixture() {
+  Test::new()
+    .file(
+      "foo.langue",
+      r"grammar foo; token bar = /[a-z]+/; trivia baz = /\s+/; Qux = bar;",
+    )
+    .file("qux.test", "qux\n")
+    .arguments(&["test", "foo.langue", "qux.test"])
+    .expected_status(1)
+    .expected_stderr(indoc! {"
+      error: expected `=== <name>`
+         ╭─[ qux.test:1:1 ]
+         │
+       1 │ qux
+         │ ─┬─\x20\x20
+         │  ╰─── expected `=== <name>`
+      ───╯
+      error: invalid fixture `qux.test`
+    "})
+    .run();
+}

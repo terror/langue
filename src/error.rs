@@ -9,6 +9,17 @@ pub(crate) enum Error {
     path: PathBuf,
     source: io::Error,
   },
+  #[snafu(display("{failed} of {cases} test cases failed"))]
+  Failed {
+    backtrace: Option<Backtrace>,
+    cases: usize,
+    failed: usize,
+  },
+  #[snafu(display("invalid fixture `{}`", path.display()))]
+  Fixture {
+    backtrace: Option<Backtrace>,
+    path: PathBuf,
+  },
   #[snafu(display("failed to format `{}`", path.display()))]
   Format {
     backtrace: Option<Backtrace>,

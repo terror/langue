@@ -3,7 +3,8 @@ use {
   ariadne::{Color, Config, IndexType, Label, Report, ReportKind, Source},
   clap::{Parser, builder::styling},
   langue::{
-    Artifact, Backend, Checker, Diagnostic, Editor, Language, Server, Severity,
+    Artifact, Backend, Checker, Diagnostic, Editor, Fixture, Language, Server,
+    Severity,
   },
   snafu::{ErrorCompat, IntoError, ResultExt, Snafu, ensure},
   std::{
