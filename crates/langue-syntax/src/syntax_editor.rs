@@ -4,6 +4,7 @@ use super::*;
 pub struct SyntaxEditor {
   deletions: Vec<SyntaxElement>,
   edits: Vec<Edit>,
+  nodes: Vec<Range<usize>>,
   root: SyntaxNode,
 }
 
@@ -115,7 +116,7 @@ impl SyntaxEditor {
 
     let mut edits = Vec::<Edit>::new();
 
-    for edit in self.edits {
+    for edit in mem::take(&mut self.edits) {
       match edits.last_mut() {
         Some(last) if last.range.end > edit.range.start => {
           if !last.text.is_empty() || !edit.text.is_empty() {
@@ -128,13 +129,7 @@ impl SyntaxEditor {
       }
     }
 
-    let mut text = self.root.to_string();
-
-    for edit in edits.iter().rev() {
-      edit.apply(&mut text);
-    }
-
-    language.parse(&text).errors.is_empty().then_some(edits)
+    self.parenthesize(language, edits)
   }
 
   pub fn insert_after(
@@ -162,8 +157,69 @@ impl SyntaxEditor {
     Self {
       deletions: Vec::new(),
       edits: Vec::new(),
+      nodes: Vec::new(),
       root,
     }
+  }
+
+  fn parenthesize(
+    &self,
+    language: &Language,
+    mut edits: Vec<Edit>,
+  ) -> Option<Vec<Edit>> {
+    let mut text = self.root.to_string();
+
+    for edit in edits.iter().rev() {
+      edit.apply(&mut text);
+    }
+
+    let mut delta = 0;
+
+    let starts = edits
+      .iter()
+      .map(|edit| {
+        let start = edit.range.start.saturating_add_signed(delta);
+
+        delta += edit.text.len().cast_signed() - edit.range.len().cast_signed();
+
+        start
+      })
+      .collect::<Vec<usize>>();
+
+    let brackets = Search::brackets(language);
+
+    for (edit, start) in edits.iter_mut().zip(starts).rev() {
+      if edit.text.is_empty() || !self.nodes.contains(&edit.range) {
+        continue;
+      }
+
+      let range = start..start + edit.text.len();
+
+      if Search::node(&language.parse(&text), range.clone()) {
+        continue;
+      }
+
+      let (open, close) = brackets.iter().find(|(open, close)| {
+        let wrapped = format!(
+          "{}{open}{}{close}{}",
+          &text[..range.start],
+          &text[range.clone()],
+          &text[range.end..],
+        );
+
+        Search::node(
+          &language.parse(&wrapped),
+          range.start..range.end + open.len() + close.len(),
+        )
+      })?;
+
+      text.insert_str(range.end, close);
+      text.insert_str(range.start, open);
+
+      edit.text = format!("{open}{}{close}", edit.text);
+    }
+
+    language.parse(&text).errors.is_empty().then_some(edits)
   }
 
   fn push(&mut self, range: Range<usize>, text: impl Splice) {
@@ -182,7 +238,13 @@ impl SyntaxEditor {
     element: impl Into<SyntaxElement>,
     text: impl Splice,
   ) {
-    let range = Self::range(&element.into());
+    let element = element.into();
+
+    let range = Self::range(&element);
+
+    if element.as_node().is_some() {
+      self.nodes.push(range.clone());
+    }
 
     self.push(range, text);
   }
@@ -196,6 +258,38 @@ impl SyntaxEditor {
 #[cfg(test)]
 mod tests {
   use {super::*, pretty_assertions::assert_eq};
+
+  #[test]
+  fn parenthesize() {
+    let language = r"
+      grammar foo;
+      token name = /[a-z]+/;
+      trivia space = /\s+/;
+      Expr =
+        | Add: Expr '+' Expr @prec(1, left)
+        | Mul: Expr '*' Expr @prec(2, left)
+        | Group: '(' Expr ')'
+        | Name: name;
+    "
+    .parse::<Language>()
+    .unwrap();
+
+    let root = language.parse("a * b").syntax();
+
+    let name = root.descendants().find(|node| node.text() == "a").unwrap();
+
+    let mut editor = SyntaxEditor::new(root);
+
+    editor.replace(name, "c + d");
+
+    assert_eq!(
+      editor.finish(&language),
+      Some(vec![Edit {
+        range: 0..1,
+        text: "(c + d)".into(),
+      }]),
+    );
+  }
 
   #[test]
   fn finish() {
