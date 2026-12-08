@@ -1,0 +1,45 @@
+grammar members;
+
+kind constant: sequential;
+kind enumeration: hoisted;
+kind function: hoisted;
+kind namespace: hoisted;
+kind parameter: sequential;
+kind variant: hoisted;
+
+token number = /[0-9]+/;
+token name = /[a-z_][a-z0-9_]*/;
+trivia whitespace = /\s+/;
+trivia comment = /#[^\n]*/;
+
+Program = Item*;
+
+Item @inline = Namespace | Enum | Function | Const | Print;
+
+Namespace @scope = 'namespace' name:name @def(namespace, members) '{' items:Item* '}';
+
+Enum @scope = 'enum' name:name @def(enumeration, members) '{' variants:Variants? '}';
+
+Variants = Variant (',' Variant)* ','?;
+
+Variant = name:name @def(variant);
+
+Function @scope =
+  'fn' name:name @def(function, outer) '(' parameters:Parameters? ')' '=' body:Expr ';';
+
+Parameters = name @def(parameter) (',' name @def(parameter))*;
+
+Const = 'const' name:name @def(constant) '=' value:Expr ';';
+
+Print = 'print' value:Expr ';';
+
+Expr =
+  | Number: number
+  | Name: name @ref(constant | enumeration | function | namespace | parameter)
+  | Paren: '(' inner:Expr ')'
+  | Path: target:Expr '::' member:name @ref(constant | enumeration | function | namespace | variant, member) @prec(3, postfix)
+  | Call: callee:Expr '(' arguments:Arguments? ')' @prec(3, postfix)
+  | Binary: lhs:Expr op:('+' | '-') rhs:Expr @prec(1, left)
+  | Binary: lhs:Expr op:('*' | '/') rhs:Expr @prec(2, left);
+
+Arguments = Expr (',' Expr)*;

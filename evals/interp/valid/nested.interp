@@ -1,0 +1,1 @@
+say "outer ${ "inner ${x + 1} text" } done";

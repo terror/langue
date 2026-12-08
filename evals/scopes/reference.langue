@@ -1,0 +1,36 @@
+grammar scopes;
+
+kind function: hoisted;
+kind variable: sequential;
+
+token number = /[0-9]+/;
+token name = /[a-z_][a-z0-9_]*/;
+trivia whitespace = /\s+/;
+trivia comment = /#[^\n]*/;
+
+Program = Statement*;
+
+Statement @inline = Let | Function | Return | Print | Block;
+
+Let = 'let' name:name @def(variable) '=' value:Expr ';';
+
+Function @scope =
+  'fn' name:name @def(function, outer) '(' parameters:Parameters? ')' body:Block;
+
+Parameters = name @def(variable) (',' name @def(variable))*;
+
+Return = 'return' value:Expr ';';
+
+Print = 'print' value:Expr ';';
+
+Block @scope = '{' Statement* '}';
+
+Expr =
+  | Number: number
+  | Name: name @ref(variable | function)
+  | Paren: '(' inner:Expr ')'
+  | Call: callee:Expr '(' arguments:Arguments? ')' @prec(3, postfix)
+  | Binary: lhs:Expr op:('+' | '-') rhs:Expr @prec(1, left)
+  | Binary: lhs:Expr op:('*' | '/') rhs:Expr @prec(2, left);
+
+Arguments = Expr (',' Expr)*;
