@@ -225,9 +225,9 @@ fn check_ambiguous_grammar() {
          ╭─[ foo.langue:2:22 ]
          │
        2 │ Baz = 'qux' 'quux' | 'qux' 'quux';
-         │       ──────┬─────   ──────┬─────\x20\x20
+         │       ──────┬─────   ──────┬─────
          │             ╰────────────────────── conflicting alternative
-         │                            │\x20\x20\x20\x20\x20\x20\x20
+         │                            │
          │                            ╰─────── ambiguous alternatives: both can begin with `'qux' 'quux'`
       ───╯
       error: invalid grammar `foo.langue`
@@ -252,7 +252,7 @@ fn check_invalid_grammar() {
          ╭─[ foo.langue:2:13 ]
          │
        2 │ token baz = qux;
-         │             ─┬─\x20\x20
+         │             ─┬─
          │              ╰─── expected regex, found `qux`
       ───╯
       error: invalid grammar `foo.langue`
@@ -296,7 +296,7 @@ fn check_warning() {
          ╭─[ foo.langue:3:1 ]
          │
        3 │ Quux = 'corge';
-         │ ──┬─\x20\x20
+         │ ──┬─
          │   ╰─── unused rule `Quux`
       ───╯
     "})
@@ -328,7 +328,7 @@ fn format_invalid() {
          ╭─[ <stdin>:1:1 ]
          │
        1 │ qux
-         │ ┬\x20\x20
+         │ ┬
          │ ╰── expected `'baz'`, found `q`
       ───╯
       error: failed to format `<stdin>`
@@ -396,7 +396,7 @@ fn generate_invalid_grammar() {
          ╭─[ foo.langue:1:14 ]
          │
        1 │ grammar foo; Bar = Baz: 'baz' | 'qux';
-         │              ─┬─\x20\x20
+         │              ─┬─
          │               ╰─── cannot generate `Bar`: rule mixes labeled and unlabeled alternatives
       ───╯
       error: invalid grammar `foo.langue`
@@ -597,7 +597,7 @@ fn parse_invalid_grammar() {
          ╭─[ foo.langue:2:7 ]
          │
        2 │ Bar = baz;
-         │       ─┬─\x20\x20
+         │       ─┬─
          │        ╰─── undefined rule or token `baz`
       ───╯
       error: invalid grammar `foo.langue`
@@ -667,7 +667,7 @@ fn serve_invalid_grammar() {
          ╭─[ foo.langue:2:7 ]
          │
        2 │ Bar = baz;
-         │       ─┬─\x20\x20
+         │       ─┬─
          │        ╰─── undefined rule or token `baz`
       ───╯
       error: invalid grammar `foo.langue`
@@ -1025,7 +1025,7 @@ fn test_invalid_fixture() {
          ╭─[ qux.test:1:1 ]
          │
        1 │ qux
-         │ ─┬─\x20\x20
+         │ ─┬─
          │  ╰─── expected `=== <name>`
       ───╯
       error: invalid fixture `qux.test`
