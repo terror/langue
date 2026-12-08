@@ -380,29 +380,31 @@ impl<'a> Interpreter<'a> {
           self.error("end of file");
         }
       }
-      Term::Repetition {
-        enter,
-        exit,
-        operator,
-        term,
-      } => {
-        if *operator == TokenKind::Plus {
-          self.term(term);
+      Term::Repetition(repetition) => {
+        if repetition.operator == TokenKind::Plus {
+          self.term(&repetition.term);
         }
 
+        let options = [&repetition.enter, &repetition.exit];
+
         loop {
-          match self.choose(&[enter, exit].into_iter()) {
+          match self.choose(&options.into_iter()) {
             Some(0) => {
               let start = self.position;
 
-              self.term(term);
+              self.term(&repetition.term);
 
-              if *operator == TokenKind::Question || self.position == start {
+              if repetition.operator == TokenKind::Question
+                || self.position == start
+              {
                 break;
               }
             }
-            None if *operator != TokenKind::Question && !self.recovering() => {
-              self.recover([enter, exit].into_iter());
+            None
+              if repetition.operator != TokenKind::Question
+                && !self.recovering() =>
+            {
+              self.recover(options.into_iter());
             }
             _ => break,
           }
