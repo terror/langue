@@ -472,7 +472,10 @@ mod tests {
   fn invalid() {
     assert_eq!(
       "grammar foo; Bar = baz;".parse::<Language>().unwrap_err(),
-      vec![Diagnostic::new("undefined rule or token `baz`", 19..22)],
+      vec![Diagnostic {
+        code: Some("undefined_name"),
+        ..Diagnostic::new("undefined rule or token `baz`", 19..22)
+      }],
     );
   }
 

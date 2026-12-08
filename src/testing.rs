@@ -125,7 +125,13 @@ impl AnalyzerTest {
   #[track_caller]
   pub(crate) fn run(mut self) {
     let actual =
-      Analyzer::analyze(&Context::new(&Parser::parse(&self.text).unwrap()));
+      Analyzer::analyze(&Context::new(&Parser::parse(&self.text).unwrap()))
+        .into_iter()
+        .map(|diagnostic| Diagnostic {
+          code: None,
+          ..diagnostic
+        })
+        .collect::<Vec<Diagnostic>>();
 
     self.expected.sort_by(|a, b| {
       a.range

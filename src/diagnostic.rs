@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Diagnostic {
+  pub code: Option<&'static str>,
   pub fixes: Vec<Fix>,
   pub labels: Vec<Label>,
   pub message: String,
@@ -68,6 +69,9 @@ impl Diagnostic {
     uri: &lsp_types::Url,
   ) -> lsp_types::Diagnostic {
     lsp_types::Diagnostic {
+      code: self
+        .code
+        .map(|code| lsp_types::NumberOrString::String(code.into())),
       message: self.message.clone(),
       range: rope.lsp_range(self.range.clone()),
       related_information: (!self.labels.is_empty()).then(|| {
@@ -94,6 +98,7 @@ impl Diagnostic {
   #[must_use]
   pub fn new(message: impl Into<String>, range: Range<usize>) -> Self {
     Self {
+      code: None,
       fixes: Vec::new(),
       labels: Vec::new(),
       message: message.into(),

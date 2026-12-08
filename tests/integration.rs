@@ -221,7 +221,7 @@ fn check_ambiguous_grammar() {
     .arguments(&["check", "foo.langue"])
     .expected_status(1)
     .expected_stderr(indoc! {"
-      error: ambiguous alternatives: both can begin with `'qux' 'quux'`
+      error[ambiguous_alternatives]: ambiguous alternatives: both can begin with `'qux' 'quux'`
          ╭─[ foo.langue:2:22 ]
          │
        2 │ Baz = 'qux' 'quux' | 'qux' 'quux';
@@ -292,7 +292,7 @@ fn check_warning() {
     )
     .arguments(&["check", "foo.langue"])
     .expected_stderr(indoc! {"
-      warning: unused rule `Quux`
+      warning[unused_rule]: unused rule `Quux`
          ╭─[ foo.langue:3:1 ]
          │
        3 │ Quux = 'corge';
@@ -645,7 +645,7 @@ fn parse_invalid_grammar() {
     .arguments(&["parse", "foo.langue"])
     .expected_status(1)
     .expected_stderr(indoc! {"
-      error: undefined rule or token `baz`
+      error[undefined_name]: undefined rule or token `baz`
          ╭─[ foo.langue:2:7 ]
          │
        2 │ Bar = baz;
@@ -715,7 +715,7 @@ fn serve_invalid_grammar() {
     .arguments(&["serve", "foo.langue"])
     .expected_status(1)
     .expected_stderr(indoc! {"
-      error: undefined rule or token `baz`
+      error[undefined_name]: undefined rule or token `baz`
          ╭─[ foo.langue:2:7 ]
          │
        2 │ Bar = baz;

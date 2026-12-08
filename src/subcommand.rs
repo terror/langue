@@ -112,9 +112,14 @@ pub(crate) fn report(
       Severity::Warning => ("warning", Color::Yellow),
     };
 
+    let kind = match diagnostic.code {
+      Some(code) => format!("{kind}[{code}]"),
+      None => kind.into(),
+    };
+
     let mut report = Vec::new();
 
-    Report::build(ReportKind::Custom(kind, color), span.clone())
+    Report::build(ReportKind::Custom(&kind, color), span.clone())
       .with_config(Config::new().with_index_type(IndexType::Byte))
       .with_message(&diagnostic.message)
       .with_label(

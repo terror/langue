@@ -118,3 +118,9 @@ Comments in a grammar start with `//` and run to the end of the line.
 ```sh
 langue check calc.langue
 ```
+
+Each problem is reported with the name of the check that found it, which stays the same between versions:
+
+```text
+error[left_recursion]: rule `Expr` is left-recursive
+```
