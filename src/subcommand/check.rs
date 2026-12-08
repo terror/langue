@@ -22,10 +22,9 @@ impl Check {
 
     match self.output {
       OutputFormat::Human => report(&self.grammar, &source, &diagnostics),
-      OutputFormat::Json => print(format!(
-        "{:#}\n",
-        json!({ "diagnostics": json_diagnostics(&source, &diagnostics) })
-      )),
+      OutputFormat::Json => {
+        print_json(&Diagnostics::new(&source, &diagnostics))
+      }
     }?;
 
     ensure!(

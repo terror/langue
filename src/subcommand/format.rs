@@ -23,16 +23,8 @@ impl Format {
       (OutputFormat::Human, Err(diagnostics)) => {
         report(&path, &text, diagnostics)?;
       }
-      (OutputFormat::Json, Ok(formatted)) => {
-        let output = json!({ "diagnostics": [], "formatted": formatted });
-        print(format!("{output:#}\n"))?;
-      }
-      (OutputFormat::Json, Err(diagnostics)) => {
-        let output = json!({
-          "diagnostics": json_diagnostics(&text, diagnostics),
-          "formatted": null,
-        });
-        print(format!("{output:#}\n"))?;
+      (OutputFormat::Json, _) => {
+        print_json(&Formatted::new(&text, &result))?;
       }
     }
 

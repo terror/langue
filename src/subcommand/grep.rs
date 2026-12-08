@@ -40,11 +40,10 @@ impl Grep {
         .map_or_else(|| "<stdin>".into(), |path| path.display().to_string());
 
       for found in search.find(&language.parse(&text).syntax()) {
-        let (line, column) = location(&text, found.range.start);
-
-        print(format!("{path}:{line}:{column}: {}\n", &text[found.range]))?;
+        let position = Position::new(&text, found.range.start);
 
         matched = true;
+        print(format!("{path}:{position}: {}\n", &text[found.range]))?;
       }
     }
 
