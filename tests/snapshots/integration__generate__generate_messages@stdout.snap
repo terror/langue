@@ -45,6 +45,18 @@ impl Baz {
   }
 
   #[must_use]
+  pub fn new(
+    bar: impl ::langue::Splice,
+  ) -> Option<Self> {
+    Self::quote(
+      "$bar",
+      &[
+        ("bar", ::langue::Splice::splice(&bar)),
+      ],
+    )
+  }
+
+  #[must_use]
   pub fn quote(
     template: &str,
     splices: &[(&str, ::std::string::String)],
@@ -65,6 +77,12 @@ impl ::langue::AstNode for Baz {
 
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
+  }
+}
+
+impl From<Baz> for ::langue::SyntaxElement {
+  fn from(node: Baz) -> Self {
+    node.syntax().clone().into()
   }
 }
 

@@ -240,6 +240,82 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
     }
   }
 
+  fn construction(
+    &self,
+    expression: &Expression<'src>,
+  ) -> Option<RustConstructor<'src>> {
+    let mut parameters = Vec::<RustParameter>::new();
+
+    let mut words = Vec::new();
+
+    for element in Self::unannotated(expression).elements() {
+      let (name, inner) = match Self::unannotated(element) {
+        Expression::Literal(token) => {
+          words.push(token.unescape());
+          continue;
+        }
+        Expression::Field { expression, name } => {
+          (name.text.to_owned(), Self::unannotated(expression))
+        }
+        inner @ Expression::Name(token) => {
+          (Self::method(token.text, false), inner)
+        }
+        _ => return None,
+      };
+
+      let node = match inner {
+        Expression::Name(token) => match self.context.rule(token.text) {
+          Some(rule) if self.typed(rule) => Some(token.text),
+          Some(_) => return None,
+          None => None,
+        },
+        Expression::Literal(_) => None,
+        Expression::Choice(choices)
+          if choices.iter().all(|choice| self.token(choice)) =>
+        {
+          None
+        }
+        _ => return None,
+      };
+
+      if RESERVED.contains(&name.as_str())
+        || parameters.iter().any(|parameter| parameter.name == name)
+      {
+        return None;
+      }
+
+      words.push(format!("${name}"));
+
+      parameters.push(RustParameter { name, node });
+    }
+
+    Some(RustConstructor {
+      parameters,
+      template: words.join(" "),
+    })
+  }
+
+  fn constructor(&self, name: &str) -> Option<RustConstructor<'src>> {
+    let mut constructors = self
+      .context
+      .grammar()
+      .rules
+      .iter()
+      .flat_map(|rule| {
+        rule
+          .alternatives
+          .iter()
+          .filter(move |alternative| alternative.node(rule).text == name)
+      })
+      .map(|alternative| self.construction(&alternative.expression));
+
+    let first = constructors.next()??;
+
+    constructors
+      .all(|constructor| constructor.as_ref() == Some(&first))
+      .then_some(first)
+  }
+
   fn declaration(
     &self,
     rule: &Rule<'src>,
@@ -533,8 +609,15 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
   }
 
   fn structure(&self, name: &'src str) -> RustDeclaration<'src> {
+    let accessors = self.accessors(name);
+
+    let constructor = self
+      .constructor(name)
+      .filter(|_| accessors.iter().all(|accessor| accessor.name != "new"));
+
     RustDeclaration::Structure {
-      accessors: self.accessors(name),
+      accessors,
+      constructor,
       kind: self.kind(name),
       name,
       shorthand: Self::shorthand(name),
@@ -573,11 +656,26 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
     }
   }
 
+  fn token(&self, expression: &Expression<'src>) -> bool {
+    match expression {
+      Expression::Literal(_) => true,
+      Expression::Name(token) => self.context.rule(token.text).is_none(),
+      _ => false,
+    }
+  }
+
   fn typed(&self, rule: &Rule<'src>) -> bool {
     !rule.inline()
       || self
         .variants(rule)
         .is_some_and(|variants| !variants.is_empty())
+  }
+
+  fn unannotated<'e>(expression: &'e Expression<'src>) -> &'e Expression<'src> {
+    match expression {
+      Expression::Annotated { expression, .. } => Self::unannotated(expression),
+      _ => expression,
+    }
   }
 
   fn variants(&self, rule: &Rule<'src>) -> Option<Vec<&'src str>> {

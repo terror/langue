@@ -3,8 +3,9 @@ use {
     gbnf_grammar::GbnfGrammar, lark_expression::LarkExpression,
     lark_grammar::LarkGrammar, portable_regex::PortableRegex,
     rust_accessor::RustAccessor, rust_accessors::RustAccessors,
-    rust_child::RustChild, rust_declaration::RustDeclaration,
-    rust_kind_pattern::RustKindPattern, rust_position::RustPosition,
+    rust_child::RustChild, rust_constructor::RustConstructor,
+    rust_declaration::RustDeclaration, rust_kind_pattern::RustKindPattern,
+    rust_parameter::RustParameter, rust_position::RustPosition,
     rust_syntax::RustSyntax, tree_sitter_captures::TreeSitterCaptures,
     tree_sitter_config::TreeSitterConfig,
     tree_sitter_occurrence::TreeSitterOccurrence,
@@ -30,8 +31,10 @@ mod portable_regex;
 mod rust_accessor;
 mod rust_accessors;
 mod rust_child;
+mod rust_constructor;
 mod rust_declaration;
 mod rust_kind_pattern;
+mod rust_parameter;
 mod rust_position;
 mod rust_syntax;
 mod textmate_grammar;

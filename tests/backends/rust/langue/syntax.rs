@@ -65,6 +65,12 @@ impl ::langue::AstNode for File {
   }
 }
 
+impl From<File> for ::langue::SyntaxElement {
+  fn from(node: File) -> Self {
+    node.syntax().clone().into()
+  }
+}
+
 impl ::langue::Splice for File {
   fn splice(&self) -> ::std::string::String {
     self.syntax().to_string()
@@ -92,6 +98,18 @@ impl Header {
   }
 
   #[must_use]
+  pub fn new(
+    name: impl ::langue::Splice,
+  ) -> Option<Self> {
+    Self::quote(
+      "grammar $name ;",
+      &[
+        ("name", ::langue::Splice::splice(&name)),
+      ],
+    )
+  }
+
+  #[must_use]
   pub fn quote(
     template: &str,
     splices: &[(&str, ::std::string::String)],
@@ -112,6 +130,12 @@ impl ::langue::AstNode for Header {
 
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
+  }
+}
+
+impl From<Header> for ::langue::SyntaxElement {
+  fn from(node: Header) -> Self {
+    node.syntax().clone().into()
   }
 }
 
@@ -184,6 +208,42 @@ impl ::langue::AstNode for Item {
   }
 }
 
+impl From<Item> for ::langue::SyntaxElement {
+  fn from(node: Item) -> Self {
+    node.syntax().clone().into()
+  }
+}
+
+impl From<Indent> for Item {
+  fn from(node: Indent) -> Self {
+    Self::Indent(node)
+  }
+}
+
+impl From<Kind> for Item {
+  fn from(node: Kind) -> Self {
+    Self::Kind(node)
+  }
+}
+
+impl From<Mode> for Item {
+  fn from(node: Mode) -> Self {
+    Self::Mode(node)
+  }
+}
+
+impl From<Rule> for Item {
+  fn from(node: Rule) -> Self {
+    Self::Rule(node)
+  }
+}
+
+impl From<Token> for Item {
+  fn from(node: Token) -> Self {
+    Self::Token(node)
+  }
+}
+
 impl ::langue::Splice for Item {
   fn splice(&self) -> ::std::string::String {
     self.syntax().to_string()
@@ -210,6 +270,18 @@ impl Indent {
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn new(
+    width: impl ::langue::Splice,
+  ) -> Option<Self> {
+    Self::quote(
+      "indent $width ;",
+      &[
+        ("width", ::langue::Splice::splice(&width)),
+      ],
+    )
   }
 
   #[must_use]
@@ -242,6 +314,12 @@ impl ::langue::AstNode for Indent {
 
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
+  }
+}
+
+impl From<Indent> for ::langue::SyntaxElement {
+  fn from(node: Indent) -> Self {
+    node.syntax().clone().into()
   }
 }
 
@@ -319,6 +397,12 @@ impl ::langue::AstNode for Kind {
   }
 }
 
+impl From<Kind> for ::langue::SyntaxElement {
+  fn from(node: Kind) -> Self {
+    node.syntax().clone().into()
+  }
+}
+
 impl ::langue::Splice for Kind {
   fn splice(&self) -> ::std::string::String {
     self.syntax().to_string()
@@ -357,6 +441,18 @@ impl Mode {
   }
 
   #[must_use]
+  pub fn new(
+    name: impl ::langue::Splice,
+  ) -> Option<Self> {
+    Self::quote(
+      "mode $name ;",
+      &[
+        ("name", ::langue::Splice::splice(&name)),
+      ],
+    )
+  }
+
+  #[must_use]
   pub fn quote(
     template: &str,
     splices: &[(&str, ::std::string::String)],
@@ -377,6 +473,12 @@ impl ::langue::AstNode for Mode {
 
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
+  }
+}
+
+impl From<Mode> for ::langue::SyntaxElement {
+  fn from(node: Mode) -> Self {
+    node.syntax().clone().into()
   }
 }
 
@@ -454,6 +556,12 @@ impl ::langue::AstNode for Token {
   }
 }
 
+impl From<Token> for ::langue::SyntaxElement {
+  fn from(node: Token) -> Self {
+    node.syntax().clone().into()
+  }
+}
+
 impl ::langue::Splice for Token {
   fn splice(&self) -> ::std::string::String {
     self.syntax().to_string()
@@ -523,6 +631,12 @@ impl ::langue::AstNode for Rule {
   }
 }
 
+impl From<Rule> for ::langue::SyntaxElement {
+  fn from(node: Rule) -> Self {
+    node.syntax().clone().into()
+  }
+}
+
 impl ::langue::Splice for Rule {
   fn splice(&self) -> ::std::string::String {
     self.syntax().to_string()
@@ -576,6 +690,12 @@ impl ::langue::AstNode for Alternative {
 
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
+  }
+}
+
+impl From<Alternative> for ::langue::SyntaxElement {
+  fn from(node: Alternative) -> Self {
+    node.syntax().clone().into()
   }
 }
 
@@ -657,6 +777,12 @@ impl ::langue::AstNode for Element {
   }
 }
 
+impl From<Element> for ::langue::SyntaxElement {
+  fn from(node: Element) -> Self {
+    node.syntax().clone().into()
+  }
+}
+
 impl ::langue::Splice for Element {
   fn splice(&self) -> ::std::string::String {
     self.syntax().to_string()
@@ -720,6 +846,30 @@ impl ::langue::AstNode for Primary {
   }
 }
 
+impl From<Primary> for ::langue::SyntaxElement {
+  fn from(node: Primary) -> Self {
+    node.syntax().clone().into()
+  }
+}
+
+impl From<Group> for Primary {
+  fn from(node: Group) -> Self {
+    Self::Group(node)
+  }
+}
+
+impl From<Literal> for Primary {
+  fn from(node: Literal) -> Self {
+    Self::Literal(node)
+  }
+}
+
+impl From<Reference> for Primary {
+  fn from(node: Reference) -> Self {
+    Self::Reference(node)
+  }
+}
+
 impl ::langue::Splice for Primary {
   fn splice(&self) -> ::std::string::String {
     self.syntax().to_string()
@@ -758,6 +908,18 @@ impl Reference {
   }
 
   #[must_use]
+  pub fn new(
+    name: impl ::langue::Splice,
+  ) -> Option<Self> {
+    Self::quote(
+      "$name",
+      &[
+        ("name", ::langue::Splice::splice(&name)),
+      ],
+    )
+  }
+
+  #[must_use]
   pub fn quote(
     template: &str,
     splices: &[(&str, ::std::string::String)],
@@ -778,6 +940,12 @@ impl ::langue::AstNode for Reference {
 
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
+  }
+}
+
+impl From<Reference> for ::langue::SyntaxElement {
+  fn from(node: Reference) -> Self {
+    node.syntax().clone().into()
   }
 }
 
@@ -819,6 +987,18 @@ impl Literal {
   }
 
   #[must_use]
+  pub fn new(
+    literal: impl ::langue::Splice,
+  ) -> Option<Self> {
+    Self::quote(
+      "$literal",
+      &[
+        ("literal", ::langue::Splice::splice(&literal)),
+      ],
+    )
+  }
+
+  #[must_use]
   pub fn quote(
     template: &str,
     splices: &[(&str, ::std::string::String)],
@@ -839,6 +1019,12 @@ impl ::langue::AstNode for Literal {
 
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
+  }
+}
+
+impl From<Literal> for ::langue::SyntaxElement {
+  fn from(node: Literal) -> Self {
+    node.syntax().clone().into()
   }
 }
 
@@ -895,6 +1081,12 @@ impl ::langue::AstNode for Group {
 
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
+  }
+}
+
+impl From<Group> for ::langue::SyntaxElement {
+  fn from(node: Group) -> Self {
+    node.syntax().clone().into()
   }
 }
 
@@ -972,6 +1164,12 @@ impl ::langue::AstNode for Annotation {
   }
 }
 
+impl From<Annotation> for ::langue::SyntaxElement {
+  fn from(node: Annotation) -> Self {
+    node.syntax().clone().into()
+  }
+}
+
 impl ::langue::Splice for Annotation {
   fn splice(&self) -> ::std::string::String {
     self.syntax().to_string()
@@ -1021,6 +1219,12 @@ impl ::langue::AstNode for Argument {
 
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
+  }
+}
+
+impl From<Argument> for ::langue::SyntaxElement {
+  fn from(node: Argument) -> Self {
+    node.syntax().clone().into()
   }
 }
 

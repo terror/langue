@@ -88,6 +88,27 @@ fn quote() {
 }
 
 #[test]
+fn constructor() {
+  use lua::Binary;
+
+  let root = lua::language().parse("x = 1 + 2").syntax();
+
+  let sum = root.descendants().find_map(Binary::cast).unwrap();
+
+  let mut editor = SyntaxEditor::new(root);
+
+  editor.replace(sum.clone(), Binary::new(sum.clone(), "*", sum).unwrap());
+
+  assert_eq!(
+    editor.finish(lua::language()),
+    Some(vec![Edit {
+      range: 4..9,
+      text: "(1 + 2) * (1 + 2)".into(),
+    }]),
+  );
+}
+
+#[test]
 fn syntax_editor() {
   use lua::Binary;
 
