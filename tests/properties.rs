@@ -1,6 +1,6 @@
 use {
   hegel::{TestCase, generators},
-  langue::{Diagnostic, Edit, Language, SyntaxNode},
+  langue::{Diagnostic, Edit, Language, Sampler, SyntaxNode},
   rowan::NodeOrToken,
   std::{fs, iter, sync::LazyLock},
 };
@@ -234,6 +234,23 @@ fn parsing_is_lossless(tc: TestCase) {
   assert_eq!(parse.green.to_string(), text);
 
   assert_ranges(&text, &parse.errors);
+}
+
+#[hegel::test]
+fn sampled_programs_parse(tc: TestCase) {
+  let grammar = GENERATED[index(&tc, 0, GENERATED.len() - 1)];
+
+  let (_, language, _) = &LANGUAGES[EXAMPLES
+    .iter()
+    .position(|(path, _, _)| *path == grammar)
+    .unwrap()];
+
+  let sample =
+    Sampler::new(language, tc.draw(generators::integers::<u64>()), 8)
+      .sample()
+      .unwrap();
+
+  assert_eq!(language.parse(&sample).errors, Vec::<Diagnostic>::new());
 }
 
 #[hegel::test]
