@@ -18,7 +18,7 @@ use {
     fixity::Fixity,
     grammar::Grammar,
     highlights::Highlights,
-    interpreter::Interpreter,
+    interpreter::{Interpreter, MAX_DEPTH},
     keyword::Keyword,
     kind_declaration::KindDeclaration,
     kind_map::KindMap,

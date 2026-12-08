@@ -1,6 +1,6 @@
 use super::*;
 
-const MAX_DEPTH: usize = 1024;
+pub(crate) const MAX_DEPTH: usize = 1024;
 
 pub(crate) struct Interpreter<'a, T: Trace> {
   aborted: bool,
