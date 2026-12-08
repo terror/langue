@@ -2,13 +2,13 @@ use {
   self::{
     definition_data::DefinitionData, file::File, import::Import, index::Index,
     indexer::Indexer, lookup::Lookup, range_ext::RangeExt,
-    reference::Reference, scope::Scope, shape::Shape,
+    reference::Reference, scope::Scope, shape::Shape, template::Template,
   },
   langue_syntax::{
     AstNode, Binding, Bundle, Change, Diagnostic, Differ, Edit, FileId,
     Highlight, Kind, Language, Merge, Merger, Parse, Placement, Rewrite,
-    SyntaxEditor, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, Tag,
-    Visibility, check,
+    Sampler, SyntaxEditor, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken,
+    Tag, Visibility, check,
   },
   rowan::{NodeOrToken, TextRange, TextSize, WalkEvent},
   rustc_hash::{FxHashMap, FxHashSet},
@@ -64,3 +64,4 @@ mod scope;
 mod semantics;
 mod shape;
 mod slot;
+mod template;

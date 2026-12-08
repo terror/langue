@@ -99,6 +99,7 @@ impl Document {
           .into_iter()
           .chain(self.import_actions(language, diagnostic, uri, exports))
       })
+      .chain(self.extract(language, start..end, uri))
       .chain(self.inline(language, start, uri))
       .collect()
   }
@@ -258,6 +259,42 @@ impl Document {
         })
       })
       .collect()
+  }
+
+  fn extract(
+    &self,
+    language: &Language,
+    range: Range<usize>,
+    uri: &lsp_types::Url,
+  ) -> Option<lsp_types::CodeActionOrCommand> {
+    if range.is_empty() {
+      return None;
+    }
+
+    let semantics = Semantics::from_index(language, &self.parse, &self.index);
+
+    let (name, edits) = ["value", "Value"]
+      .into_iter()
+      .find_map(|name| Some((name, semantics.extract(range.clone(), name)?)))?;
+
+    let edits = edits
+      .into_iter()
+      .map(|edit| {
+        lsp_types::TextEdit::new(self.rope.lsp_range(edit.range), edit.text)
+      })
+      .collect();
+
+    Some(lsp_types::CodeActionOrCommand::CodeAction(
+      lsp_types::CodeAction {
+        edit: Some(lsp_types::WorkspaceEdit::new(HashMap::from([(
+          uri.clone(),
+          edits,
+        )]))),
+        kind: Some(lsp_types::CodeActionKind::REFACTOR_EXTRACT),
+        title: format!("Extract into `{name}`"),
+        ..lsp_types::CodeAction::default()
+      },
+    ))
   }
 
   pub(crate) fn folding_ranges(
