@@ -383,7 +383,7 @@ fn capabilities() {
 
 #[test]
 fn checker() {
-  Test::hooks(include_str!("../../../../examples/langue.langue"), Checker)
+  Test::hooks(include_str!("../../../examples/langue.langue"), Checker)
     .initialize()
     .open("grammar foo; Bar = 'baz' | 'baz';")
     .diagnostics(
