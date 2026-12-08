@@ -149,10 +149,6 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
     }
   }
 
-  fn hidden(rule: &Rule) -> bool {
-    rule.inline() || rule.labeled()
-  }
-
   fn nonempty(&self, expression: &Expression<'src>) -> Option<String> {
     if !expression.nullable(self.context.nullable()) {
       return Some(self.expression(expression));
@@ -210,7 +206,7 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
 
   fn reference(&self, name: &str) -> String {
     match self.context.rule(name) {
-      Some(rule) if Self::hidden(rule) => format!("_{name}"),
+      Some(rule) if rule.hidden() => format!("_{name}"),
       _ => name.into(),
     }
   }
@@ -233,28 +229,6 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
     } else {
       writeln!(f, "    {name}: $ => {body},")
     }
-  }
-
-  pub(crate) fn scopes(grammar: &Grammar<'src>) -> Vec<&'src str> {
-    let mut scopes = Vec::new();
-
-    for rule in &grammar.rules {
-      if !rule.annotations.has(AnnotationKind::Scope) {
-        continue;
-      }
-
-      for node in rule.nodes() {
-        if node.text == rule.name.text && Self::hidden(rule) {
-          continue;
-        }
-
-        if !scopes.contains(&node.text) {
-          scopes.push(node.text);
-        }
-      }
-    }
-
-    scopes
   }
 }
 
