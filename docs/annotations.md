@@ -2,7 +2,7 @@ Annotations attach meaning to a grammar without changing what it parses. Each st
 
 ## Syntax
 
-An annotation is a name, optionally followed by arguments in parentheses. Arguments are names or numbers, and some accept several separated by `|`. This excerpt is from the grammar of langue itself:
+An annotation is `@` and a name, optionally followed by arguments in parentheses. Nothing may come between `@`, the name and `(`, so `x* @greedy (y)` is `x* @greedy` followed by the group `(y)`. Arguments are names or numbers, and some accept several separated by `|`. This excerpt is from the grammar of langue itself:
 
 ```langue
 token number = /[0-9]+/ @highlight(number);

@@ -22,7 +22,7 @@
       "name": "keyword.other.langue"
     },
     {
-      "match": ";|:|=|\\||\\*|\\+|\\?|\\(|\\)|@|,",
+      "match": ";|:|=|\\||\\*|\\+|\\?|\\(|\\)|,",
       "name": "keyword.operator.langue"
     }
   ],

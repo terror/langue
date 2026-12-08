@@ -8,7 +8,6 @@ module.exports = grammar({
 
   conflicts: $ => [
     [$.Element],
-    [$.Annotation],
   ],
 
   word: $ => $.name,
@@ -36,7 +35,7 @@ module.exports = grammar({
 
     _Primary: $ => choice($.Reference, $.Literal, $.Group),
 
-    Annotation: $ => prec.right(seq('@', field('name', $.name), optional(seq('(', $.Argument, repeat(seq(',', $.Argument)), ')')))),
+    Annotation: $ => choice($.annotation, seq($.annotation_call, $.Argument, repeat(seq(',', $.Argument)), ')')),
 
     Argument: $ => seq(choice($.name, $.number), repeat(seq('|', choice($.name, $.number)))),
 
@@ -47,6 +46,10 @@ module.exports = grammar({
     Group: $ => seq('(', optional('|'), $.Alternative, repeat(seq('|', $.Alternative)), ')'),
 
     name: $ => /[A-Za-z_][A-Za-z0-9_]*/,
+
+    annotation: $ => /@[A-Za-z_][A-Za-z0-9_]*/,
+
+    annotation_call: $ => /@[A-Za-z_][A-Za-z0-9_]*\(/,
 
     literal: $ => /'([^'\\\n]|\\.)*'/,
 

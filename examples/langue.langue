@@ -5,6 +5,8 @@ kind variable: hoisted @builtin(eof);
 kind namespace: hoisted;
 
 token name = /[A-Za-z_][A-Za-z0-9_]*/ @contextual;
+token annotation = /@[A-Za-z_][A-Za-z0-9_]*/;
+token annotation_call = /@[A-Za-z_][A-Za-z0-9_]*\(/;
 token literal = /'([^'\\\n]|\\.)*'/ @highlight(string);
 token regex = /\/([^\/\\\n]|\\.)+\// @highlight(regexp);
 token number = /[0-9]+/ @highlight(number);
@@ -42,6 +44,6 @@ Primary =
   | Literal: literal
   | Group: '(' '|'? Alternative ('|' Alternative)* ')';
 
-Annotation = '@' name:name ('(' Argument (',' Argument)* ')')? @greedy;
+Annotation = annotation | annotation_call Argument (',' Argument)* ')';
 
 Argument = (name | number) ('|' (name | number))*;
