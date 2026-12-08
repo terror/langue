@@ -6,6 +6,13 @@
 grammar foo; token bar = /baz/; Qux = bar 'quux' @immediate bar @immediate;
 ```
 
+## Immediate repetition
+
+```langue
+grammar foo; token bar = /baz/; Qux = bar? @immediate;
+//                                          ^^^^^^^^^ error[annotation_placement]: `@immediate` cannot be applied to a repetition
+```
+
 ## Immediate rule
 
 ```langue

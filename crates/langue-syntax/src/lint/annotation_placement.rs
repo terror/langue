@@ -49,6 +49,13 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
           continue;
         }
 
+        if diagnostics
+          .iter()
+          .any(|diagnostic| diagnostic.range == annotation.name.range())
+        {
+          continue;
+        }
+
         let message = match kind {
           AnnotationKind::Immediate if token || literal => continue,
           AnnotationKind::Immediate => {
