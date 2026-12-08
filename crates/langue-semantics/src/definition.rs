@@ -55,6 +55,7 @@ impl Definition {
       format!("unused {kind} `{}`", self.name),
       self.range.clone(),
     )
+    .code("unused_definition")
     .tag(Tag::Unnecessary);
 
     match self.removal(language, parse) {

@@ -840,6 +840,7 @@ fn exports() {
       bar,
       Some(1),
       vec![lsp_types::Diagnostic {
+        code: Some(lsp_types::NumberOrString::String("undefined_name".into())),
         message: "undefined bar `a`".into(),
         range: Test::range(4, 5),
         severity: Some(lsp_types::DiagnosticSeverity::ERROR),
@@ -870,6 +871,7 @@ fn exports_imports() {
     bar,
     Some(1),
     vec![lsp_types::Diagnostic {
+      code: Some(lsp_types::NumberOrString::String("undefined_name".into())),
       message: "undefined bar `a`".into(),
       range: Test::range(4, 5),
       severity: Some(lsp_types::DiagnosticSeverity::ERROR),
@@ -903,6 +905,7 @@ fn exports_extension() {
       bar,
       Some(1),
       vec![lsp_types::Diagnostic {
+        code: Some(lsp_types::NumberOrString::String("undefined_name".into())),
         message: "undefined bar `a`".into(),
         range: Test::range(4, 5),
         severity: Some(lsp_types::DiagnosticSeverity::ERROR),
@@ -949,6 +952,7 @@ fn exports_encoded() {
       baz,
       Some(1),
       vec![lsp_types::Diagnostic {
+        code: Some(lsp_types::NumberOrString::String("undefined_name".into())),
         message: "undefined bar `a`".into(),
         range: Test::range(4, 5),
         severity: Some(lsp_types::DiagnosticSeverity::ERROR),
@@ -973,6 +977,7 @@ fn exports_ignored() {
   let baz = lsp_types::Url::from_file_path(dir.path().join("baz.baz")).unwrap();
 
   let undefined = vec![lsp_types::Diagnostic {
+    code: Some(lsp_types::NumberOrString::String("undefined_name".into())),
     message: "undefined bar `a`".into(),
     range: Test::range(4, 5),
     severity: Some(lsp_types::DiagnosticSeverity::ERROR),
@@ -1095,6 +1100,7 @@ fn exports_outside_folders() {
       baz,
       Some(1),
       vec![lsp_types::Diagnostic {
+        code: Some(lsp_types::NumberOrString::String("undefined_name".into())),
         message: "undefined bar `a`".into(),
         range: Test::range(4, 5),
         severity: Some(lsp_types::DiagnosticSeverity::ERROR),
@@ -1188,6 +1194,7 @@ fn exports_reopen() {
       bar.clone(),
       Some(1),
       vec![lsp_types::Diagnostic {
+        code: Some(lsp_types::NumberOrString::String("undefined_name".into())),
         message: "undefined bar `a`".into(),
         range: Test::range(4, 5),
         severity: Some(lsp_types::DiagnosticSeverity::ERROR),
@@ -1247,6 +1254,7 @@ fn exports_scan() {
       bar.clone(),
       Some(1),
       vec![lsp_types::Diagnostic {
+        code: Some(lsp_types::NumberOrString::String("undefined_name".into())),
         message: "undefined bar `a`".into(),
         range: Test::range(4, 5),
         severity: Some(lsp_types::DiagnosticSeverity::ERROR),
@@ -1324,6 +1332,7 @@ fn exports_watch() {
       bar.clone(),
       Some(1),
       vec![lsp_types::Diagnostic {
+        code: Some(lsp_types::NumberOrString::String("undefined_name".into())),
         message: "undefined bar `a`".into(),
         range: Test::range(4, 5),
         severity: Some(lsp_types::DiagnosticSeverity::ERROR),
@@ -2214,6 +2223,7 @@ fn semantic_tokens_names() {
     .diagnostics(
       Some(1),
       vec![lsp_types::Diagnostic {
+        code: Some(lsp_types::NumberOrString::String("undefined_name".into())),
         message: "undefined bar `b`".into(),
         range: Test::range(16, 17),
         severity: Some(lsp_types::DiagnosticSeverity::ERROR),
@@ -2322,6 +2332,9 @@ fn unused() {
     .diagnostics(
       Some(1),
       vec![lsp_types::Diagnostic {
+        code: Some(lsp_types::NumberOrString::String(
+          "unused_definition".into(),
+        )),
         message: "unused bar `a`".into(),
         range: Test::range(4, 5),
         severity: Some(lsp_types::DiagnosticSeverity::WARNING),
