@@ -25,11 +25,11 @@ impl<'src> Annotation<'src> {
       .then(|| argument.values.clone())
     };
 
-    let field = |argument: &Argument<'src>| match argument {
+    let keyed = |argument: &Argument<'src>, expected: &str| match argument {
       Argument {
         key: Some(key),
         values,
-      } if key.text == "in" => match values.as_slice() {
+      } if key.text == expected => match values.as_slice() {
         [token] if token.kind == TokenKind::Ident => Some(*token),
         _ => None,
       },
@@ -42,13 +42,23 @@ impl<'src> Annotation<'src> {
       }),
       (AnnotationKind::Contextual, []) => Some(Directive::Contextual),
       (AnnotationKind::Def, [kind]) => Some(Directive::Def {
+        field: None,
         kind: name(kind)?,
         placement: None,
       }),
       (AnnotationKind::Def, [kind, placement]) => {
+        if let Some(field) = keyed(placement, "scope") {
+          return Some(Directive::Def {
+            field: Some(field),
+            kind: name(kind)?,
+            placement: None,
+          });
+        }
+
         let placement = name(placement)?;
 
         Some(Directive::Def {
+          field: None,
           kind: name(kind)?,
           placement: Some((placement.text.parse().ok()?, placement)),
         })
@@ -94,7 +104,7 @@ impl<'src> Annotation<'src> {
       (AnnotationKind::Ref, [kinds, qualifier]) => {
         let kinds = names(kinds)?;
 
-        if let Some(field) = field(qualifier) {
+        if let Some(field) = keyed(qualifier, "in") {
           return Some(Directive::Ref {
             field: Some(field),
             kinds,

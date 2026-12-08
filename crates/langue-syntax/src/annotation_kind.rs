@@ -26,7 +26,9 @@ impl AnnotationKind {
     match self {
       Self::Builtin => "`@builtin` expects names separated by `|`",
       Self::Contextual => "`@contextual` takes no arguments",
-      Self::Def => "`@def` expects a kind and optionally `outer` or `members`",
+      Self::Def => {
+        "`@def` expects a kind and optionally `outer`, `members` or `scope: field`"
+      }
       Self::Entry => "`@entry` takes no arguments",
       Self::Export => "`@export` takes no arguments",
       Self::Greedy => "`@greedy` takes no arguments",

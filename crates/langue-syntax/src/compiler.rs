@@ -45,7 +45,12 @@ impl<'a, 'src> Compiler<'a, 'src> {
 
   fn binding(&self, directive: Directive<'src>) -> Option<Binding> {
     match directive {
-      Directive::Def { kind, placement } => Some(Binding::Definition {
+      Directive::Def {
+        field,
+        kind,
+        placement,
+      } => Some(Binding::Definition {
+        field: field.map(|field| field.text.into()),
         kind: self.name_kinds[kind.text],
         placement: placement.map(|(placement, _)| placement),
       }),
@@ -346,7 +351,10 @@ impl<'a, 'src> Compiler<'a, 'src> {
       .annotations()
       .into_iter()
       .filter_map(|(_, annotation)| match annotation.directive()? {
-        Directive::Ref {
+        Directive::Def {
+          field: Some(field), ..
+        }
+        | Directive::Ref {
           field: Some(field), ..
         } => Some(field.text),
         _ => None,
