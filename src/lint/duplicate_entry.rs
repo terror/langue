@@ -1,25 +1,14 @@
 use super::*;
 
-define_lint! {
-  DuplicateEntryLint {
-    severity: Error,
-  }
-}
-
-impl DuplicateEntryLint {
-  fn run(context: &Context) -> Vec<Diagnostic> {
-    context
-      .grammar()
-      .entries()
-      .skip(1)
-      .map(|annotation| {
-        Diagnostic::new(
-          "duplicate `@entry` annotation",
-          annotation.name.range(),
-        )
-      })
-      .collect()
-  }
+pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
+  context
+    .grammar()
+    .entries()
+    .skip(1)
+    .map(|annotation| {
+      Diagnostic::new("duplicate `@entry` annotation", annotation.name.range())
+    })
+    .collect()
 }
 
 #[cfg(test)]

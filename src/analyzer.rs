@@ -4,14 +4,16 @@ pub(crate) struct Analyzer;
 
 impl Analyzer {
   pub(crate) fn analyze(context: &Context) -> Vec<Diagnostic> {
-    let mut diagnostics = inventory::iter::<&dyn Lint>
-      .into_iter()
+    let mut diagnostics = Lint::iter()
       .flat_map(|lint| {
-        lint.run(context).into_iter().map(|diagnostic| Diagnostic {
-          code: Some(lint.code()),
-          severity: lint.severity(),
-          ..diagnostic
-        })
+        lint
+          .run(context)
+          .into_iter()
+          .map(move |diagnostic| Diagnostic {
+            code: Some(lint.code()),
+            severity: lint.severity(),
+            ..diagnostic
+          })
       })
       .collect::<Vec<Diagnostic>>();
 

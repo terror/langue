@@ -1,45 +1,36 @@
 use super::*;
 
-define_lint! {
-  LazyRepetitionLint {
-    severity: Warning,
+fn lazy(hir: &hir::Hir) -> bool {
+  match hir.kind() {
+    hir::HirKind::Alternation(hirs) | hir::HirKind::Concat(hirs) => {
+      hirs.iter().any(lazy)
+    }
+    hir::HirKind::Capture(capture) => lazy(&capture.sub),
+    hir::HirKind::Class(_)
+    | hir::HirKind::Empty
+    | hir::HirKind::Literal(_)
+    | hir::HirKind::Look(_) => false,
+    hir::HirKind::Repetition(repetition) => {
+      !repetition.greedy || lazy(&repetition.sub)
+    }
   }
 }
 
-impl LazyRepetitionLint {
-  fn lazy(hir: &hir::Hir) -> bool {
-    match hir.kind() {
-      hir::HirKind::Alternation(hirs) | hir::HirKind::Concat(hirs) => {
-        hirs.iter().any(Self::lazy)
-      }
-      hir::HirKind::Capture(capture) => Self::lazy(&capture.sub),
-      hir::HirKind::Class(_)
-      | hir::HirKind::Empty
-      | hir::HirKind::Literal(_)
-      | hir::HirKind::Look(_) => false,
-      hir::HirKind::Repetition(repetition) => {
-        !repetition.greedy || Self::lazy(&repetition.sub)
-      }
-    }
-  }
-
-  fn run(context: &Context) -> Vec<Diagnostic> {
-    context
-      .grammar()
-      .tokens
-      .iter()
-      .filter(|token| {
-        regex_syntax::parse(token.regex.contents())
-          .is_ok_and(|hir| Self::lazy(&hir))
-      })
-      .map(|token| {
-        Diagnostic::new(
-          "lazy quantifier has no effect because tokens match the longest text",
-          token.regex.range(),
-        )
-      })
-      .collect()
-  }
+pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
+  context
+    .grammar()
+    .tokens
+    .iter()
+    .filter(|token| {
+      regex_syntax::parse(token.regex.contents()).is_ok_and(|hir| lazy(&hir))
+    })
+    .map(|token| {
+      Diagnostic::new(
+        "lazy quantifier has no effect because tokens match the longest text",
+        token.regex.range(),
+      )
+    })
+    .collect()
 }
 
 #[cfg(test)]

@@ -1,27 +1,19 @@
 use super::*;
 
-define_lint! {
-  InvalidAnnotationArgumentsLint {
-    severity: Error,
-  }
-}
+pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
+  context
+    .grammar()
+    .annotations()
+    .into_iter()
+    .filter_map(|(_, annotation)| {
+      let kind = annotation.kind()?;
 
-impl InvalidAnnotationArgumentsLint {
-  fn run(context: &Context) -> Vec<Diagnostic> {
-    context
-      .grammar()
-      .annotations()
-      .into_iter()
-      .filter_map(|(_, annotation)| {
-        let kind = annotation.kind()?;
-
-        annotation
-          .directive()
-          .is_none()
-          .then(|| Diagnostic::new(kind.usage(), annotation.name.range()))
-      })
-      .collect()
-  }
+      annotation
+        .directive()
+        .is_none()
+        .then(|| Diagnostic::new(kind.usage(), annotation.name.range()))
+    })
+    .collect()
 }
 
 #[cfg(test)]
