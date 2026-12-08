@@ -9,13 +9,17 @@ pub struct Rewrite {
 impl Rewrite {
   #[must_use]
   pub fn input(&self, offset: usize) -> Option<usize> {
-    self
+    let index = self
       .segments
-      .iter()
-      .find(|segment| {
-        segment.origin != Origin::Template && segment.output.contains(&offset)
-      })
-      .map(|segment| segment.input.start + offset - segment.output.start)
+      .partition_point(|segment| segment.output.end <= offset);
+
+    let segment = self.segments.get(index)?;
+
+    if segment.origin == Origin::Template || !segment.output.contains(&offset) {
+      return None;
+    }
+
+    Some(segment.input.start + offset - segment.output.start)
   }
 
   pub(crate) fn insert(
