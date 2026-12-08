@@ -525,6 +525,15 @@ mod tests {
     case(
       indoc! {"
         === foo
+        let a;
+        # <- highlight: keyword
+      "},
+      &[],
+    );
+
+    case(
+      indoc! {"
+        === foo
         # help: foo
         use a;
         #   ^ label: bar
