@@ -63,6 +63,13 @@ mod tests {
     );
 
     case(
+      Backend::Gbnf,
+      "grammar foo; token bar = /baz/; Qux = 'baz' bar;",
+      "cannot export tokens that only match keywords to GBNF",
+      25..30,
+    );
+
+    case(
       Backend::Lark,
       "grammar foo; mode bar; token baz = /qux/; Quux = baz;",
       "cannot export grammars with lexer modes to Lark",

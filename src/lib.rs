@@ -27,6 +27,7 @@ use {
     grammar::Grammar,
     header::Header,
     highlights::Highlights,
+    hir_ext::HirExt,
     index::Index,
     indexer::Indexer,
     interpreter::Interpreter,
@@ -240,6 +241,7 @@ mod grammar;
 mod header;
 mod highlight;
 mod highlights;
+mod hir_ext;
 mod hooks;
 mod index;
 mod indexer;
