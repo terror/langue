@@ -13,6 +13,12 @@ pub struct Diagnostic {
 }
 
 impl Diagnostic {
+  #[must_use]
+  pub fn code(mut self, code: &'static str) -> Self {
+    self.code = Some(code);
+    self
+  }
+
   #[cfg(feature = "server")]
   pub(crate) fn code_actions(
     &self,

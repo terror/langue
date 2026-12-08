@@ -118,6 +118,7 @@ impl Backend {
       format!("cannot export {feature} to {}", self.display_name()),
       range,
     )
+    .code("export")
   }
 }
 
@@ -136,7 +137,7 @@ mod tests {
     ) {
       assert_eq!(
         backend.generate(source),
-        Err(vec![Diagnostic::new(message, range)]),
+        Err(vec![Diagnostic::new(message, range).code("export")]),
       );
     }
 

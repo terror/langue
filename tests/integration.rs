@@ -250,7 +250,7 @@ fn check_invalid_grammar() {
     .arguments(&["check", "foo.langue"])
     .expected_status(1)
     .expected_stderr(indoc! {"
-      error: expected regex, found `qux`
+      error[syntax]: expected regex, found `qux`
          ╭─[ foo.langue:2:13 ]
          │
        2 │ token baz = qux;
@@ -499,7 +499,7 @@ fn generate_invalid_grammar() {
     .arguments(&["generate", "rust", "foo.langue"])
     .expected_status(1)
     .expected_stderr(indoc! {"
-      error: cannot generate `Bar`: rule mixes labeled and unlabeled alternatives
+      error[export]: cannot generate `Bar`: rule mixes labeled and unlabeled alternatives
          ╭─[ foo.langue:1:14 ]
          │
        1 │ grammar foo; Bar = Baz: 'baz' | 'qux';
