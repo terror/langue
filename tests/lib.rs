@@ -34,6 +34,7 @@ use {
     str,
     sync::LazyLock,
     thread,
+    time::{Duration, Instant},
   },
   strum::IntoEnumIterator,
   tempfile::TempDir,
@@ -77,6 +78,7 @@ mod skills;
 mod subcommand_test;
 mod test;
 mod tour;
+mod viability;
 
 fn files(root: &Path, directory: &Path) -> Vec<String> {
   let mut paths = Vec::new();
