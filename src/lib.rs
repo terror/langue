@@ -68,6 +68,7 @@ use {
     token::Token,
     token_declaration::TokenDeclaration,
     token_kind::TokenKind,
+    token_regex::TokenRegex,
     tree_sitter_captures::TreeSitterCaptures,
     tree_sitter_config::TreeSitterConfig,
     tree_sitter_folds::TreeSitterFolds,
@@ -82,7 +83,7 @@ use {
   },
   aho_corasick::AhoCorasick,
   indoc::formatdoc,
-  regex::Regex,
+  regex_automata::{Anchored, Input, MatchKind, meta},
   regex_syntax::{
     ast, hir,
     hir::literal::{ExtractKind, Extractor, Literal},
@@ -304,6 +305,7 @@ mod textmate_grammar;
 mod token;
 mod token_declaration;
 mod token_kind;
+mod token_regex;
 #[cfg(test)]
 mod tree;
 mod tree_sitter_captures;

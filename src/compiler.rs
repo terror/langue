@@ -444,13 +444,12 @@ impl<'a, 'src> Compiler<'a, 'src> {
     let grammar = self.grammar;
 
     for token in &grammar.tokens {
-      let regex = Regex::new(&format!(r"\A(?:{})", token.regex.contents()))
-        .map_err(|error| {
-          vec![Diagnostic::new(
-            format!("invalid regex: {error}"),
-            token.regex.range(),
-          )]
-        })?;
+      let regex = TokenRegex::new(token.regex.contents()).map_err(|error| {
+        vec![Diagnostic::new(
+          format!("invalid regex: {error}"),
+          token.regex.range(),
+        )]
+      })?;
 
       let kind = self.kind(token.name.text);
 

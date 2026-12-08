@@ -7,7 +7,7 @@ pub(crate) struct Scanner {
   literal_bytes: [bool; 256],
   literal_modes: Vec<bool>,
   literals: AhoCorasick,
-  regexes: Vec<(SyntaxKind, Regex)>,
+  regexes: Vec<(SyntaxKind, TokenRegex)>,
 }
 
 impl Scanner {
@@ -125,7 +125,7 @@ impl Scanner {
     })
   }
 
-  fn regex_bytes(regex: &Regex) -> [bool; 256] {
+  fn regex_bytes(regex: &TokenRegex) -> [bool; 256] {
     let Ok(hir) = regex_syntax::parse(regex.as_str()) else {
       return [true; 256];
     };
@@ -160,7 +160,7 @@ impl Scanner {
       .iter()
       .map(|i| (*i, &self.regexes[*i]))
       .filter_map(|(i, (kind, regex))| {
-        let length = regex.find(text)?.end();
+        let length = regex.match_length(text)?;
         (length > 0).then_some((length, Reverse(i), *kind))
       })
       .max()
@@ -214,7 +214,7 @@ mod tests {
   fn first_bytes() {
     #[track_caller]
     fn case(regex: &str, expected: &[u8]) {
-      let bytes = Scanner::regex_bytes(&Regex::new(regex).unwrap());
+      let bytes = Scanner::regex_bytes(&TokenRegex::new(regex).unwrap());
 
       assert_eq!(
         (0..=u8::MAX)
@@ -258,7 +258,7 @@ mod tests {
     };
 
     for (_, regex) in &language.scanner.regexes {
-      if regex.find(&text).is_some_and(|found| !found.is_empty()) {
+      if regex.match_length(&text).is_some_and(|length| length > 0) {
         assert!(Scanner::regex_bytes(regex)[usize::from(text.as_bytes()[0])]);
       }
     }
