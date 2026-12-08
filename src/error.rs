@@ -3,6 +3,12 @@ use super::*;
 #[derive(Debug, Snafu)]
 #[snafu(context(suffix(false)), visibility(pub(crate)))]
 pub(crate) enum Error {
+  #[snafu(display("failed to run `{}`", program.to_string_lossy()))]
+  Command {
+    backtrace: Option<Backtrace>,
+    program: OsString,
+    source: io::Error,
+  },
   #[snafu(display("failed to create directory `{}`", path.display()))]
   Create {
     backtrace: Option<Backtrace>,
@@ -93,6 +99,11 @@ pub(crate) enum Error {
   Stdout {
     backtrace: Option<Backtrace>,
     source: io::Error,
+  },
+  #[snafu(display("`{}` is not interesting", path.display()))]
+  Uninteresting {
+    backtrace: Option<Backtrace>,
+    path: PathBuf,
   },
   #[snafu(display("failed to write `{}`", path.display()))]
   Write {
