@@ -554,13 +554,32 @@ fn mcp() {
       result(
         6,
         &json!({
-          "tree": indoc! {r#"
-            ROOT@0..5
-              Qux@0..5
-                'let'@0..3 "let"
-                space@3..4 " "
-                baz@4..5 "a" [def bar]
-          "#},
+          "diagnostics": [],
+          "tree": {
+            "children": [{
+              "children": [
+                {
+                  "kind": "'let'",
+                  "range": { "end": 3, "start": 0 },
+                  "text": "let",
+                },
+                {
+                  "kind": "space",
+                  "range": { "end": 4, "start": 3 },
+                  "text": " ",
+                },
+                {
+                  "kind": "baz",
+                  "range": { "end": 5, "start": 4 },
+                  "text": "a",
+                },
+              ],
+              "kind": "Qux",
+              "range": { "end": 5, "start": 0 },
+            }],
+            "kind": "ROOT",
+            "range": { "end": 5, "start": 0 },
+          },
         }),
         false,
       ),

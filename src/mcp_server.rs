@@ -32,6 +32,44 @@ struct Input {
   text: String,
 }
 
+#[derive(Serialize, JsonSchema)]
+struct Node {
+  #[serde(skip_serializing_if = "Option::is_none")]
+  children: Option<Vec<Node>>,
+  kind: String,
+  range: Span,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  text: Option<String>,
+}
+
+impl Node {
+  fn new(language: &Language, element: SyntaxElement) -> Self {
+    let kind = language.name(element.kind()).to_string();
+
+    let range = Range::<usize>::from(element.text_range()).into();
+
+    match element {
+      SyntaxElement::Node(node) => Self {
+        children: Some(
+          node
+            .children_with_tokens()
+            .map(|child| Self::new(language, child))
+            .collect(),
+        ),
+        kind,
+        range,
+        text: None,
+      },
+      SyntaxElement::Token(token) => Self {
+        children: None,
+        kind,
+        range,
+        text: Some(token.text().to_string()),
+      },
+    }
+  }
+}
+
 #[derive(Deserialize, JsonSchema)]
 struct Position {
   #[schemars(description = "Byte offset into `text`")]
@@ -44,6 +82,20 @@ struct Problem {
   message: String,
   range: Span,
   severity: &'static str,
+}
+
+impl From<&Diagnostic> for Problem {
+  fn from(diagnostic: &Diagnostic) -> Self {
+    Self {
+      message: diagnostic.message.clone(),
+      range: diagnostic.range.clone().into(),
+      severity: if diagnostic.is_error() {
+        "error"
+      } else {
+        "warning"
+      },
+    }
+  }
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -94,7 +146,8 @@ struct Symbol {
 
 #[derive(Serialize, JsonSchema)]
 struct SyntaxTree {
-  tree: String,
+  diagnostics: Vec<Problem>,
+  tree: Node,
 }
 
 #[derive(Clone, Serialize, JsonSchema)]
@@ -213,20 +266,9 @@ impl McpServer {
   }
 
   fn diagnostics(diagnostics: &[Diagnostic]) -> Json<Diagnostics> {
-    let diagnostics = diagnostics
-      .iter()
-      .map(|diagnostic| Problem {
-        message: diagnostic.message.clone(),
-        range: diagnostic.range.clone().into(),
-        severity: if diagnostic.is_error() {
-          "error"
-        } else {
-          "warning"
-        },
-      })
-      .collect();
-
-    Json(Diagnostics { diagnostics })
+    Json(Diagnostics {
+      diagnostics: diagnostics.iter().map(Problem::from).collect(),
+    })
   }
 
   #[tool(description = "Format text")]
@@ -255,14 +297,17 @@ impl McpServer {
   }
 
   #[tool(
-    description = "Parse text and print its syntax tree followed by any syntax errors"
+    description = "Parse text into a tree of nodes and tokens with byte ranges, and list any syntax errors"
   )]
   fn parse(
     &self,
     Parameters(Input { text }): Parameters<Input>,
   ) -> Json<SyntaxTree> {
+    let parse = self.language.parse(&text);
+
     Json(SyntaxTree {
-      tree: self.language.tree(&self.language.parse(&text)).to_string(),
+      diagnostics: parse.errors.iter().map(Problem::from).collect(),
+      tree: Node::new(&self.language, parse.syntax().into()),
     })
   }
 
