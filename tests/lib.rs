@@ -11,8 +11,8 @@ use {
     Analysis, Artifact, AstNode, AstPtr, Backend, Checks, Decoder, Diagnostic,
     Differ, Edit, Editor, Failure, FileId, Fixture, Hooks, Language, Markdown,
     Merge, Merger, Parse, Reducer, Resolution, Sampler, Semantics, Severity,
-    SyntaxEditor, SyntaxKind, SyntaxNode, SyntaxToken, Viability, Vocabulary,
-    format,
+    SyntaxEditor, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken,
+    Viability, Vocabulary, format,
   },
   langue_lsp::Session,
   langue_semantics::internal::{Index, Project},
@@ -69,6 +69,7 @@ mod package;
 mod parse;
 mod project;
 mod properties;
+mod rebuild;
 mod reduce;
 mod refactor;
 mod rewrite;

@@ -286,7 +286,7 @@ fn respace(language: &Language, rng: &mut fastrand::Rng, text: &str) -> String {
     .collect()
 }
 
-fn shape(language: &Language, node: &SyntaxNode) -> Vec<String> {
+pub(crate) fn shape(language: &Language, node: &SyntaxNode) -> Vec<String> {
   node
     .preorder_with_tokens()
     .filter_map(|event| match event {
