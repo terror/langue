@@ -7,8 +7,8 @@ pub(crate) struct TreeSitterHighlights<'a, 'src> {
 
 impl TreeSitterHighlights<'_, '_> {
   fn capture(highlight: &str) -> &str {
-    match highlight {
-      "decorator" => "attribute",
+    match highlight.parse::<StandardHighlight>() {
+      Ok(StandardHighlight::Decorator) => "attribute",
       _ => highlight,
     }
   }

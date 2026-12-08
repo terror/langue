@@ -133,14 +133,14 @@ impl TextmateGrammar<'_, '_> {
     if !keywords.is_empty() {
       patterns.push(json!({
         "match": format!(r"\b(?:{})\b", Self::alternation(keywords)),
-        "name": self.scope("keyword"),
+        "name": self.scope(StandardHighlight::Keyword.into()),
       }));
     }
 
     if !operators.is_empty() {
       patterns.push(json!({
         "match": Self::alternation(operators),
-        "name": self.scope("operator"),
+        "name": self.scope(StandardHighlight::Operator.into()),
       }));
     }
 
@@ -202,19 +202,9 @@ impl TextmateGrammar<'_, '_> {
   }
 
   fn standard_scope(highlight: &str) -> &str {
-    match highlight {
-      "decorator" => "entity.name.function.decorator",
-      "function" => "entity.name.function",
-      "keyword" => "keyword.other",
-      "namespace" => "entity.name.namespace",
-      "number" => "constant.numeric",
-      "operator" => "keyword.operator",
-      "parameter" => "variable.parameter",
-      "property" => "variable.other.property",
-      "regexp" => "string.regexp",
-      "type" => "entity.name.type",
-      "variable" => "variable.other",
-      _ => highlight,
+    match highlight.parse::<StandardHighlight>() {
+      Ok(standard) => standard.textmate_scope(),
+      Err(_) => highlight,
     }
   }
 }
