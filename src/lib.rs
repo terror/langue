@@ -1,42 +1,22 @@
 #![cfg_attr(not(feature = "server"), allow(dead_code))]
 
 use {
-  self::{
-    backend::{LanguageConfiguration, TextmateGrammar},
-    compilation::{Compilation, CompileResult},
-    header::Header,
-    marker::Marker,
-    section::Section,
-    vscode_extension::VscodeExtension,
-  },
-  indoc::formatdoc,
+  self::{header::Header, marker::Marker, section::Section},
   langue_semantics::{Index, Occurrence},
-  langue_syntax::{
-    Action, Alternative, AnnotationKind, AnnotationsExt, Context, Directive,
-    Expression, Fixity, Grammar, HirExt, Inlined, Lookahead, Parser, Pattern,
-    Position, Rule, Sequences, StandardHighlight, TerminalId, TokenDeclaration,
-    TokenKind, TokenRegex, quote,
-  },
-  regex_syntax::{
-    hir,
-    hir::literal::{ExtractKind, Extractor, Literal},
-  },
+  langue_syntax::Position,
   rowan::{NodeOrToken, TextSize},
-  serde_json::{Map, Value, json},
   similar::TextDiff,
   std::{
-    cmp::Reverse,
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
-    env,
+    collections::{HashMap, HashSet},
     fmt::{self, Display, Formatter},
-    fs, io, iter,
     ops::Range,
-    path::{Path, PathBuf},
-    ptr,
     str::FromStr,
   },
-  strum::{Display, EnumIter, EnumString},
+  strum::{Display, EnumString},
 };
+
+#[cfg(any(feature = "mcp", feature = "server"))]
+use std::{env, io};
 
 #[cfg(feature = "server")]
 use {
@@ -44,10 +24,16 @@ use {
   langue_semantics::{Definition, Indexer, Lookup, Reference},
   langue_syntax::{Binding, Kind},
   ropey::Rope,
+  std::{
+    collections::{BTreeMap, BTreeSet},
+    fs, iter,
+    path::{Path, PathBuf},
+  },
 };
 
 #[cfg(feature = "mcp")]
 use {
+  langue_syntax::{Context, Parser, Pattern},
   rmcp::{
     Json, ServerHandler, ServiceExt,
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
@@ -70,21 +56,15 @@ pub use langue_syntax::{
   SyntaxNode, SyntaxToken, Tag, check, check_and_compile,
 };
 
+pub use langue_codegen::{Artifact, Backend, Editor, build};
+
 pub use langue_fmt::format;
 
 pub use langue_semantics::{Analysis, CheckContext, Checker, Checks, Hooks};
 
-pub use self::{
-  artifact::Artifact, backend::Backend, build::build, case::Case,
-  editor::Editor, failure::Failure, fixture::Fixture,
-};
+pub use self::{case::Case, failure::Failure, fixture::Fixture};
 
-mod artifact;
-mod backend;
-mod build;
 mod case;
-mod compilation;
-mod editor;
 mod failure;
 mod fixture;
 mod header;
@@ -96,4 +76,3 @@ mod rope_ext;
 mod section;
 #[cfg(feature = "server")]
 mod server;
-mod vscode_extension;

@@ -409,8 +409,10 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
   use {
-    super::*, hegel::generators, pretty_assertions::assert_eq,
-    std::sync::LazyLock,
+    super::*,
+    hegel::generators,
+    pretty_assertions::assert_eq,
+    std::{cmp::Reverse, sync::LazyLock},
   };
 
   #[hegel::test]

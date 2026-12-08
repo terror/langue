@@ -50,6 +50,7 @@ fastrand = "2.5.0"
 hegeltest = "0.54.3"
 ignore = "0.4.35"
 indoc = "2.0.8"
+langue-codegen = { version = "0.0.0", path = "crates/langue-codegen" }
 langue-fmt = { version = "0.0.0", path = "crates/langue-fmt" }
 langue-semantics = { version = "0.0.0", path = "crates/langue-semantics" }
 langue-syntax = { version = "0.0.0", path = "crates/langue-syntax" }
@@ -99,6 +100,7 @@ crossbeam-channel = { workspace = true, optional = true }
 fastrand.workspace = true
 ignore = { workspace = true, optional = true }
 indoc.workspace = true
+langue-codegen.workspace = true
 langue-fmt.workspace = true
 langue-semantics.workspace = true
 langue-syntax.workspace = true
@@ -119,7 +121,7 @@ tokio = { workspace = true, optional = true }
 
 [features]
 default = ["cli", "server"]
-cli = ["dep:ariadne", "dep:clap", "mcp", "server"]
+cli = ["dep:ariadne", "dep:clap", "langue-codegen/clap", "mcp", "server"]
 mcp = ["dep:rmcp", "dep:schemars", "dep:serde", "dep:tokio"]
 server = [
   "dep:crossbeam-channel",

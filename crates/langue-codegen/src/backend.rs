@@ -45,7 +45,7 @@ mod tree_sitter_pattern;
 mod tree_sitter_tags;
 
 #[derive(Clone, Copy, Debug, Display, EnumIter, EnumString, PartialEq)]
-#[cfg_attr(feature = "cli", derive(clap::ValueEnum))]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 #[strum(serialize_all = "kebab-case")]
 pub enum Backend {
   Gbnf,
@@ -124,7 +124,9 @@ impl Backend {
 
 #[cfg(test)]
 mod tests {
-  use {super::*, pretty_assertions::assert_eq, std::thread};
+  use {
+    super::*, langue_syntax::check, pretty_assertions::assert_eq, std::thread,
+  };
 
   #[test]
   fn depth() {
