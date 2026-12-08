@@ -2,6 +2,7 @@ use super::*;
 
 pub(crate) struct TreeSitterConfig<'a, 'src> {
   pub(crate) grammar: &'a Grammar<'src>,
+  pub(crate) language: &'a Language,
 }
 
 impl TreeSitterConfig<'_, '_> {
@@ -20,9 +21,10 @@ impl TreeSitterConfig<'_, '_> {
 
     let injections = TreeSitterInjections {
       grammar: self.grammar,
+      language: self.language,
     };
 
-    if injections.injections().next().is_some() {
+    if !injections.injections().is_empty() {
       grammar["injections"] = "queries/injections.scm".into();
     }
 

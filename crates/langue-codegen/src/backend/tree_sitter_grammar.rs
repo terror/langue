@@ -73,12 +73,13 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
 
     let injections = TreeSitterInjections {
       grammar: context.grammar(),
+      language,
     };
 
-    let injections = if injections.injections().next().is_some() {
-      Some(Artifact::new("queries/injections.scm", injections))
-    } else {
+    let injections = if injections.injections().is_empty() {
       None
+    } else {
+      Some(Artifact::new("queries/injections.scm", injections))
     };
 
     Ok(
@@ -106,6 +107,7 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
           "tree-sitter.json",
           &TreeSitterConfig {
             grammar: context.grammar(),
+            language,
           }
           .json(),
         ),
@@ -841,6 +843,28 @@ mod tests {
       indoc! {r#"
         ((bar) @injection.content
           (#set! injection.language "qux"))
+      "#},
+    );
+  }
+
+  #[test]
+  fn mode_injections() {
+    let artifacts = Backend::TreeSitter
+      .generate(
+        "grammar foo; mode bar @inject(baz); token qux = /a/ @push(bar); token quux = /b/ @mode(bar) @pop; token corge = /c/ @mode(bar); Grault = qux corge quux;",
+        None,
+      )
+      .unwrap();
+
+    assert_eq!(
+      artifacts
+        .iter()
+        .find(|artifact| artifact.path.ends_with("queries/injections.scm"))
+        .unwrap()
+        .contents,
+      indoc! {r#"
+        ((corge) @injection.content
+          (#set! injection.language "baz"))
       "#},
     );
   }

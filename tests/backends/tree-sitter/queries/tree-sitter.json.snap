@@ -13,7 +13,8 @@ source: tests/backends.rs
       "injection-regex": "^queries$",
       "highlights": "queries/highlights.scm",
       "locals": "queries/locals.scm",
-      "tags": "queries/tags.scm"
+      "tags": "queries/tags.scm",
+      "injections": "queries/injections.scm"
     }
   ],
   "metadata": {
