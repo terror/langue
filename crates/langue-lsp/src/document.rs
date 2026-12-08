@@ -1102,6 +1102,7 @@ impl Document {
   pub(crate) fn references(
     &self,
     target: &lsp_types::Location,
+    name: Option<&str>,
     uri: &lsp_types::Url,
     exports: Exports,
   ) -> Vec<lsp_types::Location> {
@@ -1109,7 +1110,10 @@ impl Document {
       .index
       .references
       .iter()
-      .filter(|reference| self.refers(reference, target, uri, exports))
+      .filter(|reference| {
+        name.is_none_or(|name| reference.name == name)
+          && self.refers(reference, target, uri, exports)
+      })
       .map(|reference| {
         lsp_types::Location::new(
           uri.clone(),
@@ -1458,6 +1462,14 @@ impl Document {
 
   pub(crate) fn text(&self) -> String {
     self.rope.to_string()
+  }
+
+  pub(crate) fn text_in(&self, range: lsp_types::Range) -> String {
+    let start = self.rope.lsp_position_to_byte(range.start);
+
+    let end = self.rope.lsp_position_to_byte(range.end);
+
+    self.rope.byte_slice(start..end.max(start)).to_string()
   }
 
   pub(crate) fn workspace_symbols(

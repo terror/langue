@@ -120,8 +120,14 @@ impl Workspace {
       return Vec::new();
     };
 
+    let name = self.name(&target);
+
     iter::once(target.clone())
-      .chain(entry.document.references(&target, uri, exports))
+      .chain(
+        entry
+          .document
+          .references(&target, name.as_deref(), uri, exports),
+      )
       .filter(|location| location.uri == *uri)
       .map(|location| lsp_types::DocumentHighlight {
         kind: Some(if location == target {
@@ -249,6 +255,10 @@ impl Workspace {
     uri.clone()
   }
 
+  fn name(&self, target: &lsp_types::Location) -> Option<String> {
+    Some(self.document(&target.uri)?.text_in(target.range))
+  }
+
   pub(crate) fn new(language: &Language) -> Self {
     Self {
       extensions: BTreeSet::new(),
@@ -283,14 +293,14 @@ impl Workspace {
       return Vec::new();
     };
 
+    let name = self.name(&target);
+
     include_definition
       .then(|| target.clone())
       .into_iter()
-      .chain(
-        self.documents().flat_map(|(uri, document)| {
-          document.references(&target, uri, exports)
-        }),
-      )
+      .chain(self.documents().flat_map(|(uri, document)| {
+        document.references(&target, name.as_deref(), uri, exports)
+      }))
       .collect()
   }
 
