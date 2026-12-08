@@ -449,7 +449,12 @@ impl<'a> Sampler<'a> {
       return Some(String::new());
     };
 
-    self.sample_rule(entry)
+    let language = self.language;
+
+    iter::repeat_with(|| self.sample_rule(entry))
+      .take(ATTEMPTS)
+      .flatten()
+      .find(|sample| language.parse(sample).errors.is_empty())
   }
 
   pub(crate) fn sample_rule(&mut self, rule: usize) -> Option<String> {
@@ -467,13 +472,9 @@ impl<'a> Sampler<'a> {
   }
 
   pub fn samples(&mut self, count: usize) -> Vec<String> {
-    let language = self.language;
-
     iter::repeat_with(|| self.sample())
-      .take(count.saturating_mul(ATTEMPTS))
-      .flatten()
-      .filter(|sample| language.parse(sample).errors.is_empty())
       .take(count)
+      .flatten()
       .collect()
   }
 
@@ -538,26 +539,31 @@ mod tests {
   }
 
   #[test]
-  fn operators() {
-    let language = "
-      grammar foo;
-      token bar = /[a-z]+/;
-      trivia space = / +/;
-      Baz =
+  fn parse() {
+    #[track_caller]
+    fn case(grammar: &str) {
+      let language = format!(
+        "grammar foo; token bar = /[a-z]+/; trivia space = / +/; {grammar}"
+      )
+      .parse::<Language>()
+      .unwrap();
+
+      let mut sampler = Sampler::new(&language, 0, 8);
+
+      for _ in 0..100 {
+        let sample = sampler.sample().unwrap();
+        assert_eq!(language.parse(&sample).errors, Vec::new(), "{sample}");
+      }
+    }
+
+    case(
+      "Baz =
         | Qux: Baz '+' Baz @prec(1, left)
         | Quux: '-' Baz @prec(2, prefix)
         | Corge: Baz '!' @prec(3, postfix)
-        | Grault: bar;
-    "
-    .parse::<Language>()
-    .unwrap();
-
-    let mut sampler = Sampler::new(&language, 0, 8);
-
-    for _ in 0..100 {
-      let sample = sampler.sample().unwrap();
-      assert_eq!(language.parse(&sample).errors, Vec::new(), "{sample}");
-    }
+        | Grault: bar;",
+    );
+    case("Baz = Qux*; Qux = bar '+'? @greedy | '+' bar '!';");
   }
 
   #[test]
