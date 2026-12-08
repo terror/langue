@@ -25,7 +25,7 @@ use {
   },
   langue_syntax::{
     Binding, Diagnostic, Edit, Fix, Highlight, Kind, Language, Parse, Severity,
-    SyntaxKind, SyntaxToken, Tag,
+    SyntaxEditor, SyntaxKind, SyntaxToken, Tag,
   },
   lsp_types::{
     notification::{self, Notification},

@@ -514,6 +514,37 @@ impl Document {
     }
   }
 
+  pub(crate) fn rename_conflict(
+    &self,
+    language: &Language,
+    edits: &[lsp_types::TextEdit],
+  ) -> Option<String> {
+    let root = self.parse.syntax();
+
+    let mut editor = SyntaxEditor::new(root.clone());
+
+    for edit in edits {
+      let offset = self.rope.lsp_position_to_byte(edit.range.start);
+
+      let Some(token) = TextSize::try_from(offset)
+        .ok()
+        .and_then(|offset| root.token_at_offset(offset).right_biased())
+      else {
+        continue;
+      };
+
+      editor.replace(token, edit.new_text.as_str());
+    }
+
+    let edits = editor.finish(language)?;
+
+    Semantics::from_index(language, &self.parse, &self.index)
+      .conflicts(&edits)
+      .into_iter()
+      .next()
+      .map(|diagnostic| diagnostic.message)
+  }
+
   fn resolve(
     &self,
     reference: &Reference,
