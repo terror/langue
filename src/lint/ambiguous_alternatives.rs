@@ -27,7 +27,8 @@ impl AmbiguousAlternativesLint {
             format!("ambiguous alternatives: both can begin with `{example}`"),
             range.clone(),
           )
-          .label("conflicting alternative", earlier.clone()),
+          .label("conflicting alternative", earlier.clone())
+          .help("merge the shared beginning into one alternative, such as `a (b | c)` instead of `a b | a c`, or remove one of them"),
         );
       }
     }
@@ -114,6 +115,7 @@ mod tests {
             ^^^^^^^^^^^^^^^^^ label: conflicting alternative
                                 ^^^^^^^^^^^^^^^^^^^ error: ambiguous alternatives: both can begin with `'qux' 'quux'`
     "})
+    .help("merge the shared beginning into one alternative, such as `a (b | c)` instead of `a b | a c`, or remove one of them")
     .run();
   }
 
@@ -125,6 +127,7 @@ mod tests {
              ^^^^^ label: conflicting alternative
                      ^^^^^ error: ambiguous alternatives: both can begin with `'baz' 'qux'`
     "})
+    .help("merge the shared beginning into one alternative, such as `a (b | c)` instead of `a b | a c`, or remove one of them")
     .run();
   }
 }

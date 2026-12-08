@@ -42,6 +42,7 @@ mod tests {
         "ambiguous `?`: matching and skipping can both begin with `'qux' end of file`",
         31..37,
       )
+      .help("add `@greedy` after it to match whenever possible, or change the grammar so that what follows can't begin with `'qux' end of file`")
       .run();
   }
 }

@@ -60,13 +60,18 @@ impl AmbiguousRepetitionLint {
             if let Some(example) = Lookahead::overlap(&matching, continuation) {
               let example = lookahead.display(example);
 
-              diagnostics.push(Diagnostic::new(
-                format!(
-                  "ambiguous `{}`: matching and skipping can both begin with `{example}`",
-                  operator.text,
-                ),
-                expression.range(),
-              ));
+              diagnostics.push(
+                Diagnostic::new(
+                  format!(
+                    "ambiguous `{}`: matching and skipping can both begin with `{example}`",
+                    operator.text,
+                  ),
+                  expression.range(),
+                )
+                .help(format!(
+                  "add `@greedy` after it to match whenever possible, or change the grammar so that what follows can't begin with `{example}`"
+                )),
+              );
             }
           },
         );
@@ -99,6 +104,7 @@ mod tests {
         "ambiguous `?`: matching and skipping can both begin with `'qux' 'quux'`",
         20..28,
       )
+      .help("add `@greedy` after it to match whenever possible, or change the grammar so that what follows can't begin with `'qux' 'quux'`")
       .run();
   }
 
@@ -109,6 +115,7 @@ mod tests {
         "ambiguous `*`: matching and skipping can both begin with `'baz' 'qux'`",
         20..33,
       )
+      .help("add `@greedy` after it to match whenever possible, or change the grammar so that what follows can't begin with `'baz' 'qux'`")
       .run();
   }
 }
