@@ -93,7 +93,7 @@ An assertion is a comment on a line of its own in the input, written in the gram
 | `^ def` | is a definition. `^ def foo` names it `foo` for other assertions. |
 | `^ ref` | is a reference. `^ ref foo` checks that it resolves to the definition named `foo`. |
 | `^ definition foo` | goes to the definition named `foo` in an editor. |
-| `^ error` | has an error starting there. `^ error: message` checks the message, and `^ error[code]: message` the code too. |
+| `^ error` | has an error whose range the carets cover exactly, such as the whole token it was found at. `^ error: message` checks the message, and `^ error[code]: message` the code too. |
 | `^ warning` | has a warning, written like `error`. |
 | `^ label: message` | has a secondary label on the next `error` or `warning`. |
 | `^ hover: text` | shows `text` on hover. |
@@ -103,6 +103,15 @@ An assertion is a comment on a line of its own in the input, written in the gram
 `error` and `warning` without carets match a diagnostic that starts on the line above. `help: text` without carets checks the help of the `error` or `warning` before it.
 
 Since the comment delimiter takes up the start of the line, a token in the first column can't be marked.
+
+## Error cases
+
+Don't guess where errors land or what they say. Write the input, add an empty `diagnostics` block after it, run `langue test --bless`, and read what it wrote:
+
+- One mistake often produces several errors as the parser recovers.
+- An error at the end of a line points at the newline, and one at the end of the input points at the line after the last.
+
+Keep such errors in the `diagnostics` block. Use `^ error` only for an error you want to pin to a token, and underline exactly the text it covers.
 
 ## Grammars
 
