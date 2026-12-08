@@ -583,6 +583,27 @@ mod tests {
   }
 
   #[test]
+  fn bound() {
+    let language = include_str!("../../../examples/python.langue")
+      .parse::<Language>()
+      .unwrap();
+
+    let parse = language.parse("def\n e\n");
+
+    let semantics = Semantics::new(&language, &parse);
+
+    assert_eq!(
+      semantics
+        .bound()
+        .references
+        .iter()
+        .map(SyntaxToken::text)
+        .collect::<Vec<&str>>(),
+      ["e"],
+    );
+  }
+
+  #[test]
   fn conflicts() {
     #[track_caller]
     fn case(edits: &[(Range<usize>, &str)], expected: &[Diagnostic]) {
