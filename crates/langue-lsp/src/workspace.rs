@@ -139,7 +139,7 @@ impl Workspace {
     language: &Language,
     uri: &lsp_types::Url,
   ) -> Option<Document> {
-    let path = uri.to_file_path().ok()?;
+    let path = uri.to_path()?;
 
     let extension = Self::extension(&path)?;
 
@@ -160,11 +160,11 @@ impl Workspace {
   }
 
   pub(crate) fn normalize(uri: &lsp_types::Url) -> lsp_types::Url {
-    let Ok(path) = uri.to_file_path() else {
+    let Some(path) = uri.to_path() else {
       return uri.clone();
     };
 
-    lsp_types::Url::from_file_path(path).unwrap_or_else(|()| uri.clone())
+    lsp_types::Url::from_path(&path).unwrap_or_else(|| uri.clone())
   }
 
   pub(crate) fn occurrences(
@@ -302,7 +302,7 @@ impl Workspace {
   }
 
   fn scan(&mut self, language: &Language, uri: &lsp_types::Url) -> bool {
-    let Ok(path) = uri.to_file_path() else {
+    let Some(path) = uri.to_path() else {
       return false;
     };
 
@@ -321,7 +321,7 @@ impl Workspace {
         let path = entry.path();
 
         if Self::extension(path) == Some(&extension)
-          && let Ok(uri) = lsp_types::Url::from_file_path(path)
+          && let Some(uri) = lsp_types::Url::from_path(path)
           && !self.is_open(&uri)
           && let Some(document) = Self::read(language, path)
         {

@@ -1,6 +1,6 @@
 use super::*;
 
-pub(crate) struct Session {
+pub struct Session {
   client: Receiver<lsp_server::Message>,
   server: Server,
 }
@@ -10,7 +10,25 @@ impl Session {
     self.server.phase == Phase::Exited
   }
 
-  pub(crate) fn new(language: Language, hooks: impl Hooks) -> Self {
+  pub fn handle(&mut self, message: &str) -> Vec<String> {
+    let Ok(message) = serde_json::from_str::<lsp_server::Message>(message)
+    else {
+      return Vec::new();
+    };
+
+    self
+      .process(message)
+      .into_iter()
+      .filter_map(|message| {
+        let mut value = serde_json::to_value(message).ok()?;
+        value["jsonrpc"] = "2.0".into();
+        Some(value.to_string())
+      })
+      .collect()
+  }
+
+  #[must_use]
+  pub fn new(language: Language, hooks: impl Hooks) -> Self {
     let (sender, client) = crossbeam_channel::unbounded();
 
     Self {
@@ -40,6 +58,21 @@ mod tests {
     pretty_assertions::assert_eq,
     serde_json::{Value, json},
   };
+
+  #[test]
+  fn handle() {
+    let mut session =
+      Session::new("grammar foo;".parse::<Language>().unwrap(), ());
+
+    assert_eq!(session.handle("foo"), Vec::<String>::new());
+
+    assert_eq!(
+      session.handle(r#"{"id":0,"method":"shutdown"}"#),
+      vec![
+        r#"{"id":0,"error":{"code":-32002,"message":"Server not initialized"},"jsonrpc":"2.0"}"#,
+      ],
+    );
+  }
 
   #[test]
   fn process() {
