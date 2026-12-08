@@ -200,3 +200,27 @@ fn checks_semantics() {
     ],
   );
 }
+
+#[test]
+fn pointer() {
+  let language = include_str!("../examples/json.langue")
+    .parse::<Language>()
+    .unwrap();
+
+  let array = language
+    .parse("[1]")
+    .syntax()
+    .descendants()
+    .find_map(json::Array::cast)
+    .unwrap();
+
+  let pointer = AstPtr::new(&array);
+
+  assert_eq!(
+    pointer
+      .to_node(&language.parse("[1]").syntax())
+      .map(|array| array.syntax().to_string()),
+    Some("[1]".into()),
+  );
+  assert_eq!(pointer.to_node(&language.parse("{}").syntax()), None);
+}

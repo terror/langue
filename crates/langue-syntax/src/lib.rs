@@ -64,7 +64,9 @@ use {
     cmp::{Ordering, Reverse},
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     fmt::{self, Display, Formatter},
-    iter, mem,
+    iter,
+    marker::PhantomData,
+    mem,
     ops::Range,
     slice,
     str::FromStr,
@@ -87,6 +89,7 @@ use self::{
 
 pub use self::{
   ast_node::AstNode,
+  ast_ptr::AstPtr,
   binding::Binding,
   bump::Bump,
   catalogue::Catalogue,
@@ -122,7 +125,7 @@ pub use self::{
   splice::Splice,
   state::State,
   summary::Summary,
-  syntax::{Syntax, SyntaxElement, SyntaxNode, SyntaxToken},
+  syntax::{Syntax, SyntaxElement, SyntaxNode, SyntaxNodePtr, SyntaxToken},
   syntax_kind::SyntaxKind,
   tag::Tag,
   token_summary::TokenSummary,
@@ -170,6 +173,7 @@ mod annotation_target;
 mod annotations_ext;
 mod argument;
 mod ast_node;
+mod ast_ptr;
 mod binding;
 mod branch;
 mod builder;
