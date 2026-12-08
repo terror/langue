@@ -37,6 +37,7 @@ mod backends;
 mod bless;
 mod check;
 mod docs;
+mod errors;
 mod evals;
 mod example;
 mod examples;

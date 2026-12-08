@@ -58,6 +58,11 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: io::Error,
   },
+  #[snafu(display("invalid messages in `{}`", path.display()))]
+  Messages {
+    backtrace: Option<Backtrace>,
+    path: PathBuf,
+  },
   #[snafu(display(
     "invalid project name `{name}`, names must be lowercase letters, digits and underscores, starting with a letter"
   ))]
@@ -140,6 +145,16 @@ pub(crate) enum Error {
   Unmatched {
     backtrace: Option<Backtrace>,
     pattern: String,
+  },
+  #[snafu(display(
+    "`{}` has no message for {missing} error {}",
+    path.display(),
+    if *missing == 1 { "state" } else { "states" },
+  ))]
+  Unmessaged {
+    backtrace: Option<Backtrace>,
+    missing: usize,
+    path: PathBuf,
   },
   #[snafu(display("`{}` needs a {bump} version bump", path.display()))]
   Version {

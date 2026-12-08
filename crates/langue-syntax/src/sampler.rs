@@ -119,9 +119,9 @@ impl<'a> Sampler<'a> {
       Term::Choice { branches, .. } => {
         branches.iter().any(|branch| Self::ends(&branch.term))
       }
-      Term::Eof => true,
+      Term::Eof { .. } => true,
       Term::Repetition(repetition) => Self::ends(&repetition.term),
-      Term::Rule(_) | Term::Token(_) => false,
+      Term::Rule(_) | Term::Token { .. } => false,
       Term::Sequence(terms) => terms.iter().any(Self::ends),
     }
   }
@@ -177,7 +177,7 @@ impl<'a> Sampler<'a> {
         .map(|branch| Self::height(heights, &branch.term))
         .min()
         .unwrap_or(u32::MAX),
-      Term::Eof | Term::Token(_) => 0,
+      Term::Eof { .. } | Term::Token { .. } => 0,
       Term::Repetition(repetition) => {
         if repetition.operator == TokenKind::Plus {
           Self::height(heights, &repetition.term)
@@ -373,7 +373,7 @@ impl<'a> Sampler<'a> {
           self.term(terms[choice], depth, kinds);
         }
       }
-      Term::Eof => {}
+      Term::Eof { .. } => {}
       Term::Repetition(repetition) => {
         for _ in 0..self.count(repetition.operator, depth) {
           self.term(&repetition.term, depth, kinds);
@@ -385,7 +385,7 @@ impl<'a> Sampler<'a> {
           self.term(term, depth, kinds);
         }
       }
-      Term::Token(kind) => kinds.push(*kind),
+      Term::Token { kind, .. } => kinds.push(*kind),
     }
   }
 }

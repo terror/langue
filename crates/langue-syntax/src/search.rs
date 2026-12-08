@@ -106,8 +106,11 @@ impl<'a> Search<'a> {
           continue;
         };
 
-        let [Term::Token(open), Term::Rule(rule), Term::Token(close)] =
-          terms.as_slice()
+        let [
+          Term::Token { kind: open, .. },
+          Term::Rule(rule),
+          Term::Token { kind: close, .. },
+        ] = terms.as_slice()
         else {
           continue;
         };

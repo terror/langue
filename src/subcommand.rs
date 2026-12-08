@@ -1,10 +1,12 @@
 use {
-  super::*, check::Check, format::Format, generate::Generate, grep::Grep,
-  mcp::Mcp, new::New, package::Package, parse::Parse, reduce::Reduce,
-  rewrite::Rewrite, sample::Sample, semver::Semver, serve::Serve, test::Test,
+  super::*, check::Check, errors::Errors, format::Format, generate::Generate,
+  grep::Grep, mcp::Mcp, new::New, package::Package, parse::Parse,
+  reduce::Reduce, rewrite::Rewrite, sample::Sample, semver::Semver,
+  serve::Serve, test::Test,
 };
 
 mod check;
+mod errors;
 mod format;
 mod generate;
 mod grep;
@@ -24,6 +26,8 @@ mod test;
 pub(crate) enum Subcommand {
   #[clap(about = "Check a grammar for errors")]
   Check(Check),
+  #[clap(about = "List the parser's error states with example inputs")]
+  Errors(Errors),
   #[clap(about = "Format a file")]
   Format(Format),
   #[clap(about = "Generate code from a grammar")]
@@ -58,6 +62,7 @@ impl Subcommand {
   pub(crate) fn run(self) -> Result {
     match self {
       Self::Check(check) => check.run(),
+      Self::Errors(errors) => errors.run(),
       Self::Format(format) => format.run(),
       Self::Generate(generate) => generate.run(),
       Self::Grep(grep) => grep.run(),
@@ -108,6 +113,24 @@ pub(crate) fn input(path: Option<&Path>) -> Result<String> {
 
 pub(crate) fn print_json(value: &impl Serialize) -> Result {
   print(format!("{:#}\n", json!(value)))
+}
+
+pub(crate) fn messages(language: &mut Language, path: Option<&Path>) -> Result {
+  let Some(path) = path else {
+    return Ok(());
+  };
+
+  let text = fs::read_to_string(path).context(error::Read { path })?;
+
+  let diagnostics = language.messages(&text);
+
+  if diagnostics.is_empty() {
+    return Ok(());
+  }
+
+  report(path, &text, &diagnostics)?;
+
+  error::Messages { path }.fail()
 }
 
 pub(crate) fn print(output: impl Display) -> Result {

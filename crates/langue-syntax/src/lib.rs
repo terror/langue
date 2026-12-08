@@ -58,6 +58,7 @@ use {
     WalkEvent,
   },
   std::{
+    cell::{Cell, RefCell},
     cmp::{Ordering, Reverse},
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     fmt::{self, Display, Formatter},
@@ -72,7 +73,9 @@ use {
   },
 };
 
-use self::{capture::Capture, substitution::Substitution};
+use self::{
+  capture::Capture, message_entry::MessageEntry, substitution::Substitution,
+};
 
 #[cfg(test)]
 use self::{
@@ -84,6 +87,7 @@ pub use self::{
   ast_node::AstNode,
   binding::Binding,
   bump::Bump,
+  catalogue::Catalogue,
   check::{check, check_and_compile},
   comparison::Comparison,
   dfa_table::DfaTable,
@@ -111,6 +115,7 @@ pub use self::{
   segment::Segment,
   severity::Severity,
   splice::Splice,
+  state::State,
   summary::Summary,
   syntax::{Syntax, SyntaxElement, SyntaxNode, SyntaxToken},
   syntax_kind::SyntaxKind,
@@ -164,6 +169,7 @@ mod branch;
 mod builder;
 mod bump;
 mod capture;
+mod catalogue;
 mod check;
 mod checkpoint;
 mod comparison;
@@ -196,6 +202,7 @@ mod lexeme;
 mod lexer;
 mod lint;
 mod lookahead;
+mod message_entry;
 mod mode_dfa;
 mod modes;
 mod operator;
@@ -222,6 +229,7 @@ mod sequence;
 mod severity;
 mod splice;
 mod standard_highlight;
+mod state;
 mod substitution;
 mod summary;
 mod syntax;

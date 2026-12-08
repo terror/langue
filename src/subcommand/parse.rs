@@ -4,13 +4,20 @@ use super::*;
 pub(crate) struct Parse {
   grammar: PathBuf,
   input: Option<PathBuf>,
+  #[arg(
+    long,
+    help = "Replace syntax error messages with those in a messages file"
+  )]
+  messages: Option<PathBuf>,
   #[arg(long = "format", value_enum, default_value_t, help = "Output format")]
   output: OutputFormat,
 }
 
 impl Parse {
   pub(crate) fn run(self) -> Result {
-    let language = grammar(&self.grammar, str::parse::<Language>)?;
+    let mut language = grammar(&self.grammar, str::parse::<Language>)?;
+
+    messages(&mut language, self.messages.as_deref())?;
 
     let text = input(self.input.as_deref())?;
 

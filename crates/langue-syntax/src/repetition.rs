@@ -6,5 +6,6 @@ pub(crate) struct Repetition {
   pub(crate) enter: Prefixes,
   pub(crate) exit: Prefixes,
   pub(crate) operator: TokenKind,
+  pub(crate) site: usize,
   pub(crate) term: Box<Term>,
 }

@@ -9,4 +9,5 @@ pub(crate) struct Production {
   pub(crate) operator_dispatch: Dispatch,
   pub(crate) operators: Vec<Operator>,
   pub(crate) prefix: Vec<Operator>,
+  pub(crate) site: usize,
 }

@@ -13,6 +13,7 @@ pub(crate) struct Interpreter<'a> {
   lexemes: Vec<Lexeme>,
   position: usize,
   recovery: Vec<&'a Prefixes>,
+  site: Option<usize>,
   tasks: Vec<Task<'a>>,
   text: &'a str,
 }
@@ -86,20 +87,29 @@ impl<'a> Interpreter<'a> {
     })
   }
 
-  fn error(&mut self, expected: &str) {
+  fn error(&mut self, expected: &str, site: Option<usize>) {
     if !self.reportable() {
       return;
     }
 
-    let found = match self.peek() {
-      Some(lexeme) => self.describe(lexeme),
-      None => "end of file".into(),
+    let custom = site.and_then(|site| self.language.messages.get(&site));
+
+    let message = if let Some(message) = custom {
+      message.clone()
+    } else {
+      let found = match self.peek() {
+        Some(lexeme) => self.describe(lexeme),
+        None => "end of file".into(),
+      };
+
+      format!("expected {expected}, found {found}")
     };
 
-    self.errors.push(Diagnostic::new(
-      format!("expected {expected}, found {found}"),
-      self.found(),
-    ));
+    if self.errors.is_empty() {
+      self.site = site;
+    }
+
+    self.errors.push(Diagnostic::new(message, self.found()));
   }
 
   fn expected<'b>(
@@ -274,6 +284,7 @@ impl<'a> Interpreter<'a> {
       lexemes,
       position: 0,
       recovery: Vec::new(),
+      site: None,
       tasks: Vec::new(),
       text,
     };
@@ -291,7 +302,7 @@ impl<'a> Interpreter<'a> {
     interpreter.trivia();
 
     if interpreter.peek().is_some() {
-      interpreter.error("end of file");
+      interpreter.error("end of file", None);
       interpreter.rest();
     }
 
@@ -304,6 +315,7 @@ impl<'a> Interpreter<'a> {
       completions: interpreter.completions,
       green: interpreter.builder.finish(),
       lexemes: interpreter.lexemes,
+      site: interpreter.site,
     }
   }
 
@@ -379,7 +391,7 @@ impl<'a> Interpreter<'a> {
       None => {
         let started = production.kind.is_some_and(|kind| self.start(kind));
 
-        self.recover(options);
+        self.recover(options, production.site);
 
         if started {
           self.builder.finish_node();
@@ -388,10 +400,14 @@ impl<'a> Interpreter<'a> {
     }
   }
 
-  fn recover<'b>(&mut self, options: impl Iterator<Item = &'b Prefixes>) {
+  fn recover<'b>(
+    &mut self,
+    options: impl Iterator<Item = &'b Prefixes>,
+    site: usize,
+  ) {
     if self.reportable() {
       let expected = self.expected(options);
-      self.error(&expected);
+      self.error(&expected, Some(site));
     }
 
     if !self.recovering() {
@@ -427,7 +443,7 @@ impl<'a> Interpreter<'a> {
       None
         if repetition.operator != TokenKind::Question && !self.recovering() =>
       {
-        self.recover(options.into_iter());
+        self.recover(options.into_iter(), repetition.site);
         self.tasks.push(Task::Repetition(repetition));
       }
       _ => {}
@@ -567,18 +583,22 @@ impl<'a> Interpreter<'a> {
 
         self.tasks.push(Task::Term(term));
       }
-      Term::Choice { branches, dispatch } => {
+      Term::Choice {
+        branches,
+        dispatch,
+        site,
+      } => {
         let options = branches.iter().map(|branch| &branch.prefixes);
 
         if let Some(index) = self.choose(dispatch, &options) {
           self.tasks.push(Task::Term(&branches[index].term));
         } else {
-          self.recover(options);
+          self.recover(options, *site);
         }
       }
-      Term::Eof => {
+      Term::Eof { site } => {
         if self.nth(0).is_some() {
-          self.error("end of file");
+          self.error("end of file", Some(*site));
         }
       }
       Term::Repetition(repetition) => {
@@ -592,7 +612,7 @@ impl<'a> Interpreter<'a> {
       Term::Sequence(terms) => {
         self.tasks.extend(terms.iter().rev().map(Task::Term));
       }
-      Term::Token(kind) => {
+      Term::Token { kind, site } => {
         self.complete([*kind]);
 
         match self.nth(0) {
@@ -600,7 +620,10 @@ impl<'a> Interpreter<'a> {
             self.advance(Some(*kind));
           }
           Some(SyntaxKind::HOLE) => self.advance(None),
-          _ => self.error(&format!("`{}`", self.language.name(*kind))),
+          _ => {
+            self
+              .error(&format!("`{}`", self.language.name(*kind)), Some(*site));
+          }
         }
       }
     }

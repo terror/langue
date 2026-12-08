@@ -56,6 +56,24 @@ fn parse_syntax_error() {
 }
 
 #[test]
+fn parse_messages() {
+  Test::new()
+    .write("foo.langue", "grammar foo; Bar = 'baz';")
+    .write("foo.messages", "> qux\nexpected baz\n")
+    .args(["parse", "foo.langue", "--messages", "foo.messages"])
+    .stdin("q")
+    .stdout(indoc! {"
+      ROOT@0..1
+        Bar@0..0
+        ERROR@0..1
+          ERROR_TOKEN@0..1 \"q\"
+      error@0..1: expected baz
+    "})
+    .stderr_snapshot()
+    .failure();
+}
+
+#[test]
 fn parse_json() {
   Test::new()
     .write("foo.langue", "grammar foo; Bar = 'baz';")
