@@ -29,3 +29,36 @@ fn sample_cover() {
     .stdout("qux\nbaz\n")
     .success();
 }
+
+#[test]
+fn sample_scoped() {
+  let language = indoc! {"
+    grammar foo;
+    kind bar: sequential;
+    kind baz: hoisted;
+    token name = /[a-z]{4}/;
+    trivia space = /\\s+/;
+    Items = Module Qux Item*;
+    Item = Qux | Use | Block | Module | Access;
+    Qux = 'let' name @def(bar);
+    Use = 'use' name @ref(bar);
+    Block @scope = '{' Items '}';
+    Module @scope = 'mod' name @def(baz, members) '{' 'fn' name @def(baz) Module* '}';
+    Access = 'get' name @ref(baz) '.' name @ref(baz, member);
+  "}
+  .parse::<Language>()
+  .unwrap();
+
+  for sample in Sampler::new(&language, 0, 6).samples(100) {
+    assert_eq!(
+      Analysis::new(&language, &sample)
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.is_error())
+        .map(|diagnostic| diagnostic.message.as_str())
+        .collect::<Vec<&str>>(),
+      Vec::<&str>::new(),
+      "{sample}",
+    );
+  }
+}

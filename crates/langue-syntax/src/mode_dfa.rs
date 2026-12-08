@@ -10,6 +10,10 @@ pub(crate) struct ModeDfa {
 impl ModeDfa {
   const SIZE_LIMIT: usize = 1 << 22;
 
+  fn accept(&self, state: StateID, length: usize) -> Option<(StateID, usize)> {
+    (length > 0 && self.dfa.is_match_state(state)).then_some((state, length))
+  }
+
   fn kind(&self, state: StateID) -> Option<SyntaxKind> {
     if !self.dfa.is_match_state(state) {
       return None;
@@ -20,18 +24,6 @@ impl ModeDfa {
       .min()?;
 
     Some(self.kinds[pattern.as_usize()])
-  }
-
-  fn longest(
-    &self,
-    state: StateID,
-    length: usize,
-  ) -> Option<(SyntaxKind, usize)> {
-    if length == 0 {
-      return None;
-    }
-
-    Some((self.kind(state)?, length))
   }
 
   pub(crate) fn new(patterns: &[(SyntaxKind, String)]) -> Option<Self> {
@@ -79,15 +71,18 @@ impl ModeDfa {
       }
 
       if self.dfa.is_dead_state(state) {
-        return Ok((longest, offset + 1));
+        return Ok((self.token(longest), offset + 1));
       }
 
-      longest = self.longest(state, offset).or(longest);
+      longest = self.accept(state, offset).or(longest);
     }
 
     state = self.dfa.next_eoi_state(state);
 
-    Ok((self.longest(state, text.len()).or(longest), text.len() + 1))
+    Ok((
+      self.token(self.accept(state, text.len()).or(longest)),
+      text.len() + 1,
+    ))
   }
 
   pub(crate) fn table(&self) -> Option<DfaTable> {
@@ -143,5 +138,14 @@ impl ModeDfa {
     }
 
     Some(table)
+  }
+
+  fn token(
+    &self,
+    longest: Option<(StateID, usize)>,
+  ) -> Option<(SyntaxKind, usize)> {
+    let (state, length) = longest?;
+
+    Some((self.kind(state)?, length))
   }
 }

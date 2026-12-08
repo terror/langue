@@ -541,6 +541,45 @@ fn code_action_inline() {
 }
 
 #[test]
+fn code_action_repair() {
+  let diagnostic = lsp_types::Diagnostic {
+    message: "expected `name`, found end of file".into(),
+    range: Test::range(3, 3),
+    severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+    source: Some("langue".into()),
+    ..lsp_types::Diagnostic::default()
+  };
+
+  Test::new(NAMES)
+    .initialize()
+    .open("def")
+    .diagnostics(Some(1), vec![diagnostic.clone()])
+    .request::<request::CodeActionRequest>(
+      lsp_types::CodeActionParams {
+        context: lsp_types::CodeActionContext::default(),
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        range: Test::range(3, 3),
+        text_document: lsp_types::TextDocumentIdentifier::new(Test::uri()),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Some(vec![lsp_types::CodeActionOrCommand::CodeAction(
+        lsp_types::CodeAction {
+          diagnostics: Some(vec![diagnostic]),
+          edit: Some(lsp_types::WorkspaceEdit::new(HashMap::from([(
+            Test::uri(),
+            vec![lsp_types::TextEdit::new(Test::range(3, 3), " b".into())],
+          )]))),
+          is_preferred: Some(true),
+          kind: Some(lsp_types::CodeActionKind::QUICKFIX),
+          title: "Insert `name` `b`".into(),
+          ..lsp_types::CodeAction::default()
+        },
+      )]),
+    )
+    .run();
+}
+
+#[test]
 fn coalesce() {
   fn change(
     version: i32,

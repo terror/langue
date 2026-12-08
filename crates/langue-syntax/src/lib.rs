@@ -89,7 +89,8 @@ use {
 };
 
 use self::{
-  capture::Capture, message_entry::MessageEntry, substitution::Substitution,
+  capture::Capture, message_entry::MessageEntry, repairer::Repairer,
+  skeleton::Skeleton, substitution::Substitution,
 };
 
 #[cfg(test)]
@@ -136,6 +137,7 @@ pub use self::{
   search::{Match, Search},
   segment::Segment,
   severity::Severity,
+  spaced::spaced,
   splice::Splice,
   state::State,
   summary::Summary,
@@ -259,6 +261,7 @@ mod prefixes;
 mod production;
 mod quote;
 mod reducer;
+mod repairer;
 mod repetition;
 mod rewrite;
 mod rewrite_error;
@@ -270,6 +273,8 @@ mod search;
 mod segment;
 mod sequence;
 mod severity;
+mod skeleton;
+mod spaced;
 mod splice;
 mod standard_highlight;
 mod state;

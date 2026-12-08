@@ -92,7 +92,7 @@ fn quote() {
   let sum = expr!("x + 1");
 
   assert_eq!(
-    binary!("$a * 2", a = sum).syntax().to_string(),
+    binary!("$a   *   2", a = sum).syntax().to_string(),
     "(x + 1) * 2",
   );
 }

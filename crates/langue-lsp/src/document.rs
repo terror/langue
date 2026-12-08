@@ -82,11 +82,17 @@ impl Document {
 
     let end = self.rope.lsp_position_to_byte(range.end);
 
-    diagnostics
+    let diagnostics = diagnostics
       .iter()
       .filter(|diagnostic| {
         diagnostic.range.start <= end && start <= diagnostic.range.end
       })
+      .cloned()
+      .collect::<Vec<Diagnostic>>();
+
+    language
+      .repair(&self.rope.to_string(), &self.parse, &diagnostics)
+      .iter()
       .flat_map(|diagnostic| diagnostic.code_actions(&self.rope, uri))
       .chain(self.inline(language, start, uri))
       .collect()

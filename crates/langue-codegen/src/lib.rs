@@ -20,6 +20,7 @@ use {
       Rule, Sequences, StandardHighlight, TerminalId, Token, TokenDeclaration,
       TokenKind, TokenRegex, quote,
     },
+    spaced,
   },
   regex_automata::{
     Anchored, MatchKind,

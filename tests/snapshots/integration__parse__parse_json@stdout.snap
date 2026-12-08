@@ -5,7 +5,28 @@ source: tests/test.rs
   "diagnostics": [
     {
       "code": null,
-      "fixes": [],
+      "fixes": [
+        {
+          "edits": [
+            {
+              "range": {
+                "end": {
+                  "column": 2,
+                  "line": 1,
+                  "offset": 1
+                },
+                "start": {
+                  "column": 1,
+                  "line": 1,
+                  "offset": 0
+                }
+              },
+              "text": "baz"
+            }
+          ],
+          "title": "Replace `q` with `baz`"
+        }
+      ],
       "help": null,
       "labels": [],
       "message": "expected `'baz'`, found `q`",

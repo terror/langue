@@ -304,6 +304,44 @@ impl<'a, T: Trace> Interpreter<'a, T> {
     }
   }
 
+  fn new(
+    language: &'a Language,
+    text: &'a str,
+    lexemes: Vec<Lexeme>,
+    entry: Option<usize>,
+    builder: Builder,
+    trace: T,
+  ) -> Self {
+    let mut interpreter = Self {
+      aborted: false,
+      bindings: Vec::new(),
+      builder,
+      errors: Vec::new(),
+      completion_bindings: Vec::new(),
+      completions: BTreeSet::new(),
+      labels: Vec::new(),
+      language,
+      lexemes,
+      missing_indents: 0,
+      position: 0,
+      recovery: Vec::new(),
+      site: None,
+      stray_indents: 0,
+      tasks: Vec::new(),
+      text,
+      trace,
+      types: Vec::new(),
+    };
+
+    interpreter.builder.start_node(SyntaxKind::ROOT);
+
+    if let Some(entry) = entry {
+      interpreter.rule(entry);
+    }
+
+    interpreter
+  }
+
   fn nth(&self, n: usize) -> Option<SyntaxKind> {
     self.significant(n).map(|index| self.lexemes[index].kind)
   }
@@ -373,32 +411,8 @@ impl<'a, T: Trace> Interpreter<'a, T> {
     entry: Option<usize>,
     trace: T,
   ) -> (Parse, T) {
-    let mut interpreter = Self {
-      aborted: false,
-      bindings: Vec::new(),
-      builder: Builder::default(),
-      errors: Vec::new(),
-      completion_bindings: Vec::new(),
-      completions: BTreeSet::new(),
-      labels: Vec::new(),
-      language,
-      lexemes,
-      missing_indents: 0,
-      position: 0,
-      recovery: Vec::new(),
-      site: None,
-      stray_indents: 0,
-      tasks: Vec::new(),
-      text,
-      trace,
-      types: Vec::new(),
-    };
-
-    interpreter.builder.start_node(SyntaxKind::ROOT);
-
-    if let Some(entry) = entry {
-      interpreter.rule(entry);
-    }
+    let mut interpreter =
+      Self::new(language, text, lexemes, entry, Builder::default(), trace);
 
     while let Some(task) = interpreter.tasks.pop() {
       interpreter.step(task);
@@ -672,6 +686,25 @@ impl<'a, T: Trace> Interpreter<'a, T> {
     (self.position..self.lexemes.len())
       .filter(|index| !self.language.trivia(self.lexemes[*index].kind))
       .nth(n)
+  }
+
+  pub(crate) fn site(
+    language: &'a Language,
+    text: &'a str,
+    lexemes: Vec<Lexeme>,
+    entry: Option<usize>,
+    trace: T,
+  ) -> Option<usize> {
+    let mut interpreter =
+      Self::new(language, text, lexemes, entry, Builder::silent(), trace);
+
+    while interpreter.errors.is_empty()
+      && let Some(task) = interpreter.tasks.pop()
+    {
+      interpreter.step(task);
+    }
+
+    interpreter.site
   }
 
   fn span(&self, start: usize) -> Option<Range<usize>> {
