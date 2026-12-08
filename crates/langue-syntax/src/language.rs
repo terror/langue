@@ -208,53 +208,141 @@ impl Language {
 
   #[must_use]
   pub fn lex(&self, text: &str) -> Vec<Lexeme> {
-    let Some(rest) = text.strip_prefix('\u{feff}') else {
-      return self.lex_mode(text, 0, 0);
-    };
-
-    let bom = text.len() - rest.len();
-
-    let mut lexemes = vec![Lexeme {
-      kind: SyntaxKind::BOM,
-      range: 0..bom,
-    }];
-
-    lexemes.extend(self.lex_mode(text, 0, bom));
-
-    lexemes
+    self.lex_lookahead(text).0
   }
 
-  fn lex_mode(&self, text: &str, mode: usize, start: usize) -> Vec<Lexeme> {
+  fn lex_incremental(
+    &self,
+    parse: &Parse,
+    edit: &Edit,
+    text: &str,
+  ) -> Option<(Vec<Lexeme>, Vec<usize>)> {
+    if parse.lookahead.len() != parse.lexemes.len() {
+      return None;
+    }
+
+    let mut horizon = 0;
+
+    let unaffected = parse
+      .lookahead
+      .iter()
+      .take_while(|lookahead| {
+        horizon = horizon.max(**lookahead);
+        horizon <= edit.range.start
+      })
+      .count();
+
+    if unaffected == 0 || unaffected == parse.lexemes.len() {
+      return None;
+    }
+
+    let mut modes = vec![0];
+
+    for lexeme in &parse.lexemes[..unaffected] {
+      self.transition(&mut modes, lexeme.kind);
+    }
+
+    let changed = edit.range.start + edit.text.len();
+
+    let shift = |offset: usize| offset - edit.range.end + changed;
+
+    let mut lexemes = parse.lexemes[..unaffected].to_vec();
+
+    let mut lookahead = parse.lookahead[..unaffected].to_vec();
+
+    let mut old = unaffected;
+
+    let mut old_modes = modes.clone();
+
+    let mut position = parse.lexemes[unaffected].range.start;
+
+    while position < text.len() {
+      if position >= changed {
+        let unshifted = position - changed + edit.range.end;
+
+        while let Some(lexeme) = parse.lexemes.get(old)
+          && lexeme.range.start < unshifted
+        {
+          self.transition(&mut old_modes, lexeme.kind);
+          old += 1;
+        }
+
+        if let Some(lexeme) = parse.lexemes.get(old)
+          && lexeme.range.start == unshifted
+          && old_modes == modes
+        {
+          lexemes.extend(parse.lexemes[old..].iter().map(|lexeme| Lexeme {
+            kind: lexeme.kind,
+            range: shift(lexeme.range.start)..shift(lexeme.range.end),
+          }));
+
+          lookahead
+            .extend(parse.lookahead[old..].iter().map(|end| shift(*end)));
+
+          return Some((lexemes, lookahead));
+        }
+      }
+
+      let (lexeme, end) = self.scan(text, position, &mut modes);
+
+      position = lexeme.range.end;
+
+      lexemes.push(lexeme);
+
+      lookahead.push(end);
+    }
+
+    Some((lexemes, lookahead))
+  }
+
+  fn lex_lookahead(&self, text: &str) -> (Vec<Lexeme>, Vec<usize>) {
+    let bom = text
+      .strip_prefix('\u{feff}')
+      .map_or(0, |rest| text.len() - rest.len());
+
+    let mut lexemes = Vec::new();
+
+    let mut lookahead = Vec::new();
+
+    if bom > 0 {
+      lexemes.push(Lexeme {
+        kind: SyntaxKind::BOM,
+        range: 0..bom,
+      });
+
+      lookahead.push(bom);
+    }
+
+    let mut modes = vec![0];
+
+    let mut position = bom;
+
+    while position < text.len() {
+      let (lexeme, end) = self.scan(text, position, &mut modes);
+
+      position = lexeme.range.end;
+
+      lexemes.push(lexeme);
+
+      lookahead.push(end);
+    }
+
+    (lexemes, lookahead)
+  }
+
+  fn lex_mode(&self, text: &str, mode: usize) -> Vec<Lexeme> {
     let mut lexemes = Vec::new();
 
     let mut modes = vec![mode];
 
-    let mut position = start;
+    let mut position = 0;
 
-    while let Some(character) = text[position..].chars().next() {
-      let rest = &text[position..];
+    while position < text.len() {
+      let (lexeme, _) = self.scan(text, position, &mut modes);
 
-      let mode = modes.last().copied().unwrap_or_default();
+      position = lexeme.range.end;
 
-      let (kind, length) = self
-        .scanner
-        .scan(rest, mode)
-        .unwrap_or((SyntaxKind::ERROR_TOKEN, character.len_utf8()));
-
-      match self.modes.action(kind) {
-        Some(Action::Pop) if modes.len() > 1 => {
-          modes.pop();
-        }
-        Some(Action::Push(mode)) => modes.push(mode),
-        Some(Action::Pop) | None => {}
-      }
-
-      lexemes.push(Lexeme {
-        kind,
-        range: position..position + length,
-      });
-
-      position += length;
+      lexemes.push(lexeme);
     }
 
     lexemes
@@ -265,7 +353,7 @@ impl Language {
 
     modes.iter().any(|mode| {
       matches!(
-        self.lex_mode(text, *mode, 0).as_slice(),
+        self.lex_mode(text, *mode).as_slice(),
         [lexeme] if self.accepts(lexeme.kind, kind)
       )
     })
@@ -364,7 +452,12 @@ impl Language {
 
   #[must_use]
   pub fn parse(&self, text: &str) -> Parse {
-    Interpreter::parse(self, text, self.lex(text), self.entry, ()).0
+    let (lexemes, lookahead) = self.lex_lookahead(text);
+
+    Parse {
+      lookahead,
+      ..Interpreter::parse(self, text, lexemes, self.entry, ()).0
+    }
   }
 
   #[must_use]
@@ -494,17 +587,21 @@ impl Language {
 
   #[must_use]
   pub fn reparse(&self, parse: &Parse, edit: &Edit, text: &str) -> Parse {
-    let lexemes = self.lex(text);
+    let (lexemes, lookahead) = self
+      .lex_incremental(parse, edit, text)
+      .unwrap_or_else(|| self.lex_lookahead(text));
 
-    if let Some(parse) = parse.relex(edit, &lexemes, text) {
-      return parse;
+    let reparsed = parse
+      .relex(edit, &lexemes, text)
+      .or_else(|| self.reparse_block(parse, edit, &lexemes, text))
+      .unwrap_or_else(|| {
+        Interpreter::parse(self, text, lexemes, self.entry, ()).0
+      });
+
+    Parse {
+      lookahead,
+      ..reparsed
     }
-
-    if let Some(parse) = self.reparse_block(parse, edit, &lexemes, text) {
-      return parse;
-    }
-
-    Interpreter::parse(self, text, lexemes, self.entry, ()).0
   }
 
   fn reparse_block(
@@ -673,6 +770,7 @@ impl Language {
         |(name, _), range| (name.clone(), range),
       )?,
       lexemes: lexemes.to_vec(),
+      lookahead: Vec::new(),
       site: parse.site,
       types: splice(
         &parse.types,
@@ -686,6 +784,36 @@ impl Language {
     })
   }
 
+  fn scan(
+    &self,
+    text: &str,
+    position: usize,
+    modes: &mut Vec<usize>,
+  ) -> (Lexeme, usize) {
+    let rest = &text[position..];
+
+    let mode = modes.last().copied().unwrap_or_default();
+
+    let (found, scanned) = self.scanner.scan(rest, mode);
+
+    let (kind, length) = found.unwrap_or_else(|| {
+      (
+        SyntaxKind::ERROR_TOKEN,
+        rest.chars().next().map_or(0, char::len_utf8),
+      )
+    });
+
+    self.transition(modes, kind);
+
+    (
+      Lexeme {
+        kind,
+        range: position..position + length,
+      },
+      position + scanned.max(length),
+    )
+  }
+
   #[must_use]
   pub fn scope(&self, kind: SyntaxKind) -> bool {
     self.scopes.contains(kind)
@@ -694,6 +822,16 @@ impl Language {
   #[must_use]
   pub fn tables(&self) -> Option<Vec<DfaTable>> {
     self.scanner.tables()
+  }
+
+  fn transition(&self, modes: &mut Vec<usize>, kind: SyntaxKind) {
+    match self.modes.action(kind) {
+      Some(Action::Pop) if modes.len() > 1 => {
+        modes.pop();
+      }
+      Some(Action::Push(mode)) => modes.push(mode),
+      Some(Action::Pop) | None => {}
+    }
   }
 
   #[must_use]
@@ -802,6 +940,47 @@ impl FromStr for Language {
 #[cfg(test)]
 mod tests {
   use {super::*, indoc::indoc, pretty_assertions::assert_eq};
+
+  #[test]
+  fn lex_incremental() {
+    #[track_caller]
+    fn case(text: &str, range: Range<usize>, replacement: &str, reused: bool) {
+      let language = r#"
+        grammar foo;
+        token bar = /[a-z]+/;
+        token baz = /"[^"]*"/;
+        trivia space = /\s+/;
+        Qux = (bar | baz)*;
+      "#
+      .parse::<Language>()
+      .unwrap();
+
+      let parse = language.parse(text);
+
+      let edit = Edit {
+        range,
+        text: replacement.into(),
+      };
+
+      let mut edited = text.to_owned();
+
+      edit.apply(&mut edited);
+
+      let lexed = language.lex_incremental(&parse, &edit, &edited);
+
+      assert_eq!(lexed.is_some(), reused);
+
+      if let Some(lexed) = lexed {
+        assert_eq!(lexed, language.lex_lookahead(&edited));
+      }
+    }
+
+    case("foo bar baz", 8..11, "qux", true);
+    case("foo bar baz", 8..8, "\"", true);
+    case("foo \"bar baz", 12..12, "\"", true);
+    case("\"foo bar baz", 12..12, "\"", false);
+    case("foo bar", 0..0, "baz", false);
+  }
 
   #[test]
   fn reparse_block() {

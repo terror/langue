@@ -66,7 +66,7 @@ impl ModeDfa {
   pub(crate) fn scan(
     &self,
     text: &str,
-  ) -> Result<Option<(SyntaxKind, usize)>, MatchError> {
+  ) -> Result<(Option<(SyntaxKind, usize)>, usize), MatchError> {
     let mut state = self.start;
 
     let mut longest = None;
@@ -79,7 +79,7 @@ impl ModeDfa {
       }
 
       if self.dfa.is_dead_state(state) {
-        return Ok(longest);
+        return Ok((longest, offset + 1));
       }
 
       longest = self.longest(state, offset).or(longest);
@@ -87,7 +87,7 @@ impl ModeDfa {
 
     state = self.dfa.next_eoi_state(state);
 
-    Ok(self.longest(state, text.len()).or(longest))
+    Ok((self.longest(state, text.len()).or(longest), text.len() + 1))
   }
 
   pub(crate) fn table(&self) -> Option<DfaTable> {

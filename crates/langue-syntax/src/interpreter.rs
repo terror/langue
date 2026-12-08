@@ -357,6 +357,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       green: interpreter.builder.finish(),
       labels: interpreter.labels,
       lexemes: interpreter.lexemes,
+      lookahead: Vec::new(),
       site: interpreter.site,
       types: interpreter.types,
     };
