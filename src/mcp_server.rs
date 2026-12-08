@@ -18,7 +18,21 @@ struct Description {
 }
 
 #[derive(Deserialize, JsonSchema)]
+struct Grep {
+  #[schemars(
+    description = "Pattern written in the language, with `$name` metavariables matching one node and `$$$name` ellipses matching any number of siblings"
+  )]
+  pattern: String,
+  text: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
 struct Input {
+  text: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Output {
   text: String,
 }
 
@@ -26,6 +40,17 @@ struct Input {
 struct Position {
   #[schemars(description = "Byte offset into `text`")]
   offset: usize,
+  text: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Reduction {
+  #[schemars(
+    description = "Keep only candidates with a diagnostic with exactly this message"
+  )]
+  message: Option<String>,
+  #[schemars(description = "Keep only candidates that match this pattern")]
+  pattern: Option<String>,
   text: String,
 }
 
@@ -51,6 +76,16 @@ struct Sampling {
   count: Option<usize>,
   depth: Option<usize>,
   seed: Option<u64>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Substitution {
+  pattern: String,
+  #[schemars(
+    description = "Replacement text, in which metavariables from the pattern are replaced with the text they matched"
+  )]
+  replacement: String,
+  text: String,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -172,6 +207,25 @@ impl McpServer {
     }
   }
 
+  #[tool(
+    description = "Find the nodes that match a pattern, with the ranges and text of each match and its metavariables"
+  )]
+  fn grep(
+    &self,
+    Parameters(Grep { pattern, text }): Parameters<Grep>,
+  ) -> Result<Json<Matches>, Json<Diagnostics>> {
+    let search = Search::new(&self.language, &pattern)
+      .map_err(|diagnostics| Json(Diagnostics::new(&pattern, &diagnostics)))?;
+
+    let mut matches = Matches::default();
+
+    for found in search.find(&self.language.parse(&text).syntax()) {
+      matches.push(None, &text, &found);
+    }
+
+    Ok(Json(matches))
+  }
+
   pub fn new(source: &str) -> Result<Self, Vec<Diagnostic>> {
     let language = source.parse::<Language>()?;
 
@@ -194,6 +248,52 @@ impl McpServer {
     let parse = self.language.parse(&text);
 
     Json(SyntaxTree::new(&self.language, &text, &parse))
+  }
+
+  #[tool(
+    description = "Shrink text to a smaller one that still has a diagnostic with a given message, or still matches a pattern, or both"
+  )]
+  fn reduce(
+    &self,
+    Parameters(Reduction {
+      message,
+      pattern,
+      text,
+    }): Parameters<Reduction>,
+  ) -> Result<Json<Output>, String> {
+    if message.is_none() && pattern.is_none() {
+      return Err("expected `message` or `pattern`".into());
+    }
+
+    let search = pattern
+      .map(|pattern| Search::new(&self.language, &pattern))
+      .transpose()
+      .map_err(|_| "invalid pattern".to_owned())?;
+
+    let interesting = |candidate: &str| {
+      let parse = self.language.parse(candidate);
+
+      let matched = search
+        .as_ref()
+        .is_none_or(|search| !search.find(&parse.syntax()).is_empty());
+
+      let diagnosed = message.as_ref().is_none_or(|message| {
+        Analysis::new(&self.language, candidate)
+          .diagnostics
+          .iter()
+          .any(|diagnostic| diagnostic.message == *message)
+      });
+
+      matched && diagnosed
+    };
+
+    if !interesting(&text) {
+      return Err("text is not interesting".into());
+    }
+
+    Ok(Json(Output {
+      text: Reducer::new(&self.language).reduce(&text, interesting),
+    }))
   }
 
   #[tool(
@@ -227,6 +327,38 @@ impl McpServer {
         range: definition.range.clone().into(),
       },
       references,
+    }))
+  }
+
+  #[tool(
+    description = "Replace each match of a pattern, adding brackets where precedence needs them and renaming names the replacement declares where they would capture names in the matched text"
+  )]
+  fn rewrite(
+    &self,
+    Parameters(Substitution {
+      pattern,
+      replacement,
+      text,
+    }): Parameters<Substitution>,
+  ) -> Result<Json<Output>, Json<Diagnostics>> {
+    let search = Search::new(&self.language, &pattern)
+      .map_err(|diagnostics| Json(Diagnostics::new(&pattern, &diagnostics)))?;
+
+    let rewrite = match search.rewrite(&text, &replacement) {
+      Ok(rewrite) => rewrite,
+      Err(RewriteError::Replacement(diagnostics)) => {
+        return Err(Json(Diagnostics::new(&replacement, &diagnostics)));
+      }
+      Err(RewriteError::Syntax { errors, output }) => {
+        return Err(Json(Diagnostics::new(&output, &errors)));
+      }
+    };
+
+    let rewrite = hygiene(&self.language, &text, rewrite)
+      .map_err(|diagnostics| Json(Diagnostics::new(&text, &diagnostics)))?;
+
+    Ok(Json(Output {
+      text: rewrite.output,
     }))
   }
 

@@ -6,6 +6,8 @@ pub(crate) struct Grep {
   grammar: PathBuf,
   #[arg(index = 3)]
   inputs: Vec<PathBuf>,
+  #[arg(long = "format", value_enum, default_value_t, help = "Output format")]
+  output: OutputFormat,
   #[arg(index = 2)]
   pattern: String,
 }
@@ -31,7 +33,7 @@ impl Grep {
       self.inputs.iter().map(Some).collect()
     };
 
-    let mut matched = false;
+    let mut matches = Matches::default();
 
     for path in inputs {
       let text = input(path.map(PathBuf::as_path))?;
@@ -40,15 +42,25 @@ impl Grep {
         .map_or_else(|| "<stdin>".into(), |path| path.display().to_string());
 
       for found in search.find(&language.parse(&text).syntax()) {
-        let position = Position::new(&text, found.range.start);
+        if let OutputFormat::Human = self.output {
+          let position = Position::new(&text, found.range.start);
 
-        matched = true;
-        print(format!("{path}:{position}: {}\n", &text[found.range]))?;
+          print(format!(
+            "{path}:{position}: {}\n",
+            &text[found.range.clone()]
+          ))?;
+        }
+
+        matches.push(Some(&path), &text, &found);
       }
     }
 
+    if let OutputFormat::Json = self.output {
+      print_json(&matches)?;
+    }
+
     ensure!(
-      matched,
+      !matches.is_empty(),
       error::Unmatched {
         pattern: self.pattern
       }

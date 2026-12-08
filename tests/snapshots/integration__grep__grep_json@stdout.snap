@@ -1,0 +1,40 @@
+---
+source: tests/test.rs
+---
+{
+  "matches": [
+    {
+      "bindings": {
+        "x": {
+          "range": {
+            "end": {
+              "column": 4,
+              "line": 1,
+              "offset": 3
+            },
+            "start": {
+              "column": 3,
+              "line": 1,
+              "offset": 2
+            }
+          },
+          "text": "b"
+        }
+      },
+      "path": "input",
+      "range": {
+        "end": {
+          "column": 5,
+          "line": 1,
+          "offset": 4
+        },
+        "start": {
+          "column": 1,
+          "line": 1,
+          "offset": 0
+        }
+      },
+      "text": "a(b)"
+    }
+  ]
+}

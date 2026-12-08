@@ -32,6 +32,19 @@ fn grep_invalid_pattern() {
 }
 
 #[test]
+fn grep_json() {
+  Test::new()
+    .write(
+      "foo.langue",
+      r"grammar foo; token bar = /[a-z]+/; Baz = bar '(' bar ')';",
+    )
+    .write("input", "a(b)")
+    .args(["grep", "--format", "json", "foo.langue", "a($x)", "input"])
+    .stdout_snapshot()
+    .success();
+}
+
+#[test]
 fn grep_unmatched() {
   Test::new()
     .write("foo.langue", "grammar foo; Bar = 'baz'*;")

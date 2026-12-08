@@ -48,6 +48,21 @@ fn mcp() {
     ),
     call(8, "resolve", &json!({ "offset": 3, "text": "let a" })),
     call(9, "sample", &json!({ "depth": 0, "seed": 0 })),
+    call(
+      10,
+      "grep",
+      &json!({ "pattern": "$$$p use $x", "text": "let b use a" }),
+    ),
+    call(
+      11,
+      "rewrite",
+      &json!({ "pattern": "use $x", "replacement": "let $x", "text": "use a" }),
+    ),
+    call(
+      12,
+      "reduce",
+      &json!({ "message": "undefined bar `b`", "text": "let a use a use b" }),
+    ),
   ];
 
   let mut child = Command::new(env!("CARGO_BIN_EXE_langue"))

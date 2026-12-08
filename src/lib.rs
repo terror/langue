@@ -26,11 +26,11 @@ use {
 use langue_lsp::internal::Probe;
 
 #[cfg(feature = "json")]
-use {schemars::JsonSchema, serde::Serialize};
+use {schemars::JsonSchema, serde::Serialize, std::collections::BTreeMap};
 
 #[cfg(feature = "mcp")]
 use {
-  self::json::{Diagnostics, Formatted, Span, SyntaxTree},
+  self::json::{Diagnostics, Formatted, Matches, Span, SyntaxTree},
   rmcp::{
     Json, ServerHandler, ServiceExt,
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
