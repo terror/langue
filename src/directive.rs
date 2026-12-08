@@ -33,6 +33,7 @@ pub(crate) enum Directive<'src> {
     kinds: Vec<Token<'src>>,
   },
   Scope,
+  Unused,
 }
 
 impl<'src> Directive<'src> {

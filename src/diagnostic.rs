@@ -7,6 +7,7 @@ pub struct Diagnostic {
   pub message: String,
   pub range: Range<usize>,
   pub severity: Severity,
+  pub tags: Vec<Tag>,
 }
 
 impl Diagnostic {
@@ -84,6 +85,8 @@ impl Diagnostic {
       }),
       severity: Some(self.severity.into()),
       source: Some(env!("CARGO_PKG_NAME").into()),
+      tags: (!self.tags.is_empty())
+        .then(|| self.tags.iter().copied().map(Into::into).collect()),
       ..lsp_types::Diagnostic::default()
     }
   }
@@ -96,6 +99,13 @@ impl Diagnostic {
       message: message.into(),
       range,
       severity: Severity::Error,
+      tags: Vec::new(),
     }
+  }
+
+  #[must_use]
+  pub fn tag(mut self, tag: Tag) -> Self {
+    self.tags.push(tag);
+    self
   }
 }

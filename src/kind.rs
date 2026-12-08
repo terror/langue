@@ -6,6 +6,7 @@ pub(crate) struct Kind {
   pub(crate) exported: bool,
   pub(crate) name: String,
   pub(crate) visibility: Visibility,
+  pub(crate) warn_unused: bool,
 }
 
 impl Kind {

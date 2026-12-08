@@ -100,7 +100,7 @@ mod tests {
   #[test]
   fn valid() {
     AnalyzerTest::new(
-      "grammar foo; kind bar: hoisted; token bar = /baz/ @highlight(keyword); Qux @scope @entry = Quux: corge:bar @ref(bar) 'grault'? bar @def(bar, outer);",
+      "grammar foo; kind bar: hoisted @unused; token bar = /baz/ @highlight(keyword); Qux @scope @entry = Quux: corge:bar @ref(bar) 'grault'? bar @def(bar, outer);",
     )
     .run();
   }

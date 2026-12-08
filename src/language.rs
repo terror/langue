@@ -35,7 +35,7 @@ impl Language {
       .errors
       .iter()
       .cloned()
-      .chain(index.diagnostics(self, |_| false))
+      .chain(index.diagnostics(self, &parse, |_| false))
       .collect();
 
     let highlights = self.highlights(&parse, &index);

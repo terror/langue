@@ -115,6 +115,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
           exported: kind.annotations.has(AnnotationKind::Export),
           name: kind.name.text.into(),
           visibility: kind.visibility,
+          warn_unused: kind.annotations.has(AnnotationKind::Unused),
         })
         .collect(),
       modes,
