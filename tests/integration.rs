@@ -371,6 +371,59 @@ fn format() {
 }
 
 #[test]
+fn format_json() {
+  Test::new()
+    .file("foo.langue", "grammar foo; Bar = 'baz';")
+    .arguments(&["format", "--format", "json", "foo.langue"])
+    .stdin("baz")
+    .expected_stdout(indoc! {r#"
+      {
+        "diagnostics": [],
+        "formatted": "baz"
+      }
+    "#})
+    .run();
+}
+
+#[test]
+fn format_json_invalid() {
+  Test::new()
+    .file("foo.langue", "grammar foo; Bar = 'baz';")
+    .arguments(&["format", "--format", "json", "foo.langue"])
+    .stdin("q")
+    .expected_status(1)
+    .expected_stdout(indoc! {r#"
+      {
+        "diagnostics": [
+          {
+            "code": null,
+            "fixes": [],
+            "help": null,
+            "labels": [],
+            "message": "expected `'baz'`, found `q`",
+            "range": {
+              "end": {
+                "column": 2,
+                "line": 1,
+                "offset": 1
+              },
+              "start": {
+                "column": 1,
+                "line": 1,
+                "offset": 0
+              }
+            },
+            "severity": "error"
+          }
+        ],
+        "formatted": null
+      }
+    "#})
+    .expected_stderr("error: failed to format `<stdin>`\n")
+    .run();
+}
+
+#[test]
 fn format_invalid() {
   Test::new()
     .file("foo.langue", "grammar foo; Bar = 'baz';")
@@ -739,6 +792,77 @@ fn parse_syntax_error() {
       ───╯
       error: failed to parse `<stdin>`
     "})
+    .run();
+}
+
+#[test]
+fn parse_json() {
+  Test::new()
+    .file("foo.langue", "grammar foo; Bar = 'baz';")
+    .arguments(&["parse", "--format", "json", "foo.langue"])
+    .stdin("q")
+    .expected_status(1)
+    .expected_stdout(indoc! {r#"
+      {
+        "diagnostics": [
+          {
+            "code": null,
+            "fixes": [],
+            "help": null,
+            "labels": [],
+            "message": "expected `'baz'`, found `q`",
+            "range": {
+              "end": {
+                "column": 2,
+                "line": 1,
+                "offset": 1
+              },
+              "start": {
+                "column": 1,
+                "line": 1,
+                "offset": 0
+              }
+            },
+            "severity": "error"
+          }
+        ],
+        "tree": {
+          "children": [
+            {
+              "children": [],
+              "kind": "Bar",
+              "range": {
+                "end": 0,
+                "start": 0
+              }
+            },
+            {
+              "children": [
+                {
+                  "kind": "ERROR_TOKEN",
+                  "range": {
+                    "end": 1,
+                    "start": 0
+                  },
+                  "text": "q"
+                }
+              ],
+              "kind": "ERROR",
+              "range": {
+                "end": 1,
+                "start": 0
+              }
+            }
+          ],
+          "kind": "ROOT",
+          "range": {
+            "end": 1,
+            "start": 0
+          }
+        }
+      }
+    "#})
+    .expected_stderr("error: failed to parse `<stdin>`\n")
     .run();
 }
 

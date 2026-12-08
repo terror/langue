@@ -86,7 +86,10 @@ pub(crate) fn input(path: Option<&Path>) -> Result<String> {
   }
 }
 
-pub(crate) fn json(source: &str, diagnostics: &[Diagnostic]) -> Value {
+pub(crate) fn json_diagnostics(
+  source: &str,
+  diagnostics: &[Diagnostic],
+) -> Value {
   let diagnostics = diagnostics
     .iter()
     .map(|diagnostic| {
@@ -137,7 +140,36 @@ pub(crate) fn json(source: &str, diagnostics: &[Diagnostic]) -> Value {
     })
     .collect::<Vec<Value>>();
 
-  json!({ "diagnostics": diagnostics })
+  Value::Array(diagnostics)
+}
+
+pub(crate) fn json_element(
+  language: &Language,
+  element: SyntaxElement,
+) -> Value {
+  let range = Range::<usize>::from(element.text_range());
+
+  let range = json!({ "end": range.end, "start": range.start });
+
+  match element {
+    NodeOrToken::Node(node) => {
+      let children = node
+        .children_with_tokens()
+        .map(|child| json_element(language, child))
+        .collect::<Vec<Value>>();
+
+      json!({
+        "children": children,
+        "kind": language.name(node.kind()),
+        "range": range,
+      })
+    }
+    NodeOrToken::Token(token) => json!({
+      "kind": language.name(token.kind()),
+      "range": range,
+      "text": token.text(),
+    }),
+  }
 }
 
 fn json_position(source: &str, offset: usize) -> Value {

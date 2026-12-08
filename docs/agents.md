@@ -20,7 +20,7 @@ The skill is Markdown in [`plugins/langue/skills/langue`](https://github.com/ter
 The command line is built to be driven by tools as well as people:
 
 - `langue check --format json` prints diagnostics as JSON, each with a stable `code` and often a `help` that suggests a fix.
-- `langue parse` exits with status 1 when the input has syntax errors.
+- `langue parse` exits with status 1 when the input has syntax errors. `langue parse --format json` and `langue format --format json` print their results and diagnostics as JSON.
 - `langue test` checks fixtures and prints nothing when they pass. See [Testing](/docs/testing).
 - Parse errors name the kind of token they found, which shows how the lexer split the input.
 

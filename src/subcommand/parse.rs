@@ -4,6 +4,8 @@ use super::*;
 pub(crate) struct Parse {
   grammar: PathBuf,
   input: Option<PathBuf>,
+  #[arg(long = "format", value_enum, default_value_t, help = "Output format")]
+  output: OutputFormat,
 }
 
 impl Parse {
@@ -12,18 +14,30 @@ impl Parse {
 
     let text = input(self.input.as_deref())?;
 
-    let parse = language.parse(&text);
-
-    print(language.tree(&parse))?;
-
-    if parse.errors.is_empty() {
-      return Ok(());
-    }
-
     let path = self.input.unwrap_or_else(|| PathBuf::from("<stdin>"));
 
-    report(&path, &text, &parse.errors)?;
+    let parse = language.parse(&text);
 
-    error::Parse { path }.fail()
+    match self.output {
+      OutputFormat::Human => {
+        print(language.tree(&parse))?;
+
+        if !parse.errors.is_empty() {
+          report(&path, &text, &parse.errors)?;
+        }
+      }
+      OutputFormat::Json => {
+        let output = json!({
+          "diagnostics": json_diagnostics(&text, &parse.errors),
+          "tree": json_element(&language, parse.syntax().into()),
+        });
+
+        print(format!("{output:#}\n"))?;
+      }
+    }
+
+    ensure!(parse.errors.is_empty(), error::Parse { path });
+
+    Ok(())
   }
 }

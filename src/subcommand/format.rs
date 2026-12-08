@@ -4,6 +4,8 @@ use super::*;
 pub(crate) struct Format {
   grammar: PathBuf,
   input: Option<PathBuf>,
+  #[arg(long = "format", value_enum, default_value_t, help = "Output format")]
+  output: OutputFormat,
 }
 
 impl Format {
@@ -14,12 +16,28 @@ impl Format {
 
     let path = self.input.unwrap_or_else(|| PathBuf::from("<stdin>"));
 
-    match language.format(&text) {
-      Ok(formatted) => print(formatted),
-      Err(diagnostics) => {
-        report(&path, &text, &diagnostics)?;
-        error::Format { path }.fail()
+    let result = language.format(&text);
+
+    match (self.output, &result) {
+      (OutputFormat::Human, Ok(formatted)) => print(formatted)?,
+      (OutputFormat::Human, Err(diagnostics)) => {
+        report(&path, &text, diagnostics)?;
+      }
+      (OutputFormat::Json, Ok(formatted)) => {
+        let output = json!({ "diagnostics": [], "formatted": formatted });
+        print(format!("{output:#}\n"))?;
+      }
+      (OutputFormat::Json, Err(diagnostics)) => {
+        let output = json!({
+          "diagnostics": json_diagnostics(&text, diagnostics),
+          "formatted": null,
+        });
+        print(format!("{output:#}\n"))?;
       }
     }
+
+    ensure!(result.is_ok(), error::Format { path });
+
+    Ok(())
   }
 }
