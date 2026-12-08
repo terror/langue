@@ -1228,6 +1228,51 @@ fn diagnostics_injection() {
 }
 
 #[test]
+fn diagnostics_injection_nested() {
+  let mut language = r"
+    grammar foo;
+    token bar = /<[^>]*>/ @inject(baz);
+    Qux = bar;
+  "
+  .parse::<Language>()
+  .unwrap();
+
+  let mut baz = r"
+    grammar baz;
+    token quux = /\[[^\]]*\]/ @inject(corge);
+    Garply = '<' quux '>';
+  "
+  .parse::<Language>()
+  .unwrap();
+
+  baz.embed(
+    "corge",
+    NAMES
+      .replace("Items = (Def | Use)*", "Items = '[' (Def | Use)* ']'")
+      .parse::<Language>()
+      .unwrap(),
+  );
+
+  language.embed("baz", baz);
+
+  Test::language(language, ())
+    .initialize()
+    .open("<[use a]>")
+    .diagnostics(
+      Some(1),
+      vec![lsp_types::Diagnostic {
+        code: Some(lsp_types::NumberOrString::String("undefined_name".into())),
+        message: "undefined bar `a`".into(),
+        range: Test::range(6, 7),
+        severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+        source: Some("langue".into()),
+        ..lsp_types::Diagnostic::default()
+      }],
+    )
+    .run();
+}
+
+#[test]
 fn exports() {
   let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
 
@@ -2808,6 +2853,61 @@ fn semantic_tokens_injection() {
       Some(lsp_types::SemanticTokensResult::Tokens(
         lsp_types::SemanticTokens {
           data: vec![token(0, 0, 1, 0), token(0, 3, 1, 1), token(0, 3, 1, 0)],
+          result_id: Some("1".into()),
+        },
+      )),
+    )
+    .run();
+}
+
+#[test]
+fn semantic_tokens_injection_kinds() {
+  let mut language = r"
+    grammar foo;
+    token bar = /<[^>]*>/ @inject(baz);
+    Qux = bar;
+  "
+  .parse::<Language>()
+  .unwrap();
+
+  language.embed(
+    "baz",
+    NAMES
+      .replace("Items = (Def | Use)*", "Items = '<' (Def | Use)* '>'")
+      .parse::<Language>()
+      .unwrap(),
+  );
+
+  let token = |delta_start, length, token_type, token_modifiers_bitset| {
+    lsp_types::SemanticToken {
+      delta_line: 0,
+      delta_start,
+      length,
+      token_modifiers_bitset,
+      token_type,
+    }
+  };
+
+  Test::language(language, ())
+    .initialize()
+    .open("<def a use a>")
+    .diagnostics(Some(1), Vec::new())
+    .request::<request::SemanticTokensFullRequest>(
+      lsp_types::SemanticTokensParams {
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        text_document: lsp_types::TextDocumentIdentifier::new(Test::uri()),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Some(lsp_types::SemanticTokensResult::Tokens(
+        lsp_types::SemanticTokens {
+          data: vec![
+            token(0, 1, 2, 0),
+            token(1, 3, 1, 0),
+            token(4, 1, 0, 1),
+            token(2, 3, 1, 0),
+            token(4, 1, 0, 0),
+            token(1, 1, 2, 0),
+          ],
           result_id: Some("1".into()),
         },
       )),
