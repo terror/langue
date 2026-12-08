@@ -12,23 +12,12 @@ pub struct Case {
 }
 
 impl Case {
-  fn analyze(language: &Language, hooks: &impl Hooks, text: &str) -> Analysis {
-    let mut analysis = Analysis::new(language, text);
-
-    hooks.validate(
-      &Semantics::new(language, &analysis.parse),
-      &mut analysis.diagnostics,
-    );
-
-    analysis
-  }
-
   pub(crate) fn bless(
     &self,
     language: &Language,
     hooks: &impl Hooks,
   ) -> (Vec<(Range<usize>, String)>, Option<String>) {
-    let analysis = Self::analyze(language, hooks, &self.source);
+    let analysis = Analysis::with_hooks(language, &self.source, hooks);
 
     let (_, unclaimed) =
       self.markers(language, &analysis.parse, &analysis.diagnostics);
@@ -357,7 +346,7 @@ impl Case {
     language: &Language,
     hooks: &impl Hooks,
   ) -> Vec<Failure> {
-    let analysis = Self::analyze(language, hooks, &self.source);
+    let analysis = Analysis::with_hooks(language, &self.source, hooks);
 
     let (markers, unclaimed) =
       self.markers(language, &analysis.parse, &analysis.diagnostics);
