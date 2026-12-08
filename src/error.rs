@@ -3,6 +3,12 @@ use super::*;
 #[derive(Debug, Snafu)]
 #[snafu(context(suffix(false)), visibility(pub(crate)))]
 pub(crate) enum Error {
+  #[snafu(display("failed to resolve `{}`", path.display()))]
+  Absolute {
+    backtrace: Option<Backtrace>,
+    path: PathBuf,
+    source: io::Error,
+  },
   #[snafu(display("failed to run `{}`", program.to_string_lossy()))]
   Command {
     backtrace: Option<Backtrace>,
@@ -99,6 +105,11 @@ pub(crate) enum Error {
   Stdout {
     backtrace: Option<Backtrace>,
     source: io::Error,
+  },
+  #[snafu(display("path `{}` is not valid unicode", path.display()))]
+  Unicode {
+    backtrace: Option<Backtrace>,
+    path: PathBuf,
   },
   #[snafu(display("`{}` is not interesting", path.display()))]
   Uninteresting {

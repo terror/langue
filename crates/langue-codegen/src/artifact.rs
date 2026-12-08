@@ -24,4 +24,8 @@ impl Artifact {
       path: path.into(),
     }
   }
+
+  pub(crate) fn toml(path: &str, value: &Value) -> Self {
+    Self::new(path, toml::to_string(value).unwrap())
+  }
 }

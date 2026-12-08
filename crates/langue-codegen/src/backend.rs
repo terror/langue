@@ -7,8 +7,6 @@ use {
     rust_kind_pattern::RustKindPattern, rust_position::RustPosition,
     rust_syntax::RustSyntax, tree_sitter_captures::TreeSitterCaptures,
     tree_sitter_config::TreeSitterConfig, tree_sitter_folds::TreeSitterFolds,
-    tree_sitter_grammar::TreeSitterGrammar,
-    tree_sitter_highlights::TreeSitterHighlights,
     tree_sitter_locals::TreeSitterLocals,
     tree_sitter_occurrence::TreeSitterOccurrence,
     tree_sitter_pattern::TreeSitterPattern, tree_sitter_tags::TreeSitterTags,
@@ -18,7 +16,8 @@ use {
 
 pub(crate) use self::{
   language_configuration::LanguageConfiguration,
-  textmate_grammar::TextmateGrammar,
+  textmate_grammar::TextmateGrammar, tree_sitter_grammar::TreeSitterGrammar,
+  tree_sitter_highlights::TreeSitterHighlights,
 };
 
 mod gbnf_grammar;

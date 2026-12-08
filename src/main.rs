@@ -11,7 +11,7 @@ use {
   },
   rowan::NodeOrToken,
   serde_json::{Value, json},
-  snafu::{ErrorCompat, IntoError, ResultExt, Snafu, ensure},
+  snafu::{ErrorCompat, IntoError, OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::{Backtrace, BacktraceStatus},
     ffi::OsString,
@@ -19,7 +19,7 @@ use {
     fs,
     io::{self, Write},
     ops::Range,
-    path::{Path, PathBuf},
+    path::{self, Path, PathBuf},
     process::{Command, ExitCode, Stdio},
     str::FromStr,
   },

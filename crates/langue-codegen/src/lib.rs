@@ -1,8 +1,12 @@
 use {
   self::{
-    backend::{LanguageConfiguration, TextmateGrammar},
+    backend::{
+      LanguageConfiguration, TextmateGrammar, TreeSitterGrammar,
+      TreeSitterHighlights,
+    },
     compilation::{Compilation, CompileResult},
     vscode_extension::VscodeExtension,
+    zed_extension::ZedExtension,
   },
   indoc::formatdoc,
   langue_syntax::{
@@ -42,3 +46,4 @@ mod build;
 mod compilation;
 mod editor;
 mod vscode_extension;
+mod zed_extension;

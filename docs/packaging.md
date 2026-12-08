@@ -24,6 +24,32 @@ code --install-extension calc-0.0.0.vsix
 
 Set `publisher`, `version` and the file extensions in `package.json` before publishing.
 
+## Zed
+
+```sh
+langue package zed calc.langue
+```
+
+This writes an extension to `zed-calc`:
+
+- `extension.toml` registers the grammar and a language server;
+- `grammar` is the [Tree-sitter grammar](/docs/tree-sitter-and-lark);
+- `languages/calc` holds the language's configuration and highlight queries;
+- `src/lib.rs` starts `langue serve` with `calc.langue`, a copy of the grammar.
+
+The extension runs the `langue` on your `PATH`. Zed builds Tree-sitter grammars from a git repository, and `extension.toml` points at the extension's own directory, at the `main` branch. To build and install it:
+
+```sh
+cd zed-calc/grammar
+tree-sitter generate
+cd ..
+git init -b main
+git add .
+git commit -m 'Add extension'
+```
+
+Then run `zed: install dev extension` and select `zed-calc`. Before publishing, point `repository` and `rev` in `extension.toml` at a published commit.
+
 ## TextMate grammars
 
 ```sh
