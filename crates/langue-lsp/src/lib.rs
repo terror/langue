@@ -33,7 +33,7 @@ use {
   ropey::Rope,
   rowan::{NodeOrToken, TextSize},
   std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     fs, io, iter,
     num::NonZero,
     ops::Range,

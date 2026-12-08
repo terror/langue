@@ -471,6 +471,93 @@ fn code_action() {
 }
 
 #[test]
+fn coalesce() {
+  fn change(
+    version: i32,
+    range: lsp_types::Range,
+    text: &str,
+  ) -> lsp_server::Message {
+    lsp_server::Notification::new(
+      notification::DidChangeTextDocument::METHOD.into(),
+      lsp_types::DidChangeTextDocumentParams {
+        content_changes: vec![lsp_types::TextDocumentContentChangeEvent {
+          range: Some(range),
+          range_length: None,
+          text: text.into(),
+        }],
+        text_document: lsp_types::VersionedTextDocumentIdentifier::new(
+          Test::uri(),
+          version,
+        ),
+      },
+    )
+    .into()
+  }
+
+  fn publish(version: i32) -> lsp_server::Notification {
+    lsp_server::Notification::new(
+      notification::PublishDiagnostics::METHOD.into(),
+      lsp_types::PublishDiagnosticsParams {
+        diagnostics: Vec::new(),
+        uri: Test::uri(),
+        version: Some(version),
+      },
+    )
+  }
+
+  let (client, receiver) = crossbeam_channel::unbounded();
+
+  let (sender, output) = crossbeam_channel::unbounded();
+
+  for message in [
+    lsp_server::Request::new(
+      0.into(),
+      request::Initialize::METHOD.into(),
+      lsp_types::InitializeParams::default(),
+    )
+    .into(),
+    lsp_server::Notification::new(
+      notification::Initialized::METHOD.into(),
+      lsp_types::InitializedParams {},
+    )
+    .into(),
+    lsp_server::Notification::new(
+      notification::DidOpenTextDocument::METHOD.into(),
+      lsp_types::DidOpenTextDocumentParams {
+        text_document: lsp_types::TextDocumentItem::new(
+          Test::uri(),
+          "foo".into(),
+          1,
+          "def a".into(),
+        ),
+      },
+    )
+    .into(),
+    change(2, Test::range(5, 5), " use b"),
+    change(3, Test::range(11, 11), "c"),
+    change(4, Test::range(10, 12), "a"),
+    lsp_server::Notification::new(notification::Exit::METHOD.into(), ()).into(),
+  ] {
+    client.send(message).unwrap();
+  }
+
+  Server::new(sender, NAMES.parse::<Language>().unwrap(), ()).serve(&receiver);
+
+  assert_eq!(
+    output
+      .try_iter()
+      .filter_map(|message| match message {
+        lsp_server::Message::Notification(notification) => Some(notification),
+        _ => None,
+      })
+      .map(|notification| serde_json::to_value(notification).unwrap())
+      .collect::<Vec<Value>>(),
+    [publish(1), publish(4)]
+      .map(|notification| serde_json::to_value(notification).unwrap()),
+  );
+}
+
+#[test]
 fn completion() {
   fn params(character: u32) -> lsp_types::CompletionParams {
     lsp_types::CompletionParams {

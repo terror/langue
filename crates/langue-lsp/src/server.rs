@@ -78,6 +78,41 @@ impl Server {
     }
   }
 
+  fn change(event: &Event) -> Option<lsp_types::DidChangeTextDocumentParams> {
+    let Event::Notification(notification) = event else {
+      return None;
+    };
+
+    if notification.method != notification::DidChangeTextDocument::METHOD {
+      return None;
+    }
+
+    serde_json::from_value(notification.params.clone()).ok()
+  }
+
+  fn coalesce(event: Event, pending: &mut VecDeque<Event>) -> Event {
+    let Some(mut params) = Self::change(&event) else {
+      return event;
+    };
+
+    while let Some(next) = pending.front().and_then(Self::change) {
+      if next.text_document.uri != params.text_document.uri {
+        break;
+      }
+
+      pending.pop_front();
+
+      params.text_document.version = next.text_document.version;
+
+      params.content_changes.extend(next.content_changes);
+    }
+
+    Event::Notification(lsp_server::Notification::new(
+      notification::DidChangeTextDocument::METHOD.into(),
+      params,
+    ))
+  }
+
   fn did_change(&mut self, params: lsp_types::DidChangeTextDocumentParams) {
     self.update(|workspace, language, hooks| {
       workspace.change(
@@ -465,7 +500,17 @@ impl Server {
   pub fn run(language: Language, hooks: impl Hooks) -> io::Result<()> {
     let (connection, threads) = lsp_server::Connection::stdio();
 
-    Self::new(connection.sender, language, hooks).serve(&connection.receiver);
+    let (sender, receiver) = crossbeam_channel::unbounded();
+
+    thread::spawn(move || {
+      for message in connection.receiver {
+        if sender.send(message).is_err() {
+          break;
+        }
+      }
+    });
+
+    Self::new(connection.sender, language, hooks).serve(&receiver);
 
     threads.join()
   }
@@ -498,12 +543,17 @@ impl Server {
   }
 
   pub(crate) fn serve(mut self, receiver: &Receiver<lsp_server::Message>) {
+    let mut pending = VecDeque::new();
+
     while self.phase != Phase::Exited {
-      let Some(event) = self.next(receiver) else {
+      let Some(event) = pending.pop_front().or_else(|| self.next(receiver))
+      else {
         return;
       };
 
-      self.handle(event);
+      pending.extend(receiver.try_iter().map(Event::from));
+
+      self.handle(Self::coalesce(event, &mut pending));
     }
   }
 
