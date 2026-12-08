@@ -11,6 +11,7 @@ use {
   rowan::{NodeOrToken, WalkEvent},
   rustc_hash::{FxHashMap, FxHashSet},
   std::{
+    borrow::Cow,
     cmp::Reverse,
     collections::HashSet,
     fmt::{self, Debug, Formatter},

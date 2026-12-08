@@ -29,12 +29,13 @@ impl Checks {
 }
 
 impl Hooks for Checks {
-  fn validate(&self, root: &SyntaxNode, diagnostics: &mut Vec<Diagnostic>) {
+  fn validate(&self, semantics: &Semantics, diagnostics: &mut Vec<Diagnostic>) {
     let mut context = CheckContext {
       diagnostics: Vec::new(),
+      semantics,
     };
 
-    for node in root.descendants() {
+    for node in semantics.root().descendants() {
       for check in &self.checks {
         check(&node, &mut context);
       }

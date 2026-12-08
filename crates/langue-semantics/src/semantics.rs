@@ -1,8 +1,9 @@
 use super::*;
 
+#[derive(Debug)]
 pub struct Semantics<'a> {
   pub(crate) definitions: Vec<SyntaxToken>,
-  pub(crate) index: Index,
+  pub(crate) index: Cow<'a, Index>,
   pub(crate) language: &'a Language,
   parse: &'a Parse,
   pub(crate) references: Vec<SyntaxToken>,
@@ -44,6 +45,15 @@ impl<'a> Semantics<'a> {
       .collect()
   }
 
+  #[must_use]
+  pub fn from_index(
+    language: &'a Language,
+    parse: &'a Parse,
+    index: &'a Index,
+  ) -> Self {
+    Self::with_index(language, parse, Cow::Borrowed(index))
+  }
+
   pub(crate) fn index(
     language: &'a Language,
     parse: &'a Parse,
@@ -65,7 +75,7 @@ impl<'a> Semantics<'a> {
 
     Self {
       definitions,
-      index,
+      index: Cow::Owned(index),
       language,
       parse,
       references,
@@ -110,6 +120,38 @@ impl<'a> Semantics<'a> {
 
   fn start(token: &SyntaxToken) -> usize {
     token.text_range().start().into()
+  }
+
+  fn with_index(
+    language: &'a Language,
+    parse: &'a Parse,
+    index: Cow<'a, Index>,
+  ) -> Self {
+    let root = parse.syntax();
+
+    let mut definitions = Vec::new();
+
+    let mut references = Vec::new();
+
+    for token in root
+      .descendants_with_tokens()
+      .filter_map(NodeOrToken::into_token)
+    {
+      match parse.binding(Self::start(&token)) {
+        Some(Binding::Definition { .. }) => definitions.push(token),
+        Some(Binding::Reference { .. }) => references.push(token),
+        Some(Binding::Import) | None => {}
+      }
+    }
+
+    Self {
+      definitions,
+      index,
+      language,
+      parse,
+      references,
+      root,
+    }
   }
 }
 
