@@ -3,6 +3,7 @@ use {
     cursor::Cursor,
     diagnostic_ext::{DiagnosticExt, code_action},
     document::Document,
+    embedding::Embedding,
     entry::Entry,
     event::Event,
     exports::Exports,
@@ -24,8 +25,8 @@ use {
     internal::{DefinitionData, Import, Index, Indexer, Project, Reference},
   },
   langue_syntax::{
-    Binding, Diagnostic, Edit, FileId, Fix, Highlight, Kind, Language, Parse,
-    Severity, SyntaxEditor, SyntaxKind, SyntaxToken, Tag,
+    Binding, Diagnostic, Edit, FileId, Fix, Highlight, Kind, Label, Language,
+    Parse, Severity, SyntaxEditor, SyntaxKind, SyntaxToken, Tag,
   },
   lsp_types::{
     notification::{self, Notification},
@@ -58,6 +59,7 @@ pub mod internal {
 mod cursor;
 mod diagnostic_ext;
 mod document;
+mod embedding;
 mod entry;
 mod event;
 mod exports;

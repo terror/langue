@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Document {
+  embeddings: Vec<Embedding>,
   index: Index,
   pub(crate) parse: Parse,
   rope: Rope,
@@ -65,6 +66,8 @@ impl Document {
         (parse, index)
       }
     };
+
+    self.embeddings = Embedding::all(language, &parse, &text, &self.embeddings);
 
     self.parse = parse;
 
@@ -236,6 +239,10 @@ impl Document {
     match uri.to_path() {
       Some(path) => hooks.validate_file(&path, &semantics, &mut diagnostics),
       None => hooks.validate(&semantics, &mut diagnostics),
+    }
+
+    for embedding in &self.embeddings {
+      diagnostics.extend(embedding.diagnostics(language));
     }
 
     diagnostics
@@ -650,6 +657,7 @@ impl Document {
     let parse = language.parse(text);
 
     Self {
+      embeddings: Embedding::all(language, &parse, text, &[]),
       index: Index::new(language, &parse),
       parse,
       rope: Rope::from_str(text),
