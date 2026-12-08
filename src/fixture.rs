@@ -3,18 +3,52 @@ use super::*;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Fixture {
   pub cases: Vec<Case>,
+  text: String,
 }
 
 impl Fixture {
-  fn body(text: &str) -> String {
-    let lines = text.lines().skip(1).collect::<Vec<&str>>();
-
-    let end = lines
+  #[must_use]
+  pub fn bless(&self, language: &Language) -> String {
+    let edits = self
+      .cases
       .iter()
-      .rposition(|line| !line.trim().is_empty())
-      .map_or(0, |last| last + 1);
+      .flat_map(|case| case.bless(language))
+      .collect::<Vec<(Range<usize>, String)>>();
 
-    lines[..end].iter().flat_map(|line| [*line, "\n"]).collect()
+    let mut text = self.text.clone();
+
+    for (range, replacement) in edits.into_iter().rev() {
+      if range.start == self.text.len()
+        && !self.text.ends_with('\n')
+        && !replacement.is_empty()
+      {
+        text.replace_range(range, &format!("\n{replacement}"));
+      } else {
+        text.replace_range(range, &replacement);
+      }
+    }
+
+    text
+  }
+
+  fn content(text: &str, header: &Range<usize>, end: usize) -> Range<usize> {
+    let start = text[header.end..end]
+      .find('\n')
+      .map_or(end, |newline| header.end + newline + 1);
+
+    let mut content = start..start;
+
+    let mut offset = start;
+
+    for line in text[start..end].split_inclusive('\n') {
+      offset += line.len();
+
+      if !line.trim().is_empty() {
+        content.end = offset;
+      }
+    }
+
+    content
   }
 
   fn headers(text: &str) -> Vec<(Header<'_>, Range<usize>)> {
@@ -65,7 +99,12 @@ impl FromStr for Fixture {
         .get(i + 1)
         .map_or(text.len(), |(_, next)| next.start);
 
-      let body = Self::body(&text[range.start..end]);
+      let content = Self::content(text, range, end);
+
+      let body = text[content.clone()]
+        .lines()
+        .flat_map(|line| [line, "\n"])
+        .collect::<String>();
 
       match header {
         Header::Case(name) => {
@@ -76,9 +115,11 @@ impl FromStr for Fixture {
 
           cases.push(Case {
             diagnostics: None,
+            end: content.end,
             format: None,
             name: (*name).into(),
             source: body,
+            spans: Vec::new(),
             tree: None,
           });
         }
@@ -88,6 +129,8 @@ impl FromStr for Fixture {
               .push(Diagnostic::new("expected `=== <name>`", range.clone()));
             continue;
           };
+
+          case.end = content.end;
 
           let slot = case.section(*section);
 
@@ -100,12 +143,17 @@ impl FromStr for Fixture {
           }
 
           *slot = Some(body);
+
+          case.spans.push((*section, content));
         }
       }
     }
 
     if diagnostics.is_empty() {
-      Ok(Self { cases })
+      Ok(Self {
+        cases,
+        text: text.into(),
+      })
     } else {
       Err(diagnostics)
     }
@@ -115,6 +163,80 @@ impl FromStr for Fixture {
 #[cfg(test)]
 mod tests {
   use {super::*, indoc::indoc, pretty_assertions::assert_eq};
+
+  #[test]
+  fn bless() {
+    #[track_caller]
+    fn case(fixture: &str, expected: &str) {
+      let language =
+        r"grammar foo; token bar = /[a-z]+/; trivia baz = /\s+/; Qux = bar*;"
+          .parse::<Language>()
+          .unwrap();
+
+      assert_eq!(
+        fixture.parse::<Fixture>().unwrap().bless(&language),
+        expected,
+      );
+    }
+
+    case(
+      indoc! {"
+        === foo
+        a  b
+
+        --- format
+        c
+
+
+        --- tree
+
+        === bar
+        a
+      "},
+      indoc! {r#"
+        === foo
+        a  b
+
+        --- format
+        a b
+
+
+        --- tree
+        ROOT@0..5
+          Qux@0..4
+            bar@0..1 "a"
+            baz@1..3 "  "
+            bar@3..4 "b"
+          baz@4..5 "\n"
+
+        === bar
+        a
+      "#},
+    );
+
+    case(
+      "=== foo\nA\n--- diagnostics\nbar\n--- format",
+      indoc! {"
+        === foo
+        A
+        --- diagnostics
+        1:1: error: expected one of `bar`, end of file, found `A`
+        --- format
+        1:1: error: expected one of `bar`, end of file, found `A`
+      "},
+    );
+
+    case(
+      "=== foo\nA",
+      indoc! {"
+        === foo
+        A
+
+        --- diagnostics
+        1:1: error: expected one of `bar`, end of file, found `A`
+      "},
+    );
+  }
 
   #[test]
   fn errors() {
@@ -156,25 +278,32 @@ mod tests {
         === bob
       "}
       .parse::<Fixture>()
-      .unwrap(),
-      Fixture {
-        cases: vec![
-          Case {
-            diagnostics: Some("quux\n".into()),
-            format: Some(String::new()),
-            name: "foo".into(),
-            source: "bar\n  baz\n".into(),
-            tree: Some("qux\n".into()),
-          },
-          Case {
-            diagnostics: None,
-            format: None,
-            name: "bob".into(),
-            source: String::new(),
-            tree: None,
-          },
-        ],
-      },
+      .unwrap()
+      .cases,
+      [
+        Case {
+          diagnostics: Some("quux\n".into()),
+          end: 66,
+          format: Some(String::new()),
+          name: "foo".into(),
+          source: "bar\n  baz\n".into(),
+          spans: vec![
+            (Section::Tree, 29..33),
+            (Section::Format, 45..45),
+            (Section::Diagnostics, 61..66),
+          ],
+          tree: Some("qux\n".into()),
+        },
+        Case {
+          diagnostics: None,
+          end: 74,
+          format: None,
+          name: "bob".into(),
+          source: String::new(),
+          spans: Vec::new(),
+          tree: None,
+        },
+      ],
     );
   }
 }

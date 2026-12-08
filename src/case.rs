@@ -3,13 +3,50 @@ use super::*;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Case {
   pub diagnostics: Option<String>,
+  pub(crate) end: usize,
   pub format: Option<String>,
   pub name: String,
   pub source: String,
+  pub(crate) spans: Vec<(Section, Range<usize>)>,
   pub tree: Option<String>,
 }
 
 impl Case {
+  pub(crate) fn bless(
+    &self,
+    language: &Language,
+  ) -> Vec<(Range<usize>, String)> {
+    let analysis = language.analyze(&self.source);
+
+    let diagnostics = render(&self.source, &analysis.diagnostics);
+
+    let mut edits = self
+      .spans
+      .iter()
+      .map(|(section, range)| {
+        let actual = match section {
+          Section::Diagnostics => diagnostics.clone(),
+          Section::Format => match language.format(&self.source) {
+            Ok(formatted) => formatted,
+            Err(errors) => render(&self.source, &errors),
+          },
+          Section::Tree => language.tree(&analysis.parse).to_string(),
+        };
+
+        (range.clone(), actual)
+      })
+      .collect::<Vec<(Range<usize>, String)>>();
+
+    if self.diagnostics.is_none() && !diagnostics.is_empty() {
+      edits.push((
+        self.end..self.end,
+        format!("\n--- diagnostics\n{diagnostics}"),
+      ));
+    }
+
+    edits
+  }
+
   fn diagnostics(&self, analysis: &Analysis) -> Option<Failure> {
     let actual = render(&self.source, &analysis.diagnostics);
 

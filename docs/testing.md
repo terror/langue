@@ -87,6 +87,16 @@ Every case is also checked for properties that should hold for any grammar:
 - Formatting is idempotent: formatting the formatted text changes nothing.
 - Formatting preserves tokens: the formatted text has the same tokens as the source, apart from whitespace.
 
+## Updating expectations
+
+`--bless` rewrites the `tree`, `format` and `diagnostics` sections of each case with what the grammar actually produces, and adds a `diagnostics` section to cases that have diagnostics but no section for them:
+
+```sh
+langue test --bless calc.langue tests/*.test
+```
+
+Everything else in the file, including source text, names, markers and blank lines, is left as it is. To snapshot a new case, add empty sections and bless it. Review the changes before committing them. Marker and property failures can't be blessed, and are still reported.
+
 ## Results
 
 `langue test` prints nothing when every case passes. Otherwise, it prints each failing check with the expected and actual text, and exits with status 1.

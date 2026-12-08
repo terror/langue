@@ -2,12 +2,34 @@ use super::*;
 
 #[derive(Debug, Parser)]
 pub(crate) struct Test {
+  #[arg(long)]
+  bless: bool,
   grammar: PathBuf,
   #[arg(required = true, value_name = "FIXTURES")]
   paths: Vec<PathBuf>,
 }
 
 impl Test {
+  fn bless(path: &Path, text: &str, language: &Language) -> Result<Fixture> {
+    let blessed = Self::fixture(path, text)?.bless(language);
+
+    if blessed != text {
+      fs::write(path, &blessed).context(error::Write { path })?;
+    }
+
+    Self::fixture(path, &blessed)
+  }
+
+  fn fixture(path: &Path, text: &str) -> Result<Fixture> {
+    match text.parse::<Fixture>() {
+      Ok(fixture) => Ok(fixture),
+      Err(diagnostics) => {
+        report(path, text, &diagnostics)?;
+        error::Fixture { path }.fail()
+      }
+    }
+  }
+
   pub(crate) fn run(self) -> Result {
     let language = grammar(&self.grammar, str::parse::<Language>)?;
 
@@ -18,12 +40,10 @@ impl Test {
     for path in &self.paths {
       let text = fs::read_to_string(path).context(error::Input { path })?;
 
-      let fixture = match text.parse::<Fixture>() {
-        Ok(fixture) => fixture,
-        Err(diagnostics) => {
-          report(path, &text, &diagnostics)?;
-          return error::Fixture { path }.fail();
-        }
+      let fixture = if self.bless {
+        Self::bless(path, &text, &language)?
+      } else {
+        Self::fixture(path, &text)?
       };
 
       for case in fixture.cases {
