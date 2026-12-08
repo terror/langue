@@ -13,7 +13,9 @@ impl Prefixes {
     self.begins.contains(first)
   }
 
-  pub(crate) fn firsts(&self) -> impl Iterator<Item = Option<SyntaxKind>> {
+  pub(crate) fn firsts(
+    &self,
+  ) -> impl Iterator<Item = Option<SyntaxKind>> + Clone {
     self.firsts.iter().copied()
   }
 

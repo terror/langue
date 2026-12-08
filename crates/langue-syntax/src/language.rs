@@ -605,7 +605,21 @@ impl Language {
   }
 
   fn parse_rule(&self, text: &str, rule: usize) -> Parse {
-    Interpreter::parse(self, text, self.lex(text), Some(rule), ()).0
+    let lexemes = self.lex(text);
+
+    let end = lexemes
+      .iter()
+      .rposition(|lexeme| !lexeme.range.is_empty())
+      .map_or(0, |index| index + 1);
+
+    let parse =
+      Interpreter::parse(self, text, lexemes[..end].to_vec(), Some(rule), ()).0;
+
+    if parse.errors.is_empty() || end == lexemes.len() {
+      return parse;
+    }
+
+    Interpreter::parse(self, text, lexemes, Some(rule), ()).0
   }
 
   #[must_use]
@@ -2014,6 +2028,44 @@ mod tests {
                 bar@1..2 "a"
               '!'@2..3 "!"
       "#},
+    );
+  }
+
+  #[test]
+  fn quote() {
+    #[track_caller]
+    fn case(grammar: &str, text: &str, kind: &str, expected: Option<&str>) {
+      let language = grammar.parse::<Language>().unwrap();
+
+      let kind = language.kind(kind).unwrap();
+
+      assert_eq!(
+        language
+          .quote(text, &[], |node| {
+            (node.kind() == kind).then(|| node.to_string())
+          })
+          .as_deref(),
+        expected,
+      );
+    }
+
+    case(
+      r"
+        grammar foo;
+        token bar = /[a-z]+/;
+        trivia space = /\s+/;
+        Baz = Qux ';';
+        Qux = Corge: bar '{' '}' | Grault: bar;
+      ",
+      "a",
+      "Grault",
+      Some("a"),
+    );
+    case(
+      include_str!("../../../examples/python.langue"),
+      "a",
+      "Arguments",
+      Some("a"),
     );
   }
 
