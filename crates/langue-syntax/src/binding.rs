@@ -3,6 +3,7 @@ use super::*;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Binding {
   Definition {
+    field: Option<String>,
     kind: usize,
     placement: Option<Placement>,
   },

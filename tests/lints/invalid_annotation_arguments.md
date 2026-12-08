@@ -4,12 +4,12 @@
 
 ```langue
 grammar foo; kind bar: hoisted; token baz = /qux/; Quux = baz @def(bar, inner);
-//                                                             ^^^ error[invalid_annotation_arguments]: `@def` expects a kind and optionally `outer` or `members`
+//                                                             ^^^ error[invalid_annotation_arguments]: `@def` expects a kind and optionally `outer`, `members` or `scope: field`
 ```
 
 ```langue
 grammar foo; kind bar: hoisted; token baz = /qux/; Quux = baz @def(bar | bar);
-//                                                             ^^^ error[invalid_annotation_arguments]: `@def` expects a kind and optionally `outer` or `members`
+//                                                             ^^^ error[invalid_annotation_arguments]: `@def` expects a kind and optionally `outer`, `members` or `scope: field`
 ```
 
 ```langue
@@ -55,5 +55,5 @@ grammar foo; Bar = Baz: Bar '+' Bar @prec(left) | Quux: 'qux';
 ## Valid
 
 ```langue
-grammar foo; kind bar: hoisted; token baz = /qux/ @highlight(keyword); Quux @scope = baz @def(bar, outer) baz @def(bar, members) baz @ref(bar | bar) baz @ref(bar, member) corge:baz @ref(bar, in: corge);
+grammar foo; kind bar: hoisted; token baz = /qux/ @highlight(keyword); Quux @scope = baz @def(bar, outer) baz @def(bar, members) baz @ref(bar | bar) baz @ref(bar, member) corge:baz @ref(bar, in: corge) baz @def(bar, scope: corge);
 ```

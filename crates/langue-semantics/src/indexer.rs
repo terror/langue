@@ -2,6 +2,7 @@ use super::*;
 
 pub struct Indexer<'a> {
   anchored: Vec<(usize, SyntaxToken, String)>,
+  deferred: Vec<(usize, Range<usize>)>,
   index: Index,
   language: &'a Language,
   owners: FxHashMap<SyntaxNode, Vec<usize>>,
@@ -18,11 +19,12 @@ impl<'a> Indexer<'a> {
     Self::find_anchor(&Self::labels(parse), token, field).cloned()
   }
 
-  fn anchor_references(&mut self, parse: &Parse) {
-    let labels = Self::labels(parse);
-
+  fn anchor_references(
+    &mut self,
+    labels: &[(&str, &Range<usize>, SyntaxNode)],
+  ) {
     for (reference, token, field) in mem::take(&mut self.anchored) {
-      let Some(range) = Self::find_anchor(&labels, &token, &field) else {
+      let Some(range) = Self::find_anchor(labels, &token, &field) else {
         continue;
       };
 
@@ -34,10 +36,23 @@ impl<'a> Indexer<'a> {
     }
   }
 
-  fn bind(&mut self, token: &SyntaxToken, binding: &Binding) {
+  fn bind(
+    &mut self,
+    token: &SyntaxToken,
+    binding: &Binding,
+    labels: &[(&str, &Range<usize>, SyntaxNode)],
+  ) {
     match binding {
-      Binding::Definition { kind, placement } => {
-        self.define(token, *kind, *placement);
+      Binding::Definition {
+        field,
+        kind,
+        placement,
+      } => {
+        let target = field
+          .as_deref()
+          .and_then(|field| Self::find_anchor(labels, token, field));
+
+        self.define(token, *kind, *placement, target);
       }
       Binding::Import => self.import(token),
       Binding::Reference {
@@ -55,6 +70,7 @@ impl<'a> Indexer<'a> {
     token: &SyntaxToken,
     kind: usize,
     placement: Option<Placement>,
+    target: Option<&Range<usize>>,
   ) {
     let range = Range::<usize>::from(token.text_range());
 
@@ -79,12 +95,6 @@ impl<'a> Indexer<'a> {
 
     let definition = self.index.definitions.len();
 
-    self.index.scopes[scope]
-      .definitions
-      .entry(name.clone())
-      .or_default()
-      .push(definition);
-
     if let Some(parent) = token.parent() {
       self.owners.entry(parent).or_default().push(definition);
     }
@@ -101,6 +111,11 @@ impl<'a> Indexer<'a> {
       token: token.kind(),
       typed: None,
     });
+
+    match target {
+      Some(target) => self.deferred.push((definition, target.clone())),
+      None => self.place(definition, scope),
+    }
   }
 
   fn enter(&mut self, node: &SyntaxNode) {
@@ -112,6 +127,8 @@ impl<'a> Indexer<'a> {
         parent: self.stack.iter().rev().nth(1).copied(),
         range: node.text_range().into(),
       });
+
+      self.place_deferred(node);
     }
   }
 
@@ -137,8 +154,11 @@ impl<'a> Indexer<'a> {
     parse: &Parse,
     mut visit: impl FnMut(&SyntaxToken),
   ) -> Index {
+    let labels = Self::labels(parse);
+
     let mut indexer = Self {
       anchored: Vec::new(),
+      deferred: Vec::new(),
       index: Index::default(),
       language,
       owners: FxHashMap::default(),
@@ -158,7 +178,7 @@ impl<'a> Indexer<'a> {
           if let Some((_, binding)) =
             bindings.next_if(|(offset, _)| *offset == start)
           {
-            indexer.bind(&token, binding);
+            indexer.bind(&token, binding, &labels);
           }
         }
         WalkEvent::Leave(NodeOrToken::Node(node)) => indexer.leave(&node),
@@ -166,7 +186,11 @@ impl<'a> Indexer<'a> {
       }
     }
 
-    indexer.anchor_references(parse);
+    for (definition, _) in mem::take(&mut indexer.deferred) {
+      indexer.place(definition, indexer.index.definitions[definition].scope);
+    }
+
+    indexer.anchor_references(&labels);
 
     indexer.type_definitions(parse);
 
@@ -211,6 +235,34 @@ impl<'a> Indexer<'a> {
     .take_while(|element| element.text_range() == range)
     .last()?
     .parent()
+  }
+
+  fn place(&mut self, definition: usize, scope: usize) {
+    self.index.definitions[definition].scope = scope;
+
+    self.index.scopes[scope]
+      .definitions
+      .entry(self.index.definitions[definition].name.clone())
+      .or_default()
+      .push(definition);
+  }
+
+  fn place_deferred(&mut self, node: &SyntaxNode) {
+    let range = Range::<usize>::from(node.text_range());
+
+    let scope = self.index.scopes.len() - 1;
+
+    let (ready, deferred) = mem::take(&mut self.deferred)
+      .into_iter()
+      .partition::<Vec<(usize, Range<usize>)>, _>(|(_, target)| {
+        target.start <= range.start && range.end <= target.end
+      });
+
+    self.deferred = deferred;
+
+    for (definition, _) in ready {
+      self.place(definition, scope);
+    }
   }
 
   pub fn qualifier(

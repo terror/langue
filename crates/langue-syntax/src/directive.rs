@@ -12,6 +12,7 @@ pub enum Directive<'src> {
   },
   Contextual,
   Def {
+    field: Option<Token<'src>>,
     kind: Token<'src>,
     placement: Option<(Placement, Token<'src>)>,
   },
