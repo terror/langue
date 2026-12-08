@@ -1,6 +1,10 @@
 use super::*;
 
 pub trait Hooks: Send + Sync + 'static {
+  fn embedded(&self, _language: &str) -> Option<&dyn Hooks> {
+    None
+  }
+
   fn hover(&self, _token: &SyntaxToken) -> Option<String> {
     None
   }
