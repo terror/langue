@@ -222,4 +222,13 @@ impl Snapshot {
       },
     )
   }
+
+  pub(crate) fn workspace_symbol(
+    &self,
+    params: &lsp_types::WorkspaceSymbolParams,
+  ) -> lsp_types::WorkspaceSymbolResponse {
+    lsp_types::WorkspaceSymbolResponse::Nested(
+      self.workspace.symbols(&self.language, &params.query),
+    )
+  }
 }

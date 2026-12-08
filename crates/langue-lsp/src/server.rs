@@ -73,6 +73,7 @@ impl Server {
       text_document_sync: Some(lsp_types::TextDocumentSyncCapability::Kind(
         lsp_types::TextDocumentSyncKind::INCREMENTAL,
       )),
+      workspace_symbol_provider: Some(lsp_types::OneOf::Left(true)),
       ..lsp_types::ServerCapabilities::default()
     }
   }
@@ -187,6 +188,12 @@ impl Server {
         self.read::<request::SemanticTokensFullRequest, _>(
           request,
           Snapshot::semantic_tokens_full,
+        );
+      }
+      request::WorkspaceSymbolRequest::METHOD => {
+        self.read::<request::WorkspaceSymbolRequest, _>(
+          request,
+          Snapshot::workspace_symbol,
         );
       }
       _ => self.reject(

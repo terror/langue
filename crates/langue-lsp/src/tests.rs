@@ -376,6 +376,7 @@ fn capabilities() {
       text_document_sync: Some(lsp_types::TextDocumentSyncCapability::Kind(
         lsp_types::TextDocumentSyncKind::INCREMENTAL,
       )),
+      workspace_symbol_provider: Some(lsp_types::OneOf::Left(true)),
       ..lsp_types::ServerCapabilities::default()
     },
   );
@@ -2344,4 +2345,88 @@ fn unused() {
       }],
     )
     .run();
+}
+
+#[test]
+fn workspace_symbol() {
+  fn params(query: &str) -> lsp_types::WorkspaceSymbolParams {
+    lsp_types::WorkspaceSymbolParams {
+      partial_result_params: lsp_types::PartialResultParams::default(),
+      query: query.into(),
+      work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+    }
+  }
+
+  fn symbol(
+    name: &str,
+    kind: lsp_types::SymbolKind,
+    container: Option<&str>,
+    uri: &lsp_types::Url,
+    range: (u32, u32),
+  ) -> lsp_types::WorkspaceSymbol {
+    lsp_types::WorkspaceSymbol {
+      container_name: container.map(Into::into),
+      data: None,
+      kind,
+      location: lsp_types::OneOf::Left(lsp_types::Location::new(
+        uri.clone(),
+        Test::range(range.0, range.1),
+      )),
+      name: name.into(),
+      tags: None,
+    }
+  }
+
+  let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
+
+  let foo = Test::uri();
+
+  Test::new(
+    r"
+    grammar foo;
+    kind function: hoisted;
+    kind module: hoisted;
+    kind variable: sequential;
+    token name = /[a-z]+/;
+    trivia space = /\s+/;
+    Items = Item*;
+    Item @inline = Function | Module | Let;
+    Module @scope = 'mod' name @def(module, members) '{' Item* '}';
+    Function @scope = 'fn' name @def(function, outer) '{' Item* '}';
+    Let = 'let' name @def(variable) ';';
+  ",
+  )
+  .initialize()
+  .open("mod a { fn ab { let abc; } }")
+  .diagnostics(Some(1), Vec::new())
+  .open_at(bar.clone(), "fn b {}")
+  .diagnostics_at(bar.clone(), Some(1), Vec::new())
+  .request::<request::WorkspaceSymbolRequest>(
+    params(""),
+    Some(lsp_types::WorkspaceSymbolResponse::Nested(vec![
+      symbol("b", lsp_types::SymbolKind::FUNCTION, None, &bar, (3, 4)),
+      symbol("a", lsp_types::SymbolKind::MODULE, None, &foo, (4, 5)),
+      symbol(
+        "ab",
+        lsp_types::SymbolKind::FUNCTION,
+        Some("a"),
+        &foo,
+        (11, 13),
+      ),
+    ])),
+  )
+  .request::<request::WorkspaceSymbolRequest>(
+    params("B"),
+    Some(lsp_types::WorkspaceSymbolResponse::Nested(vec![
+      symbol("b", lsp_types::SymbolKind::FUNCTION, None, &bar, (3, 4)),
+      symbol(
+        "ab",
+        lsp_types::SymbolKind::FUNCTION,
+        Some("a"),
+        &foo,
+        (11, 13),
+      ),
+    ])),
+  )
+  .run();
 }

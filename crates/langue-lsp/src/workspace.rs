@@ -378,6 +378,19 @@ impl Workspace {
     )
   }
 
+  pub(crate) fn symbols(
+    &self,
+    language: &Language,
+    query: &str,
+  ) -> Vec<lsp_types::WorkspaceSymbol> {
+    self
+      .documents()
+      .flat_map(|(uri, document)| {
+        document.workspace_symbols(language, uri, query)
+      })
+      .collect()
+  }
+
   fn sync(&mut self, language: &Language, uri: &lsp_types::Url) {
     match self.load(language, uri) {
       Some(document) => {

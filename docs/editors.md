@@ -50,5 +50,5 @@ The server provides:
 - hover, go to definition, references, document highlights and rename;
 - quick fixes for diagnostics that have them, such as removing an unused definition;
 - completion of keywords and visible names;
-- document symbols, folding ranges and selection ranges;
+- document symbols, workspace symbols, folding ranges and selection ranges;
 - formatting.
