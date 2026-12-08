@@ -12,11 +12,20 @@ pub struct Case {
 }
 
 impl Case {
+  fn analyze(language: &Language, hooks: &impl Hooks, text: &str) -> Analysis {
+    let mut analysis = Analysis::new(language, text);
+
+    hooks.validate(&analysis.parse.syntax(), &mut analysis.diagnostics);
+
+    analysis
+  }
+
   pub(crate) fn bless(
     &self,
     language: &Language,
+    hooks: &impl Hooks,
   ) -> (Vec<(Range<usize>, String)>, Option<String>) {
-    let analysis = Analysis::new(language, &self.source);
+    let analysis = Self::analyze(language, hooks, &self.source);
 
     let (_, unclaimed) =
       self.markers(language, &analysis.parse, &analysis.diagnostics);
@@ -330,7 +339,16 @@ impl Case {
 
   #[must_use]
   pub fn run(&self, language: &Language) -> Vec<Failure> {
-    let analysis = Analysis::new(language, &self.source);
+    self.run_with(language, &())
+  }
+
+  #[must_use]
+  pub fn run_with(
+    &self,
+    language: &Language,
+    hooks: &impl Hooks,
+  ) -> Vec<Failure> {
+    let analysis = Self::analyze(language, hooks, &self.source);
 
     let (markers, unclaimed) =
       self.markers(language, &analysis.parse, &analysis.diagnostics);
@@ -745,5 +763,35 @@ mod tests {
         expected: "a\n".into(),
       }],
     );
+  }
+
+  #[test]
+  fn run_with() {
+    struct Foo;
+
+    impl Hooks for Foo {
+      fn validate(
+        &self,
+        _root: &SyntaxNode,
+        diagnostics: &mut Vec<Diagnostic>,
+      ) {
+        diagnostics.push(Diagnostic::warning("bar", 0..1));
+      }
+    }
+
+    let language = r"grammar foo; trivia bar = /\s+/; Baz = 'a';"
+      .parse::<Language>()
+      .unwrap();
+
+    let fixture = indoc! {"
+      === foo
+      a
+      --- diagnostics
+      1:1: warning: bar
+    "}
+    .parse::<Fixture>()
+    .unwrap();
+
+    assert_eq!(fixture.cases[0].run_with(&language, &Foo), Vec::new());
   }
 }
