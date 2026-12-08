@@ -86,78 +86,18 @@ impl<'src> Lookahead<'src> {
   }
 
   pub(crate) fn new(grammar: &Grammar<'src>) -> Self {
-    let rules = &grammar.rules;
-
     let mut lookahead = Self {
-      first: rules
+      first: grammar
+        .rules
         .iter()
         .map(|rule| (rule.name.text, BTreeSet::new()))
         .collect(),
       follow: HashMap::new(),
     };
 
-    loop {
-      let mut changed = false;
+    lookahead.solve_first(&grammar.rules);
 
-      for rule in rules {
-        let first = rule
-          .alternatives
-          .iter()
-          .flat_map(|alternative| lookahead.first(&alternative.expression))
-          .collect::<Sequences>();
-
-        if first.len() > lookahead.first[rule.name.text].len() {
-          lookahead.first.insert(rule.name.text, first);
-          changed = true;
-        }
-      }
-
-      if !changed {
-        break;
-      }
-    }
-
-    if let Some(entry) = grammar.entry() {
-      lookahead.follow.insert(
-        entry.name.text,
-        BTreeSet::from([Sequence::from(Terminal::End)]),
-      );
-    }
-
-    let mut pending = rules
-      .iter()
-      .map(|rule| rule.name.text)
-      .collect::<BTreeSet<&str>>();
-
-    while let Some(name) = pending.pop_first() {
-      let mut additions = Vec::new();
-
-      for rule in rules.iter().filter(|rule| rule.name.text == name) {
-        let continuation = lookahead.continuation(rule);
-
-        for alternative in &rule.alternatives {
-          lookahead.walk(
-            &alternative.expression,
-            &continuation,
-            &mut |expression, continuation| {
-              if let Expression::Name(token) = expression
-                && lookahead.first.contains_key(token.text)
-              {
-                for sequence in continuation {
-                  additions.push((token.text, *sequence));
-                }
-              }
-            },
-          );
-        }
-      }
-
-      for (name, sequence) in additions {
-        if lookahead.follow.entry(name).or_default().insert(sequence) {
-          pending.insert(name);
-        }
-      }
-    }
+    lookahead.solve_follow(grammar);
 
     lookahead
   }
@@ -175,6 +115,24 @@ impl<'src> Lookahead<'src> {
         }
       })
     })
+  }
+
+  fn references(
+    &self,
+    expression: &Expression<'src>,
+    continuation: &Sequences<'src>,
+  ) -> Vec<(&'src str, Sequences<'src>)> {
+    let mut references = Vec::new();
+
+    self.walk(expression, continuation, &mut |expression, continuation| {
+      if let Expression::Name(token) = expression
+        && self.first.contains_key(token.text)
+      {
+        references.push((token.text, continuation.clone()));
+      }
+    });
+
+    references
   }
 
   pub(crate) fn repeat(
@@ -212,6 +170,94 @@ impl<'src> Lookahead<'src> {
     continuations.reverse();
 
     (continuation, continuations)
+  }
+
+  fn solve_first(&mut self, rules: &[Rule<'src>]) {
+    let mut dependents = HashMap::<&str, Vec<usize>>::new();
+
+    for (index, rule) in rules.iter().enumerate() {
+      rule.walk(&mut |expression| {
+        if let Expression::Name(token) = expression {
+          dependents.entry(token.text).or_default().push(index);
+        }
+      });
+    }
+
+    let mut stale = vec![true; rules.len()];
+
+    while stale.contains(&true) {
+      for (index, rule) in rules.iter().enumerate() {
+        if !mem::take(&mut stale[index]) {
+          continue;
+        }
+
+        let first = rule
+          .alternatives
+          .iter()
+          .flat_map(|alternative| self.first(&alternative.expression))
+          .collect::<Sequences>();
+
+        if first.len() <= self.first[rule.name.text].len() {
+          continue;
+        }
+
+        self.first.insert(rule.name.text, first);
+
+        for &dependent in dependents.get(rule.name.text).into_iter().flatten() {
+          stale[dependent] = true;
+        }
+      }
+    }
+  }
+
+  fn solve_follow(&mut self, grammar: &Grammar<'src>) {
+    if let Some(entry) = grammar.entry() {
+      self.follow.insert(
+        entry.name.text,
+        BTreeSet::from([Sequence::from(Terminal::End)]),
+      );
+    }
+
+    let mut edges = HashMap::<&str, Vec<(&str, Sequences)>>::new();
+
+    for rule in &grammar.rules {
+      for alternative in &rule.alternatives {
+        for (name, continuation) in
+          self.references(&alternative.expression, &BTreeSet::new())
+        {
+          self.follow.entry(name).or_default().extend(continuation);
+        }
+
+        edges
+          .entry(rule.name.text)
+          .or_default()
+          .extend(self.references(
+            &alternative.expression,
+            &BTreeSet::from([Sequence::default()]),
+          ));
+      }
+    }
+
+    let mut pending = self
+      .follow
+      .iter()
+      .filter(|(_, follow)| !follow.is_empty())
+      .map(|(name, follow)| (*name, follow.clone()))
+      .collect::<BTreeMap<&str, Sequences>>();
+
+    while let Some((name, added)) = pending.pop_first() {
+      for (target, local) in edges.get(name).into_iter().flatten() {
+        let follow = self.follow.entry(target).or_default();
+
+        let mut fresh = Self::concat(local, &added);
+
+        fresh.retain(|sequence| follow.insert(*sequence));
+
+        if !fresh.is_empty() {
+          pending.entry(target).or_default().append(&mut fresh);
+        }
+      }
+    }
   }
 
   pub(crate) fn walk(
@@ -265,6 +311,27 @@ mod tests {
           })
       })
       .collect()
+  }
+
+  #[test]
+  fn continuation() {
+    #[track_caller]
+    fn case(rules: &str, expected: &[&[&str]]) {
+      let source = format!("grammar foo; {rules}");
+
+      let grammar = Parser::parse(&source).unwrap();
+
+      assert_eq!(
+        Lookahead::new(&grammar).continuation(grammar.rules.last().unwrap()),
+        sequences(expected),
+      );
+    }
+
+    case(
+      "Foo = Bar 'a' 'b'; Bar = Baz; Baz = 'c';",
+      &[&["'a'", "'b'"]],
+    );
+    case("Foo = 'a'; Bar = Baz 'b' 'c'; Baz = 'd';", &[]);
   }
 
   #[test]
