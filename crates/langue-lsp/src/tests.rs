@@ -600,26 +600,26 @@ fn code_action_import() {
     .diagnostics_at(uri("a"), Some(1), Vec::new())
     .open_at(uri("b"), "def b")
     .diagnostics_at(uri("b"), Some(1), Vec::new())
-    .open_at(uri("c"), "import \"a\" use a")
-    .diagnostics_at(uri("c"), Some(1), Vec::new())
-    .open_at(uri("d"), "import \"a\" use a use b")
-    .diagnostics_at(uri("d"), Some(1), vec![undefined(21)])
     .open_at(uri("e"), "use b")
     .diagnostics_at(uri("e"), Some(1), vec![undefined(4)])
-    .request::<request::CodeActionRequest>(
-      params("d", 21),
-      action(
-        "d",
-        21,
-        lsp_types::TextEdit::new(Test::range(10, 10), "\nimport \"b\"".into()),
-      ),
-    )
     .request::<request::CodeActionRequest>(
       params("e", 4),
       action(
         "e",
         4,
         lsp_types::TextEdit::new(Test::range(0, 0), "import \"b\"\n".into()),
+      ),
+    )
+    .open_at(uri("c"), "import \"a\" use a")
+    .diagnostics_at(uri("c"), Some(1), Vec::new())
+    .open_at(uri("d"), "import \"a\" use a use b")
+    .diagnostics_at(uri("d"), Some(1), vec![undefined(21)])
+    .request::<request::CodeActionRequest>(
+      params("d", 21),
+      action(
+        "d",
+        21,
+        lsp_types::TextEdit::new(Test::range(10, 10), "\nimport \"b\"".into()),
       ),
     )
     .run();
