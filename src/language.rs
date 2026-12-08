@@ -12,7 +12,7 @@ pub struct Language {
   pub(crate) patterns: Vec<(SyntaxKind, Pattern)>,
   pub(crate) productions: Vec<Production>,
   pub(crate) scanner: Scanner,
-  pub(crate) scopes: HashSet<SyntaxKind>,
+  pub(crate) scopes: KindMap<()>,
   pub(crate) trivia: KindMap<()>,
 }
 
@@ -221,7 +221,7 @@ impl Language {
   }
 
   pub(crate) fn scope(&self, kind: SyntaxKind) -> bool {
-    self.scopes.contains(&kind)
+    self.scopes.contains(kind)
   }
 
   #[must_use]
