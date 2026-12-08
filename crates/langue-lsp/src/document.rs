@@ -160,6 +160,45 @@ impl Document {
       .collect()
   }
 
+  fn complete<'a>(
+    language: &Language,
+    index: &'a Index,
+    prefix: &str,
+    visible: &dyn Fn() -> Vec<&'a DefinitionData>,
+    members: &dyn Fn(usize) -> Vec<&'a DefinitionData>,
+  ) -> Vec<lsp_types::CompletionItem> {
+    let prefix =
+      prefix.trim_end_matches(|c: char| c.is_alphanumeric() || c == '_');
+
+    let parse = language.parse(prefix);
+
+    let mut seen = HashSet::new();
+
+    let names =
+      Self::names(index, language, &parse, prefix.len(), visible, members)
+        .into_iter()
+        .filter(|definition| seen.insert(definition.name.as_str()))
+        .map(|definition| lsp_types::CompletionItem {
+          detail: Some(definition.kind(language).name.clone()),
+          label: definition.name.clone(),
+          ..lsp_types::CompletionItem::default()
+        });
+
+    let builtins = Self::builtins(language, &parse);
+
+    let keywords = parse
+      .completions
+      .into_iter()
+      .filter_map(|kind| language.keyword(kind))
+      .map(|keyword| lsp_types::CompletionItem {
+        kind: Some(lsp_types::CompletionItemKind::KEYWORD),
+        label: keyword.into(),
+        ..lsp_types::CompletionItem::default()
+      });
+
+    names.chain(builtins).chain(keywords).collect()
+  }
+
   pub(crate) fn completions(
     &self,
     language: &Language,
@@ -168,6 +207,33 @@ impl Document {
     exports: Exports,
   ) -> Vec<lsp_types::CompletionItem> {
     let offset = self.rope.lsp_position_to_byte(position);
+
+    let path = self.embeddings.at(offset);
+
+    let embedded = path.last().and_then(|(embeddings, run)| {
+      let language =
+        path
+          .iter()
+          .try_fold(language, |language, (embeddings, run)| {
+            language.embedded(&embeddings.embeddings[*run].language)
+          })?;
+
+      Some((language, &embeddings.embeddings[*run]))
+    });
+
+    if let Some((language, embedding)) = embedded {
+      let start = Embeddings::base(&path) + embedding.range.start;
+
+      let text = embedding.parse.syntax().to_string();
+
+      return Self::complete(
+        language,
+        &embedding.index,
+        &text[..offset - start],
+        &Vec::new,
+        &|_| Vec::new(),
+      );
+    }
 
     if let Some(range) = self.import_content(offset) {
       return exports
@@ -184,38 +250,13 @@ impl Document {
         .collect();
     }
 
-    let prefix = self.rope.byte_slice(..offset).to_string();
-
-    let prefix =
-      prefix.trim_end_matches(|c: char| c.is_alphanumeric() || c == '_');
-
-    let parse = language.parse(prefix);
-
-    let mut seen = HashSet::new();
-
-    let names = self
-      .names(language, &parse, prefix.len(), uri, exports)
-      .into_iter()
-      .filter(|definition| seen.insert(definition.name.as_str()))
-      .map(|definition| lsp_types::CompletionItem {
-        detail: Some(definition.kind(language).name.clone()),
-        label: definition.name.clone(),
-        ..lsp_types::CompletionItem::default()
-      });
-
-    let builtins = Self::builtins(language, &parse);
-
-    let keywords = parse
-      .completions
-      .into_iter()
-      .filter_map(|kind| language.keyword(kind))
-      .map(|keyword| lsp_types::CompletionItem {
-        kind: Some(lsp_types::CompletionItemKind::KEYWORD),
-        label: keyword.into(),
-        ..lsp_types::CompletionItem::default()
-      });
-
-    names.chain(builtins).chain(keywords).collect()
+    Self::complete(
+      language,
+      &self.index,
+      &self.rope.byte_slice(..offset).to_string(),
+      &|| exports.visible(uri),
+      &|qualifier| exports.members(uri, qualifier),
+    )
   }
 
   pub(crate) fn diagnostics(
@@ -797,12 +838,12 @@ impl Document {
   }
 
   fn names<'a>(
-    &'a self,
+    index: &'a Index,
     language: &Language,
     parse: &Parse,
     offset: usize,
-    uri: &lsp_types::Url,
-    exports: Exports<'a>,
+    visible: &dyn Fn() -> Vec<&'a DefinitionData>,
+    members: &dyn Fn(usize) -> Vec<&'a DefinitionData>,
   ) -> Vec<&'a DefinitionData> {
     let field =
       parse
@@ -816,8 +857,8 @@ impl Document {
         });
 
     if field.is_none() && !Self::member(parse) {
-      let mut names = self.index.visible(language, offset);
-      names.extend(exports.visible(uri));
+      let mut names = index.visible(language, offset);
+      names.extend(visible());
       return names;
     }
 
@@ -830,12 +871,10 @@ impl Document {
 
     let qualifier = match field {
       Some(field) => Indexer::anchor(parse, &last, field)
-        .and_then(|range| self.index.first_reference(&range)),
+        .and_then(|range| index.first_reference(&range)),
       None => {
         Indexer::qualifier(language, Some(last.into())).and_then(|qualifier| {
-          self
-            .index
-            .reference_starting_at(qualifier.text_range().start().into())
+          index.reference_starting_at(qualifier.text_range().start().into())
         })
       }
     };
@@ -844,13 +883,13 @@ impl Document {
       return Vec::new();
     };
 
-    let members = self.index.visible_members(language, qualifier, offset);
+    let found = index.visible_members(language, qualifier, offset);
 
-    if members.is_empty() {
-      return exports.members(uri, qualifier);
+    if found.is_empty() {
+      return members(qualifier);
     }
 
-    members
+    found
   }
 
   pub(crate) fn new(language: &Language, text: &str) -> Self {

@@ -1402,6 +1402,46 @@ fn injection_runs() {
 }
 
 #[test]
+fn injection_completion() {
+  let mut language = r"
+    grammar foo;
+    token bar = /<[^>]*>/ @inject(baz);
+    Qux = bar;
+  "
+  .parse::<Language>()
+  .unwrap();
+
+  language.embed(
+    "baz",
+    NAMES
+      .replace("Items = (Def | Use)*", "Items = '<' (Def | Use)* '>'")
+      .parse::<Language>()
+      .unwrap(),
+  );
+
+  Test::language(language, ())
+    .initialize()
+    .open("<def a use a>")
+    .diagnostics(Some(1), Vec::new())
+    .request::<request::Completion>(
+      lsp_types::CompletionParams {
+        context: None,
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        text_document_position: Test::position(11),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Some(lsp_types::CompletionResponse::Array(vec![
+        lsp_types::CompletionItem {
+          detail: Some("bar".into()),
+          label: "a".into(),
+          ..lsp_types::CompletionItem::default()
+        },
+      ])),
+    )
+    .run();
+}
+
+#[test]
 fn injection_navigation() {
   let mut language = r"
     grammar foo;
