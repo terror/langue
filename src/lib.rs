@@ -102,22 +102,7 @@ use {
 };
 
 #[cfg(feature = "server")]
-use {
-  self::{
-    cursor::Cursor, document::Document, entry::Entry, event::Event,
-    exports::Exports, outline::Outline, phase::Phase, pool::Pool,
-    rope_ext::RopeExt, snapshot::Snapshot, source::Source, symbol::Symbol,
-    workspace::Workspace,
-  },
-  crossbeam_channel::{Receiver, Sender},
-  ropey::Rope,
-  std::{
-    num::NonZero,
-    panic::{self, AssertUnwindSafe},
-    sync::Arc,
-    thread,
-  },
-};
+use {self::rope_ext::RopeExt, ropey::Rope};
 
 #[cfg(feature = "mcp")]
 use {
@@ -198,22 +183,12 @@ mod checks;
 mod compilation;
 mod compiler;
 mod context;
-#[cfg(feature = "server")]
-mod cursor;
 mod definition;
 mod diagnostic;
 mod directive;
 mod display_tree;
-#[cfg(feature = "server")]
-mod document;
 mod edit;
 mod editor;
-#[cfg(feature = "server")]
-mod entry;
-#[cfg(feature = "server")]
-mod event;
-#[cfg(feature = "server")]
-mod exports;
 mod expression;
 mod failure;
 mod fix;
@@ -247,16 +222,10 @@ mod mcp_server;
 mod modes;
 mod occurrence;
 mod operator;
-#[cfg(feature = "server")]
-mod outline;
 mod parse;
 mod parser;
 mod pattern;
-#[cfg(feature = "server")]
-mod phase;
 mod placement;
-#[cfg(feature = "server")]
-mod pool;
 mod prefixes;
 mod printer;
 mod production;
@@ -275,13 +244,7 @@ mod sequence;
 #[cfg(feature = "server")]
 mod server;
 mod severity;
-#[cfg(feature = "server")]
-mod snapshot;
-#[cfg(feature = "server")]
-mod source;
 mod standard_highlight;
-#[cfg(feature = "server")]
-mod symbol;
 mod syntax;
 mod syntax_kind;
 mod tag;
@@ -299,5 +262,3 @@ mod token_regex;
 mod tree;
 mod visibility;
 mod vscode_extension;
-#[cfg(feature = "server")]
-mod workspace;
