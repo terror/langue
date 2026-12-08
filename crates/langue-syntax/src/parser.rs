@@ -11,6 +11,7 @@ pub struct Parser<'src> {
   imports: Vec<ImportDeclaration<'src>>,
   indent: Option<Token<'src>>,
   kinds: Vec<KindDeclaration<'src>>,
+  languages: Vec<LanguageDeclaration<'src>>,
   layouts: Vec<LayoutDeclaration<'src>>,
   modes: Vec<ModeDeclaration<'src>>,
   name: Option<Token<'src>>,
@@ -359,6 +360,7 @@ impl<'src> Parser<'src> {
       Some(Keyword::Import) => self.import_declaration(),
       Some(Keyword::Indent) => self.indent_declaration(),
       Some(Keyword::Kind) => self.kind_declaration(),
+      Some(Keyword::Language) => self.language_declaration(),
       Some(Keyword::Layout) => self.layout_declaration(),
       Some(Keyword::Mode) => self.mode_declaration(),
       Some(Keyword::Token | Keyword::Trivia) => self.token_declaration(),
@@ -378,6 +380,7 @@ impl<'src> Parser<'src> {
       Keyword::Import => matches!(next.kind, TokenKind::Literal { .. }),
       Keyword::Indent
       | Keyword::Kind
+      | Keyword::Language
       | Keyword::Layout
       | Keyword::Mode
       | Keyword::Token
@@ -414,6 +417,24 @@ impl<'src> Parser<'src> {
       name,
       visibility,
     });
+
+    Some(())
+  }
+
+  fn language_declaration(&mut self) -> Option<()> {
+    self.position += 1;
+
+    let name = self.expect(TokenKind::Ident)?;
+
+    self.expect(TokenKind::Equals)?;
+
+    let path = self.expect_with("literal", |token| {
+      matches!(token.kind, TokenKind::Literal { .. })
+    })?;
+
+    self.expect(TokenKind::Semicolon)?;
+
+    self.languages.push(LanguageDeclaration { name, path });
 
     Some(())
   }
@@ -471,6 +492,7 @@ impl<'src> Parser<'src> {
       imports: Vec::new(),
       indent: None,
       kinds: Vec::new(),
+      languages: Vec::new(),
       layouts: Vec::new(),
       modes: Vec::new(),
       name: None,
@@ -496,6 +518,7 @@ impl<'src> Parser<'src> {
         imports: parser.imports,
         indent: parser.indent,
         kinds: parser.kinds,
+        languages: parser.languages,
         layouts: parser.layouts,
         modes: parser.modes,
         name,
@@ -870,6 +893,12 @@ mod tests {
     name: import,
     text: "grammar foo; import 'bar.langue'; import = baz;",
     tree: "(grammar (import 'bar.langue') (rule import baz))",
+  }
+
+  test! {
+    name: language,
+    text: "grammar foo; language bar = 'baz.langue'; language = qux;",
+    tree: "(grammar (language bar 'baz.langue') (rule language qux))",
   }
 
   test! {

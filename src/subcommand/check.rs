@@ -59,7 +59,11 @@ impl Check {
     })?;
 
     let diagnostics = if bundle.diagnostics().is_empty() {
+      let (_, unresolved) = bundle.languages();
       langue::check(bundle.text())
+        .into_iter()
+        .chain(unresolved)
+        .collect()
     } else {
       bundle.diagnostics().to_vec()
     };

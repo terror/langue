@@ -3,6 +3,7 @@ use super::*;
 #[derive(Debug)]
 pub struct Language {
   pub(crate) contextual: KindMap<SyntaxKind>,
+  pub(crate) embedded: BTreeMap<String, Language>,
   pub(crate) entry: Option<usize>,
   pub highlights: Highlights,
   pub(crate) immediates: Immediates,
@@ -106,6 +107,15 @@ impl Language {
   #[must_use]
   pub fn contextual(&self, kind: SyntaxKind) -> Option<SyntaxKind> {
     self.contextual.get(kind)
+  }
+
+  pub fn embed(&mut self, name: impl Into<String>, language: Self) {
+    self.embedded.insert(name.into(), language);
+  }
+
+  #[must_use]
+  pub fn embedded(&self, name: &str) -> Option<&Self> {
+    self.embedded.get(name)
   }
 
   pub(crate) fn holes(&self, text: &str) -> Vec<Lexeme> {

@@ -4,8 +4,9 @@ source: tests/backends.rs
 start: r_file
 r_file: r_header (r_item)*
 r_header: /grammar(?![0-9A-Z\_a-z])/ T_NAME ";"
-r_item: r_import | r_indent | r_kind | r_layout | r_mode | r_token | r_rule
+r_item: r_import | r_indent | r_kind | r_language | r_layout | r_mode | r_token | r_rule
 r_import: /import(?![0-9A-Z\_a-z])/ T_LITERAL ";"
+r_language: /language(?![0-9A-Z\_a-z])/ T_NAME "=" T_LITERAL ";"
 r_indent: /indent(?![0-9A-Z\_a-z])/ T_NUMBER ";"
 r_kind: /kind(?![0-9A-Z\_a-z])/ T_NAME ":" (/hoisted(?![0-9A-Z\_a-z])/ | /sequential(?![0-9A-Z\_a-z])/) (r_annotation)* ";"
 r_layout: /layout(?![0-9A-Z\_a-z])/ T_NAME ":" (/indent(?![0-9A-Z\_a-z])/ | /dedent(?![0-9A-Z\_a-z])/ | /newline(?![0-9A-Z\_a-z])/) ";"

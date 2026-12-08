@@ -43,6 +43,25 @@ fn check_import() {
 }
 
 #[test]
+fn check_language() {
+  Test::new()
+    .write("foo.langue", "grammar foo; language bar = 'bar.langue';")
+    .args(["check", "foo.langue"])
+    .stderr(indoc::formatdoc! {"
+      warning[unresolved_language]: failed to load language `bar` from 'bar.langue': {error}
+         ╭─[ foo.langue:1:29 ]
+         │
+       1 │ grammar foo; language bar = 'bar.langue';
+         │                             ──────┬─────
+         │                                   ╰─────── failed to load language `bar` from 'bar.langue': {error}
+      ───╯
+      ",
+      error = std::io::Error::from_raw_os_error(2),
+    })
+    .success();
+}
+
+#[test]
 fn check_invalid_grammar() {
   Test::new()
     .write(

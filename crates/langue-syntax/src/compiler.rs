@@ -340,6 +340,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
 
     Ok(Language {
       contextual: self.contextual().into_iter().collect(),
+      embedded: BTreeMap::new(),
       entry: grammar.entry().map(|rule| self.rules[rule.name.text]),
       highlights: self.highlights(),
       immediates: self
