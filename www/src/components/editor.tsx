@@ -219,6 +219,25 @@ const theme = EditorView.theme({
     outline: 'none',
     padding: '2px 6px',
   },
+  '.cm-tooltip .cm-code-actions': {
+    fontFamily: 'var(--sans)',
+    fontSize: '12px',
+    listStyle: 'none',
+    margin: '-4px -8px',
+    padding: '0',
+  },
+  '.cm-tooltip .cm-code-actions li': {
+    borderRadius: '4px',
+    cursor: 'pointer',
+    padding: '2px 8px',
+  },
+  '.cm-tooltip .cm-code-actions li[aria-selected=true]': {
+    backgroundColor: 'var(--tint)',
+  },
+  '.cm-tooltip .cm-code-actions .cm-code-actions-empty': {
+    color: 'var(--text-3)',
+    cursor: 'default',
+  },
   '.cm-tooltip': {
     backgroundColor: 'var(--bg)',
     border: '1px solid var(--border)',

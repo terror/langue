@@ -1,7 +1,7 @@
 import { Text } from '@codemirror/state';
 import { expect, test } from 'bun:test';
 
-import { fixes, published, symbols, transport } from './lsp';
+import { edits, fixes, published, symbols, transport } from './lsp';
 import { Severity } from './types';
 
 test('transport', async () => {
@@ -169,4 +169,34 @@ test('symbols', () => {
       params: { textDocument: { uri: 'file:///foo' } },
     },
   ]);
+});
+
+test('edits', () => {
+  const foo = Text.of(['foo', 'bar']);
+  const bar = Text.of(['baz']);
+
+  const range = (line: number, start: number, end: number) => ({
+    end: { character: end, line },
+    start: { character: start, line },
+  });
+
+  const docs: Record<string, Text> = { 'file:///bar': bar, 'file:///foo': foo };
+
+  const action = (uris: string[]) => ({
+    edit: {
+      changes: Object.fromEntries(
+        uris.map((uri) => [uri, [{ newText: 'qux', range: range(0, 1, 2) }]])
+      ),
+    },
+    title: 'quux',
+  });
+
+  const doc = (uri: string) => docs[uri];
+
+  expect(edits(action(['file:///foo', 'file:///bar']), doc)).toEqual([
+    { changes: [{ from: 1, insert: 'qux', to: 2 }], uri: 'file:///foo' },
+    { changes: [{ from: 1, insert: 'qux', to: 2 }], uri: 'file:///bar' },
+  ]);
+  expect(edits(action(['file:///foo', 'file:///baz']), doc)).toBeUndefined();
+  expect(edits({ title: 'quux' }, doc)).toBeUndefined();
 });

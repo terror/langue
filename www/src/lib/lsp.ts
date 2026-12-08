@@ -9,8 +9,19 @@ import {
   renameKeymap,
   serverCompletion,
 } from '@codemirror/lsp-client';
-import type { Extension, Text } from '@codemirror/state';
-import { type EditorView, keymap } from '@codemirror/view';
+import {
+  type Extension,
+  Prec,
+  StateEffect,
+  StateField,
+  type Text,
+} from '@codemirror/state';
+import {
+  type EditorView,
+  type Tooltip,
+  keymap,
+  showTooltip,
+} from '@codemirror/view';
 
 import { LanguageServer } from './langue-wasm/langue_wasm.js';
 import type { Diagnostic, Document } from './types';
@@ -87,6 +98,15 @@ type CodeAction = {
   kind?: string;
   title: string;
 };
+
+export type Edit = {
+  changes: { from: number; insert: string; to: number }[];
+  uri: string;
+};
+
+type Item = { edits: Edit[]; title: string };
+
+type Menu = { items: Item[]; pos: number; selected: number };
 
 export type Connection = {
   plugin: (uri: string) => Extension;
@@ -328,6 +348,190 @@ export const published = (
     ];
   });
 
+export const edits = (
+  action: CodeAction,
+  doc: (uri: string) => Text | undefined
+): Edit[] | undefined => {
+  const changes = Object.entries(action.edit?.changes ?? {});
+
+  const resolved = changes.flatMap(([uri, edits]) => {
+    const text = doc(uri);
+
+    if (!text) {
+      return [];
+    }
+
+    return [
+      {
+        changes: edits.map((edit) => ({
+          from: offset(text, edit.range.start),
+          insert: edit.newText,
+          to: offset(text, edit.range.end),
+        })),
+        uri,
+      },
+    ];
+  });
+
+  return resolved.length === 0 || resolved.length !== changes.length
+    ? undefined
+    : resolved;
+};
+
+const setMenu = StateEffect.define<Menu | null>();
+
+const apply = (view: EditorView, item: Item) => {
+  const plugin = LSPPlugin.get(view);
+
+  view.dispatch({ effects: setMenu.of(null) });
+
+  for (const { changes, uri } of item.edits) {
+    plugin?.client.workspace.updateFile(uri, { changes, userEvent: 'input' });
+  }
+};
+
+const tooltip = (menu: Menu): Tooltip => ({
+  create: (view) => {
+    const dom = document.createElement('ul');
+    dom.className = 'cm-code-actions';
+    dom.setAttribute('aria-label', 'Code actions');
+    dom.setAttribute('role', 'listbox');
+
+    if (menu.items.length === 0) {
+      const empty = document.createElement('li');
+      empty.className = 'cm-code-actions-empty';
+      empty.textContent = 'No code actions';
+      dom.append(empty);
+    }
+
+    menu.items.forEach((item, index) => {
+      const option = document.createElement('li');
+      option.setAttribute('aria-selected', String(index === menu.selected));
+      option.setAttribute('role', 'option');
+      option.textContent = item.title;
+      option.addEventListener('mousedown', (event) => {
+        event.preventDefault();
+        apply(view, item);
+      });
+      dom.append(option);
+    });
+
+    return { dom };
+  },
+  pos: menu.pos,
+});
+
+const menuField = StateField.define<Menu | null>({
+  create: () => null,
+  provide: (field) =>
+    showTooltip.from(field, (menu) => (menu ? tooltip(menu) : null)),
+  update: (menu, transaction) => {
+    for (const effect of transaction.effects) {
+      if (effect.is(setMenu)) {
+        return effect.value;
+      }
+    }
+
+    return transaction.docChanged || transaction.selection ? null : menu;
+  },
+});
+
+const openMenu = (view: EditorView) => {
+  const plugin = LSPPlugin.get(view);
+
+  if (!plugin) {
+    return false;
+  }
+
+  const { from, to } = view.state.selection.main;
+
+  const doc = view.state.doc;
+
+  plugin.client.sync();
+
+  plugin.client
+    .request<unknown, CodeAction[] | null>('textDocument/codeAction', {
+      context: { diagnostics: [] },
+      range: { end: plugin.toPosition(to), start: plugin.toPosition(from) },
+      textDocument: { uri: plugin.uri },
+    })
+    .then(
+      (actions) => {
+        if (view.state.doc !== doc) {
+          return;
+        }
+
+        const items = (actions ?? []).flatMap((action) => {
+          const resolved = edits(
+            action,
+            (uri) => plugin.client.workspace.getFile(uri)?.doc
+          );
+
+          return resolved ? [{ edits: resolved, title: action.title }] : [];
+        });
+
+        view.dispatch({
+          effects: setMenu.of({ items, pos: from, selected: 0 }),
+        });
+      },
+      (error) => plugin.reportError('Code action request failed', error)
+    );
+
+  return true;
+};
+
+const withMenu =
+  (run: (view: EditorView, menu: Menu) => void) => (view: EditorView) => {
+    const menu = view.state.field(menuField, false);
+
+    if (!menu) {
+      return false;
+    }
+
+    run(view, menu);
+
+    return true;
+  };
+
+const move = (step: number) =>
+  withMenu((view, menu) => {
+    if (menu.items.length === 0) {
+      return;
+    }
+
+    const selected =
+      (menu.selected + step + menu.items.length) % menu.items.length;
+
+    view.dispatch({ effects: setMenu.of({ ...menu, selected }) });
+  });
+
+export const codeActions: Extension = [
+  menuField,
+  Prec.high(
+    keymap.of([
+      { key: 'ArrowDown', run: move(1) },
+      { key: 'ArrowUp', run: move(-1) },
+      {
+        key: 'Enter',
+        run: withMenu((view, menu) => {
+          const item = menu.items[menu.selected];
+
+          if (item) {
+            apply(view, item);
+          } else {
+            view.dispatch({ effects: setMenu.of(null) });
+          }
+        }),
+      },
+      {
+        key: 'Escape',
+        run: withMenu((view) => view.dispatch({ effects: setMenu.of(null) })),
+      },
+    ])
+  ),
+  keymap.of([{ key: 'Mod-.', preventDefault: true, run: openMenu }]),
+];
+
 const ignore: Callbacks = {
   display: async () => {},
   publish: () => {},
@@ -349,6 +553,7 @@ export const connect = (
 
   const client = new LSPClient({
     extensions: [
+      codeActions,
       hoverTooltips(),
       serverCompletion(),
       keymap.of([
