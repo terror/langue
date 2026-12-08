@@ -120,13 +120,11 @@ pub mod internal {
     highlights::Highlights,
     hir_ext::HirExt,
     inlined::Inlined,
-    kind_declaration::KindDeclaration,
     lookahead::{Lookahead, Sequences},
     modes::Modes,
     parser::Parser,
     pattern::Pattern,
     quote::quote,
-    range_ext::RangeExt,
     rule::Rule,
     sequence::Sequence,
     standard_highlight::StandardHighlight,
@@ -187,7 +185,6 @@ mod position;
 mod prefixes;
 mod production;
 mod quote;
-mod range_ext;
 mod repetition;
 mod rule;
 mod rule_summary;
