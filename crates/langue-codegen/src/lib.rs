@@ -13,7 +13,7 @@ use {
   },
   indoc::{formatdoc, indoc},
   langue_syntax::{
-    DfaTable, Diagnostic, Language, SyntaxKind,
+    DfaTable, Diagnostic, Language, Layout, SyntaxKind,
     internal::{
       Action, Alternative, AnnotationKind, AnnotationsExt, Context, Directive,
       Expression, Fixity, Grammar, HirExt, Inlined, Lookahead, Parser, Pattern,
@@ -41,7 +41,7 @@ use {
     path::{Path, PathBuf},
     ptr, slice,
   },
-  strum::{Display, EnumIter, EnumString},
+  strum::{Display, EnumIter, EnumString, VariantArray},
 };
 
 pub use self::{

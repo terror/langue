@@ -2,6 +2,7 @@
 source: tests/backends.rs
 ---
 (Kind name: (name) @name) @definition.namespace
+(Layout name: (name) @name) @definition.variable
 (Mode name: (name) @name) @definition.namespace
 (Token name: (name) @name) @definition.variable
 (Rule name: (name) @name) @definition.type

@@ -29,7 +29,7 @@ source: tests/backends.rs
       "name": "comment.langue"
     },
     {
-      "match": "\\b(?:sequential|grammar|hoisted|indent|trivia|token|kind|mode)\\b",
+      "match": "\\b(?:sequential|grammar|hoisted|newline|indent|layout|dedent|trivia|token|kind|mode)\\b",
       "name": "keyword.other.langue"
     },
     {

@@ -17,7 +17,9 @@ impl Analysis {
 
     let mut highlights = Vec::new();
 
-    for (range, kind) in tokens {
+    for (range, kind) in
+      tokens.into_iter().filter(|(range, _)| !range.is_empty())
+    {
       let name = match kinds.get(&range.start) {
         Some((kind, _)) => Some(language.kinds[*kind].name.as_str()),
         None => language.highlights.name(kind),
@@ -133,6 +135,39 @@ mod tests {
     assert_eq!(
       Analysis::with_hooks(&language, "qux", &Foo).diagnostics,
       vec![Diagnostic::warning("qux", 0..1)],
+    );
+  }
+
+  #[test]
+  fn layout() {
+    let language = r"
+      grammar foo;
+      kind bar: hoisted;
+      layout baz: indent;
+      layout qux: dedent;
+      token name = /[a-z]+/;
+      trivia space = /\s+/;
+      Items = (name @def(bar) | baz | qux)*;
+    "
+    .parse::<Language>()
+    .unwrap();
+
+    let analysis = Analysis::new(&language, "a\n  b");
+
+    assert_eq!(analysis.diagnostics, Vec::new());
+
+    assert_eq!(
+      analysis.highlights,
+      vec![
+        Highlight {
+          name: "bar".into(),
+          range: 0..1,
+        },
+        Highlight {
+          name: "bar".into(),
+          range: 4..5,
+        },
+      ],
     );
   }
 }

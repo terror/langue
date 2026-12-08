@@ -11,6 +11,8 @@ import luaGrammar from '../../../examples/lua.langue?raw';
 import luaInput from '../../../examples/lua.lua?raw';
 import modulesGrammar from '../../../examples/modules.langue?raw';
 import modulesInput from '../../../examples/modules.mod?raw';
+import pythonGrammar from '../../../examples/python.langue?raw';
+import pythonInput from '../../../examples/python.py?raw';
 import sqlGrammar from '../../../examples/sql.langue?raw';
 import sqlInput from '../../../examples/sql.sql?raw';
 import strukGrammar from '../../../examples/struk.langue?raw';
@@ -59,6 +61,7 @@ export const examples: Example[] = [
   example('ini', iniGrammar, 'ini.ini', iniInput),
   example('sql', sqlGrammar, 'sql.sql', sqlInput),
   example('struk', strukGrammar, 'struk.struk', strukInput),
+  example('python', pythonGrammar, 'python.py', pythonInput),
 ];
 
 export const langue = langueGrammar;

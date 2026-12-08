@@ -1,0 +1,30 @@
+---
+source: tests/backends.rs
+---
+{
+  "name": "python",
+  "patterns": [
+    {
+      "match": "[0-9]+(\\.[0-9]+)?",
+      "name": "constant.numeric.python"
+    },
+    {
+      "match": "\"([^\"\\\\\\n]|\\\\.)*\"|'([^'\\\\\\n]|\\\\.)*'",
+      "name": "string.python"
+    },
+    {
+      "match": "#[^\\n]*",
+      "name": "comment.python"
+    },
+    {
+      "match": "\\b(?:return|while|False|elif|else|pass|True|None|def|for|and|not|if|in|or)\\b",
+      "name": "keyword.other.python"
+    },
+    {
+      "match": "==|!=|<=|>=|\\(|\\)|:|,|=|<|>|\\+|\\-|\\*|/|%|\\[|\\]",
+      "name": "keyword.operator.python"
+    }
+  ],
+  "repository": {},
+  "scopeName": "source.python"
+}

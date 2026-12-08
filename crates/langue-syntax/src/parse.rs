@@ -35,7 +35,8 @@ impl Parse {
       .lexemes
       .iter()
       .filter(|lexeme| {
-        lexeme.range.start <= edit.range.start
+        !lexeme.range.is_empty()
+          && lexeme.range.start <= edit.range.start
           && edit.range.end <= lexeme.range.end
       })
       .find_map(|lexeme| self.relex_lexeme(lexeme, edit, lexemes, text))

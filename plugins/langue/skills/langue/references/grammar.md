@@ -30,6 +30,7 @@ A grammar starts with `grammar` and a name, followed by declarations in any orde
 | `kind name: hoisted;` | A kind of name for name resolution. `hoisted` definitions are visible everywhere in their scope, `sequential` ones only after the definition. |
 | `token name = /regex/;` | A token, matched with a Rust regular expression. |
 | `trivia name = /regex/;` | A token that may appear anywhere and is ignored by rules, such as whitespace and comments. It is kept in the tree. |
+| `layout name: indent;` | An empty token produced from indentation: `indent`, `dedent` or `newline`. Lines continue inside brackets. `indent` and `dedent` are declared together. |
 | `Name = ...;` | A rule. Each rule becomes a node in the syntax tree. |
 
 Comments start with `//`.

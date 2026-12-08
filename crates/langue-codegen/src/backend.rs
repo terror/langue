@@ -83,6 +83,14 @@ impl Backend {
     Err(vec![self.unsupported(feature, annotation.name.range())])
   }
 
+  pub(crate) fn check_layouts(self, grammar: &Grammar) -> CompileResult<()> {
+    let Some(layout) = grammar.layouts.first() else {
+      return Ok(());
+    };
+
+    Err(vec![self.unsupported("layout tokens", layout.name.range())])
+  }
+
   pub(crate) fn check_modes(self, grammar: &Grammar) -> CompileResult<()> {
     let Some(mode) = grammar.modes.first() else {
       return Ok(());
@@ -204,6 +212,13 @@ mod tests {
       "grammar foo; token bar = /baz/; Qux = 'baz' bar;",
       "cannot export tokens that only match keywords to GBNF",
       25..30,
+    );
+
+    case(
+      Backend::Lark,
+      "grammar foo; layout bar: newline; Baz = bar;",
+      "cannot export layout tokens to Lark",
+      20..23,
     );
 
     case(

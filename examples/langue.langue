@@ -17,13 +17,17 @@ File = Header Item*;
 
 Header = 'grammar' name ';';
 
-Item @inline = Indent | Kind | Mode | Token | Rule;
+Item @inline = Indent | Kind | Layout | Mode | Token | Rule;
 
 Indent = 'indent' width:number ';';
 
 Kind =
   'kind' name:name @def(namespace) ':' visibility:('hoisted' | 'sequential')
   annotations:Annotation* ';';
+
+Layout =
+  'layout' name:name @def(variable) ':' layout:('indent' | 'dedent' | 'newline')
+  ';';
 
 Mode = 'mode' name:name @def(namespace) ';';
 

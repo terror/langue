@@ -19,12 +19,15 @@ use {
     grammar::Grammar,
     highlights::Highlights,
     immediates::Immediates,
+    indenter::Indenter,
     interpreter::{Interpreter, MAX_DEPTH},
     keyword::Keyword,
     kind_declaration::KindDeclaration,
     kind_map::KindMap,
     kind_set::KindSet,
+    layout_declaration::LayoutDeclaration,
     lexer::Lexer,
+    line::Line,
     lookahead::{EOF, Lookahead, Sequences},
     mode_dfa::ModeDfa,
     modes::{DEFAULT_MODE, Modes},
@@ -107,6 +110,7 @@ pub use self::{
   kind::Kind,
   label::Label,
   language::Language,
+  layout::Layout,
   lexeme::Lexeme,
   lint::Lint,
   origin::Origin,
@@ -150,6 +154,7 @@ pub mod internal {
     highlights::Highlights,
     hir_ext::HirExt,
     inlined::Inlined,
+    layout_declaration::LayoutDeclaration,
     lookahead::{Lookahead, Sequences},
     modes::Modes,
     parser::Parser,
@@ -203,6 +208,7 @@ mod highlight;
 mod highlights;
 mod hir_ext;
 mod immediates;
+mod indenter;
 mod inlined;
 mod interpreter;
 mod keyword;
@@ -212,8 +218,11 @@ mod kind_map;
 mod kind_set;
 mod label;
 mod language;
+mod layout;
+mod layout_declaration;
 mod lexeme;
 mod lexer;
+mod line;
 mod lint;
 mod lookahead;
 mod message_entry;

@@ -47,11 +47,20 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
 
     let scanned = tables.is_some();
 
-    let artifact = tables.map(|tables| {
+    let layouts = Self::layouts(context.grammar());
+
+    let artifact = (scanned || !layouts.is_empty()).then(|| {
       Artifact::new(
         "src/scanner.c",
         TreeSitterScanner {
+          comment: LanguageConfiguration {
+            grammar: context.grammar(),
+            language,
+          }
+          .line_comment()
+          .filter(|comment| comment.is_ascii()),
           language,
+          layouts,
           name: context.grammar().name.text,
           tables,
         },
@@ -236,6 +245,19 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
     let regex = Self::regex(declaration.regex.contents())?;
 
     Some(format!("alias(token.immediate({regex}), $.{})", token.text))
+  }
+
+  fn layouts(grammar: &Grammar) -> Vec<Layout> {
+    Layout::VARIANTS
+      .iter()
+      .copied()
+      .filter(|layout| {
+        grammar
+          .layouts
+          .iter()
+          .any(|declaration| declaration.layout == *layout)
+      })
+      .collect()
   }
 
   fn nonempty(&self, expression: &Expression<'src>) -> Option<String> {
@@ -454,16 +476,38 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
   }
 
   fn write_externals(&self, f: &mut Formatter) -> fmt::Result {
+    let grammar = self.context.grammar();
+
+    if !self.scanned && grammar.layouts.is_empty() {
+      return Ok(());
+    }
+
     writeln!(f)?;
     writeln!(f, "  externals: $ => [")?;
 
-    for (kind, pattern) in &self.language.patterns {
-      match pattern {
-        Pattern::Literal(text) => writeln!(f, "    {},", quote(text, '\''))?,
-        Pattern::Regex(_) => {
-          writeln!(f, "    $.{},", self.language.name(*kind))?;
+    if self.scanned {
+      for (kind, pattern) in &self.language.patterns {
+        match pattern {
+          Pattern::Literal(text) => writeln!(f, "    {},", quote(text, '\''))?,
+          Pattern::Regex(_) => {
+            writeln!(f, "    $.{},", self.language.name(*kind))?;
+          }
         }
       }
+    }
+
+    for layout in Layout::VARIANTS {
+      if let Some(declaration) = grammar
+        .layouts
+        .iter()
+        .find(|declaration| declaration.layout == *layout)
+      {
+        writeln!(f, "    $.{},", declaration.name.text)?;
+      }
+    }
+
+    if !grammar.layouts.is_empty() {
+      writeln!(f, "    $._error_sentinel,")?;
     }
 
     writeln!(f, "  ],")
@@ -617,10 +661,9 @@ impl Display for TreeSitterGrammar<'_, '_> {
 
     self.write_extras(f)?;
     self.write_conflicts(f)?;
+    self.write_externals(f)?;
 
-    if self.scanned {
-      self.write_externals(f)?;
-    } else {
+    if !self.scanned {
       self.write_word(f)?;
     }
 
@@ -732,6 +775,38 @@ mod tests {
             Qux: $ => seq(token.immediate('quux'), alias(token.immediate(/baz/), $.bar)),
 
             bar: $ => /baz/,
+          },
+        });
+      "},
+    );
+  }
+
+  #[test]
+  fn layouts_and_modes() {
+    let artifacts = Backend::TreeSitter
+      .generate("grammar foo; mode bar; layout baz: newline; token qux = /a/ @push(bar); token quux = /b/ @mode(bar) @pop; Corge = qux quux baz;", None)
+      .unwrap();
+
+    assert_eq!(
+      artifacts[0].contents,
+      indoc! {"
+        module.exports = grammar({
+          name: 'foo',
+
+          extras: $ => [
+          ],
+
+          externals: $ => [
+            $.qux,
+            $.quux,
+            $.baz,
+            $._error_sentinel,
+          ],
+
+          rules: {
+            source_file: $ => $.Corge,
+
+            Corge: $ => seq($.qux, $.quux, $.baz),
           },
         });
       "},

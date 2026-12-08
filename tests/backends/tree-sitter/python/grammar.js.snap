@@ -1,0 +1,114 @@
+---
+source: tests/backends.rs
+---
+module.exports = grammar({
+  name: 'python',
+
+  extras: $ => [
+    $.whitespace,
+    $.comment,
+  ],
+
+  conflicts: $ => [
+    [$.Parameters],
+    [$.List],
+    [$.Arguments],
+  ],
+
+  externals: $ => [
+    $.dedent,
+    $.indent,
+    $.newline,
+    $._error_sentinel,
+  ],
+
+  word: $ => $.name,
+
+  reserved: {
+    global: $ => [
+      'def',
+      'if',
+      'elif',
+      'else',
+      'while',
+      'for',
+      'in',
+      'return',
+      'pass',
+      'or',
+      'and',
+      'not',
+      'True',
+      'False',
+      'None',
+    ],
+  },
+
+  rules: {
+    source_file: $ => optional($.File),
+
+    File: $ => repeat1($._Statement),
+
+    _Statement: $ => choice($.Def, $.If, $.While, $.For, $.Return, $.Pass, $.Assign, $.ExprStatement),
+
+    Def: $ => seq('def', field('name', $.name), '(', field('parameters', optional($.Parameters)), ')', ':', field('body', $.Block)),
+
+    Parameters: $ => seq($.name, repeat(seq(',', $.name)), optional(',')),
+
+    If: $ => seq('if', field('condition', $._Expr), ':', field('body', $.Block), repeat($.Elif), optional($.Else)),
+
+    Elif: $ => seq('elif', field('condition', $._Expr), ':', field('body', $.Block)),
+
+    Else: $ => seq('else', ':', field('body', $.Block)),
+
+    While: $ => seq('while', field('condition', $._Expr), ':', field('body', $.Block)),
+
+    For: $ => seq('for', field('target', $.name), 'in', field('iterable', $._Expr), ':', field('body', $.Block)),
+
+    Return: $ => seq('return', field('value', optional($._Expr)), $.newline),
+
+    Pass: $ => seq('pass', $.newline),
+
+    Assign: $ => seq(field('target', $.name), '=', field('value', $._Expr), $.newline),
+
+    ExprStatement: $ => seq($._Expr, $.newline),
+
+    Block: $ => seq($.newline, $.indent, repeat1($._Statement), $.dedent),
+
+    _Expr: $ => choice($.Binary, $.Not, $.Negate, $.Call, $.Index, $.Name, $.Number, $.String, $.Constant, $.List, $.Paren),
+
+    Arguments: $ => seq($._Expr, repeat(seq(',', $._Expr)), optional(',')),
+
+    Binary: $ => choice(prec.left(1, seq(field('lhs', $._Expr), field('op', 'or'), field('rhs', $._Expr))), prec.left(2, seq(field('lhs', $._Expr), field('op', 'and'), field('rhs', $._Expr))), prec.left(4, seq(field('lhs', $._Expr), field('op', choice('==', '!=', '<', '<=', '>', '>=')), field('rhs', $._Expr))), prec.left(5, seq(field('lhs', $._Expr), field('op', choice('+', '-')), field('rhs', $._Expr))), prec.left(6, seq(field('lhs', $._Expr), field('op', choice('*', '/', '%')), field('rhs', $._Expr)))),
+
+    Not: $ => prec.right(3, seq('not', field('operand', $._Expr))),
+
+    Negate: $ => prec.right(7, seq('-', field('operand', $._Expr))),
+
+    Call: $ => prec.left(8, seq(field('callee', $._Expr), '(', field('arguments', optional($.Arguments)), ')')),
+
+    Index: $ => prec.left(8, seq(field('target', $._Expr), '[', field('index', $._Expr), ']')),
+
+    Name: $ => $.name,
+
+    Number: $ => $.number,
+
+    String: $ => $.string,
+
+    Constant: $ => choice('True', 'False', 'None'),
+
+    List: $ => seq('[', optional(seq($._Expr, repeat(seq(',', $._Expr)), optional(','))), ']'),
+
+    Paren: $ => seq('(', field('inner', $._Expr), ')'),
+
+    name: $ => /[A-Za-z_][A-Za-z0-9_]*/,
+
+    number: $ => /[0-9]+(\.[0-9]+)?/,
+
+    string: $ => /"([^"\\\n]|\\.)*"|'([^'\\\n]|\\.)*'/,
+
+    whitespace: $ => /\p{White_Space}+/,
+
+    comment: $ => /#[^\n]*/,
+  },
+});

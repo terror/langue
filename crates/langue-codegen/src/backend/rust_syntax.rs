@@ -381,7 +381,9 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
         grammar
           .tokens
           .iter()
-          .map(|token| (token.name.text, syntax.kind(token.name.text)))
+          .map(|token| token.name)
+          .chain(grammar.layouts.iter().map(|layout| layout.name))
+          .map(|name| (name.text, syntax.kind(name.text)))
           .collect(),
       ),
       RustDeclaration::Language {

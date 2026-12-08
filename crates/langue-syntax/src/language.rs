@@ -9,6 +9,7 @@ pub struct Language {
   pub imports: bool,
   pub indent: usize,
   pub kinds: Vec<Kind>,
+  pub(crate) layouts: BTreeMap<Layout, SyntaxKind>,
   pub(crate) messages: HashMap<usize, String>,
   pub modes: Modes,
   pub(crate) names: Vec<String>,
@@ -208,6 +209,15 @@ impl Language {
   }
 
   #[must_use]
+  pub fn layout(&self, kind: SyntaxKind) -> Option<Layout> {
+    self
+      .layouts
+      .iter()
+      .find(|(_, other)| **other == kind)
+      .map(|(layout, _)| *layout)
+  }
+
+  #[must_use]
   pub fn lex(&self, text: &str) -> Vec<Lexeme> {
     self.lex_lookahead(text).0
   }
@@ -218,7 +228,8 @@ impl Language {
     edit: &Edit,
     text: &str,
   ) -> Option<(Vec<Lexeme>, Vec<usize>)> {
-    if parse.lookahead.len() != parse.lexemes.len() {
+    if !self.layouts.is_empty() || parse.lookahead.len() != parse.lexemes.len()
+    {
       return None;
     }
 
@@ -326,6 +337,10 @@ impl Language {
       lexemes.push(lexeme);
 
       lookahead.push(end);
+    }
+
+    if !self.layouts.is_empty() {
+      return (Indenter::layout(self, text, &lexemes), Vec::new());
     }
 
     (lexemes, lookahead)
@@ -612,6 +627,10 @@ impl Language {
     lexemes: &[Lexeme],
     text: &str,
   ) -> Option<Parse> {
+    if !self.layouts.is_empty() {
+      return None;
+    }
+
     let range = TextRange::new(
       TextSize::try_from(edit.range.start).ok()?,
       TextSize::try_from(edit.range.end).ok()?,
@@ -1099,6 +1118,10 @@ mod tests {
     case(
       include_str!("../../../examples/modules.langue"),
       include_str!("../../../examples/modules.mod"),
+    );
+    case(
+      include_str!("../../../examples/python.langue"),
+      include_str!("../../../examples/python.py"),
     );
     case(
       include_str!("../../../examples/sql.langue"),

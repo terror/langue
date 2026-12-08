@@ -95,6 +95,10 @@ impl<'a, T: Trace> Interpreter<'a, T> {
   }
 
   fn describe(&self, lexeme: &Lexeme) -> String {
+    if lexeme.range.is_empty() {
+      return format!("`{}`", self.language.name(lexeme.kind));
+    }
+
     let text = &self.text[lexeme.range.clone()];
 
     if !self.language.named(lexeme.kind) {

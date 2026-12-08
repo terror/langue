@@ -133,6 +133,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
 
     compiler.literals();
     compiler.tokens()?;
+    compiler.layouts();
     compiler.nodes();
     compiler.immediates();
 
@@ -325,6 +326,13 @@ impl<'a, 'src> Compiler<'a, 'src> {
         .indent
         .map_or(2, |width| width.text.parse::<usize>().unwrap()),
       kinds: self.kinds(),
+      layouts: grammar
+        .layouts
+        .iter()
+        .map(|declaration| {
+          (declaration.layout, self.kinds[declaration.name.text])
+        })
+        .collect(),
       modes,
       names: self.names,
       patterns: self.patterns,
@@ -336,6 +344,14 @@ impl<'a, 'src> Compiler<'a, 'src> {
       sites: self.sites.into_inner(),
       trivia: self.trivia.into_iter().map(|kind| (kind, ())).collect(),
     })
+  }
+
+  fn layouts(&mut self) {
+    let grammar = self.grammar;
+
+    for declaration in &grammar.layouts {
+      self.kind(declaration.name.text);
+    }
   }
 
   fn literals(&mut self) {

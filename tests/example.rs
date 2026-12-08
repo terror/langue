@@ -51,6 +51,12 @@ pub(crate) const EXAMPLES: &[Example] = &[
     samples: &["modules.mod"],
   },
   Example {
+    comment: "# foo",
+    lark: false,
+    name: "python",
+    samples: &["python.py"],
+  },
+  Example {
     comment: "-- foo",
     lark: false,
     name: "sql",

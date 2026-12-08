@@ -11,9 +11,11 @@ fn lints() {
       capitalized_field            warning
       duplicate_definition         error
       duplicate_entry              error
+      duplicate_layout             error
       duplicate_operator           error
       empty_token                  warning
       eof_placement                error
+      incomplete_layout            error
       inconsistent_label_fields    error
       invalid_annotation_arguments error
       invalid_literal              error

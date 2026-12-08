@@ -1,0 +1,4 @@
+---
+source: tests/backends.rs
+---
+(Def name: (name) @name) @definition.function

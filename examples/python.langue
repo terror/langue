@@ -1,0 +1,60 @@
+grammar python;
+
+kind function: hoisted;
+
+layout indent: indent;
+layout dedent: dedent;
+layout newline: newline;
+
+token name = /[A-Za-z_][A-Za-z0-9_]*/;
+token number = /[0-9]+(\.[0-9]+)?/ @highlight(number);
+token string = /"([^"\\\n]|\\.)*"|'([^'\\\n]|\\.)*'/ @highlight(string);
+trivia whitespace = /\s+/;
+trivia comment = /#[^\n]*/;
+
+File = Statement*;
+
+Statement @inline =
+  | Def
+  | If
+  | While
+  | For
+  | Return
+  | Pass
+  | Assign
+  | ExprStatement;
+
+Def =
+  'def' name:name @def(function) '(' parameters:Parameters? ')' ':'
+  body:Block;
+Parameters = name (',' name)* ','?;
+If = 'if' condition:Expr ':' body:Block Elif* Else?;
+Elif = 'elif' condition:Expr ':' body:Block;
+Else = 'else' ':' body:Block;
+While = 'while' condition:Expr ':' body:Block;
+For = 'for' target:name 'in' iterable:Expr ':' body:Block;
+Return = 'return' value:Expr? newline;
+Pass = 'pass' newline;
+Assign = target:name '=' value:Expr newline;
+ExprStatement = Expr newline;
+
+Block = newline indent Statement+ dedent;
+
+Expr =
+  | Binary: lhs:Expr op:'or' rhs:Expr @prec(1, left)
+  | Binary: lhs:Expr op:'and' rhs:Expr @prec(2, left)
+  | Not: 'not' operand:Expr @prec(3, prefix)
+  | Binary: lhs:Expr op:('==' | '!=' | '<' | '<=' | '>' | '>=') rhs:Expr @prec(4, left)
+  | Binary: lhs:Expr op:('+' | '-') rhs:Expr @prec(5, left)
+  | Binary: lhs:Expr op:('*' | '/' | '%') rhs:Expr @prec(6, left)
+  | Negate: '-' operand:Expr @prec(7, prefix)
+  | Call: callee:Expr '(' arguments:Arguments? ')' @prec(8, postfix)
+  | Index: target:Expr '[' index:Expr ']' @prec(8, postfix)
+  | Name: name
+  | Number: number
+  | String: string
+  | Constant: ('True' | 'False' | 'None')
+  | List: '[' (Expr (',' Expr)* ','?)? ']'
+  | Paren: '(' inner:Expr ')';
+
+Arguments = Expr (',' Expr)* ','?;
