@@ -292,6 +292,12 @@ impl Emit for TreeSitterGrammar<'_, '_> {
       Artifact::new("queries/locals.scm", TreeSitterLocals { context }),
       Artifact::new("queries/folds.scm", TreeSitterFolds { context }),
       Artifact::new("queries/tags.scm", TreeSitterTags { context }),
+      Artifact::new(
+        "tree-sitter.json",
+        TreeSitterConfig {
+          grammar: context.grammar(),
+        },
+      ),
     ])
   }
 }

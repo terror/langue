@@ -62,6 +62,7 @@ use {
     token_declaration::TokenDeclaration,
     token_kind::TokenKind,
     tree_sitter_captures::TreeSitterCaptures,
+    tree_sitter_config::TreeSitterConfig,
     tree_sitter_folds::TreeSitterFolds,
     tree_sitter_grammar::TreeSitterGrammar,
     tree_sitter_highlights::TreeSitterHighlights,
@@ -235,6 +236,7 @@ mod token_kind;
 #[cfg(test)]
 mod tree;
 mod tree_sitter_captures;
+mod tree_sitter_config;
 mod tree_sitter_folds;
 mod tree_sitter_grammar;
 mod tree_sitter_highlights;
