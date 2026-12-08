@@ -3,7 +3,9 @@ import { expect, test } from 'bun:test';
 
 import {
   edits,
+  expansion,
   fixes,
+  folds,
   occurrences,
   published,
   symbols,
@@ -231,4 +233,40 @@ test('occurrences', () => {
     [8, 11],
   ]);
   expect(ranges(null)).toEqual([]);
+});
+
+test('folds', () => {
+  const doc = Text.of(['foo {', '  bar', '}', '# baz', '# qux']);
+
+  expect(
+    folds(doc, [
+      { endLine: 2, startLine: 0 },
+      { endLine: 4, kind: 'comment', startLine: 3 },
+      { endLine: 1, startLine: 1 },
+      { endLine: 9, startLine: 0 },
+    ])
+  ).toEqual([
+    { from: 5, to: 12 },
+    { from: 19, to: 25 },
+  ]);
+  expect(folds(doc, null)).toEqual([]);
+});
+
+test('expansion', () => {
+  const doc = Text.of(['foo bar']);
+
+  const range = (start: number, end: number) => ({
+    end: { character: end, line: 0 },
+    start: { character: start, line: 0 },
+  });
+
+  const chain = {
+    parent: { parent: { range: range(0, 7) }, range: range(4, 7) },
+    range: range(4, 5),
+  };
+
+  expect(expansion(doc, chain, 5, 5)).toEqual({ from: 4, to: 5 });
+  expect(expansion(doc, chain, 4, 5)).toEqual({ from: 4, to: 7 });
+  expect(expansion(doc, chain, 4, 7)).toEqual({ from: 0, to: 7 });
+  expect(expansion(doc, chain, 0, 7)).toBeUndefined();
 });

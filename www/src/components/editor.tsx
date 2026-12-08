@@ -157,6 +157,18 @@ const theme = EditorView.theme({
     color: 'var(--gutter)',
   },
   '.cm-line': { padding: '0 16px 0 16px' },
+  '.cm-foldGutter .cm-gutterElement': {
+    cursor: 'pointer',
+    padding: '0 4px',
+  },
+  '.cm-foldPlaceholder': {
+    backgroundColor: 'var(--surface)',
+    border: '1px solid var(--border)',
+    borderRadius: '4px',
+    color: 'var(--text-3)',
+    margin: '0 2px',
+    padding: '0 4px',
+  },
   '.cm-lineNumbers .cm-gutterElement': {
     minWidth: '44px',
     padding: '0',
