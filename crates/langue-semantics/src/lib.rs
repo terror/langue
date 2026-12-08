@@ -1,8 +1,9 @@
 use {
   self::{
-    definition_data::DefinitionData, file::File, import::Import, index::Index,
-    indexer::Indexer, lookup::Lookup, range_ext::RangeExt,
-    reference::Reference, scope::Scope, shape::Shape, template::Template,
+    bound_tokens::BoundTokens, definition_data::DefinitionData, file::File,
+    import::Import, index::Index, indexer::Indexer, lookup::Lookup,
+    range_ext::RangeExt, reference::Reference, scope::Scope, shape::Shape,
+    template::Template,
   },
   langue_syntax::{
     AstNode, Binding, Bundle, Change, Diagnostic, Differ, Edit, FileId,
@@ -15,6 +16,7 @@ use {
   slot::Slot,
   std::{
     borrow::Cow,
+    cell::OnceCell,
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet, HashSet},
     fmt::{self, Debug, Formatter},
@@ -41,6 +43,7 @@ pub mod internal {
 }
 
 mod analysis;
+mod bound_tokens;
 mod check_context;
 mod checker;
 mod checks;
