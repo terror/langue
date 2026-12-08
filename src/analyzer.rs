@@ -47,10 +47,12 @@ mod tests {
   fn diagnostics_are_sorted_by_position() {
     AnalyzerTest::new("grammar foo; Qux = Qux; Bar = baz;")
       .error("rule `Qux` can never match", 13..16)
+      .help("every alternative of `Qux` needs a rule that can never match, such as `Qux` itself; add an alternative without one, or make the recursion optional with `?` or `*`")
       .error("rule `Qux` is left-recursive", 13..16)
       .help("use repetition, such as `Item (',' Item)*`, or for an operator, label the alternative and add `@prec`, such as `Add: lhs:Qux '+' rhs:Qux @prec(1, left)`")
       .warning("unused rule `Bar`", 24..27)
       .error("undefined rule or token `baz`", 30..33)
+      .help("define a rule, such as `baz = 'foo';`, or a token, such as `token baz = /foo/;`")
       .run();
   }
 }

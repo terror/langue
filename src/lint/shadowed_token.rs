@@ -47,6 +47,7 @@ impl ShadowedTokenLint {
           format!("token `{}` is shadowed by literals", token.name.text),
           token.name.range(),
         )
+        .help("literals come before tokens, so this token never matches; use the literals instead, or mark the token `@contextual`")
       })
       .collect()
   }
@@ -62,6 +63,7 @@ mod tests {
     fn case(text: &str) {
       AnalyzerTest::new(text)
         .warning("token `bar` is shadowed by literals", 19..22)
+        .help("literals come before tokens, so this token never matches; use the literals instead, or mark the token `@contextual`")
         .run();
     }
 

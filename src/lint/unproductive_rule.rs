@@ -62,10 +62,15 @@ impl UnproductiveRuleLint {
       .iter()
       .filter(|rule| !productive.contains(rule.name.text))
       .map(|rule| {
+        let name = rule.name.text;
+
         Diagnostic::new(
-          format!("rule `{}` can never match", rule.name.text),
+          format!("rule `{name}` can never match"),
           rule.name.range(),
         )
+        .help(format!(
+          "every alternative of `{name}` needs a rule that can never match, such as `{name}` itself; add an alternative without one, or make the recursion optional with `?` or `*`"
+        ))
       })
       .collect()
   }
@@ -89,6 +94,7 @@ mod tests {
     fn case(text: &str) {
       AnalyzerTest::new(text)
         .error("rule `Bar` can never match", 13..16)
+        .help("every alternative of `Bar` needs a rule that can never match, such as `Bar` itself; add an alternative without one, or make the recursion optional with `?` or `*`")
         .run();
     }
 

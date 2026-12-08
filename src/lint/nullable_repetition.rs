@@ -18,6 +18,7 @@ impl NullableRepetitionLint {
           "repeated expression can match empty input",
           operator.range(),
         )
+        .help("make the repeated expression match at least one token, such as `x*` instead of `(x?)*`")
       })
       .collect()
   }
@@ -31,6 +32,7 @@ mod tests {
   fn nullable_operand() {
     AnalyzerTest::new("grammar foo; Bar = ('baz'?)*;")
       .error("repeated expression can match empty input", 27..28)
+      .help("make the repeated expression match at least one token, such as `x*` instead of `(x?)*`")
       .run();
   }
 
@@ -38,6 +40,7 @@ mod tests {
   fn nullable_rule() {
     AnalyzerTest::new("grammar foo; Bar = Baz+; Baz = 'qux'?;")
       .error("repeated expression can match empty input", 22..23)
+      .help("make the repeated expression match at least one token, such as `x*` instead of `(x?)*`")
       .error(
         "ambiguous `?`: matching and skipping can both begin with `'qux' end of file`",
         31..37,

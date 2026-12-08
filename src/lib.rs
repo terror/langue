@@ -98,7 +98,7 @@ use {
     ptr, slice,
     str::FromStr,
   },
-  strum::{Display, EnumString, IntoStaticStr},
+  strum::{Display, EnumString, IntoStaticStr, VariantArray},
 };
 
 #[cfg(feature = "server")]

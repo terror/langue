@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Clone, Copy, Debug, Display, EnumString, PartialEq)]
+#[derive(Clone, Copy, Debug, Display, EnumString, PartialEq, VariantArray)]
 #[strum(serialize_all = "lowercase")]
 pub(crate) enum AnnotationKind {
   Builtin,

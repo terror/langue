@@ -8,18 +8,26 @@ define_lint! {
 
 impl DuplicateDefinitionLint {
   fn duplicates(names: &[Token]) -> Vec<Diagnostic> {
-    let mut seen = HashSet::new();
+    let mut first = HashMap::<&str, Token>::new();
 
-    names
-      .iter()
-      .filter(|name| !seen.insert(name.text))
-      .map(|name| {
-        Diagnostic::new(
-          format!("duplicate definition of `{}`", name.text),
-          name.range(),
-        )
-      })
-      .collect()
+    let mut diagnostics = Vec::new();
+
+    for name in names {
+      match first.get(name.text).copied() {
+        Some(original) => diagnostics.push(
+          Diagnostic::new(
+            format!("duplicate definition of `{}`", name.text),
+            name.range(),
+          )
+          .label("first defined here", original.range()),
+        ),
+        None => {
+          first.insert(name.text, *name);
+        }
+      }
+    }
+
+    diagnostics
   }
 
   fn run(context: &Context) -> Vec<Diagnostic> {
@@ -65,6 +73,7 @@ mod tests {
   fn kind() {
     AnalyzerTest::new("grammar foo; kind bar: hoisted; kind bar: sequential;")
       .error("duplicate definition of `bar`", 37..40)
+      .label("first defined here", 18..21)
       .run();
   }
 
@@ -79,9 +88,10 @@ mod tests {
   #[test]
   fn label() {
     #[track_caller]
-    fn case(text: &str, name: &str, range: Range<usize>) {
+    fn case(text: &str, name: &str, range: Range<usize>, first: Range<usize>) {
       AnalyzerTest::new(text)
         .error(&format!("duplicate definition of `{name}`"), range)
+        .label("first defined here", first)
         .run();
     }
 
@@ -89,11 +99,13 @@ mod tests {
       "grammar foo; token Bar = /baz/; Qux = Bar: 'quux' | Corge: Bar;",
       "Bar",
       38..41,
+      19..22,
     );
     case(
       "grammar foo; Bar = Baz: 'qux' | Quux: 'corge' Baz; Baz = 'grault';",
       "Baz",
       51..54,
+      19..22,
     );
   }
 
@@ -101,6 +113,7 @@ mod tests {
   fn rule_and_token() {
     AnalyzerTest::new("grammar foo; token Bar = /baz/; Bar = 'qux';")
       .error("duplicate definition of `Bar`", 32..35)
+      .label("first defined here", 19..22)
       .run();
   }
 
@@ -108,6 +121,7 @@ mod tests {
   fn token_and_trivia() {
     AnalyzerTest::new("grammar foo; token bar = /baz/; trivia bar = /qux/;")
       .error("duplicate definition of `bar`", 39..42)
+      .label("first defined here", 19..22)
       .run();
   }
 }
