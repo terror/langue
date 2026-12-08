@@ -27,6 +27,16 @@ impl Document {
   }
 }
 
+impl ::langue::AstNode for Document {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum Definition {
   Enum(Enum),
@@ -67,6 +77,16 @@ impl Definition {
   }
 }
 
+impl ::langue::AstNode for Definition {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct Schema(::langue::SyntaxNode);
 
@@ -85,6 +105,16 @@ impl Schema {
   #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
+  }
+}
+
+impl ::langue::AstNode for Schema {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
   }
 }
 
@@ -111,6 +141,16 @@ impl Scalar {
   #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
+  }
+}
+
+impl ::langue::AstNode for Scalar {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
   }
 }
 
@@ -149,6 +189,16 @@ impl Object {
   }
 }
 
+impl ::langue::AstNode for Object {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct Interface(::langue::SyntaxNode);
 
@@ -184,6 +234,16 @@ impl Interface {
   }
 }
 
+impl ::langue::AstNode for Interface {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct Union(::langue::SyntaxNode);
 
@@ -212,6 +272,16 @@ impl Union {
   #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
+  }
+}
+
+impl ::langue::AstNode for Union {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
   }
 }
 
@@ -250,6 +320,16 @@ impl Enum {
   }
 }
 
+impl ::langue::AstNode for Enum {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct Input(::langue::SyntaxNode);
 
@@ -277,6 +357,16 @@ impl Input {
   #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
+  }
+}
+
+impl ::langue::AstNode for Input {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
   }
 }
 
@@ -316,6 +406,16 @@ impl OperationType {
   }
 }
 
+impl ::langue::AstNode for OperationType {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct Implements(::langue::SyntaxNode);
 
@@ -341,6 +441,16 @@ impl Implements {
   }
 }
 
+impl ::langue::AstNode for Implements {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct UnionMembers(::langue::SyntaxNode);
 
@@ -363,6 +473,16 @@ impl UnionMembers {
   #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
+  }
+}
+
+impl ::langue::AstNode for UnionMembers {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
   }
 }
 
@@ -402,6 +522,16 @@ impl FieldDefinition {
   }
 }
 
+impl ::langue::AstNode for FieldDefinition {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct Arguments(::langue::SyntaxNode);
 
@@ -420,6 +550,16 @@ impl Arguments {
   #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
+  }
+}
+
+impl ::langue::AstNode for Arguments {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
   }
 }
 
@@ -459,6 +599,16 @@ impl InputValue {
   }
 }
 
+impl ::langue::AstNode for InputValue {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum Type {
   ListType(ListType),
@@ -484,6 +634,16 @@ impl Type {
   }
 }
 
+impl ::langue::AstNode for Type {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct ListType(::langue::SyntaxNode);
 
@@ -503,6 +663,16 @@ impl ListType {
   #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
+  }
+}
+
+impl ::langue::AstNode for ListType {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
   }
 }
 
@@ -529,6 +699,16 @@ impl NamedType {
   #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
+  }
+}
+
+impl ::langue::AstNode for NamedType {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
   }
 }
 
@@ -575,6 +755,16 @@ impl Value {
   }
 }
 
+impl ::langue::AstNode for Value {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct String(::langue::SyntaxNode);
 
@@ -598,6 +788,16 @@ impl String {
   #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
+  }
+}
+
+impl ::langue::AstNode for String {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
   }
 }
 
@@ -627,6 +827,16 @@ impl Number {
   }
 }
 
+impl ::langue::AstNode for Number {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct True(::langue::SyntaxNode);
 
@@ -641,6 +851,16 @@ impl True {
   #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
+  }
+}
+
+impl ::langue::AstNode for True {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
   }
 }
 
@@ -661,6 +881,16 @@ impl False {
   }
 }
 
+impl ::langue::AstNode for False {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct Null(::langue::SyntaxNode);
 
@@ -675,6 +905,16 @@ impl Null {
   #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
+  }
+}
+
+impl ::langue::AstNode for Null {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
   }
 }
 
@@ -704,6 +944,16 @@ impl EnumValue {
   }
 }
 
+impl ::langue::AstNode for EnumValue {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct List(::langue::SyntaxNode);
 
@@ -725,6 +975,16 @@ impl List {
   }
 }
 
+impl ::langue::AstNode for List {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct ObjectValue(::langue::SyntaxNode);
 
@@ -743,6 +1003,16 @@ impl ObjectValue {
   #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
+  }
+}
+
+impl ::langue::AstNode for ObjectValue {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
   }
 }
 
@@ -774,5 +1044,15 @@ impl ObjectField {
   #[must_use]
   pub fn value(&self) -> Option<Value> {
     self.0.children().find_map(Value::cast)
+  }
+}
+
+impl ::langue::AstNode for ObjectField {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
   }
 }

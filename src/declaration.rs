@@ -17,6 +17,24 @@ pub(crate) enum Declaration<'src> {
   Tokens(Vec<(&'src str, SyntaxKind)>),
 }
 
+impl Declaration<'_> {
+  fn ast_node(f: &mut Formatter, name: &str) -> fmt::Result {
+    writeln!(f)?;
+    writeln!(f, "impl ::langue::AstNode for {name} {{")?;
+    writeln!(
+      f,
+      "  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {{"
+    )?;
+    writeln!(f, "    Self::cast(node)")?;
+    writeln!(f, "  }}")?;
+    writeln!(f)?;
+    writeln!(f, "  fn syntax(&self) -> &::langue::SyntaxNode {{")?;
+    writeln!(f, "    self.syntax()")?;
+    writeln!(f, "  }}")?;
+    writeln!(f, "}}")
+  }
+}
+
 impl Display for Declaration<'_> {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
     match self {
@@ -71,7 +89,9 @@ impl Display for Declaration<'_> {
 
         writeln!(f, "    }}")?;
         writeln!(f, "  }}")?;
-        writeln!(f, "}}")
+        writeln!(f, "}}")?;
+
+        Self::ast_node(f, name)
       }
       Self::Structure {
         accessors,
@@ -122,7 +142,9 @@ impl Display for Declaration<'_> {
           write!(f, "{method}")?;
         }
 
-        writeln!(f, "}}")
+        writeln!(f, "}}")?;
+
+        Self::ast_node(f, name)
       }
       Self::Tokens(tokens) => {
         writeln!(f, "pub mod token {{")?;
