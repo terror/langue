@@ -77,6 +77,13 @@ mod tests {
     );
 
     case(
+      Backend::Lark,
+      "grammar foo; token bar = /baz|bazqux/; Quux = bar;",
+      "cannot export regexes whose first match is shorter than their longest match to Lark",
+      25..37,
+    );
+
+    case(
       Backend::TreeSitter,
       "grammar foo; token bar = /(?s)baz/; Qux = bar;",
       "cannot export inline regex flags or `(?P<name>...)` groups to Tree-sitter",
