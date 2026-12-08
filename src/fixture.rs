@@ -31,20 +31,7 @@ impl Fixture {
       })
       .collect::<Vec<(Range<usize>, String)>>();
 
-    let mut text = self.text.clone();
-
-    for (range, replacement) in edits.into_iter().rev() {
-      if range.start == self.text.len()
-        && !self.text.ends_with('\n')
-        && !replacement.is_empty()
-      {
-        text.replace_range(range, &format!("\n{replacement}"));
-      } else {
-        text.replace_range(range, &replacement);
-      }
-    }
-
-    text
+    Case::apply(&self.text, edits)
   }
 
   fn content(text: &str, header: &Range<usize>, end: usize) -> Range<usize> {
@@ -262,18 +249,6 @@ mod tests {
 
   #[test]
   fn bless_with() {
-    struct Foo;
-
-    impl Hooks for Foo {
-      fn validate(
-        &self,
-        _semantics: &Semantics,
-        diagnostics: &mut Vec<Diagnostic>,
-      ) {
-        diagnostics.push(Diagnostic::warning("bar", 0..1));
-      }
-    }
-
     let language = r"grammar foo; trivia bar = /\s+/; Baz = 'a';"
       .parse::<Language>()
       .unwrap();
@@ -285,7 +260,7 @@ mod tests {
       "}
       .parse::<Fixture>()
       .unwrap()
-      .bless_with(&language, &Foo),
+      .bless_with(&language, &Warning),
       indoc! {"
         === foo
         a
