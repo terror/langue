@@ -1,4 +1,4 @@
-import { Code } from '@/components/code';
+import { Code, RustCode } from '@/components/code';
 import { Header } from '@/components/header';
 import { groups, headings, pages, slugify } from '@/lib/docs';
 import { content } from '@/lib/docs-content';
@@ -64,6 +64,8 @@ const components: Components = {
       <div className='border-border my-5 overflow-hidden rounded-xl border'>
         {language === 'langue' ? (
           <Code text={source} />
+        ) : language === 'rust' ? (
+          <RustCode text={source} />
         ) : (
           <pre className='overflow-x-auto p-5 font-mono text-[13px] leading-[1.7]'>
             {source}
