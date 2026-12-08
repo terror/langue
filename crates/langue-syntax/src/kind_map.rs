@@ -7,6 +7,10 @@ impl<T> KindMap<T> {
   pub(crate) fn contains(&self, kind: SyntaxKind) -> bool {
     self.0.get(usize::from(kind.0)).is_some_and(Option::is_some)
   }
+
+  pub(crate) fn is_empty(&self) -> bool {
+    self.0.is_empty()
+  }
 }
 
 impl<T: Copy> KindMap<T> {

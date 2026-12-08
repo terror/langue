@@ -42,25 +42,14 @@ impl<'a, T: Trace> Interpreter<'a, T> {
   fn candidates(
     &self,
     n: usize,
-  ) -> impl Iterator<Item = Option<SyntaxKind>> + Clone {
-    let index = self.significant(n);
+  ) -> impl Iterator<Item = Option<SyntaxKind>> + Clone + use<'a, T> {
+    let kind = self.nth(n);
 
-    let kind = index.map(|index| self.lexemes[index].kind);
-
-    let contextual = kind.and_then(|kind| self.language.contextual(kind));
-
-    let immediate = |kind: Option<SyntaxKind>| {
+    iter::once(kind).chain(
       kind
-        .filter(|_| index.is_some_and(|index| self.adjacent(index)))
-        .and_then(|kind| self.language.immediates.immediate(kind))
-    };
-
-    [immediate(kind), immediate(contextual)]
-      .into_iter()
-      .flatten()
-      .map(Some)
-      .chain(iter::once(kind))
-      .chain(contextual.map(Some))
+        .and_then(|kind| self.language.contextual(kind))
+        .map(Some),
+    )
   }
 
   fn choose<'b>(
@@ -269,7 +258,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       return None;
     }
 
-    let seconds = self.candidates(1);
+    let seconds = self.immediates(1);
 
     let begins =
       |prefixes: &Prefixes| prefixes.firsts().any(|first| first.is_some());
@@ -286,6 +275,30 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       .clone()
       .position(|prefixes| begins(prefixes) && continues(prefixes))
       .or_else(|| options.clone().position(begins))
+  }
+
+  fn immediates(
+    &self,
+    n: usize,
+  ) -> impl Iterator<Item = Option<SyntaxKind>> + Clone + use<'a, T> {
+    let index = self.significant(n);
+
+    let kind = index.map(|index| self.lexemes[index].kind);
+
+    let contextual = kind.and_then(|kind| self.language.contextual(kind));
+
+    let immediate = |kind: Option<SyntaxKind>| {
+      kind
+        .filter(|_| index.is_some_and(|index| self.adjacent(index)))
+        .and_then(|kind| self.language.immediates.immediate(kind))
+    };
+
+    [immediate(kind), immediate(contextual)]
+      .into_iter()
+      .flatten()
+      .map(Some)
+      .chain(iter::once(kind))
+      .chain(contextual.map(Some))
   }
 
   fn layout_error(&self, expected: Option<SyntaxKind>) -> Option<&'static str> {
@@ -491,6 +504,52 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       .find(|lexeme| !self.language.trivia(lexeme.kind))
   }
 
+  fn pick<'b, F, S>(
+    dispatch: &Dispatch,
+    options: &(impl Iterator<Item = &'b Prefixes> + Clone),
+    admit: impl Fn(usize) -> bool + Copy,
+    firsts: &F,
+    seconds: impl FnOnce() -> S,
+  ) -> Option<usize>
+  where
+    F: Iterator<Item = Option<SyntaxKind>> + Clone,
+    S: Iterator<Item = Option<SyntaxKind>> + Clone,
+  {
+    let mut beginning = firsts.clone().flat_map(|first| {
+      dispatch
+        .get(first)
+        .iter()
+        .copied()
+        .filter(move |index| admit(*index))
+    });
+
+    let fallback = beginning.next()?;
+
+    if beginning.next().is_none() {
+      return Some(fallback);
+    }
+
+    let seconds = seconds();
+
+    firsts
+      .clone()
+      .find_map(|first| {
+        dispatch
+          .get(first)
+          .iter()
+          .copied()
+          .filter(|index| admit(*index))
+          .find(|index| {
+            options.clone().nth(*index).is_some_and(|prefixes| {
+              seconds
+                .clone()
+                .any(|second| prefixes.matches(first, second))
+            })
+          })
+      })
+      .or(Some(fallback))
+  }
+
   fn production(&mut self, production: &'a Production, min: u64) {
     self.trivia();
 
@@ -604,11 +663,14 @@ impl<'a, T: Trace> Interpreter<'a, T> {
   }
 
   fn recovering(&self) -> bool {
-    let first = self.nth(0);
+    let index = self.significant(0);
 
-    let immediate = self
-      .significant(0)
-      .filter(|index| self.adjacent(*index))
+    let first = index.map(|index| self.lexemes[index].kind);
+
+    let immediate = index
+      .filter(|index| {
+        !self.language.immediates.is_empty() && self.adjacent(*index)
+      })
       .and_then(|index| {
         self.language.immediates.immediate(self.lexemes[index].kind)
       });
@@ -698,47 +760,24 @@ impl<'a, T: Trace> Interpreter<'a, T> {
     options: &(impl Iterator<Item = &'b Prefixes> + Clone),
     admit: impl Fn(usize) -> bool + Copy,
   ) -> Option<usize> {
-    let firsts = self.candidates(0);
-
-    let mut beginning = firsts.clone().flat_map(|first| {
-      dispatch
-        .get(first)
-        .iter()
-        .copied()
-        .filter(move |index| admit(*index))
-    });
-
-    let fallback = beginning.next()?;
-
-    if beginning.next().is_none() {
-      return Some(fallback);
-    }
-
-    let seconds = self.candidates(1);
-
-    firsts
-      .clone()
-      .find_map(|first| {
-        dispatch
-          .get(first)
-          .iter()
-          .copied()
-          .filter(|index| admit(*index))
-          .find(|index| {
-            options.clone().nth(*index).is_some_and(|prefixes| {
-              seconds
-                .clone()
-                .any(|second| prefixes.matches(first, second))
-            })
-          })
+    if self.language.immediates.is_empty() {
+      Self::pick(dispatch, options, admit, &self.candidates(0), || {
+        self.candidates(1)
       })
-      .or(Some(fallback))
+    } else {
+      Self::pick(dispatch, options, admit, &self.immediates(0), || {
+        self.immediates(1)
+      })
+    }
   }
 
   fn significant(&self, n: usize) -> Option<usize> {
-    (self.position..self.lexemes.len())
-      .filter(|index| !self.language.trivia(self.lexemes[*index].kind))
+    self.lexemes[self.position..]
+      .iter()
+      .enumerate()
+      .filter(|(_, lexeme)| !self.language.trivia(lexeme.kind))
       .nth(n)
+      .map(|(index, _)| self.position + index)
   }
 
   pub(crate) fn site(
@@ -889,11 +928,26 @@ impl<'a, T: Trace> Interpreter<'a, T> {
 
         let base = self.language.immediates.base(*kind);
 
-        if self.candidates(0).any(|candidate| candidate == Some(*kind)) {
+        let (exact, spaced) = if self.language.immediates.is_empty() {
+          (
+            self
+              .nth(0)
+              .is_some_and(|first| self.language.accepts(first, *kind)),
+            false,
+          )
+        } else {
+          let candidates = self.immediates(0);
+
+          (
+            candidates.clone().any(|candidate| candidate == Some(*kind)),
+            base != *kind
+              && candidates.clone().any(|candidate| candidate == Some(base)),
+          )
+        };
+
+        if exact {
           self.advance(Some(base));
-        } else if base != *kind
-          && self.candidates(0).any(|candidate| candidate == Some(base))
-        {
+        } else if spaced {
           if self.reportable() {
             self.errors.push(Diagnostic::new(
               format!(
