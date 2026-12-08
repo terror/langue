@@ -23,6 +23,7 @@ mod placement_without_scope;
 mod reserved_name;
 mod shadowed_token;
 mod token_order;
+mod undefined_field;
 mod undefined_kind;
 mod undefined_mode;
 mod undefined_name;
@@ -57,6 +58,7 @@ pub enum Lint {
   ReservedName,
   ShadowedToken,
   TokenOrder,
+  UndefinedField,
   UndefinedKind,
   UndefinedMode,
   UndefinedName,
@@ -99,6 +101,7 @@ impl Lint {
       Self::ReservedName => reserved_name::run(context),
       Self::ShadowedToken => shadowed_token::run(context),
       Self::TokenOrder => token_order::run(context),
+      Self::UndefinedField => undefined_field::run(context),
       Self::UndefinedKind => undefined_kind::run(context),
       Self::UndefinedMode => undefined_mode::run(context),
       Self::UndefinedName => undefined_name::run(context),
@@ -128,6 +131,7 @@ impl Lint {
       | Self::NullableRepetition
       | Self::PlacementWithoutScope
       | Self::ReservedName
+      | Self::UndefinedField
       | Self::UndefinedKind
       | Self::UndefinedMode
       | Self::UndefinedName

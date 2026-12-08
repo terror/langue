@@ -28,6 +28,7 @@ fn lints() {
       reserved_name                error
       shadowed_token               warning
       token_order                  warning
+      undefined_field              error
       undefined_kind               error
       undefined_mode               error
       undefined_name               error
