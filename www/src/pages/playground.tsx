@@ -34,6 +34,7 @@ const tabs: { label: string; value: Tab }[] = [
   { label: 'Rust', value: 'rust' },
   { label: 'Tree-sitter', value: 'tree-sitter' },
   { label: 'Lark', value: 'lark' },
+  { label: 'GBNF', value: 'gbnf' },
 ];
 
 const panes = ['grammar', 'input', 'output'] as const;

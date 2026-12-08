@@ -34,6 +34,7 @@ const sections: [string, [string, string][]][] = [
   [
     'Usage',
     [
+      ['agent-tooling', 'Agent tooling'],
       ['command-line', 'Command line'],
       ['editors', 'Editors'],
       ['packaging', 'Packaging'],

@@ -38,7 +38,15 @@ Formats a file and prints the result.
 langue generate <backend> <grammar> [--output <directory>]
 ```
 
-Generates code from a grammar. The backend is `rust`, `tree-sitter`, `lark`, `textmate` or `language-configuration`. With `--output`, the generated files are written to that directory. Without it, the single generated file is printed, which works for every backend except `tree-sitter`, which produces several files and needs `--output`.
+Generates code from a grammar. The backend is `rust`, `tree-sitter`, `lark`, `gbnf`, `textmate` or `language-configuration`. With `--output`, the generated files are written to that directory. Without it, the single generated file is printed, which works for every backend except `tree-sitter`, which produces several files and needs `--output`.
+
+## sample
+
+```sh
+langue sample <grammar> [--count <count>] [--depth <depth>] [--seed <seed>]
+```
+
+Prints random programs that parse without errors, one per line. `--count` sets how many, 1 by default. `--depth` bounds how deeply rules nest, 8 by default. `--seed` makes the output reproducible. See [Agent tooling](/docs/agent-tooling).
 
 ## package
 
@@ -63,3 +71,11 @@ langue serve [grammar]
 ```
 
 Runs a language server for a grammar over standard input and output. Without a grammar, it serves langue grammars themselves. See [Editors](/docs/editors).
+
+## mcp
+
+```sh
+langue mcp <grammar>
+```
+
+Runs a [Model Context Protocol](https://modelcontextprotocol.io) server for a grammar over standard input and output, so coding agents can check, parse, format and navigate files in the language. See [Agent tooling](/docs/agent-tooling).
