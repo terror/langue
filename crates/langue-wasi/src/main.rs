@@ -3,25 +3,31 @@ use {
   std::{env, fs, process::ExitCode},
 };
 
+fn language(path: &str) -> Option<Language> {
+  let source = match fs::read_to_string(path) {
+    Ok(source) => source,
+    Err(error) => {
+      eprintln!("error: failed to read grammar `{path}`: {error}");
+      return None;
+    }
+  };
+
+  match source.parse::<Language>() {
+    Ok(language) => Some(language),
+    Err(diagnostics) => {
+      for diagnostic in diagnostics {
+        eprintln!("error: {}", diagnostic.message);
+      }
+      None
+    }
+  }
+}
+
 fn main() -> ExitCode {
   let result = match env::args().nth(1) {
     Some(path) => {
-      let source = match fs::read_to_string(&path) {
-        Ok(source) => source,
-        Err(error) => {
-          eprintln!("error: failed to read grammar `{path}`: {error}");
-          return ExitCode::FAILURE;
-        }
-      };
-
-      let language = match source.parse::<Language>() {
-        Ok(language) => language,
-        Err(diagnostics) => {
-          for diagnostic in diagnostics {
-            eprintln!("error: {}", diagnostic.message);
-          }
-          return ExitCode::FAILURE;
-        }
+      let Some(language) = language(&path) else {
+        return ExitCode::FAILURE;
       };
 
       Server::run_single_threaded(language, ())
