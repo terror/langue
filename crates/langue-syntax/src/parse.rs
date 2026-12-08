@@ -9,6 +9,7 @@ pub struct Parse {
   pub green: GreenNode,
   pub labels: Vec<(String, Range<usize>)>,
   pub lexemes: Vec<Lexeme>,
+  pub lookahead: Vec<usize>,
   pub(crate) site: Option<usize>,
   pub types: Vec<Range<usize>>,
 }
@@ -105,6 +106,7 @@ impl Parse {
         })
         .collect(),
       lexemes: lexemes.to_vec(),
+      lookahead: Vec::new(),
       site: self.site,
       types: self
         .types
@@ -151,7 +153,10 @@ mod tests {
 
       assert_eq!(
         parse.relex(&edit, &language.lex(&edited), &edited),
-        relexed.then(|| language.parse(&edited)),
+        relexed.then(|| Parse {
+          lookahead: Vec::new(),
+          ..language.parse(&edited)
+        }),
       );
     }
 

@@ -164,14 +164,14 @@ impl Scanner {
     &self,
     text: &str,
     mode: usize,
-  ) -> Option<(SyntaxKind, usize)> {
+  ) -> (Option<(SyntaxKind, usize)>, usize) {
     if let Some(dfa) = &self.dfas[mode]
-      && let Ok(found) = dfa.scan(text)
+      && let Ok(scanned) = dfa.scan(text)
     {
-      return found;
+      return scanned;
     }
 
-    self.search(text, mode)
+    (self.search(text, mode), text.len() + 1)
   }
 
   fn search(&self, text: &str, mode: usize) -> Option<(SyntaxKind, usize)> {
@@ -302,7 +302,7 @@ mod tests {
 
     for (mode, dfa) in scanner.dfas.iter().enumerate() {
       if let Some(dfa) = dfa
-        && let Ok(found) = dfa.scan(&text)
+        && let Ok((found, _)) = dfa.scan(&text)
       {
         assert_eq!(found, scanner.search(&text, mode));
       }
