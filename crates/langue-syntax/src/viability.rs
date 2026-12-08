@@ -1,0 +1,185 @@
+use super::*;
+
+const CANDIDATES: usize = 3;
+
+pub struct Viability<'a> {
+  dfas: HashMap<SyntaxKind, (dense::DFA<Vec<u32>>, StateID)>,
+  language: &'a Language,
+}
+
+impl<'a> Viability<'a> {
+  fn accepts(
+    &self,
+    prefix: &str,
+    lexemes: &[Lexeme],
+    start: usize,
+    kind: SyntaxKind,
+  ) -> bool {
+    let language = self.language;
+
+    let (text, lexemes) = if language.trivia(kind) {
+      (&prefix[..start], lexemes.to_vec())
+    } else {
+      let token = Lexeme {
+        kind,
+        range: start..prefix.len(),
+      };
+
+      (prefix, lexemes.iter().cloned().chain([token]).collect())
+    };
+
+    Interpreter::new(
+      language,
+      text,
+      lexemes,
+      language.entry,
+      Builder::silent(),
+      (),
+    )
+    .errors()
+    .iter()
+    .all(|error| error.range.start >= text.len())
+  }
+
+  fn extends(&self, kind: SyntaxKind, pattern: &Pattern, tail: &str) -> bool {
+    let Pattern::Regex(_) = pattern else {
+      return matches!(pattern, Pattern::Literal(literal) if literal.starts_with(tail));
+    };
+
+    let Some((dfa, start)) = self.dfas.get(&kind) else {
+      return true;
+    };
+
+    let mut state = *start;
+
+    for &byte in tail.as_bytes() {
+      state = dfa.next_state(state, byte);
+
+      if dfa.is_quit_state(state) {
+        return true;
+      }
+
+      if dfa.is_dead_state(state) {
+        return false;
+      }
+    }
+
+    dfa.is_match_state(dfa.next_eoi_state(state))
+      || (0..=u8::MAX)
+        .any(|byte| !dfa.is_dead_state(dfa.next_state(state, byte)))
+  }
+
+  fn mode(&self, lexemes: &[Lexeme]) -> usize {
+    let mut modes = vec![0];
+
+    for lexeme in lexemes {
+      self.language.transition(&mut modes, lexeme.kind);
+    }
+
+    modes.last().copied().unwrap_or_default()
+  }
+
+  #[must_use]
+  pub fn new(language: &'a Language) -> Self {
+    let dfas = language
+      .patterns
+      .iter()
+      .filter_map(|(kind, pattern)| {
+        let Pattern::Regex(regex) = pattern else {
+          return None;
+        };
+
+        let dfa = dense::Builder::new()
+          .configure(
+            dense::Config::new()
+              .match_kind(MatchKind::All)
+              .start_kind(StartKind::Anchored)
+              .unicode_word_boundary(true),
+          )
+          .build(regex.as_str())
+          .ok()?;
+
+        let start = dfa
+          .start_state(&start::Config::new().anchored(Anchored::Yes))
+          .ok()?;
+
+        Some((*kind, (dfa, start)))
+      })
+      .collect();
+
+    Self { dfas, language }
+  }
+
+  #[must_use]
+  pub fn viable(&self, prefix: &str) -> bool {
+    let lexemes = self.language.lex(prefix);
+
+    let Some(anchor) = lexemes
+      .iter()
+      .position(|lexeme| lexeme.kind == SyntaxKind::ERROR_TOKEN)
+      .or(lexemes.len().checked_sub(1))
+    else {
+      return true;
+    };
+
+    (anchor.saturating_sub(CANDIDATES - 1)..=anchor)
+      .rev()
+      .any(|index| {
+        self.viable_at(prefix, &lexemes[..index], lexemes[index].range.start)
+      })
+  }
+
+  fn viable_at(&self, prefix: &str, lexemes: &[Lexeme], start: usize) -> bool {
+    let tail = &prefix[start..];
+
+    let mode = self.mode(lexemes);
+
+    self.language.patterns.iter().any(|(kind, pattern)| {
+      self.language.modes.active(*kind, mode)
+        && self.extends(*kind, pattern, tail)
+        && self.accepts(prefix, lexemes, start, *kind)
+    })
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn viable() {
+    #[track_caller]
+    fn case(prefix: &str, expected: bool) {
+      let language = r#"
+        grammar foo;
+        token bar = /[a-z]+/;
+        token baz = /"[a-z]*"/;
+        trivia space = /\s+/;
+        Qux = Quux*;
+        Quux = 'let' bar '=' (bar | baz) ';' | 'do' '{' Qux '}';
+      "#
+      .parse::<Language>()
+      .unwrap();
+
+      assert_eq!(
+        Viability::new(&language).viable(prefix),
+        expected,
+        "{prefix:?}",
+      );
+    }
+
+    case("", true);
+    case(" ", true);
+    case("le", true);
+    case("x", false);
+    case("let a =", true);
+    case("let a = b", true);
+    case("let a = \"fo", true);
+    case("let a = \"fo\" ;", true);
+    case("let a = ;", false);
+    case("let a == b", false);
+    case("do { let a = b; ", true);
+    case("do { } }", false);
+    case("let a = \"F", false);
+  }
+}

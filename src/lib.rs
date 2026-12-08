@@ -62,7 +62,7 @@ pub use langue_syntax::{
   PointKind, Position, Reducer, Rewrite, RewriteError, RuleSummary, Sampler,
   Search, Segment, Severity, Splice, State, Summary, Syntax, SyntaxEditor,
   SyntaxElement, SyntaxKind, SyntaxNode, SyntaxNodePtr, SyntaxToken, Tag,
-  TokenSummary, Visibility, check, check_and_compile, spaced,
+  TokenSummary, Viability, Visibility, check, check_and_compile, spaced,
 };
 
 pub use langue_codegen::{Artifact, Backend, Editor, build};
