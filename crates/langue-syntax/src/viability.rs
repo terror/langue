@@ -1,7 +1,5 @@
 use super::*;
 
-const CANDIDATES: usize = 3;
-
 pub struct Viability<'a> {
   dfas: HashMap<SyntaxKind, (dense::DFA<Vec<u32>>, StateID)>,
   language: &'a Language,
@@ -133,11 +131,9 @@ impl<'a> Viability<'a> {
       return true;
     };
 
-    (anchor.saturating_sub(CANDIDATES - 1)..=anchor)
-      .rev()
-      .any(|index| {
-        self.viable_at(prefix, &lexemes[..index], lexemes[index].range.start)
-      })
+    (0..=anchor).rev().any(|index| {
+      self.viable_at(prefix, &lexemes[..index], lexemes[index].range.start)
+    })
   }
 
   fn viable_at(&self, prefix: &str, lexemes: &[Lexeme], start: usize) -> bool {
@@ -165,9 +161,11 @@ mod tests {
         grammar foo;
         token bar = /[a-z]+/;
         token baz = /"[a-z]*"/;
+        token qux = /[0-9]+( [0-9]+)*!/;
+        token quux = /[0-9]+/;
         trivia space = /\s+/;
         Qux = Quux*;
-        Quux = 'let' bar '=' (bar | baz) ';' | 'do' '{' Qux '}';
+        Quux = 'let' bar '=' (bar | baz | qux) ';' | 'do' '{' Qux '}';
       "#
       .parse::<Language>()
       .unwrap();
@@ -192,6 +190,9 @@ mod tests {
     case("do { let a = b; ", true);
     case("do { } }", false);
     case("let a = \"F", false);
+    case("let a = 1 2 3", true);
+    case("let a = 1 2 3!", true);
+    case("let a = 1 2 3 a", false);
   }
 
   #[test]
