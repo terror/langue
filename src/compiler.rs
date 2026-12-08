@@ -424,7 +424,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
       } => {
         let repeat = self.lookahead.repeat(expression, continuation);
 
-        Term::Repetition {
+        Term::Repetition(Repetition {
           enter: self.prefixes(&Lookahead::concat(
             &self.lookahead.first(inner),
             &repeat,
@@ -432,7 +432,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
           exit: self.prefixes(continuation),
           operator: operator.kind,
           term: Box::new(self.term(inner, &repeat)),
-        }
+        })
       }
       Expression::Sequence(expressions) => {
         self.sequence(expressions, continuation).term

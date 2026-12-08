@@ -55,6 +55,7 @@ use {
     quote::quote,
     range_ext::RangeExt,
     reference::Reference,
+    repetition::Repetition,
     rule::Rule,
     scanner::Scanner,
     scope::Scope,
@@ -275,6 +276,7 @@ mod production;
 mod quote;
 mod range_ext;
 mod reference;
+mod repetition;
 #[cfg(feature = "server")]
 mod rope_ext;
 mod rule;

@@ -115,13 +115,12 @@ impl<'a> Sampler<'a> {
 
   fn ends(term: &Term) -> bool {
     match term {
-      Term::Bind { term, .. } | Term::Repetition { term, .. } => {
-        Self::ends(term)
-      }
+      Term::Bind { term, .. } => Self::ends(term),
       Term::Choice(branches) => {
         branches.iter().any(|branch| Self::ends(&branch.term))
       }
       Term::Eof => true,
+      Term::Repetition(repetition) => Self::ends(&repetition.term),
       Term::Rule(_) | Term::Token(_) => false,
       Term::Sequence(terms) => terms.iter().any(Self::ends),
     }
@@ -179,9 +178,9 @@ impl<'a> Sampler<'a> {
         .min()
         .unwrap_or(u32::MAX),
       Term::Eof | Term::Token(_) => 0,
-      Term::Repetition { operator, term, .. } => {
-        if *operator == TokenKind::Plus {
-          Self::height(heights, term)
+      Term::Repetition(repetition) => {
+        if repetition.operator == TokenKind::Plus {
+          Self::height(heights, &repetition.term)
         } else {
           0
         }
@@ -371,9 +370,9 @@ impl<'a> Sampler<'a> {
         }
       }
       Term::Eof => {}
-      Term::Repetition { operator, term, .. } => {
-        for _ in 0..self.count(*operator, depth) {
-          self.term(term, depth, kinds);
+      Term::Repetition(repetition) => {
+        for _ in 0..self.count(repetition.operator, depth) {
+          self.term(&repetition.term, depth, kinds);
         }
       }
       Term::Rule(index) => self.production(*index, depth + 1, kinds),
