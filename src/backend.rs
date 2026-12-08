@@ -77,6 +77,13 @@ mod tests {
     );
 
     case(
+      Backend::Textmate,
+      "grammar foo; token bar = /baz|bazqux/ @highlight(string); Quux = bar;",
+      "cannot export regexes whose first match is shorter than their longest match to TextMate",
+      25..37,
+    );
+
+    case(
       Backend::Lark,
       "grammar foo; token bar = /baz|bazqux/; Quux = bar;",
       "cannot export regexes whose first match is shorter than their longest match to Lark",
