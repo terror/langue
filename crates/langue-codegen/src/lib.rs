@@ -11,7 +11,7 @@ use {
     vscode_wasm_extension::VscodeWasmExtension,
     zed_extension::ZedExtension,
   },
-  indoc::formatdoc,
+  indoc::{formatdoc, indoc},
   langue_syntax::{
     Diagnostic, Language, SyntaxKind,
     internal::{

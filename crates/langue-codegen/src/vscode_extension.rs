@@ -92,10 +92,62 @@ impl VscodeExtension {
       [
         Artifact::new("extension.js", Self::client(compilation.name(), server)),
         Artifact::json("package.json", &Self::manifest(compilation)),
+        Self::workflow(),
       ]
       .into_iter()
       .chain(Self::assets(compilation)?)
       .collect(),
+    )
+  }
+
+  pub(crate) fn workflow() -> Artifact {
+    Artifact::new(
+      ".github/workflows/publish.yaml",
+      indoc! {"
+        name: Publish
+
+        on:
+          push:
+            tags:
+            - '*'
+
+        jobs:
+          publish:
+            runs-on: ubuntu-latest
+
+            env:
+              OVSX_PAT: ${{ secrets.OVSX_PAT }}
+              VSCE_PAT: ${{ secrets.VSCE_PAT }}
+
+            steps:
+            - name: Checkout
+              uses: actions/checkout@v7
+
+            - name: Setup Node
+              uses: actions/setup-node@v7
+              with:
+                node-version: 24
+
+            - name: Install dependencies
+              run: npm install
+
+            - name: Package
+              run: npx @vscode/vsce package --allow-missing-repository --skip-license --out extension.vsix
+
+            - name: Upload
+              uses: actions/upload-artifact@v7
+              with:
+                name: extension
+                path: extension.vsix
+
+            - name: Publish to Visual Studio Marketplace
+              if: env.VSCE_PAT != ''
+              run: npx @vscode/vsce publish --packagePath extension.vsix
+
+            - name: Publish to Open VSX
+              if: env.OVSX_PAT != ''
+              run: npx ovsx publish extension.vsix
+      "},
     )
   }
 }

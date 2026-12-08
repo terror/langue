@@ -42,6 +42,16 @@ The extension depends on the [WASI](https://marketplace.visualstudio.com/items?i
 
 With `--server foo.wasm`, the extension runs `foo.wasm serve` instead, a WASI build of your own server binary that you copy into the extension directory, and packaging skips the download.
 
+## Publishing
+
+Both VS Code extensions include `.github/workflows/publish.yaml`, a GitHub Actions workflow that packages the extension when a tag is pushed and uploads the `.vsix` as a build artifact. If the repository has a `VSCE_PAT` secret, the workflow also publishes to the [Visual Studio Marketplace](https://marketplace.visualstudio.com/vscode), and if it has an `OVSX_PAT` secret, to [Open VSX](https://open-vsx.org). The workflow expects the extension at the root of its repository.
+
+Before publishing, set `publisher` in `package.json` to your Marketplace publisher, and create an Open VSX namespace with the same name:
+
+```sh
+npx ovsx create-namespace <publisher> --pat <token>
+```
+
 ## Zed
 
 ```sh
