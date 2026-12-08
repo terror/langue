@@ -3,6 +3,13 @@ export type File = {
   text: string;
 };
 
+export const equal = (left: File[], right: File[]) =>
+  left.length === right.length &&
+  left.every(
+    (file, index) =>
+      file.name === right[index].name && file.text === right[index].text
+  );
+
 export const renamable = (names: string[], name: string) =>
   name.trim() === name &&
   name !== '' &&

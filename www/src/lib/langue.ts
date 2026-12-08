@@ -1,4 +1,5 @@
 import { langue } from './examples';
+import type { File } from './files';
 import init, { Playground } from './langue-wasm/langue_wasm.js';
 import { build } from './tree';
 import type { Analysis, Diagnostic, Generated } from './types';
@@ -8,8 +9,8 @@ export const ready = init();
 export class Session {
   #playground = new Playground();
 
-  static generate(grammar: string, backend: string): Generated {
-    return Playground.generate(grammar, backend);
+  static generate(grammars: File[], backend: string): Generated {
+    return Playground.generate(grammars, backend);
   }
 
   analyze(text: string) {
@@ -19,8 +20,8 @@ export class Session {
     return analysis && { ...analysis, tree: build(analysis.tree) };
   }
 
-  compile(grammar: string): Diagnostic[] {
-    return this.#playground.compile(grammar);
+  compile(grammars: File[]): Diagnostic[][] {
+    return this.#playground.compile(grammars);
   }
 
   format(text: string): string | undefined {
@@ -30,7 +31,7 @@ export class Session {
 
 export const highlighter = ready.then(() => {
   const session = new Session();
-  session.compile(langue);
+  session.compile([{ name: 'langue.langue', text: langue }]);
   return session;
 });
 

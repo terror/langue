@@ -13,13 +13,13 @@ export type Tab = (typeof tabs)[number];
 
 export type State = {
   files: File[];
-  grammar: string;
+  grammars: File[];
   tab: Tab;
 };
 
 type Encoded = {
   f?: unknown;
-  g: string;
+  g: unknown;
   i?: string;
   tab: Tab;
 };
@@ -37,6 +37,18 @@ const isFiles = (value: unknown): value is [string, string][] =>
       typeof file[0] === 'string' &&
       typeof file[1] === 'string'
   );
+
+const grammars = (g: unknown): File[] | undefined => {
+  if (isFiles(g)) {
+    return g.map(([name, text]) => ({ name, text }));
+  }
+
+  if (typeof g === 'string') {
+    return [{ name: 'grammar.langue', text: g }];
+  }
+
+  return undefined;
+};
 
 const files = ({ f, i }: Partial<Encoded>): File[] | undefined => {
   if (isFiles(f)) {
@@ -82,7 +94,7 @@ const transform = async (
 export const serialize = (state: State) => {
   const encoded: Encoded = {
     f: state.files.map((file) => [file.name, file.text]),
-    g: state.grammar,
+    g: state.grammars.map((grammar) => [grammar.name, grammar.text]),
     tab: state.tab,
   };
 
@@ -93,15 +105,17 @@ export const deserialize = (json: string): State | undefined => {
   try {
     const encoded = JSON.parse(json) as Partial<Encoded>;
 
-    const { g, tab } = encoded;
+    const { tab } = encoded;
 
     const decoded = files(encoded);
 
-    if (typeof g !== 'string' || decoded === undefined || !isTab(tab)) {
+    const grammar = grammars(encoded.g);
+
+    if (grammar === undefined || decoded === undefined || !isTab(tab)) {
       return undefined;
     }
 
-    return { files: decoded, grammar: g, tab };
+    return { files: decoded, grammars: grammar, tab };
   } catch {
     return undefined;
   }

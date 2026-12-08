@@ -12,17 +12,18 @@ impl BundleLanguage {
   pub(crate) fn load(
     &self,
     loading: &mut Vec<PathBuf>,
+    loader: &Loader,
   ) -> Result<Option<Language>, String> {
-    let canonical = self
-      .path
-      .canonicalize()
+    let canonical = loader
+      .canonicalize(&self.path)
       .map_err(|error| error.to_string())?;
 
     if loading.contains(&canonical) {
       return Ok(None);
     }
 
-    let bundle = Bundle::load(&self.path).map_err(|error| error.to_string())?;
+    let bundle = Bundle::open(&self.path, loader.clone())
+      .map_err(|error| error.to_string())?;
 
     if !bundle.diagnostics().is_empty() {
       return Err("grammar has errors".into());

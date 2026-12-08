@@ -5,16 +5,19 @@ pub struct Bundle {
   diagnostics: Vec<Diagnostic>,
   files: Vec<BundleFile>,
   languages: Vec<BundleLanguage>,
+  loader: Loader,
   text: String,
 }
 
 impl Bundle {
   fn add(
     &mut self,
-    path: PathBuf,
+    path: &Path,
     source: String,
     import: Option<Range<usize>>,
   ) -> Vec<(PathBuf, String, Range<usize>)> {
+    let path = self.loader.resolve(path);
+
     let root = self.files.is_empty();
 
     if !root {
@@ -166,7 +169,7 @@ impl Bundle {
     let mut loading = self
       .files
       .first()
-      .and_then(|file| file.path.canonicalize().ok())
+      .and_then(|file| self.loader.canonicalize(&file.path).ok())
       .into_iter()
       .collect::<Vec<PathBuf>>();
 
@@ -182,7 +185,7 @@ impl Bundle {
     let mut diagnostics = Vec::new();
 
     for declaration in &self.languages {
-      match declaration.load(loading) {
+      match declaration.load(loading, &self.loader) {
         Ok(Some(language)) => {
           languages.push((declaration.name.clone(), language));
         }
@@ -204,48 +207,26 @@ impl Bundle {
   }
 
   pub fn load(path: impl AsRef<Path>) -> io::Result<Self> {
-    let path = path.as_ref();
-    Ok(Self::new(path, fs::read_to_string(path)?))
+    Self::open(path.as_ref(), Loader::Disk)
+  }
+
+  #[must_use]
+  pub fn memory(path: &Path, files: BTreeMap<PathBuf, String>) -> Self {
+    let loader = Loader::Memory(Arc::new(files));
+
+    let source = loader.read(path).unwrap_or_default();
+
+    Self::with_loader(path, source, loader)
   }
 
   #[must_use]
   pub fn new(path: &Path, source: String) -> Self {
-    let mut bundle = Self {
-      diagnostics: Vec::new(),
-      files: Vec::new(),
-      languages: Vec::new(),
-      text: String::new(),
-    };
+    Self::with_loader(path, source, Loader::Disk)
+  }
 
-    let mut loaded =
-      HashSet::from([path.canonicalize().unwrap_or_else(|_| path.to_owned())]);
-
-    let mut pending = VecDeque::from([(path.to_owned(), source, None)]);
-
-    while let Some((path, source, import)) = pending.pop_front() {
-      for (import, text, range) in bundle.add(path, source, import) {
-        let source = match import.canonicalize() {
-          Ok(canonical) => {
-            if !loaded.insert(canonical) {
-              continue;
-            }
-
-            fs::read_to_string(&import)
-          }
-          Err(error) => Err(error),
-        };
-
-        match source {
-          Ok(source) => pending.push_back((import, source, Some(range))),
-          Err(error) => bundle.diagnostics.push(Diagnostic::new(
-            format!("failed to read import {text}: {error}"),
-            range,
-          )),
-        }
-      }
-    }
-
-    bundle
+  pub(crate) fn open(path: &Path, loader: Loader) -> io::Result<Self> {
+    let source = loader.read(path)?;
+    Ok(Self::with_loader(path, source, loader))
   }
 
   #[must_use]
@@ -258,7 +239,7 @@ impl Bundle {
     let mut names = self
       .files
       .first()
-      .and_then(|file| file.path.canonicalize().ok())
+      .and_then(|file| self.loader.canonicalize(&file.path).ok())
       .map(|path| (path, format!("{prefix}.langue")))
       .into_iter()
       .collect::<HashMap<PathBuf, String>>();
@@ -290,14 +271,15 @@ impl Bundle {
     let mut replacements = Vec::new();
 
     for language in &self.languages {
-      let Ok(canonical) = language.path.canonicalize() else {
+      let Ok(canonical) = self.loader.canonicalize(&language.path) else {
         continue;
       };
 
       let name = if let Some(name) = names.get(&canonical) {
         name.clone()
       } else {
-        let Ok(bundle) = Bundle::load(&language.path) else {
+        let Ok(bundle) = Bundle::open(&language.path, self.loader.clone())
+        else {
           continue;
         };
 
@@ -370,6 +352,52 @@ impl Bundle {
   #[must_use]
   pub fn text(&self) -> &str {
     &self.text
+  }
+
+  pub(crate) fn with_loader(
+    path: &Path,
+    source: String,
+    loader: Loader,
+  ) -> Self {
+    let mut bundle = Self {
+      diagnostics: Vec::new(),
+      files: Vec::new(),
+      languages: Vec::new(),
+      loader,
+      text: String::new(),
+    };
+
+    let mut visited = HashSet::from([bundle
+      .loader
+      .canonicalize(path)
+      .unwrap_or_else(|_| path.to_owned())]);
+
+    let mut pending = VecDeque::from([(path.to_owned(), source, None)]);
+
+    while let Some((path, source, import)) = pending.pop_front() {
+      for (import, text, range) in bundle.add(&path, source, import) {
+        let source = match bundle.loader.canonicalize(&import) {
+          Ok(canonical) => {
+            if !visited.insert(canonical) {
+              continue;
+            }
+
+            bundle.loader.read(&import)
+          }
+          Err(error) => Err(error),
+        };
+
+        match source {
+          Ok(source) => pending.push_back((import, source, Some(range))),
+          Err(error) => bundle.diagnostics.push(Diagnostic::new(
+            format!("failed to read import {text}: {error}"),
+            range,
+          )),
+        }
+      }
+    }
+
+    bundle
   }
 }
 
@@ -515,6 +543,40 @@ mod tests {
           ],
         ),
       ],
+    );
+  }
+
+  #[test]
+  fn memory() {
+    let bundle = Bundle::memory(
+      Path::new("foo.langue"),
+      BTreeMap::from([
+        (
+          "foo.langue".into(),
+          "grammar foo; import './bar/baz.langue'; language qux = 'qux.langue'; Foo = bar;".into(),
+        ),
+        ("bar/baz.langue".into(), "token bar = /a/;".into()),
+        ("qux.langue".into(), "grammar qux; Qux = 'qux';".into()),
+      ]),
+    );
+
+    assert_eq!(bundle.diagnostics(), []);
+
+    assert_eq!(
+      bundle.paths().collect::<Vec<&Path>>(),
+      [Path::new("foo.langue"), Path::new("bar/baz.langue")],
+    );
+
+    let (languages, diagnostics) = bundle.languages();
+
+    assert_eq!(diagnostics, []);
+
+    assert_eq!(
+      languages
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect::<Vec<String>>(),
+      ["qux"],
     );
   }
 
