@@ -80,6 +80,58 @@ impl Document {
       .collect()
   }
 
+  fn comment_folding_ranges(
+    &self,
+    language: &Language,
+  ) -> Vec<lsp_types::FoldingRange> {
+    let comment = language.highlights.index("comment");
+
+    let mut runs = Vec::new();
+
+    let mut run = None::<(u32, u32)>;
+
+    for token in self
+      .parse
+      .syntax()
+      .descendants_with_tokens()
+      .filter_map(NodeOrToken::into_token)
+    {
+      if !language.trivia(token.kind()) {
+        runs.extend(run.take());
+        continue;
+      }
+
+      if comment.is_none() || language.highlights.get(token.kind()) != comment {
+        continue;
+      }
+
+      let range = self.rope.lsp_range(token.text_range().into());
+
+      run = match run {
+        Some((start, end)) if range.start.line <= end + 1 => {
+          Some((start, range.end.line))
+        }
+        _ => {
+          runs.extend(run);
+          Some((range.start.line, range.end.line))
+        }
+      };
+    }
+
+    runs.extend(run);
+
+    runs
+      .into_iter()
+      .filter(|(start, end)| start < end)
+      .map(|(start_line, end_line)| lsp_types::FoldingRange {
+        end_line,
+        kind: Some(lsp_types::FoldingRangeKind::Comment),
+        start_line,
+        ..lsp_types::FoldingRange::default()
+      })
+      .collect()
+  }
+
   pub(crate) fn completions(
     &self,
     language: &Language,
@@ -154,7 +206,7 @@ impl Document {
     &self,
     language: &Language,
   ) -> Vec<lsp_types::FoldingRange> {
-    self
+    let mut ranges = self
       .parse
       .syntax()
       .descendants()
@@ -175,7 +227,12 @@ impl Document {
         start_line,
         ..lsp_types::FoldingRange::default()
       })
-      .collect()
+      .chain(self.comment_folding_ranges(language))
+      .collect::<Vec<lsp_types::FoldingRange>>();
+
+    ranges.sort_by_key(|range| (range.start_line, range.end_line));
+
+    ranges
   }
 
   pub(crate) fn formatting(

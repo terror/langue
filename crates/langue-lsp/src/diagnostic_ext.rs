@@ -27,6 +27,7 @@ impl DiagnosticExt for Diagnostic {
           rope,
           uri,
           diagnostic.clone(),
+          self.fixes.len() == 1,
         ))
       })
       .collect()
@@ -71,6 +72,7 @@ fn code_action(
   rope: &Rope,
   uri: &lsp_types::Url,
   diagnostic: lsp_types::Diagnostic,
+  preferred: bool,
 ) -> lsp_types::CodeAction {
   let edits = fix
     .edits
@@ -89,6 +91,7 @@ fn code_action(
       uri.clone(),
       edits,
     )]))),
+    is_preferred: preferred.then_some(true),
     kind: Some(lsp_types::CodeActionKind::QUICKFIX),
     title: fix.title.clone(),
     ..lsp_types::CodeAction::default()
