@@ -109,65 +109,27 @@ impl Backend {
 
   #[must_use]
   pub fn approximations(self, source: &str) -> Vec<Diagnostic> {
-    if !matches!(self, Self::Gbnf | Self::Lark) {
-      return Vec::new();
-    }
-
     let Ok(grammar) = Parser::parse(source) else {
       return Vec::new();
     };
 
-    let language = source
-      .parse::<Language>()
-      .ok()
-      .filter(|_| self == Self::Lark);
+    match self {
+      Self::Gbnf | Self::Lark => self.immediates(source, &grammar),
+      Self::TreeSitter => {
+        let context = Context::new(&grammar);
 
-    let adjacent = Self::adjacent(&grammar);
+        let Ok(language) = Language::new(&context) else {
+          return Vec::new();
+        };
 
-    let mut approximated = None;
-
-    for rule in &grammar.rules {
-      for alternative in &rule.alternatives {
-        alternative.expression.walk(&mut |expression| {
-          let Expression::Annotated { annotations, .. } = expression else {
-            return;
-          };
-
-          let Some(annotation) = annotations.iter().find(|annotation| {
-            annotation.kind() == Some(AnnotationKind::Immediate)
-          }) else {
-            return;
-          };
-
-          let exact = match self {
-            Self::Gbnf => adjacent.contains(&annotation.name.range().start),
-            _ => language.as_ref().zip(expression.immediate()).is_some_and(
-              |(language, token)| {
-                LarkGrammar::behind(language, token).is_some()
-              },
-            ),
-          };
-
-          if !exact {
-            approximated.get_or_insert(annotation.name.range());
-          }
-        });
+        TreeSitterInjections {
+          grammar: &grammar,
+          language: &language,
+        }
+        .unsupported()
       }
+      Self::LanguageConfiguration | Self::Rust | Self::Textmate => Vec::new(),
     }
-
-    approximated
-      .map(|range| {
-        Diagnostic::warning(
-          format!(
-            "exporting immediate tokens to {} as tokens that may follow trivia",
-            self.display_name()
-          ),
-          range,
-        )
-        .code("export")
-      })
-      .into_iter()
-      .collect()
   }
 
   pub(crate) fn check_layouts(self, grammar: &Grammar) -> CompileResult<()> {
@@ -235,6 +197,60 @@ impl Backend {
     })
   }
 
+  fn immediates(self, source: &str, grammar: &Grammar) -> Vec<Diagnostic> {
+    let language = source
+      .parse::<Language>()
+      .ok()
+      .filter(|_| self == Self::Lark);
+
+    let adjacent = Self::adjacent(grammar);
+
+    let mut approximated = None;
+
+    for rule in &grammar.rules {
+      for alternative in &rule.alternatives {
+        alternative.expression.walk(&mut |expression| {
+          let Expression::Annotated { annotations, .. } = expression else {
+            return;
+          };
+
+          let Some(annotation) = annotations.iter().find(|annotation| {
+            annotation.kind() == Some(AnnotationKind::Immediate)
+          }) else {
+            return;
+          };
+
+          let exact = match self {
+            Self::Gbnf => adjacent.contains(&annotation.name.range().start),
+            _ => language.as_ref().zip(expression.immediate()).is_some_and(
+              |(language, token)| {
+                LarkGrammar::behind(language, token).is_some()
+              },
+            ),
+          };
+
+          if !exact {
+            approximated.get_or_insert(annotation.name.range());
+          }
+        });
+      }
+    }
+
+    approximated
+      .map(|range| {
+        Diagnostic::warning(
+          format!(
+            "exporting immediate tokens to {} as tokens that may follow trivia",
+            self.display_name()
+          ),
+          range,
+        )
+        .code("export")
+      })
+      .into_iter()
+      .collect()
+  }
+
   fn terminal(grammar: &Grammar, expression: &Expression) -> bool {
     match expression {
       Expression::Annotated { expression, .. }
@@ -299,6 +315,16 @@ mod tests {
       Backend::Lark,
       "grammar foo; trivia bar = / +/; Baz = 'qux' 'quux' @immediate;",
       &[],
+    );
+
+    case(
+      Backend::TreeSitter,
+      "grammar foo; mode bar @inject(baz); token qux = /a/ @mode(bar); token quux = /b/ @mode(bar); Corge = qux quux;",
+      &[Diagnostic::warning(
+        "exporting mode `bar` to Tree-sitter without injecting `baz`, since Tree-sitter can only inject a mode that matches a single token",
+        18..21,
+      )
+      .code("export")],
     );
   }
 
