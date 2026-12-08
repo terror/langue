@@ -64,9 +64,9 @@ fn new() {
 
   let example = fs::read_to_string(root.join("example.foo")).unwrap();
 
-  assert_eq!(language.analyze(&example).diagnostics, Vec::new());
+  assert_eq!(Analysis::new(&language, &example).diagnostics, Vec::new());
 
-  assert_eq!(language.format(&example), Ok(example));
+  assert_eq!(langue::format(&language, &example), Ok(example));
 
   let fixture = fs::read_to_string(root.join("tests/foo.test"))
     .unwrap()

@@ -16,7 +16,7 @@ impl Format {
 
     let path = self.input.unwrap_or_else(|| PathBuf::from("<stdin>"));
 
-    let result = language.format(&text);
+    let result = langue::format(&language, &text);
 
     match (self.output, &result) {
       (OutputFormat::Human, Ok(formatted)) => print(formatted)?,

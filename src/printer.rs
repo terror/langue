@@ -249,6 +249,13 @@ impl<'a> Printer<'a> {
   }
 }
 
+pub fn format(
+  language: &Language,
+  text: &str,
+) -> Result<String, Vec<Diagnostic>> {
+  Printer::format(language, text)
+}
+
 #[cfg(test)]
 mod tests {
   use {super::*, pretty_assertions::assert_eq};

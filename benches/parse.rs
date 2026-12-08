@@ -1,6 +1,6 @@
 use {
   criterion::{Criterion, criterion_group, criterion_main},
-  langue::Language,
+  langue::{Analysis, Language, format},
   std::hint::black_box,
 };
 
@@ -16,10 +16,12 @@ fn benchmarks(c: &mut Criterion) {
   c.bench_function("parse", |b| b.iter(|| language.parse(black_box(&text))));
 
   c.bench_function("analyze", |b| {
-    b.iter(|| language.analyze(black_box(&text)));
+    b.iter(|| Analysis::new(&language, black_box(&text)));
   });
 
-  c.bench_function("format", |b| b.iter(|| language.format(black_box(&text))));
+  c.bench_function("format", |b| {
+    b.iter(|| format(&language, black_box(&text)));
+  });
 
   c.bench_function("compile", |b| {
     b.iter(|| black_box(grammar).parse::<Language>());

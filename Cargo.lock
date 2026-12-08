@@ -925,7 +925,6 @@ dependencies = [
 name = "langue"
 version = "0.0.0"
 dependencies = [
- "aho-corasick",
  "ariadne",
  "clap",
  "criterion",
@@ -934,11 +933,11 @@ dependencies = [
  "hegeltest",
  "ignore",
  "indoc",
+ "langue-syntax",
  "lsp-server",
  "lsp-types",
  "pretty_assertions",
  "regex",
- "regex-automata",
  "regex-syntax",
  "rmcp",
  "ropey",
@@ -958,6 +957,21 @@ name = "langue-changelog"
 version = "0.0.0"
 dependencies = [
  "regex",
+]
+
+[[package]]
+name = "langue-syntax"
+version = "0.0.0"
+dependencies = [
+ "aho-corasick",
+ "fastrand",
+ "hegeltest",
+ "indoc",
+ "pretty_assertions",
+ "regex-automata",
+ "regex-syntax",
+ "rowan",
+ "strum",
 ]
 
 [[package]]

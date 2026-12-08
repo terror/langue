@@ -16,7 +16,7 @@ impl Case {
     &self,
     language: &Language,
   ) -> Vec<(Range<usize>, String)> {
-    let analysis = language.analyze(&self.source);
+    let analysis = Analysis::new(language, &self.source);
 
     let diagnostics = render(&self.source, &analysis.diagnostics);
 
@@ -26,7 +26,7 @@ impl Case {
       .map(|(section, range)| {
         let actual = match section {
           Section::Diagnostics => diagnostics.clone(),
-          Section::Format => match language.format(&self.source) {
+          Section::Format => match format(language, &self.source) {
             Ok(formatted) => formatted,
             Err(errors) => render(&self.source, &errors),
           },
@@ -87,7 +87,7 @@ impl Case {
   }
 
   fn format(&self, language: &Language, parse: &Parse) -> Vec<Failure> {
-    let formatted = match language.format(&self.source) {
+    let formatted = match format(language, &self.source) {
       Ok(formatted) => formatted,
       Err(diagnostics) => {
         return self
@@ -117,7 +117,7 @@ impl Case {
   }
 
   fn idempotence(language: &Language, formatted: &str) -> Option<Failure> {
-    let actual = match language.format(formatted) {
+    let actual = match format(language, formatted) {
       Ok(again) => again,
       Err(diagnostics) => render(formatted, &diagnostics),
     };
@@ -250,7 +250,7 @@ impl Case {
 
   #[must_use]
   pub fn run(&self, language: &Language) -> Vec<Failure> {
-    let analysis = language.analyze(&self.source);
+    let analysis = Analysis::new(language, &self.source);
 
     let mut failures = Vec::new();
 

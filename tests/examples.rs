@@ -6,12 +6,12 @@ fn examples() {
     let language = example.language();
 
     for text in example.samples() {
-      let analysis = language.analyze(&text);
+      let analysis = Analysis::new(language, &text);
 
       assert_eq!(analysis.diagnostics, Vec::<Diagnostic>::new());
       assert_eq!(analysis.parse.green.to_string(), text);
 
-      assert_eq!(language.format(&text).unwrap(), text);
+      assert_eq!(langue::format(language, &text).unwrap(), text);
 
       for (end, _) in text.char_indices() {
         let prefix = &text[..end];

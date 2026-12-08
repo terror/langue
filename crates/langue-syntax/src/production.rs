@@ -1,0 +1,10 @@
+use super::*;
+
+#[derive(Debug)]
+pub struct Production {
+  pub(crate) branches: Vec<(Option<SyntaxKind>, Branch)>,
+  pub(crate) follow: Prefixes,
+  pub(crate) kind: Option<SyntaxKind>,
+  pub(crate) operators: Vec<Operator>,
+  pub(crate) prefix: Vec<Operator>,
+}

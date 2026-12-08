@@ -1,8 +1,9 @@
 use {
   self::{
-    cursor::Cursor, document::Document, entry::Entry, event::Event,
-    exports::Exports, outline::Outline, phase::Phase, pool::Pool,
-    snapshot::Snapshot, source::Source, symbol::Symbol, workspace::Workspace,
+    cursor::Cursor, diagnostic_ext::DiagnosticExt, document::Document,
+    entry::Entry, event::Event, exports::Exports, outline::Outline,
+    phase::Phase, pool::Pool, snapshot::Snapshot, source::Source,
+    symbol::Symbol, workspace::Workspace,
   },
   super::*,
   crossbeam_channel::{Receiver, Sender},
@@ -19,6 +20,7 @@ use {
 };
 
 mod cursor;
+mod diagnostic_ext;
 mod document;
 mod entry;
 mod event;
