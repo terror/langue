@@ -2,9 +2,9 @@
 source: tests/test.rs
 ---
 warning[export]: exporting immediate tokens to Lark as tokens that may follow trivia
-   ╭─[ foo.langue:1:33 ]
+   ╭─[ foo.langue:1:68 ]
    │
- 1 │ grammar foo; Bar = 'baz' 'qux' @immediate;
-   │                                 ────┬────
-   │                                     ╰────── exporting immediate tokens to Lark as tokens that may follow trivia
+ 1 │ grammar foo; trivia bar = / +/; token baz = /a /; Qux = baz 'qux' @immediate;
+   │                                                                    ────┬────
+   │                                                                        ╰────── exporting immediate tokens to Lark as tokens that may follow trivia
 ───╯

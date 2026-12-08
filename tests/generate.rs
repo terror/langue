@@ -12,7 +12,10 @@ fn generate() {
 #[test]
 fn generate_approximation() {
   Test::new()
-    .write("foo.langue", "grammar foo; Bar = 'baz' 'qux' @immediate;")
+    .write(
+      "foo.langue",
+      "grammar foo; trivia bar = / +/; token baz = /a /; Qux = baz 'qux' @immediate;",
+    )
     .args(["generate", "lark", "foo.langue"])
     .stdout_snapshot()
     .stderr_snapshot()

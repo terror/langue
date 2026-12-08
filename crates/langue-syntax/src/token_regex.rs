@@ -10,7 +10,8 @@ impl TokenRegex {
   pub const FIRST_MATCH_SHORTER: &'static str =
     "regexes whose first match is shorter than their longest match";
 
-  pub(crate) fn as_str(&self) -> &str {
+  #[must_use]
+  pub fn as_str(&self) -> &str {
     &self.pattern
   }
 

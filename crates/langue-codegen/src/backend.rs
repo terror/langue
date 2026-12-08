@@ -84,15 +84,48 @@ impl Backend {
       return Vec::new();
     };
 
-    grammar
-      .annotation(AnnotationKind::Immediate)
-      .map(|annotation| {
+    let language = source
+      .parse::<Language>()
+      .ok()
+      .filter(|_| self == Self::Lark);
+
+    let mut approximated = None;
+
+    for rule in &grammar.rules {
+      for alternative in &rule.alternatives {
+        alternative.expression.walk(&mut |expression| {
+          let Expression::Annotated { annotations, .. } = expression else {
+            return;
+          };
+
+          let Some(annotation) = annotations.iter().find(|annotation| {
+            annotation.kind() == Some(AnnotationKind::Immediate)
+          }) else {
+            return;
+          };
+
+          let exact = language
+            .as_ref()
+            .zip(expression.immediate())
+            .is_some_and(|(language, token)| {
+              LarkGrammar::behind(language, token).is_some()
+            });
+
+          if !exact {
+            approximated.get_or_insert(annotation.name.range());
+          }
+        });
+      }
+    }
+
+    approximated
+      .map(|range| {
         Diagnostic::warning(
           format!(
             "exporting immediate tokens to {} as tokens that may follow trivia",
             self.display_name()
           ),
-          annotation.name.range(),
+          range,
         )
         .code("export")
       })
@@ -187,7 +220,7 @@ mod tests {
       assert_eq!(backend.approximations(source), expected);
     }
 
-    let source = "grammar foo; Bar = 'baz' 'qux' @immediate;";
+    let source = "grammar foo; trivia bar = / +/; token baz = /a /; Qux = baz 'qux' @immediate;";
 
     for backend in [Backend::Gbnf, Backend::Lark] {
       case(
@@ -198,7 +231,7 @@ mod tests {
             "exporting immediate tokens to {} as tokens that may follow trivia",
             backend.display_name(),
           ),
-          32..41,
+          67..76,
         )
         .code("export")],
       );
@@ -206,6 +239,11 @@ mod tests {
 
     case(Backend::TreeSitter, source, &[]);
     case(Backend::Lark, "grammar foo; Bar = 'baz';", &[]);
+    case(
+      Backend::Lark,
+      "grammar foo; trivia bar = / +/; Baz = 'qux' 'quux' @immediate;",
+      &[],
+    );
   }
 
   #[test]
