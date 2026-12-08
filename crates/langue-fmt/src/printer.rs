@@ -12,6 +12,81 @@ pub(crate) struct Printer<'a> {
 }
 
 impl<'a> Printer<'a> {
+  fn block(language: &Language, node: &SyntaxNode) -> Option<Range<usize>> {
+    let mut children = Self::children(language, node).peekable();
+
+    if children.peek().is_none()
+      || !children.all(|child| child.as_node().is_some())
+    {
+      return None;
+    }
+
+    let previous = iter::successors(
+      node.prev_sibling_or_token(),
+      SyntaxElement::prev_sibling_or_token,
+    )
+    .find(|sibling| match sibling {
+      NodeOrToken::Node(_) => true,
+      NodeOrToken::Token(token) => !language.trivia(token.kind()),
+    })?;
+
+    let NodeOrToken::Token(previous) = previous else {
+      return None;
+    };
+
+    if previous.text().ends_with(['(', '[', '{']) {
+      return None;
+    }
+
+    let range = node.text_range();
+
+    Some(usize::from(range.start())..usize::from(range.end()))
+  }
+
+  fn brackets(
+    language: &Language,
+    node: &SyntaxNode,
+    regions: &mut Vec<Range<usize>>,
+  ) {
+    let mut opens = Vec::<SyntaxToken>::new();
+
+    for token in
+      Self::children(language, node).filter_map(NodeOrToken::into_token)
+    {
+      let text = token.text();
+
+      let open = match text {
+        ")" => '(',
+        "]" => '[',
+        "}" => '{',
+        _ if text.ends_with(['(', '[', '{']) => {
+          opens.push(token);
+          continue;
+        }
+        _ => continue,
+      };
+
+      if opens.last().is_some_and(|last| last.text().ends_with(open))
+        && let Some(open) = opens.pop()
+      {
+        regions.push(
+          usize::from(open.text_range().end())
+            ..usize::from(token.text_range().start()),
+        );
+      }
+    }
+  }
+
+  fn children(
+    language: &Language,
+    node: &SyntaxNode,
+  ) -> impl Iterator<Item = SyntaxElement> {
+    node.children_with_tokens().filter(|child| match child {
+      NodeOrToken::Node(_) => true,
+      NodeOrToken::Token(token) => !language.trivia(token.kind()),
+    })
+  }
+
   fn finish(mut self, lexemes: &[Lexeme]) -> Result<String, Vec<Diagnostic>> {
     if matches!(self.gap, Gap::Lines(_)) && !self.output.is_empty() {
       self.newlines(1);
@@ -143,60 +218,10 @@ impl<'a> Printer<'a> {
     let mut regions = Vec::new();
 
     for node in root.descendants() {
-      let children = node
-        .children_with_tokens()
-        .filter(|child| match child {
-          NodeOrToken::Node(_) => true,
-          NodeOrToken::Token(token) => !language.trivia(token.kind()),
-        })
-        .collect::<Vec<SyntaxElement>>();
+      Self::brackets(language, &node, &mut regions);
 
-      let mut opens = Vec::<SyntaxToken>::new();
-
-      for child in &children {
-        let NodeOrToken::Token(token) = child else {
-          continue;
-        };
-
-        let text = token.text();
-
-        let open = match text {
-          ")" => '(',
-          "]" => '[',
-          "}" => '{',
-          _ if text.ends_with(['(', '[', '{']) => {
-            opens.push(token.clone());
-            continue;
-          }
-          _ => continue,
-        };
-
-        if opens.last().is_some_and(|last| last.text().ends_with(open))
-          && let Some(open) = opens.pop()
-        {
-          regions.push(
-            usize::from(open.text_range().end())
-              ..usize::from(token.text_range().start()),
-          );
-        }
-      }
-
-      let previous = iter::successors(
-        node.prev_sibling_or_token(),
-        SyntaxElement::prev_sibling_or_token,
-      )
-      .find(|sibling| match sibling {
-        NodeOrToken::Node(_) => true,
-        NodeOrToken::Token(token) => !language.trivia(token.kind()),
-      });
-
-      if !children.is_empty()
-        && children.iter().all(|child| child.as_node().is_some())
-        && let Some(NodeOrToken::Token(previous)) = previous
-        && !previous.text().ends_with(['(', '[', '{'])
-      {
-        let range = node.text_range();
-        regions.push(usize::from(range.start())..usize::from(range.end()));
+      if let Some(region) = Self::block(language, &node) {
+        regions.push(region);
       }
     }
 
