@@ -61,6 +61,7 @@ mod serve;
 mod skills;
 mod subcommand_test;
 mod test;
+mod tour;
 
 fn files(root: &Path, directory: &Path) -> Vec<String> {
   let mut paths = Vec::new();
