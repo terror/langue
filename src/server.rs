@@ -1039,8 +1039,9 @@ mod tests {
       .diagnostics(
         Some(1),
         vec![lsp_types::Diagnostic {
-          message: "expected one of `'def'`, `'use'`, end of file, found `u`"
-            .into(),
+          message:
+            "expected one of `'def'`, `'use'`, end of file, found `name` `u`"
+              .into(),
           range: Test::range(6, 7),
           severity: Some(lsp_types::DiagnosticSeverity::ERROR),
           source: Some("langue".into()),
@@ -1098,7 +1099,8 @@ mod tests {
       Some(1),
       vec![
         lsp_types::Diagnostic {
-          message: "expected one of `'fn'`, `'}'`, `'let'`, found `c`".into(),
+          message: "expected one of `'fn'`, `'}'`, `'let'`, found `name` `c`"
+            .into(),
           range: Test::range(14, 15),
           severity: Some(lsp_types::DiagnosticSeverity::ERROR),
           source: Some("langue".into()),

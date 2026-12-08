@@ -196,6 +196,12 @@ impl Language {
     &self.names[usize::from(kind.0)]
   }
 
+  pub(crate) fn named(&self, kind: SyntaxKind) -> bool {
+    self.patterns.iter().any(|(other, pattern)| {
+      *other == kind && matches!(pattern, Pattern::Regex(_))
+    })
+  }
+
   pub(crate) fn new(context: &Context) -> Result<Self, Vec<Diagnostic>> {
     let diagnostics = Analyzer::analyze(context);
 
@@ -615,7 +621,7 @@ mod tests {
             Grault@3..4
               bar@3..4 "b"
             ';'@4..5 ";"
-        error@3..4: expected `')'`, found `b`
+        error@3..4: expected `')'`, found `bar` `b`
       "#},
     );
 
@@ -650,7 +656,7 @@ mod tests {
           space@2..3 " "
           ERROR@3..4
             bar@3..4 "b"
-        error@3..4: expected end of file, found `b`
+        error@3..4: expected end of file, found `bar` `b`
       "#},
     );
   }
