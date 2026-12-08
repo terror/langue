@@ -12,7 +12,13 @@ const sections: [string, [string, string][]][] = [
       ['installation', 'Installation'],
     ],
   ],
-  ['Tutorials', [['calculator', 'A calculator language']]],
+  [
+    'Tutorials',
+    [
+      ['calculator', 'A calculator language'],
+      ['names-and-scopes', 'Names and scopes'],
+    ],
+  ],
   [
     'Grammar',
     [
