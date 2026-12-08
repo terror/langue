@@ -32,6 +32,7 @@ inventory::collect!(&'static dyn Lint);
 mod ambiguous_alternatives;
 mod ambiguous_repetition;
 mod annotation_placement;
+mod capitalized_field;
 mod duplicate_definition;
 mod duplicate_entry;
 mod duplicate_operator;
