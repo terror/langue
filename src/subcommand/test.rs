@@ -7,56 +7,28 @@ pub(crate) struct Test {
   #[arg(long, help = "Report grammar branches that no test case exercises")]
   coverage: bool,
   grammar: PathBuf,
-  #[arg(
-    long = "format",
-    value_enum,
-    default_value_t,
-    requires = "coverage",
-    help = "Coverage report format"
-  )]
+  #[arg(long = "format", value_enum, default_value_t, help = "Output format")]
   output: OutputFormat,
   #[arg(required = true, value_name = "FIXTURES")]
   paths: Vec<PathBuf>,
 }
 
 impl Test {
-  fn coverage(
-    &self,
-    source: &str,
-    language: &Language,
-    coverage: &Coverage,
-  ) -> Result {
-    let mut uncovered = coverage.uncovered(language).collect::<Vec<&Point>>();
-
-    uncovered.sort_by_key(|point| point.range.start);
-
-    match self.output {
-      OutputFormat::Human => {
-        let lines = uncovered
-          .into_iter()
-          .map(|point| {
-            format!(
-              "{}:{}: uncovered {} in `{}`: `{}`\n",
-              self.grammar.display(),
-              Position::new(source, point.range.start),
-              point.kind,
-              point.rule,
-              point.text(source),
-            )
-          })
-          .collect::<Vec<String>>()
-          .concat();
-
-        print(format!(
-          "{} of {} grammar branches covered\n{lines}",
-          coverage.covered(),
-          coverage.total(),
-        ))
-      }
-      OutputFormat::Json => {
-        print_json(&json::Coverage::new(source, coverage, &uncovered))
-      }
-    }
+  fn coverage_human(&self, source: &str, uncovered: &[&Point]) -> String {
+    uncovered
+      .iter()
+      .map(|point| {
+        format!(
+          "{}:{}: uncovered {} in `{}`: `{}`\n",
+          self.grammar.display(),
+          Position::new(source, point.range.start),
+          point.kind,
+          point.rule,
+          point.text(source),
+        )
+      })
+      .collect::<Vec<String>>()
+      .concat()
   }
 
   fn fixture(
@@ -150,37 +122,63 @@ impl Test {
 
     messages(&self.grammar, |text| language.messages(text))?;
 
-    let mut cases = 0_usize;
-
-    let mut failed = 0_usize;
-
     let mut coverage = Coverage::new(&language);
+
+    let mut results = Vec::new();
 
     for path in &self.paths {
       let text = fs::read_to_string(path).context(error::Input { path })?;
 
-      let results =
+      let outcomes =
         if path.extension().is_some_and(|extension| extension == "md") {
           self.markdown(path, &text, &language, &source, &mut coverage)?
         } else {
           self.fixture(path, &text, &language, &mut coverage)?
         };
 
-      for (name, failures) in results {
-        cases += 1;
-
-        if !failures.is_empty() {
-          failed += 1;
-        }
-
-        for failure in failures {
-          eprintln!("error: case `{name}` in `{}`: {failure}", path.display());
-        }
+      for (name, failures) in outcomes {
+        results.push((path.as_path(), name, failures));
       }
     }
 
-    if self.coverage {
-      self.coverage(&source, &language, &coverage)?;
+    let cases = results.len();
+
+    let failed = results
+      .iter()
+      .filter(|(_, _, failures)| !failures.is_empty())
+      .count();
+
+    let mut uncovered = coverage.uncovered(&language).collect::<Vec<&Point>>();
+
+    uncovered.sort_by_key(|point| point.range.start);
+
+    match self.output {
+      OutputFormat::Human => {
+        for (path, name, failures) in &results {
+          for failure in failures {
+            eprintln!(
+              "error: case `{name}` in `{}`: {failure}",
+              path.display()
+            );
+          }
+        }
+
+        if self.coverage {
+          print(format!(
+            "{} of {} grammar branches covered\n{}",
+            coverage.covered(),
+            coverage.total(),
+            self.coverage_human(&source, &uncovered),
+          ))?;
+        }
+      }
+      OutputFormat::Json => {
+        let coverage = self
+          .coverage
+          .then(|| json::Coverage::new(&source, &coverage, &uncovered));
+
+        print_json(&json::TestReport::new(&results, coverage))?;
+      }
     }
 
     ensure!(failed == 0, error::Failed { cases, failed });

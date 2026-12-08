@@ -305,6 +305,63 @@ impl SyntaxTree {
 }
 
 #[derive(Serialize, JsonSchema)]
+struct TestFailure {
+  actual: Option<String>,
+  case: String,
+  diagnostics: Option<String>,
+  expected: Option<String>,
+  kind: &'static str,
+  message: String,
+  path: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct TestReport {
+  cases: usize,
+  coverage: Option<Coverage>,
+  failed: usize,
+  failures: Vec<TestFailure>,
+}
+
+impl TestReport {
+  #[must_use]
+  pub fn new(
+    results: &[(&Path, String, Vec<Failure>)],
+    coverage: Option<Coverage>,
+  ) -> Self {
+    let failures = results
+      .iter()
+      .flat_map(|(path, case, failures)| {
+        failures.iter().map(move |failure| TestFailure {
+          actual: failure.comparison().map(|(_, actual)| actual.to_owned()),
+          case: case.clone(),
+          diagnostics: match failure {
+            Failure::Unformattable { diagnostics } => Some(diagnostics.clone()),
+            _ => None,
+          },
+          expected: failure
+            .comparison()
+            .map(|(expected, _)| expected.to_owned()),
+          kind: failure.kind(),
+          message: failure.summary().to_owned(),
+          path: path.display().to_string(),
+        })
+      })
+      .collect();
+
+    Self {
+      cases: results.len(),
+      coverage,
+      failed: results
+        .iter()
+        .filter(|(_, _, failures)| !failures.is_empty())
+        .count(),
+      failures,
+    }
+  }
+}
+
+#[derive(Serialize, JsonSchema)]
 struct Uncovered {
   kind: String,
   range: Region,

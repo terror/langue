@@ -19,14 +19,18 @@ use {
     str::FromStr,
     sync::LazyLock,
   },
-  strum::{Display, EnumString},
+  strum::{Display, EnumString, IntoStaticStr},
 };
 
 #[cfg(feature = "server")]
 use langue_lsp::internal::Probe;
 
 #[cfg(feature = "json")]
-use {schemars::JsonSchema, serde::Serialize, std::collections::BTreeMap};
+use {
+  schemars::JsonSchema,
+  serde::Serialize,
+  std::{collections::BTreeMap, path::Path},
+};
 
 #[cfg(feature = "mcp")]
 use {
