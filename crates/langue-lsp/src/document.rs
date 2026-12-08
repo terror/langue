@@ -1383,12 +1383,8 @@ impl Document {
 
     let mut pending = embeddings.embeddings.iter().enumerate().peekable();
 
-    for token in parse
-      .syntax()
-      .descendants_with_tokens()
-      .filter_map(NodeOrToken::into_token)
-    {
-      let range = Range::<usize>::from(token.text_range());
+    for (kind, token, start) in parse.tokens() {
+      let range = start..start + token.len();
 
       while let Some((run, embedding)) =
         pending.next_if(|(_, embedding)| embedding.range.start <= range.start)
@@ -1422,7 +1418,7 @@ impl Document {
             .index(name)
             .map(|_| (name, u32::from(*declaration)))
         }
-        None => language.highlights.name(token.kind()).map(|name| (name, 0)),
+        None => language.highlights.name(kind).map(|name| (name, 0)),
       };
 
       if let Some((name, modifiers)) = highlight {
