@@ -1,7 +1,14 @@
 import { Text } from '@codemirror/state';
 import { expect, test } from 'bun:test';
 
-import { edits, fixes, published, symbols, transport } from './lsp';
+import {
+  edits,
+  fixes,
+  occurrences,
+  published,
+  symbols,
+  transport,
+} from './lsp';
 import { Severity } from './types';
 
 test('transport', async () => {
@@ -199,4 +206,29 @@ test('edits', () => {
   ]);
   expect(edits(action(['file:///foo', 'file:///baz']), doc)).toBeUndefined();
   expect(edits({ title: 'quux' }, doc)).toBeUndefined();
+});
+
+test('occurrences', () => {
+  const doc = Text.of(['foo', 'bar baz']);
+
+  const range = (line: number, start: number, end: number) => ({
+    range: {
+      end: { character: end, line },
+      start: { character: start, line },
+    },
+  });
+
+  const ranges = (highlights: ReturnType<typeof range>[] | null) => {
+    const result: [number, number][] = [];
+    occurrences(doc, highlights).between(0, doc.length, (from, to) => {
+      result.push([from, to]);
+    });
+    return result;
+  };
+
+  expect(ranges([range(1, 4, 7), range(0, 0, 3)])).toEqual([
+    [0, 3],
+    [8, 11],
+  ]);
+  expect(ranges(null)).toEqual([]);
 });
