@@ -3,6 +3,7 @@ use super::*;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Parse {
   pub(crate) bindings: HashMap<usize, Binding>,
+  pub(crate) completion_bindings: Vec<Binding>,
   pub(crate) completions: BTreeSet<SyntaxKind>,
   pub errors: Vec<Diagnostic>,
   pub green: GreenNode,
@@ -77,6 +78,7 @@ impl Parse {
           ..error.clone()
         })
         .collect(),
+      completion_bindings: self.completion_bindings.clone(),
       completions: self.completions.clone(),
       green: token.replace_with(GreenToken::new(
         token.kind().into(),

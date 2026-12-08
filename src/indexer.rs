@@ -112,7 +112,7 @@ impl<'a> Indexer<'a> {
     }
   }
 
-  fn qualifier(
+  pub(crate) fn qualifier(
     language: &Language,
     element: Option<SyntaxElement>,
   ) -> Option<SyntaxToken> {
@@ -145,15 +145,12 @@ impl<'a> Indexer<'a> {
       return Lookup::Opaque;
     };
 
-    let start = usize::from(qualifier.text_range().start());
-
     match self
       .index
-      .references
-      .binary_search_by_key(&start, |reference| reference.range.start)
+      .reference_starting_at(qualifier.text_range().start().into())
     {
-      Ok(qualifier) => Lookup::Member { qualifier },
-      Err(_) => Lookup::Opaque,
+      Some(qualifier) => Lookup::Member { qualifier },
+      None => Lookup::Opaque,
     }
   }
 

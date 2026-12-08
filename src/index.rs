@@ -118,7 +118,7 @@ impl Index {
     definitions.chain(references).collect()
   }
 
-  fn members(&self, reference: usize) -> Option<usize> {
+  pub(crate) fn members(&self, reference: usize) -> Option<usize> {
     self.definitions[self.references[reference].resolved?].members
   }
 
@@ -148,6 +148,13 @@ impl Index {
       .references
       .iter()
       .find(|reference| reference.range.touches(offset))
+  }
+
+  pub(crate) fn reference_starting_at(&self, start: usize) -> Option<usize> {
+    self
+      .references
+      .binary_search_by_key(&start, |reference| reference.range.start)
+      .ok()
   }
 
   pub(crate) fn resolve(
@@ -205,6 +212,28 @@ impl Index {
         self.definitions.iter().filter(move |definition| {
           definition.scope == scope && definition.visible(language, offset)
         })
+      })
+      .filter(|definition| names.insert(definition.name.as_str()))
+      .collect()
+  }
+
+  pub(crate) fn visible_members(
+    &self,
+    language: &Language,
+    qualifier: usize,
+    offset: usize,
+  ) -> Vec<&Definition> {
+    let Some(scope) = self.members(qualifier) else {
+      return Vec::new();
+    };
+
+    let mut names = HashSet::new();
+
+    self
+      .definitions
+      .iter()
+      .filter(|definition| {
+        definition.scope == scope && definition.visible(language, offset)
       })
       .filter(|definition| names.insert(definition.name.as_str()))
       .collect()

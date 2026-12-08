@@ -64,7 +64,9 @@ impl Document {
     let prefix =
       prefix.trim_end_matches(|c: char| c.is_alphanumeric() || c == '_');
 
-    let names = self.index.visible(language, prefix.len()).into_iter().map(
+    let parse = language.parse(prefix);
+
+    let names = self.names(language, &parse, prefix.len()).into_iter().map(
       |definition| lsp_types::CompletionItem {
         detail: Some(definition.kind(language).name.clone()),
         label: definition.name.clone(),
@@ -72,8 +74,7 @@ impl Document {
       },
     );
 
-    let keywords = language
-      .parse(prefix)
+    let keywords = parse
       .completions
       .into_iter()
       .filter_map(|kind| language.keyword(kind))
@@ -245,6 +246,42 @@ impl Document {
 
   pub(crate) fn lsp_range(&self, range: Range<usize>) -> lsp_types::Range {
     self.rope.lsp_range(range)
+  }
+
+  fn names(
+    &self,
+    language: &Language,
+    parse: &Parse,
+    offset: usize,
+  ) -> Vec<&Definition> {
+    let member = parse.completion_bindings.iter().any(|binding| {
+      matches!(binding, Binding::Reference { member: true, .. })
+    });
+
+    if !member {
+      return self.index.visible(language, offset);
+    }
+
+    let Some(last) =
+      iter::successors(parse.syntax().last_token(), SyntaxToken::prev_token)
+        .find(|token| !language.trivia(token.kind()))
+    else {
+      return Vec::new();
+    };
+
+    let Some(qualifier) = Indexer::qualifier(language, Some(last.into()))
+    else {
+      return Vec::new();
+    };
+
+    let Some(qualifier) = self
+      .index
+      .reference_starting_at(qualifier.text_range().start().into())
+    else {
+      return Vec::new();
+    };
+
+    self.index.visible_members(language, qualifier, offset)
   }
 
   pub(crate) fn new(language: &Language, text: &str) -> Self {
