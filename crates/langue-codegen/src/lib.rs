@@ -2,9 +2,10 @@ use {
   self::{
     backend::{
       LanguageConfiguration, TextmateGrammar, TreeSitterGrammar,
-      TreeSitterHighlights,
+      TreeSitterHighlights, TreeSitterLocals,
     },
     compilation::{Compilation, CompileResult},
+    helix_config::HelixConfig,
     vscode_extension::VscodeExtension,
     zed_extension::ZedExtension,
   },
@@ -45,5 +46,6 @@ mod backend;
 mod build;
 mod compilation;
 mod editor;
+mod helix_config;
 mod vscode_extension;
 mod zed_extension;

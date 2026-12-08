@@ -50,6 +50,30 @@ git commit -m 'Add extension'
 
 Then run `zed: install dev extension` and select `zed-calc`. Before publishing, point `repository` and `rev` in `extension.toml` at a published commit.
 
+## Helix
+
+```sh
+langue package helix calc.langue
+```
+
+This writes a configuration to `helix-calc`:
+
+- `languages.toml` registers the language, its Tree-sitter grammar, and a language server that runs `langue serve` with `calc.langue`, a copy of the grammar;
+- `grammar` is the [Tree-sitter grammar](/docs/tree-sitter-and-lark);
+- `runtime/queries/calc` holds highlight and locals queries.
+
+`languages.toml` refers to the grammar by absolute path, so package into the directory you'll keep it in. To install it:
+
+```sh
+cd helix-calc/grammar
+tree-sitter generate
+cd ..
+cat languages.toml >> ~/.config/helix/languages.toml
+mkdir -p ~/.config/helix/runtime/queries
+cp -r runtime/queries/calc ~/.config/helix/runtime/queries
+hx --grammar build
+```
+
 ## TextMate grammars
 
 ```sh
