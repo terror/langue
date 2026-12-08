@@ -12,6 +12,11 @@ impl<'a> CheckContext<'a> {
   }
 
   #[must_use]
+  pub fn resolve(&self, token: &SyntaxToken) -> Option<Resolution<'a>> {
+    self.semantics.resolve(token)
+  }
+
+  #[must_use]
   pub fn semantics(&self) -> &'a Semantics<'a> {
     self.semantics
   }

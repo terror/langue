@@ -23,6 +23,11 @@ impl PartialEq for Definition<'_> {
 }
 
 impl<'a> Definition<'a> {
+  #[must_use]
+  pub fn cast<N: AstNode>(self) -> Option<N> {
+    self.node().ancestors().find_map(N::cast)
+  }
+
   fn data(self) -> &'a DefinitionData {
     &self.semantics.index.definitions[self.id]
   }

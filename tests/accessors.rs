@@ -166,13 +166,12 @@ fn checks_semantics() {
         return;
       };
 
-      let Some(Resolution::Definition(definition)) =
-        context.semantics().resolve(&name)
+      let Some(Resolution::Definition(definition)) = context.resolve(&name)
       else {
         return;
       };
 
-      let Some(function) = modules::Function::cast(definition.node()) else {
+      let Some(function) = definition.cast::<modules::Function>() else {
         return;
       };
 
