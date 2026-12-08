@@ -14,6 +14,10 @@ impl Immediates {
   pub(crate) fn immediate(&self, kind: SyntaxKind) -> Option<SyntaxKind> {
     self.immediates.get(kind)
   }
+
+  pub(crate) fn is_empty(&self) -> bool {
+    self.immediates.is_empty()
+  }
 }
 
 impl FromIterator<(SyntaxKind, SyntaxKind)> for Immediates {
