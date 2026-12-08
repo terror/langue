@@ -13,6 +13,7 @@ pub(crate) struct Interpreter<'a> {
   lexemes: Vec<Lexeme>,
   position: usize,
   recovery: Vec<&'a Prefixes>,
+  tasks: Vec<Task<'a>>,
   text: &'a str,
 }
 
@@ -62,6 +63,31 @@ impl<'a> Interpreter<'a> {
     }
   }
 
+  fn descend(&mut self) -> bool {
+    if self.aborted {
+      return false;
+    }
+
+    if self.depth == MAX_DEPTH {
+      self.trivia();
+
+      self.errors.push(Diagnostic::new(
+        "maximum nesting depth exceeded",
+        self.found(),
+      ));
+
+      self.aborted = true;
+
+      self.rest();
+
+      return false;
+    }
+
+    self.depth += 1;
+
+    true
+  }
+
   fn error(&mut self, expected: &str) {
     if !self.reportable() {
       return;
@@ -104,45 +130,6 @@ impl<'a> Interpreter<'a> {
     self.peek().map_or(end..end, |lexeme| lexeme.range.clone())
   }
 
-  fn nest(&mut self, f: impl FnOnce(&mut Self)) {
-    if self.aborted {
-      return;
-    }
-
-    if self.depth == MAX_DEPTH {
-      self.trivia();
-
-      self.errors.push(Diagnostic::new(
-        "maximum nesting depth exceeded",
-        self.found(),
-      ));
-
-      self.aborted = true;
-
-      self.rest();
-
-      return;
-    }
-
-    self.depth += 1;
-
-    f(self);
-
-    self.depth -= 1;
-  }
-
-  fn node(&mut self, kind: Option<SyntaxKind>, f: impl FnOnce(&mut Self)) {
-    if let Some(kind) = kind {
-      self.builder.start_node(kind.into());
-    }
-
-    f(self);
-
-    if kind.is_some() {
-      self.builder.finish_node();
-    }
-  }
-
   fn nth(&self, n: usize) -> Option<SyntaxKind> {
     self.lexemes[self.position..]
       .iter()
@@ -167,6 +154,41 @@ impl<'a> Interpreter<'a> {
     operators.clone().nth(index)
   }
 
+  fn operators(
+    &mut self,
+    production: &'a Production,
+    checkpoint: Checkpoint,
+    min: u64,
+  ) {
+    let Some(operator) = self.operator(production, min) else {
+      return;
+    };
+
+    self.builder.start_node_at(checkpoint, operator.kind.into());
+
+    self.tasks.push(Task::Operators {
+      checkpoint,
+      min,
+      production,
+    });
+
+    self.tasks.push(Task::Finish);
+
+    match operator.fixity {
+      Fixity::Left => self.tasks.push(Task::Operand {
+        min: u64::from(operator.precedence) + 1,
+        production,
+      }),
+      Fixity::Right => self.tasks.push(Task::Operand {
+        min: u64::from(operator.precedence),
+        production,
+      }),
+      Fixity::Postfix | Fixity::Prefix => {}
+    }
+
+    self.tasks.push(Task::Term(&operator.branch.term));
+  }
+
   pub(crate) fn parse(
     language: &'a Language,
     text: &'a str,
@@ -183,6 +205,7 @@ impl<'a> Interpreter<'a> {
       lexemes,
       position: 0,
       recovery: Vec::new(),
+      tasks: Vec::new(),
       text,
     };
 
@@ -190,6 +213,10 @@ impl<'a> Interpreter<'a> {
 
     if let Some(entry) = language.entry {
       interpreter.rule(entry);
+    }
+
+    while let Some(task) = interpreter.tasks.pop() {
+      interpreter.step(task);
     }
 
     interpreter.trivia();
@@ -221,6 +248,12 @@ impl<'a> Interpreter<'a> {
 
     let checkpoint = self.builder.checkpoint();
 
+    self.tasks.push(Task::Operators {
+      checkpoint,
+      min,
+      production,
+    });
+
     let options = production
       .branches
       .iter()
@@ -241,40 +274,39 @@ impl<'a> Interpreter<'a> {
     match choice {
       Some(index) if index < production.branches.len() => {
         let (kind, branch) = &production.branches[index];
-        self.node(*kind, |interpreter| interpreter.term(&branch.term));
+
+        if let Some(kind) = kind {
+          self.builder.start_node((*kind).into());
+          self.tasks.push(Task::Finish);
+        }
+
+        self.tasks.push(Task::Term(&branch.term));
       }
       Some(index) => {
         let operator = &production.prefix[index - production.branches.len()];
+
         self.builder.start_node(operator.kind.into());
-        self.term(&operator.branch.term);
-        self.nest(|interpreter| {
-          interpreter.production(production, u64::from(operator.precedence));
+
+        self.tasks.push(Task::Finish);
+
+        self.tasks.push(Task::Operand {
+          min: u64::from(operator.precedence),
+          production,
         });
-        self.builder.finish_node();
+
+        self.tasks.push(Task::Term(&operator.branch.term));
       }
       None => {
-        self.node(production.kind, |interpreter| {
-          interpreter.recover(options);
-        });
+        if let Some(kind) = production.kind {
+          self.builder.start_node(kind.into());
+        }
+
+        self.recover(options);
+
+        if production.kind.is_some() {
+          self.builder.finish_node();
+        }
       }
-    }
-
-    while let Some(operator) = self.operator(production, min) {
-      self.builder.start_node_at(checkpoint, operator.kind.into());
-      self.term(&operator.branch.term);
-
-      match operator.fixity {
-        Fixity::Left => self.nest(|interpreter| {
-          interpreter
-            .production(production, u64::from(operator.precedence) + 1);
-        }),
-        Fixity::Right => self.nest(|interpreter| {
-          interpreter.production(production, u64::from(operator.precedence));
-        }),
-        Fixity::Postfix | Fixity::Prefix => {}
-      }
-
-      self.builder.finish_node();
     }
   }
 
@@ -298,6 +330,28 @@ impl<'a> Interpreter<'a> {
     first.is_none() || self.recovery.iter().any(|follow| follow.begins(first))
   }
 
+  fn repetition(&mut self, repetition: &'a Repetition) {
+    let options = [&repetition.enter, &repetition.exit];
+
+    match self.choose(&options.into_iter()) {
+      Some(0) => {
+        self.tasks.push(Task::Iteration {
+          repetition,
+          start: self.position,
+        });
+
+        self.tasks.push(Task::Term(&repetition.term));
+      }
+      None
+        if repetition.operator != TokenKind::Question && !self.recovering() =>
+      {
+        self.recover(options.into_iter());
+        self.tasks.push(Task::Repetition(repetition));
+      }
+      _ => {}
+    }
+  }
+
   fn reportable(&self) -> bool {
     !self.aborted
       && self
@@ -318,13 +372,17 @@ impl<'a> Interpreter<'a> {
   }
 
   fn rule(&mut self, index: usize) {
+    if !self.descend() {
+      return;
+    }
+
     let production = &self.language.productions[index];
 
-    self.nest(|interpreter| {
-      interpreter.recovery.push(&production.follow);
-      interpreter.production(production, 0);
-      interpreter.recovery.pop();
-    });
+    self.recovery.push(&production.follow);
+
+    self.tasks.push(Task::Return);
+
+    self.production(production, 0);
   }
 
   fn select<'b>(
@@ -352,13 +410,10 @@ impl<'a> Interpreter<'a> {
       .or(Some(fallback))
   }
 
-  fn term(&mut self, term: &'a Term) {
-    match term {
-      Term::Bind { binding, term } => {
-        let start = self.position;
-
-        self.term(term);
-
+  fn step(&mut self, task: Task<'a>) {
+    match task {
+      Task::Ascend => self.depth -= 1,
+      Task::Bind { binding, start } => {
         if self.position > start {
           self.bindings.insert(
             self.lexemes[self.position - 1].range.start,
@@ -366,11 +421,47 @@ impl<'a> Interpreter<'a> {
           );
         }
       }
+      Task::Finish => self.builder.finish_node(),
+      Task::Iteration { repetition, start } => {
+        if repetition.operator != TokenKind::Question && self.position > start {
+          self.tasks.push(Task::Repetition(repetition));
+        }
+      }
+      Task::Operand { min, production } => {
+        if self.descend() {
+          self.tasks.push(Task::Ascend);
+          self.production(production, min);
+        }
+      }
+      Task::Operators {
+        checkpoint,
+        min,
+        production,
+      } => self.operators(production, checkpoint, min),
+      Task::Repetition(repetition) => self.repetition(repetition),
+      Task::Return => {
+        self.recovery.pop();
+        self.depth -= 1;
+      }
+      Task::Term(term) => self.term(term),
+    }
+  }
+
+  fn term(&mut self, term: &'a Term) {
+    match term {
+      Term::Bind { binding, term } => {
+        self.tasks.push(Task::Bind {
+          binding,
+          start: self.position,
+        });
+
+        self.tasks.push(Task::Term(term));
+      }
       Term::Choice(branches) => {
         let options = branches.iter().map(|branch| &branch.prefixes);
 
         if let Some(index) = self.choose(&options) {
-          self.term(&branches[index].term);
+          self.tasks.push(Task::Term(&branches[index].term));
         } else {
           self.recover(options);
         }
@@ -381,40 +472,15 @@ impl<'a> Interpreter<'a> {
         }
       }
       Term::Repetition(repetition) => {
+        self.tasks.push(Task::Repetition(repetition));
+
         if repetition.operator == TokenKind::Plus {
-          self.term(&repetition.term);
-        }
-
-        let options = [&repetition.enter, &repetition.exit];
-
-        loop {
-          match self.choose(&options.into_iter()) {
-            Some(0) => {
-              let start = self.position;
-
-              self.term(&repetition.term);
-
-              if repetition.operator == TokenKind::Question
-                || self.position == start
-              {
-                break;
-              }
-            }
-            None
-              if repetition.operator != TokenKind::Question
-                && !self.recovering() =>
-            {
-              self.recover(options.into_iter());
-            }
-            _ => break,
-          }
+          self.tasks.push(Task::Term(&repetition.term));
         }
       }
       Term::Rule(index) => self.rule(*index),
       Term::Sequence(terms) => {
-        for term in terms {
-          self.term(term);
-        }
+        self.tasks.extend(terms.iter().rev().map(Task::Term));
       }
       Term::Token(kind) => {
         self.complete([*kind]);
