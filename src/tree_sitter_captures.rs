@@ -113,7 +113,7 @@ impl<'src> TreeSitterCaptures<'src> {
           &alternative.expression,
           &[],
           None,
-          &[],
+          &Inlined::default(),
         );
       }
     }
@@ -128,7 +128,7 @@ impl<'src> TreeSitterCaptures<'src> {
     expression: &Expression<'src>,
     fields: &[&'src str],
     directive: Option<Directive<'src>>,
-    inlined: &[&'src str],
+    inlined: &Inlined<'src>,
   ) {
     match expression {
       Expression::Annotated {
@@ -156,11 +156,9 @@ impl<'src> TreeSitterCaptures<'src> {
       }
       Expression::Name(token) => match context.rule(token.text) {
         Some(rule) => {
-          if !rule.inline() || inlined.contains(&rule.name.text) {
+          let Some(inlined) = inlined.enter(rule) else {
             return;
-          }
-
-          let inlined = [inlined, &[rule.name.text]].concat();
+          };
 
           for alternative in &rule.alternatives {
             if alternative.label.is_none() {

@@ -300,31 +300,22 @@ impl<'a, 'src> Generator<'a, 'src> {
     &self,
     expression: &Expression<'src>,
     kinds: &[SyntaxKind],
-    stack: &mut Vec<&'src str>,
+    inlined: &Inlined<'src>,
   ) -> Option<usize> {
     match expression {
       Expression::Annotated { expression, .. }
       | Expression::Field { expression, .. } => {
-        self.occurrences(expression, kinds, stack)
+        self.occurrences(expression, kinds, inlined)
       }
       Expression::Eof(_) => Some(0),
       Expression::Literal(token) | Expression::Name(token) => {
         match self.context.rule(token.text) {
           Some(rule) if rule.inline() => {
-            if stack.contains(&token.text) {
-              return None;
-            }
+            let inlined = inlined.enter(rule)?;
 
-            stack.push(token.text);
-
-            let count =
-              Self::same(rule.alternatives.iter().map(|alternative| {
-                self.occurrences(&alternative.expression, kinds, stack)
-              }));
-
-            stack.pop();
-
-            count
+            Self::same(rule.alternatives.iter().map(|alternative| {
+              self.occurrences(&alternative.expression, kinds, &inlined)
+            }))
           }
           Some(_) => Some(usize::from(
             self
@@ -338,17 +329,17 @@ impl<'a, 'src> Generator<'a, 'src> {
       Expression::Choice(expressions) => Self::same(
         expressions
           .iter()
-          .map(|expression| self.occurrences(expression, kinds, stack)),
+          .map(|expression| self.occurrences(expression, kinds, inlined)),
       ),
       Expression::Repetition { expression, .. } => {
-        match self.occurrences(expression, kinds, stack) {
+        match self.occurrences(expression, kinds, inlined) {
           Some(0) => Some(0),
           _ => None,
         }
       }
       Expression::Sequence(expressions) => {
         expressions.iter().try_fold(0, |count, expression| {
-          Some(count + self.occurrences(expression, kinds, stack)?)
+          Some(count + self.occurrences(expression, kinds, inlined)?)
         })
       }
     }
@@ -367,8 +358,9 @@ impl<'a, 'src> Generator<'a, 'src> {
       };
     }
 
-    let after =
-      || Position::After(self.occurrences(expression, kinds, &mut Vec::new()));
+    let after = || {
+      Position::After(self.occurrences(expression, kinds, &Inlined::default()))
+    };
 
     match expression {
       Expression::Annotated { expression, .. }
