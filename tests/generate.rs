@@ -1,51 +1,47 @@
-use {
-  langue::{Artifact, Backend, Checks, Diagnostic, Hooks, Language},
-  pretty_assertions::assert_eq,
-  std::fs,
-};
+use {super::*, pretty_assertions::assert_eq};
 
-#[allow(dead_code)]
-pub mod graphql {
+#[allow(dead_code, unreachable_pub)]
+mod graphql {
   include!("generated/graphql.rs");
 }
 
-#[allow(dead_code)]
-pub mod ini {
+#[allow(dead_code, unreachable_pub)]
+mod ini {
   include!("generated/ini.rs");
 }
 
-#[allow(dead_code)]
-pub mod json {
+#[allow(dead_code, unreachable_pub)]
+mod json {
   include!("generated/json.rs");
 }
 
-#[allow(dead_code)]
-pub mod just {
+#[allow(dead_code, unreachable_pub)]
+mod just {
   include!("generated/just.rs");
 }
 
-#[allow(dead_code)]
-pub mod grammar {
+#[allow(dead_code, unreachable_pub)]
+mod grammar {
   include!("generated/langue.rs");
 }
 
-#[allow(dead_code)]
-pub mod lua {
+#[allow(dead_code, unreachable_pub)]
+mod lua {
   include!("generated/lua.rs");
 }
 
-#[allow(dead_code)]
-pub mod modules {
+#[allow(dead_code, unreachable_pub)]
+mod modules {
   include!("generated/modules.rs");
 }
 
-#[allow(dead_code)]
-pub mod sql {
+#[allow(dead_code, unreachable_pub)]
+mod sql {
   include!("generated/sql.rs");
 }
 
-#[allow(dead_code)]
-pub mod toml {
+#[allow(dead_code, unreachable_pub)]
+mod toml {
   include!("generated/toml.rs");
 }
 
