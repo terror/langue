@@ -147,6 +147,12 @@ impl AnalyzerTest {
   }
 }
 
+#[track_caller]
+pub(crate) fn assert_tree(grammar: &str, text: &str, expected: &str) {
+  let language = grammar.parse::<Language>().unwrap();
+  assert_eq!(language.tree(&language.parse(text)).to_string(), expected);
+}
+
 pub(crate) fn carets(text: &str) -> (String, Vec<Caret>) {
   let mut stripped = String::new();
   let mut carets = Vec::new();

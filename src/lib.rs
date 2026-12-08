@@ -138,7 +138,10 @@ use {
 };
 
 #[cfg(test)]
-use self::{analyzer_test::AnalyzerTest, tree::Tree};
+use self::{
+  testing::{AnalyzerTest, assert_tree},
+  tree::Tree,
+};
 
 #[cfg(feature = "mcp")]
 pub use self::mcp_server::McpServer;
@@ -183,8 +186,6 @@ mod action;
 mod alternative;
 mod analysis;
 mod analyzer;
-#[cfg(test)]
-mod analyzer_test;
 mod annotation;
 mod annotation_kind;
 mod annotations_ext;
@@ -297,6 +298,8 @@ mod target;
 mod term;
 mod terminal;
 mod terminal_id;
+#[cfg(test)]
+mod testing;
 mod textmate_grammar;
 mod token;
 mod token_declaration;
