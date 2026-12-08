@@ -176,6 +176,52 @@ fn helix() {
 }
 
 #[test]
+fn neovim() {
+  let source = "grammar foo; Bar = 'baz';";
+
+  assert_package(
+    Editor::Neovim,
+    source,
+    &[
+      (
+        "ftdetect/foo.lua",
+        "vim.filetype.add({ extension = { foo = 'foo' } })\n",
+      ),
+      ("langue/foo.langue", source),
+      (
+        "lsp/langue-foo.lua",
+        indoc! {"
+          return {
+            cmd = {
+              'langue',
+              'serve',
+              vim.api.nvim_get_runtime_file('langue/foo.langue', false)[1],
+            },
+            filetypes = { 'foo' },
+          }
+        "},
+      ),
+      (
+        "plugin/foo.lua",
+        indoc! {"
+          vim.lsp.enable('langue-foo')
+
+          vim.api.nvim_create_autocmd('FileType', {
+            pattern = 'foo',
+            callback = function()
+              pcall(vim.treesitter.start)
+            end,
+          })
+        "},
+      ),
+      ("queries/foo/folds.scm", ""),
+      ("queries/foo/highlights.scm", "\"baz\" @keyword\n"),
+      ("queries/foo/locals.scm", ""),
+    ],
+  );
+}
+
+#[test]
 fn zed() {
   let source = indoc! {r#"
     grammar foo;

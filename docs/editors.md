@@ -14,6 +14,8 @@
 
 ## Neovim
 
+`langue package neovim` generates a plugin that sets the filetype, highlights it with a Tree-sitter grammar, and starts the server with a copy of the grammar. See [Packaging](/docs/packaging). To configure the server by hand:
+
 ```lua
 vim.lsp.config('calc', {
   cmd = { 'langue', 'serve', '/path/to/calc.langue' },

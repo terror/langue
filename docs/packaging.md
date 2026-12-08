@@ -74,6 +74,29 @@ cp -r runtime/queries/calc ~/.config/helix/runtime/queries
 hx --grammar build
 ```
 
+## Neovim
+
+```sh
+langue package neovim calc.langue
+```
+
+This writes a plugin to `neovim-calc` for Neovim 0.11 or later:
+
+- `ftdetect/calc.lua` sets the filetype of `.calc` files;
+- `lsp/langue-calc.lua` configures a language server that runs `langue serve` with `langue/calc.langue`, a copy of the grammar;
+- `plugin/calc.lua` enables the language server and starts Tree-sitter highlighting;
+- `grammar` is the [Tree-sitter grammar](/docs/tree-sitter-and-lark), and `queries/calc` holds its highlight, locals and fold queries.
+
+To build the parser:
+
+```sh
+cd neovim-calc/grammar
+tree-sitter generate
+tree-sitter build -o ../parser/calc.so
+```
+
+Then add `neovim-calc` to your `runtimepath`, or install it with a plugin manager.
+
 ## TextMate grammars
 
 ```sh
