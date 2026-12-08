@@ -11,6 +11,10 @@ default:
 
 all: build test clippy fmt-check
 
+[group: 'test']
+bless:
+  LANGUE_BLESS=1 cargo test --test integration backends
+
 [group: 'dev']
 build:
   cargo build

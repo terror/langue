@@ -2,47 +2,47 @@ use {super::*, pretty_assertions::assert_eq};
 
 #[allow(dead_code, unreachable_pub)]
 mod graphql {
-  include!("generated/graphql.rs");
+  include!("backends/rust/graphql/syntax.rs");
 }
 
 #[allow(dead_code, unreachable_pub)]
 mod ini {
-  include!("generated/ini.rs");
+  include!("backends/rust/ini/syntax.rs");
 }
 
 #[allow(dead_code, unreachable_pub)]
 mod json {
-  include!("generated/json.rs");
+  include!("backends/rust/json/syntax.rs");
 }
 
 #[allow(dead_code, unreachable_pub)]
 mod just {
-  include!("generated/just.rs");
+  include!("backends/rust/just/syntax.rs");
 }
 
 #[allow(dead_code, unreachable_pub)]
 mod grammar {
-  include!("generated/langue.rs");
+  include!("backends/rust/langue/syntax.rs");
 }
 
 #[allow(dead_code, unreachable_pub)]
 mod lua {
-  include!("generated/lua.rs");
+  include!("backends/rust/lua/syntax.rs");
 }
 
 #[allow(dead_code, unreachable_pub)]
 mod modules {
-  include!("generated/modules.rs");
+  include!("backends/rust/modules/syntax.rs");
 }
 
 #[allow(dead_code, unreachable_pub)]
 mod sql {
-  include!("generated/sql.rs");
+  include!("backends/rust/sql/syntax.rs");
 }
 
 #[allow(dead_code, unreachable_pub)]
 mod toml {
-  include!("generated/toml.rs");
+  include!("backends/rust/toml/syntax.rs");
 }
 
 #[test]
@@ -113,33 +113,4 @@ fn checks() {
       Diagnostic::new("bar", 1..2),
     ],
   );
-}
-
-#[test]
-fn generated() {
-  #[track_caller]
-  fn case(name: &str) {
-    assert_eq!(
-      Backend::Rust
-        .generate(
-          &fs::read_to_string(format!("examples/{name}.langue")).unwrap()
-        )
-        .unwrap(),
-      vec![Artifact {
-        contents: fs::read_to_string(format!("tests/generated/{name}.rs"))
-          .unwrap(),
-        path: "syntax.rs".into(),
-      }],
-    );
-  }
-
-  case("graphql");
-  case("ini");
-  case("json");
-  case("just");
-  case("langue");
-  case("lua");
-  case("modules");
-  case("sql");
-  case("toml");
 }

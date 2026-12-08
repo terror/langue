@@ -44,7 +44,7 @@ mod tree_sitter_occurrence;
 mod tree_sitter_pattern;
 mod tree_sitter_tags;
 
-#[derive(Clone, Copy, Debug, Display, EnumString, PartialEq)]
+#[derive(Clone, Copy, Debug, Display, EnumIter, EnumString, PartialEq)]
 #[cfg_attr(feature = "cli", derive(clap::ValueEnum))]
 #[strum(serialize_all = "kebab-case")]
 pub enum Backend {
