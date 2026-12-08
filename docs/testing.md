@@ -130,3 +130,11 @@ fn fixtures() {
   }
 }
 ```
+
+`langue test` only knows the grammar, so diagnostics from your own checks don't appear in it. `run_with` also runs a `Hooks` implementation, such as `Checks`, and compares its diagnostics with the `diagnostics` section, and `Fixture::bless_with` writes them when blessing:
+
+```rust
+for case in &fixture.cases {
+  assert_eq!(case.run_with(&language, &checks()), Vec::new(), "{}", case.name);
+}
+```
