@@ -23,4 +23,7 @@ pub(crate) enum Task<'a> {
   Repetition(&'a Repetition),
   Return,
   Term(&'a Term),
+  Type {
+    start: usize,
+  },
 }

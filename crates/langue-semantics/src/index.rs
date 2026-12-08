@@ -88,7 +88,7 @@ impl Index {
       .filter(move |definition| definition.exported(language))
   }
 
-  fn find(
+  pub(crate) fn find(
     &self,
     language: &Language,
     scope: usize,
@@ -146,7 +146,11 @@ impl Index {
   }
 
   pub(crate) fn members(&self, reference: usize) -> Option<usize> {
-    self.definitions[self.references[reference].resolved?].members
+    iter::successors(self.references[reference].resolved, |definition| {
+      self.references[self.definitions[*definition].typed?].resolved
+    })
+    .take(self.definitions.len())
+    .find_map(|definition| self.definitions[definition].members)
   }
 
   #[must_use]
@@ -183,21 +187,6 @@ impl Index {
       .references
       .binary_search_by_key(&start, |reference| reference.range.start)
       .ok()
-  }
-
-  pub(crate) fn resolve(
-    &self,
-    language: &Language,
-    reference: &Reference,
-  ) -> Option<usize> {
-    match reference.lookup {
-      Lookup::Lexical => Self::ancestors(&self.scopes, reference.scope)
-        .find_map(|scope| self.find(language, scope, reference)),
-      Lookup::Member { qualifier } => {
-        self.find(language, self.members(qualifier)?, reference)
-      }
-      Lookup::Opaque => None,
-    }
   }
 
   fn undefined(

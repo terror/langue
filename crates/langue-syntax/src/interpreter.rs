@@ -17,6 +17,7 @@ pub(crate) struct Interpreter<'a, T: Trace> {
   tasks: Vec<Task<'a>>,
   text: &'a str,
   trace: T,
+  types: Vec<Range<usize>>,
 }
 
 impl<'a, T: Trace> Interpreter<'a, T> {
@@ -292,6 +293,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       tasks: Vec::new(),
       text,
       trace,
+      types: Vec::new(),
     };
 
     interpreter.builder.start_node(SyntaxKind::ROOT);
@@ -321,6 +323,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       green: interpreter.builder.finish(),
       lexemes: interpreter.lexemes,
       site: interpreter.site,
+      types: interpreter.types,
     };
 
     (parse, interpreter.trace)
@@ -579,6 +582,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
         self.recovery.pop();
       }
       Task::Term(term) => self.term(term),
+      Task::Type { start } => self.typed(start),
     }
   }
 
@@ -626,6 +630,13 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       Term::Sequence(terms) => {
         self.tasks.extend(terms.iter().rev().map(Task::Term));
       }
+      Term::Type(term) => {
+        self.tasks.push(Task::Type {
+          start: self.position,
+        });
+
+        self.tasks.push(Task::Term(term));
+      }
       Term::Token { kind, site } => {
         self.complete([*kind]);
 
@@ -656,5 +667,18 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       self.token(&lexeme);
       self.position += 1;
     }
+  }
+
+  fn typed(&mut self, start: usize) {
+    let Some(first) = self.lexemes[start..self.position]
+      .iter()
+      .find(|lexeme| !self.language.trivia(lexeme.kind))
+    else {
+      return;
+    };
+
+    self
+      .types
+      .push(first.range.start..self.lexemes[self.position - 1].range.end);
   }
 }

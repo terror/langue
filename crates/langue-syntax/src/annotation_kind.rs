@@ -1,10 +1,16 @@
 use super::*;
 
 impl AnnotationKind {
+  pub(crate) fn binds_token(self) -> bool {
+    matches!(self, Self::Def | Self::Import | Self::Ref)
+  }
+
   pub(crate) fn target(self) -> AnnotationTarget {
     match self {
       Self::Builtin | Self::Export | Self::Unused => AnnotationTarget::Kind,
-      Self::Def | Self::Import | Self::Ref => AnnotationTarget::Item,
+      Self::Def | Self::Import | Self::Ref | Self::Type => {
+        AnnotationTarget::Item
+      }
       Self::Entry | Self::Inline | Self::Scope => AnnotationTarget::Rule,
       Self::Greedy => AnnotationTarget::Repetition,
       Self::Contextual
@@ -37,6 +43,7 @@ impl AnnotationKind {
         "`@ref` expects kinds separated by `|` and optionally `member`"
       }
       Self::Scope => "`@scope` takes no arguments",
+      Self::Type => "`@type` takes no arguments",
       Self::Unused => "`@unused` takes no arguments",
     }
   }

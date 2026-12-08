@@ -9,6 +9,7 @@ pub struct Parse {
   pub green: GreenNode,
   pub lexemes: Vec<Lexeme>,
   pub(crate) site: Option<usize>,
+  pub types: Vec<Range<usize>>,
 }
 
 impl Parse {
@@ -97,6 +98,11 @@ impl Parse {
       )),
       lexemes: lexemes.to_vec(),
       site: self.site,
+      types: self
+        .types
+        .iter()
+        .map(|range| shift(range.start)..shift(range.end))
+        .collect(),
     })
   }
 
@@ -119,7 +125,7 @@ mod tests {
         token bar = /[a-z]+/;
         token baz = /[0-9]+/;
         trivia space = /\s+/;
-        Qux = (bar | baz)*;
+        Qux = (bar @type | baz)*;
       "
       .parse::<Language>()
       .unwrap();

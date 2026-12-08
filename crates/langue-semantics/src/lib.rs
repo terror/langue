@@ -8,8 +8,9 @@ use {
     Placement, Rewrite, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken,
     Tag, Visibility, check,
   },
-  rowan::{NodeOrToken, WalkEvent},
+  rowan::{NodeOrToken, TextRange, TextSize, WalkEvent},
   rustc_hash::{FxHashMap, FxHashSet},
+  slot::Slot,
   std::{
     borrow::Cow,
     cmp::Reverse,
@@ -52,3 +53,4 @@ mod reference;
 mod resolution;
 mod scope;
 mod semantics;
+mod slot;
