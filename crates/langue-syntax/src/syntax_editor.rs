@@ -4,7 +4,7 @@ use super::*;
 pub struct SyntaxEditor {
   deletions: Vec<SyntaxElement>,
   edits: Vec<Edit>,
-  nodes: Vec<(Range<usize>, Option<SyntaxKind>)>,
+  nodes: Vec<(Range<usize>, SyntaxNode)>,
   root: SyntaxNode,
 }
 
@@ -204,11 +204,18 @@ impl SyntaxEditor {
       .collect::<Vec<(String, String)>>();
 
     for (edit, start) in edits.iter_mut().zip(starts).rev() {
-      let Some((_, parent)) = self
+      let Some((_, node)) = self
         .nodes
         .iter()
         .find(|(range, _)| *range == edit.range)
         .filter(|_| !edit.text.is_empty())
+      else {
+        continue;
+      };
+
+      let Some(parent) =
+        Search::element(language, &self.root, node.text_range().into())
+          .map(|element| element.parent().map(|parent| parent.kind()))
       else {
         continue;
       };
@@ -220,7 +227,7 @@ impl SyntaxEditor {
 
         parse.errors.is_empty()
           && Search::element(language, &parse.syntax(), range).is_some_and(
-            |element| element.parent().map(|parent| parent.kind()) == *parent,
+            |element| element.parent().map(|parent| parent.kind()) == parent,
           )
       };
 
@@ -269,12 +276,7 @@ impl SyntaxEditor {
     let range = Self::range(&element);
 
     if let Some(node) = element.as_node() {
-      let parent = node
-        .ancestors()
-        .find(|ancestor| ancestor.text_range() != node.text_range())
-        .map(|ancestor| ancestor.kind());
-
-      self.nodes.push((range.clone(), parent));
+      self.nodes.push((range.clone(), node.clone()));
     }
 
     self.push(range, text);
@@ -389,6 +391,7 @@ mod tests {
     case("a b", "a ", "c", Some("c b"));
     case("a!b", "a!", "c", Some("c b"));
     case("a b", "b", "(c)", None);
+    case(" a", "a", "c", Some(" c"));
   }
 
   #[test]
