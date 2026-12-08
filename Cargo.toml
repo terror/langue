@@ -50,6 +50,7 @@ fastrand = "2.5.0"
 hegeltest = "0.54.3"
 ignore = "0.4.35"
 indoc = "2.0.8"
+langue-fmt = { version = "0.0.0", path = "crates/langue-fmt" }
 langue-semantics = { version = "0.0.0", path = "crates/langue-semantics" }
 langue-syntax = { version = "0.0.0", path = "crates/langue-syntax" }
 lsp-server = "0.10.0"
@@ -98,6 +99,7 @@ crossbeam-channel = { workspace = true, optional = true }
 fastrand.workspace = true
 ignore = { workspace = true, optional = true }
 indoc.workspace = true
+langue-fmt.workspace = true
 langue-semantics.workspace = true
 langue-syntax.workspace = true
 lsp-server = { workspace = true, optional = true }

@@ -151,6 +151,7 @@ version = "0.0.0"
 dependencies = [
  "fastrand",
  "indoc",
+ "langue-fmt",
  "langue-semantics",
  "langue-syntax",
  "regex",
@@ -160,6 +161,14 @@ dependencies = [
  "similar",
  "snafu",
  "strum",
+]
+
+[[package]]
+name = "langue-fmt"
+version = "0.0.0"
+dependencies = [
+ "langue-syntax",
+ "rowan",
 ]
 
 [[package]]

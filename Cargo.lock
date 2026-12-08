@@ -933,6 +933,7 @@ dependencies = [
  "hegeltest",
  "ignore",
  "indoc",
+ "langue-fmt",
  "langue-semantics",
  "langue-syntax",
  "lsp-server",
@@ -958,6 +959,16 @@ name = "langue-changelog"
 version = "0.0.0"
 dependencies = [
  "regex",
+]
+
+[[package]]
+name = "langue-fmt"
+version = "0.0.0"
+dependencies = [
+ "indoc",
+ "langue-syntax",
+ "pretty_assertions",
+ "rowan",
 ]
 
 [[package]]

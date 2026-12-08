@@ -272,7 +272,7 @@ impl McpServer {
     &self,
     Parameters(Input { text }): Parameters<Input>,
   ) -> Result<Json<Formatted>, Json<Diagnostics>> {
-    match format(&self.language, &text) {
+    match langue_fmt::format(&self.language, &text) {
       Ok(text) => Ok(Json(Formatted { text })),
       Err(diagnostics) => Err(Self::diagnostics(&diagnostics)),
     }

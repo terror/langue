@@ -4,7 +4,6 @@ use {
   self::{
     backend::{LanguageConfiguration, TextmateGrammar},
     compilation::{Compilation, CompileResult},
-    gap::Gap,
     header::Header,
     marker::Marker,
     section::Section,
@@ -71,11 +70,13 @@ pub use langue_syntax::{
   SyntaxNode, SyntaxToken, Tag, check, check_and_compile,
 };
 
+pub use langue_fmt::format;
+
 pub use langue_semantics::{Analysis, CheckContext, Checker, Checks, Hooks};
 
 pub use self::{
   artifact::Artifact, backend::Backend, build::build, case::Case,
-  editor::Editor, failure::Failure, fixture::Fixture, printer::format,
+  editor::Editor, failure::Failure, fixture::Fixture,
 };
 
 mod artifact;
@@ -86,12 +87,10 @@ mod compilation;
 mod editor;
 mod failure;
 mod fixture;
-mod gap;
 mod header;
 mod marker;
 #[cfg(feature = "mcp")]
 mod mcp_server;
-mod printer;
 #[cfg(feature = "server")]
 mod rope_ext;
 mod section;
