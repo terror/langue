@@ -14,6 +14,7 @@ use {
     checkpoint::Checkpoint,
     compiler::Compiler,
     context::Context,
+    cursor::Cursor,
     directive::{AnnotationKind, Directive},
     dispatch::Dispatch,
     expression::Expression,
@@ -36,6 +37,7 @@ use {
     lookahead::{EOF, Lookahead, Sequences},
     mode_declaration::ModeDeclaration,
     mode_dfa::ModeDfa,
+    mode_table::ModeTable,
     modes::{DEFAULT_MODE, Modes},
     operator::Operator,
     parser::Parser,
@@ -47,6 +49,7 @@ use {
     scanner::Scanner,
     sequence::Sequence,
     standard_highlight::StandardHighlight,
+    stop::Stop,
     task::Task,
     term::Term,
     terminal::Terminal,
@@ -56,19 +59,22 @@ use {
     token_kind::TokenKind,
     token_regex::TokenRegex,
     trace::Trace,
+    vocabulary_node::VocabularyNode,
+    walk::Walk,
   },
   aho_corasick::AhoCorasick,
   regex_automata::{
     Anchored, Input, MatchError, MatchKind,
     dfa::{Automaton, StartKind, dense},
     meta,
-    util::{primitives::StateID, start},
+    util::{alphabet::Unit, primitives::StateID, start},
   },
   regex_syntax::{ast, hir},
   rowan::{
     GreenNode, GreenNodeBuilder, GreenToken, NodeOrToken, TextRange, TextSize,
     WalkEvent,
   },
+  rustc_hash::FxHashMap,
   std::{
     cell::{Cell, RefCell},
     cmp::{Ordering, Reverse},
@@ -79,8 +85,10 @@ use {
     mem,
     ops::Range,
     path::{Path, PathBuf},
+    rc::Rc,
     slice,
     str::FromStr,
+    sync::OnceLock,
   },
   strum::{
     Display, EnumDiscriminants, EnumIter, EnumString, IntoEnumIterator,
@@ -109,6 +117,7 @@ pub use self::{
   check::{check, check_and_compile},
   comparison::Comparison,
   coverage::Coverage,
+  decoder::Decoder,
   dfa_table::DfaTable,
   diagnostic::Diagnostic,
   display_diagnostic::DisplayDiagnostic,
@@ -148,6 +157,7 @@ pub use self::{
   token_summary::TokenSummary,
   viability::Viability,
   visibility::Visibility,
+  vocabulary::Vocabulary,
 };
 
 #[doc(hidden)]
@@ -209,6 +219,8 @@ mod comparison;
 mod compiler;
 mod context;
 mod coverage;
+mod cursor;
+mod decoder;
 mod dfa_table;
 mod diagnostic;
 mod directive;
@@ -248,6 +260,7 @@ mod lookahead;
 mod message_entry;
 mod mode_declaration;
 mod mode_dfa;
+mod mode_table;
 mod modes;
 mod operator;
 mod origin;
@@ -279,6 +292,7 @@ mod spaced;
 mod splice;
 mod standard_highlight;
 mod state;
+mod stop;
 mod substitution;
 mod summary;
 mod syntax;
@@ -301,3 +315,6 @@ mod trace;
 mod tree;
 mod viability;
 mod visibility;
+mod vocabulary;
+mod vocabulary_node;
+mod walk;

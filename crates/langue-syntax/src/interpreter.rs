@@ -8,12 +8,14 @@ pub(crate) struct Interpreter<'a, T: Trace> {
   builder: Builder,
   completion_bindings: Vec<Binding>,
   completions: BTreeSet<SyntaxKind>,
+  erred: bool,
   errors: Vec<Diagnostic>,
   labels: Vec<(String, Range<usize>)>,
   language: &'a Language,
   lexemes: Vec<Lexeme>,
   missing_indents: usize,
   position: usize,
+  premature: bool,
   recovery: Vec<&'a Prefixes>,
   site: Option<usize>,
   stray_indents: usize,
@@ -23,7 +25,29 @@ pub(crate) struct Interpreter<'a, T: Trace> {
   types: Vec<Range<usize>>,
 }
 
+impl<'a> Interpreter<'a, ()> {
+  pub(crate) fn detached(
+    language: &'a Language,
+    lexemes: Vec<Lexeme>,
+    entry: Option<usize>,
+  ) -> Self {
+    Self::new(language, "", lexemes, entry, Builder::silent(), ())
+  }
+}
+
 impl<'a, T: Trace> Interpreter<'a, T> {
+  pub(crate) fn accepts(mut self) -> bool {
+    while self.position < self.lexemes.len()
+      && let Some(task) = self.tasks.pop()
+    {
+      self.step(task);
+    }
+
+    self.end();
+
+    !self.premature && !self.aborted
+  }
+
   fn adjacent(&self, index: usize) -> bool {
     index == 0 || !self.language.trivia(self.lexemes[index - 1].kind)
   }
@@ -34,7 +58,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
     if let Some(lexeme) = self.lexemes.get(self.position).cloned() {
       self
         .builder
-        .token(kind.unwrap_or(lexeme.kind), &self.text[lexeme.range]);
+        .token(kind.unwrap_or(lexeme.kind), self.slice(&lexeme));
       self.position += 1;
     }
   }
@@ -74,6 +98,14 @@ impl<'a, T: Trace> Interpreter<'a, T> {
     }
   }
 
+  pub(crate) fn completes(mut self) -> bool {
+    self.run(usize::MAX);
+
+    self.end();
+
+    !self.erred && !self.aborted
+  }
+
   fn completing(&self) -> bool {
     let end = self.text.len();
 
@@ -90,7 +122,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       return format!("`{}`", self.language.name(lexeme.kind));
     }
 
-    let text = &self.text[lexeme.range.clone()];
+    let text = self.slice(lexeme);
 
     if !self.language.named(lexeme.kind) {
       return format!("`{text}`");
@@ -101,8 +133,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
 
   fn ellipsis(&self) -> bool {
     self.peek().is_some_and(|lexeme| {
-      lexeme.kind == SyntaxKind::HOLE
-        && self.text[lexeme.range.clone()].starts_with("$$$")
+      lexeme.kind == SyntaxKind::HOLE && self.slice(lexeme).starts_with("$$$")
     })
   }
 
@@ -121,6 +152,12 @@ impl<'a, T: Trace> Interpreter<'a, T> {
     kind: Option<SyntaxKind>,
     site: Option<usize>,
   ) {
+    self.erred = true;
+
+    if self.peek().is_some() {
+      self.premature = true;
+    }
+
     if !self.reportable() {
       return;
     }
@@ -177,6 +214,13 @@ impl<'a, T: Trace> Interpreter<'a, T> {
     }
   }
 
+  pub(crate) fn extended(
+    &self,
+    lexemes: impl Iterator<Item = Lexeme>,
+  ) -> Interpreter<'a, ()> {
+    self.fork("", self.lexemes.iter().cloned().chain(lexemes).collect())
+  }
+
   fn fills(&self, production: &Production) -> bool {
     if self.lexemes.get(self.position).map(|lexeme| lexeme.kind)
       != Some(SyntaxKind::HOLE)
@@ -229,12 +273,14 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       builder: self.builder.fork(),
       completion_bindings: Vec::new(),
       completions: BTreeSet::new(),
+      erred: false,
       errors: self.errors.clone(),
       labels: Vec::new(),
       language: self.language,
       lexemes,
       missing_indents: self.missing_indents,
       position: self.position,
+      premature: false,
       recovery: self.recovery.clone(),
       site: self.site,
       stray_indents: self.stray_indents,
@@ -309,7 +355,12 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       && lexeme.range.is_empty()
     {
       return Some(
-        if self.text[lexeme.range.start..].starts_with(char::is_whitespace) {
+        if self
+          .text
+          .get(lexeme.range.start..)
+          .unwrap_or_default()
+          .starts_with(char::is_whitespace)
+        {
           "inconsistent use of tabs and spaces in indentation"
         } else {
           "unindent does not match any outer indentation level"
@@ -364,6 +415,10 @@ impl<'a, T: Trace> Interpreter<'a, T> {
     }
   }
 
+  pub(crate) fn lexemes(&self) -> &[Lexeme] {
+    &self.lexemes
+  }
+
   pub(crate) fn new(
     language: &'a Language,
     text: &'a str,
@@ -379,11 +434,13 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       errors: Vec::new(),
       completion_bindings: Vec::new(),
       completions: BTreeSet::new(),
+      erred: false,
       labels: Vec::new(),
       language,
       lexemes,
       missing_indents: 0,
       position: 0,
+      premature: false,
       recovery: Vec::new(),
       site: None,
       stray_indents: 0,
@@ -629,11 +686,39 @@ impl<'a, T: Trace> Interpreter<'a, T> {
     }
   }
 
+  pub(crate) fn push(&mut self, lexeme: Lexeme) {
+    self.lexemes.push(lexeme);
+  }
+
+  pub(crate) fn rebase(&mut self) {
+    let cut = self.position.saturating_sub(1);
+
+    self.lexemes.drain(..cut);
+
+    self.position -= cut;
+
+    for task in &mut self.tasks {
+      if let Task::Bind { start, .. }
+      | Task::Iteration { start, .. }
+      | Task::Label { start, .. }
+      | Task::Type { start } = task
+      {
+        *start = start.saturating_sub(cut);
+      }
+    }
+  }
+
   fn recover<'b>(
     &mut self,
     options: impl Iterator<Item = &'b Prefixes>,
     site: usize,
   ) {
+    self.erred = true;
+
+    if self.peek().is_some() {
+      self.premature = true;
+    }
+
     let layout = self.nth(0).and_then(|kind| self.language.layout(kind));
 
     if layout == Some(Layout::Dedent) && self.stray_indents > 0 {
@@ -797,6 +882,10 @@ impl<'a, T: Trace> Interpreter<'a, T> {
     }
 
     interpreter.site
+  }
+
+  fn slice(&self, lexeme: &Lexeme) -> &'a str {
+    self.text.get(lexeme.range.clone()).unwrap_or_default()
   }
 
   fn span(&self, start: usize) -> Option<Range<usize>> {
@@ -981,9 +1070,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
   }
 
   fn token(&mut self, lexeme: &Lexeme) {
-    self
-      .builder
-      .token(lexeme.kind, &self.text[lexeme.range.clone()]);
+    self.builder.token(lexeme.kind, self.slice(lexeme));
   }
 
   fn trivia(&mut self) {

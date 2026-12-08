@@ -4,6 +4,7 @@ use super::*;
 pub(crate) struct ModeDfa {
   dfa: dense::DFA<Vec<u32>>,
   kinds: Vec<SyntaxKind>,
+  reach: OnceLock<ModeTable>,
   start: StateID,
 }
 
@@ -14,7 +15,32 @@ impl ModeDfa {
     (length > 0 && self.dfa.is_match_state(state)).then_some((state, length))
   }
 
-  fn kind(&self, state: StateID) -> Option<SyntaxKind> {
+  pub(crate) fn accepting(&self, state: StateID) -> Option<SyntaxKind> {
+    self
+      .reach()
+      .matched
+      .get(self.index(state))
+      .copied()
+      .flatten()
+  }
+
+  pub(crate) fn dead(&self, state: StateID) -> bool {
+    self.dfa.is_dead_state(state)
+  }
+
+  pub(crate) fn eoi(&self, state: StateID) -> StateID {
+    self.dfa.next_eoi_state(state)
+  }
+
+  fn index(&self, state: StateID) -> usize {
+    state.as_usize() >> self.dfa.stride2()
+  }
+
+  pub(crate) fn initial(&self) -> StateID {
+    self.start
+  }
+
+  pub(crate) fn kind(&self, state: StateID) -> Option<SyntaxKind> {
     if !self.dfa.is_match_state(state) {
       return None;
     }
@@ -24,6 +50,14 @@ impl ModeDfa {
       .min()?;
 
     Some(self.kinds[pattern.as_usize()])
+  }
+
+  pub(crate) fn live(&self, state: StateID) -> &[SyntaxKind] {
+    self
+      .reach()
+      .live
+      .get(self.index(state))
+      .map_or(&[], Vec::as_slice)
   }
 
   pub(crate) fn new(patterns: &[(SyntaxKind, String)]) -> Option<Self> {
@@ -51,8 +85,100 @@ impl ModeDfa {
     Some(Self {
       dfa,
       kinds: patterns.iter().map(|(kind, _)| *kind).collect(),
+      reach: OnceLock::new(),
       start,
     })
+  }
+
+  pub(crate) fn next(&self, state: StateID, byte: u8) -> StateID {
+    self.dfa.next_state(state, byte)
+  }
+
+  pub(crate) fn quit(&self, state: StateID) -> bool {
+    self.dfa.is_quit_state(state)
+  }
+
+  fn reach(&self) -> &ModeTable {
+    self.reach.get_or_init(|| self.reachable())
+  }
+
+  fn reachable(&self) -> ModeTable {
+    let bytes = self
+      .dfa
+      .byte_classes()
+      .representatives(..)
+      .filter_map(Unit::as_u8)
+      .collect::<Vec<u8>>();
+
+    let mut successors = HashMap::<StateID, Vec<StateID>>::new();
+
+    let mut queue = vec![self.start];
+
+    while let Some(state) = queue.pop() {
+      if successors.contains_key(&state) {
+        continue;
+      }
+
+      let next = bytes
+        .iter()
+        .map(|byte| self.dfa.next_state(state, *byte))
+        .chain([self.dfa.next_eoi_state(state)])
+        .filter(|next| !self.dead(*next) && !self.quit(*next))
+        .collect::<Vec<StateID>>();
+
+      queue.extend(next.iter().copied());
+
+      successors.insert(state, next);
+    }
+
+    let mut reach = successors
+      .keys()
+      .map(|state| (*state, self.kind(*state).into_iter().collect()))
+      .collect::<HashMap<StateID, BTreeSet<SyntaxKind>>>();
+
+    loop {
+      let mut changed = false;
+
+      for (state, next) in &successors {
+        let kinds = next
+          .iter()
+          .flat_map(|next| reach[next].iter().copied())
+          .collect::<Vec<SyntaxKind>>();
+
+        let entry = reach.get_mut(state).unwrap();
+
+        for kind in kinds {
+          changed |= entry.insert(kind);
+        }
+      }
+
+      if !changed {
+        break;
+      }
+    }
+
+    let len = successors
+      .keys()
+      .map(|state| self.index(*state) + 1)
+      .max()
+      .unwrap_or(0);
+
+    let mut live = vec![Vec::new(); len];
+
+    let mut matched = vec![None; len];
+
+    for (state, next) in &successors {
+      matched[self.index(*state)] = self.kind(*state);
+
+      live[self.index(*state)] = next
+        .iter()
+        .flat_map(|next| reach[next].iter().copied())
+        .collect::<BTreeSet<SyntaxKind>>()
+        .into_iter()
+        .collect();
+    }
+
+    ModeTable { live, matched }
   }
 
   pub(crate) fn scan(

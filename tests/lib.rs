@@ -8,9 +8,10 @@ use {
   indoc::{formatdoc, indoc},
   insta::assert_snapshot,
   langue::{
-    Analysis, Artifact, AstNode, AstPtr, Backend, Checks, Diagnostic, Edit,
-    Editor, Failure, Fixture, Hooks, Language, Markdown, Parse, Resolution,
-    Sampler, Semantics, Severity, SyntaxEditor, SyntaxNode, Viability,
+    Analysis, Artifact, AstNode, AstPtr, Backend, Checks, Decoder, Diagnostic,
+    Edit, Editor, Failure, Fixture, Hooks, Language, Markdown, Parse,
+    Resolution, Sampler, Semantics, Severity, SyntaxEditor, SyntaxNode,
+    Viability,
   },
   langue_lsp::Session,
   langue_semantics::internal::Index,

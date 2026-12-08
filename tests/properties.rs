@@ -211,6 +211,40 @@ fn parsing_is_lossless(tc: TestCase) {
 }
 
 #[hegel::test]
+fn decoding_agrees_with_viability(tc: TestCase) {
+  let (example, sample) = example(&tc);
+
+  let text = mutate(&tc, sample);
+
+  let Some(mut decoder) = Decoder::new(example.language()) else {
+    return;
+  };
+
+  assert_eq!(
+    decoder.push(text.as_bytes()),
+    Viability::new(example.language()).viable(&text),
+    "{text:?}",
+  );
+}
+
+#[hegel::test]
+fn samples_decode(tc: TestCase) {
+  let (example, sample) = example(&tc);
+
+  let (head, tail) = sample.as_bytes().split_at(index(&tc, 0, sample.len()));
+
+  let Some(mut decoder) = Decoder::new(example.language()) else {
+    return;
+  };
+
+  assert!(decoder.push(head), "{head:?}");
+
+  assert!(decoder.push(tail), "{tail:?}");
+
+  assert!(decoder.complete());
+}
+
+#[hegel::test]
 fn prefixes_are_viable(tc: TestCase) {
   let (example, sample) = example(&tc);
 
