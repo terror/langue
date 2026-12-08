@@ -89,7 +89,8 @@ use {
 };
 
 use self::{
-  capture::Capture, message_entry::MessageEntry, substitution::Substitution,
+  capture::Capture, message_entry::MessageEntry, skeleton::Skeleton,
+  substitution::Substitution,
 };
 
 #[cfg(test)]
@@ -270,6 +271,7 @@ mod search;
 mod segment;
 mod sequence;
 mod severity;
+mod skeleton;
 mod splice;
 mod standard_highlight;
 mod state;
