@@ -13,7 +13,7 @@ impl KindSet {
       .is_some_and(|word| word & (1 << (index % 64)) != 0)
   }
 
-  fn index(kind: Option<SyntaxKind>) -> usize {
+  pub(crate) fn index(kind: Option<SyntaxKind>) -> usize {
     kind.map_or(0, |kind| usize::from(kind.0) + 1)
   }
 }

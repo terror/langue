@@ -116,7 +116,7 @@ impl<'a> Sampler<'a> {
   fn ends(term: &Term) -> bool {
     match term {
       Term::Bind { term, .. } => Self::ends(term),
-      Term::Choice(branches) => {
+      Term::Choice { branches, .. } => {
         branches.iter().any(|branch| Self::ends(&branch.term))
       }
       Term::Eof => true,
@@ -172,7 +172,7 @@ impl<'a> Sampler<'a> {
   fn height(heights: &[u32], term: &Term) -> u32 {
     match term {
       Term::Bind { term, .. } => Self::height(heights, term),
-      Term::Choice(branches) => branches
+      Term::Choice { branches, .. } => branches
         .iter()
         .map(|branch| Self::height(heights, &branch.term))
         .min()
@@ -359,7 +359,7 @@ impl<'a> Sampler<'a> {
   ) {
     match term {
       Term::Bind { term, .. } => self.term(term, depth, kinds),
-      Term::Choice(branches) => {
+      Term::Choice { branches, .. } => {
         let terms = branches
           .iter()
           .map(|branch| &branch.term)

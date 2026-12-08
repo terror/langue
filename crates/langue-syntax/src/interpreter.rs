@@ -42,11 +42,14 @@ impl<'a> Interpreter<'a> {
 
   fn choose<'b>(
     &mut self,
+    dispatch: &Dispatch,
     options: &(impl Iterator<Item = &'b Prefixes> + Clone),
   ) -> Option<usize> {
     self.complete(options.clone().flat_map(Prefixes::firsts).flatten());
 
-    self.select(options).or_else(|| self.hole(options))
+    self
+      .select(dispatch, options, |_| true)
+      .or_else(|| self.hole(options))
   }
 
   fn complete(&mut self, kinds: impl IntoIterator<Item = SyntaxKind>) {
@@ -205,15 +208,16 @@ impl<'a> Interpreter<'a> {
     production: &'a Production,
     min: u64,
   ) -> Option<&'a Operator> {
-    let operators = production
-      .operators
-      .iter()
-      .filter(|operator| u64::from(operator.precedence) >= min);
+    let index = self.select(
+      &production.operator_dispatch,
+      &production
+        .operators
+        .iter()
+        .map(|operator| &operator.branch.prefixes),
+      |index| u64::from(production.operators[index].precedence) >= min,
+    )?;
 
-    let index = self
-      .select(&operators.clone().map(|operator| &operator.branch.prefixes))?;
-
-    operators.clone().nth(index)
+    production.operators.get(index)
   }
 
   fn operators(
@@ -341,7 +345,7 @@ impl<'a> Interpreter<'a> {
     let choice = if production.branches.len() + production.prefix.len() == 1 {
       Some(0)
     } else {
-      self.choose(&options)
+      self.choose(&production.dispatch, &options)
     };
 
     match choice {
@@ -409,7 +413,7 @@ impl<'a> Interpreter<'a> {
   fn repetition(&mut self, repetition: &'a Repetition) {
     let options = [&repetition.enter, &repetition.exit];
 
-    match self.choose(&options.into_iter()) {
+    match self.choose(&repetition.dispatch, &options.into_iter()) {
       Some(0) => {
         self.tasks.push(Task::Iteration {
           repetition,
@@ -463,16 +467,18 @@ impl<'a> Interpreter<'a> {
 
   fn select<'b>(
     &self,
+    dispatch: &Dispatch,
     options: &(impl Iterator<Item = &'b Prefixes> + Clone),
+    admit: impl Fn(usize) -> bool + Copy,
   ) -> Option<usize> {
     let firsts = self.candidates(self.nth(0));
 
     let mut beginning = firsts.clone().flat_map(|first| {
-      options
-        .clone()
-        .enumerate()
-        .filter(move |(_, prefixes)| prefixes.begins(first))
-        .map(|(index, _)| index)
+      dispatch
+        .get(first)
+        .iter()
+        .copied()
+        .filter(move |index| admit(*index))
     });
 
     let fallback = beginning.next()?;
@@ -486,12 +492,18 @@ impl<'a> Interpreter<'a> {
     firsts
       .clone()
       .find_map(|first| {
-        options.clone().position(|prefixes| {
-          prefixes.begins(first)
-            && seconds
-              .clone()
-              .any(|second| prefixes.matches(first, second))
-        })
+        dispatch
+          .get(first)
+          .iter()
+          .copied()
+          .filter(|index| admit(*index))
+          .find(|index| {
+            options.clone().nth(*index).is_some_and(|prefixes| {
+              seconds
+                .clone()
+                .any(|second| prefixes.matches(first, second))
+            })
+          })
       })
       .or(Some(fallback))
   }
@@ -557,10 +569,10 @@ impl<'a> Interpreter<'a> {
 
         self.tasks.push(Task::Term(term));
       }
-      Term::Choice(branches) => {
+      Term::Choice { branches, dispatch } => {
         let options = branches.iter().map(|branch| &branch.prefixes);
 
-        if let Some(index) = self.choose(&options) {
+        if let Some(index) = self.choose(dispatch, &options) {
           self.tasks.push(Task::Term(&branches[index].term));
         } else {
           self.recover(options);
