@@ -17,7 +17,7 @@ impl Snapshot {
     self.workspace.entry(&uri).map(|entry| {
       entry.document.code_actions(
         &self.language,
-        &entry.diagnostics,
+        entry.diagnostics,
         params.range,
         &uri,
       )
@@ -45,7 +45,7 @@ impl Snapshot {
     uri: &lsp_types::Url,
     f: impl FnOnce(&Document) -> T,
   ) -> Option<T> {
-    self.workspace.entry(uri).map(|entry| f(&entry.document))
+    self.workspace.entry(uri).map(|entry| f(entry.document))
   }
 
   pub(crate) fn document_highlight(
@@ -83,14 +83,14 @@ impl Snapshot {
   fn document_with_exports<T>(
     &self,
     uri: &lsp_types::Url,
-    f: impl FnOnce(&Document, &Exports, &lsp_types::Url) -> T,
+    f: impl FnOnce(&Document, Exports, &lsp_types::Url) -> T,
   ) -> Option<T> {
     let uri = Workspace::normalize(uri);
 
     self
       .workspace
       .entry(&uri)
-      .map(|entry| f(&entry.document, self.workspace.exports(), &uri))
+      .map(|entry| f(entry.document, self.workspace.exports(), &uri))
   }
 
   pub(crate) fn folding_range(

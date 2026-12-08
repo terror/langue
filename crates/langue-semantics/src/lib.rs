@@ -1,8 +1,8 @@
 use {
   self::{
-    definition_data::DefinitionData, import::Import, index::Index,
-    indexer::Indexer, lookup::Lookup, range_ext::RangeExt,
-    reference::Reference, scope::Scope,
+    definition_data::DefinitionData, file::File, file_id::FileId,
+    import::Import, index::Index, indexer::Indexer, lookup::Lookup,
+    range_ext::RangeExt, reference::Reference, scope::Scope,
   },
   langue_syntax::{
     AstNode, Binding, Diagnostic, Edit, Highlight, Kind, Language, Parse,
@@ -15,7 +15,7 @@ use {
   std::{
     borrow::Cow,
     cmp::Reverse,
-    collections::HashSet,
+    collections::{BTreeMap, BTreeSet, HashSet},
     fmt::{self, Debug, Formatter},
     iter, mem,
     ops::Range,
@@ -32,9 +32,9 @@ pub use self::{
 #[doc(hidden)]
 pub mod internal {
   pub use crate::{
-    definition_data::DefinitionData, import::Import, index::Index,
-    indexer::Indexer, lookup::Lookup, occurrence::Occurrence,
-    reference::Reference, scope::Scope,
+    definition_data::DefinitionData, file_id::FileId, import::Import,
+    index::Index, indexer::Indexer, lookup::Lookup, occurrence::Occurrence,
+    project::Project, reference::Reference, scope::Scope,
   };
 }
 
@@ -44,6 +44,8 @@ mod checker;
 mod checks;
 mod definition;
 mod definition_data;
+mod file;
+mod file_id;
 mod hooks;
 mod hygiene;
 mod import;
@@ -51,6 +53,7 @@ mod index;
 mod indexer;
 mod lookup;
 mod occurrence;
+mod project;
 mod range_ext;
 mod reference;
 mod resolution;

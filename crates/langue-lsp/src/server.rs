@@ -470,7 +470,7 @@ impl Server {
     let (diagnostics, version) =
       self.workspace.entry(&uri).map_or_default(|entry| {
         (
-          entry.document.lsp_diagnostics(&entry.diagnostics, &uri),
+          entry.document.lsp_diagnostics(entry.diagnostics, &uri),
           Some(entry.version),
         )
       });
