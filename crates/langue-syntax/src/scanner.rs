@@ -3,6 +3,7 @@ use super::*;
 #[derive(Debug)]
 pub(crate) struct Scanner {
   active: Vec<Vec<Vec<usize>>>,
+  dfas: Vec<Option<ModeDfa>>,
   kinds: Vec<SyntaxKind>,
   literal_bytes: [bool; 256],
   literal_modes: Vec<bool>,
@@ -95,6 +96,27 @@ impl Scanner {
 
     let literal_modes = (0..count)
       .map(|mode| kinds.iter().all(|kind| modes.active(*kind, mode)))
+      .collect::<Vec<bool>>();
+
+    let dfas = (0..count)
+      .map(|mode| {
+        let literals = kinds
+          .iter()
+          .zip(&literals)
+          .filter(|_| literal_modes[mode])
+          .map(|(kind, literal)| (*kind, regex_syntax::escape(literal)));
+
+        let regexes = regexes
+          .iter()
+          .filter(|(kind, _)| modes.active(*kind, mode))
+          .map(|(kind, regex)| (*kind, regex.as_str().to_owned()));
+
+        ModeDfa::new(
+          &literals
+            .chain(regexes)
+            .collect::<Vec<(SyntaxKind, String)>>(),
+        )
+      })
       .collect();
 
     Ok(Self {
@@ -114,6 +136,7 @@ impl Scanner {
             .collect()
         })
         .collect(),
+      dfas,
       kinds,
       literal_bytes,
       literal_modes,
@@ -142,6 +165,16 @@ impl Scanner {
     text: &str,
     mode: usize,
   ) -> Option<(SyntaxKind, usize)> {
+    if let Some(dfa) = &self.dfas[mode]
+      && let Ok(found) = dfa.scan(text)
+    {
+      return found;
+    }
+
+    self.search(text, mode)
+  }
+
+  fn search(&self, text: &str, mode: usize) -> Option<(SyntaxKind, usize)> {
     let byte = usize::from(*text.as_bytes().first()?);
 
     let literal = if self.literal_modes[mode] && self.literal_bytes[byte] {
@@ -238,6 +271,38 @@ mod tests {
     case("[a-c]", b"abc");
     case("(?-u:[a-c])", b"abc");
     case("é", &[0xC3]);
+  }
+
+  #[hegel::test]
+  fn dfa_matches_search(tc: TestCase) {
+    let (language, sample) = &LANGUAGES[tc.draw(
+      generators::integers::<usize>()
+        .min_value(0)
+        .max_value(LANGUAGES.len() - 1),
+    )];
+
+    let text = if tc.draw(generators::booleans()) {
+      tc.draw(generators::text())
+    } else {
+      let start = tc.draw(generators::sampled_from(
+        sample
+          .char_indices()
+          .map(|(index, _)| index)
+          .collect::<Vec<usize>>(),
+      ));
+
+      sample[start..].to_owned()
+    };
+
+    let scanner = &language.scanner;
+
+    for (mode, dfa) in scanner.dfas.iter().enumerate() {
+      if let Some(dfa) = dfa
+        && let Ok(found) = dfa.scan(&text)
+      {
+        assert_eq!(found, scanner.search(&text, mode));
+      }
+    }
   }
 
   #[hegel::test]

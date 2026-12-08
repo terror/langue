@@ -23,6 +23,7 @@ use {
     kind_set::KindSet,
     lexer::Lexer,
     lookahead::{EOF, Lookahead, Sequences},
+    mode_dfa::ModeDfa,
     modes::{DEFAULT_MODE, Modes},
     operator::Operator,
     parser::Parser,
@@ -45,10 +46,10 @@ use {
   },
   aho_corasick::AhoCorasick,
   regex_automata::{
-    Anchored, Input, MatchKind,
+    Anchored, Input, MatchError, MatchKind,
     dfa::{Automaton, StartKind, dense},
     meta,
-    util::start,
+    util::{primitives::StateID, start},
   },
   regex_syntax::{ast, hir},
   rowan::{
@@ -187,6 +188,7 @@ mod lexeme;
 mod lexer;
 mod lint;
 mod lookahead;
+mod mode_dfa;
 mod modes;
 mod operator;
 mod parse;
