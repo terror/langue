@@ -1,11 +1,12 @@
 use {
   self::{
     backend::{
-      LanguageConfiguration, TextmateGrammar, TreeSitterGrammar,
-      TreeSitterHighlights, TreeSitterLocals,
+      LanguageConfiguration, TextmateGrammar, TreeSitterFolds,
+      TreeSitterGrammar, TreeSitterHighlights, TreeSitterLocals,
     },
     compilation::{Compilation, CompileResult},
     helix_config::HelixConfig,
+    neovim_plugin::NeovimPlugin,
     vscode_extension::VscodeExtension,
     zed_extension::ZedExtension,
   },
@@ -47,5 +48,6 @@ mod build;
 mod compilation;
 mod editor;
 mod helix_config;
+mod neovim_plugin;
 mod vscode_extension;
 mod zed_extension;

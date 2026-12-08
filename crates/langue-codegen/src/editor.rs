@@ -5,6 +5,7 @@ use super::*;
 #[strum(serialize_all = "kebab-case")]
 pub enum Editor {
   Helix,
+  Neovim,
   Vscode,
   Zed,
 }
@@ -17,6 +18,7 @@ impl Editor {
   ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
     Compilation::run(source, |compilation| match self {
       Self::Helix => HelixConfig::package(compilation, root),
+      Self::Neovim => NeovimPlugin::package(compilation),
       Self::Vscode => VscodeExtension::package(compilation),
       Self::Zed => ZedExtension::package(compilation, root),
     })
