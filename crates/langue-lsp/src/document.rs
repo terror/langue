@@ -159,6 +159,21 @@ impl Document {
   ) -> Vec<lsp_types::CompletionItem> {
     let offset = self.rope.lsp_position_to_byte(position);
 
+    if let Some(range) = self.import_content(offset) {
+      return exports
+        .paths(uri)
+        .into_iter()
+        .map(|path| lsp_types::CompletionItem {
+          kind: Some(lsp_types::CompletionItemKind::FILE),
+          label: path.clone(),
+          text_edit: Some(lsp_types::CompletionTextEdit::Edit(
+            lsp_types::TextEdit::new(self.rope.lsp_range(range.clone()), path),
+          )),
+          ..lsp_types::CompletionItem::default()
+        })
+        .collect();
+    }
+
     let prefix = self.rope.byte_slice(..offset).to_string();
 
     let prefix =
@@ -370,6 +385,18 @@ impl Document {
         value,
       }),
       range: Some(self.rope.lsp_range(range)),
+    })
+  }
+
+  fn import_content(&self, offset: usize) -> Option<Range<usize>> {
+    self.index.imports.iter().find_map(|import| {
+      let range = if import.path.len() + 2 == import.range.len() {
+        import.range.start + 1..import.range.end - 1
+      } else {
+        import.range.clone()
+      };
+
+      (range.start <= offset && offset <= range.end).then_some(range)
     })
   }
 

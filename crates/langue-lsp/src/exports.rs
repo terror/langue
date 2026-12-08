@@ -55,6 +55,15 @@ impl<'a> Exports<'a> {
     Self { project }
   }
 
+  pub(crate) fn paths(self, uri: &lsp_types::Url) -> Vec<String> {
+    self
+      .project
+      .iter()
+      .filter(|(_, path, _)| *path != uri)
+      .filter_map(|(_, path, _)| uri.make_relative(path))
+      .collect()
+  }
+
   pub(crate) fn resolve(
     self,
     uri: &lsp_types::Url,
