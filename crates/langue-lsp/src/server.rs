@@ -347,7 +347,7 @@ impl Server {
       Ok(lsp_types::InitializeResult {
         capabilities: Self::capabilities(&self.language),
         server_info: Some(lsp_types::ServerInfo {
-          name: env!("CARGO_PKG_NAME").into(),
+          name: "langue".into(),
           version: Some(env!("CARGO_PKG_VERSION").into()),
         }),
       }),
