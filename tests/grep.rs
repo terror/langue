@@ -7,9 +7,19 @@ fn grep() {
       "foo.langue",
       r"grammar foo; token bar = /[a-z]+/; trivia space = /\s+/; Baz = Qux*; Qux = bar '(' bar? ')';",
     )
-    .write("input", "a(b)\nc()\na(d)\n")
+    .write(
+      "input",
+      indoc! {"
+        a(b)
+        c()
+        a(d)
+      "},
+    )
     .args(["grep", "foo.langue", "a($x)", "input"])
-    .stdout("input:1:1: a(b)\ninput:3:1: a(d)\n")
+    .stdout(indoc! {"
+      input:1:1: a(b)
+      input:3:1: a(d)
+    "})
     .success();
 }
 

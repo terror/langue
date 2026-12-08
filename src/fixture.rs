@@ -279,13 +279,23 @@ mod tests {
       .unwrap();
 
     assert_eq!(
-      "=== foo\na\n"
-        .parse::<Fixture>()
-        .unwrap()
-        .bless_with(&language, &Foo),
-      "=== foo\na\n\n--- diagnostics\n1:1: warning: bar\n",
+      indoc! {"
+        === foo
+        a
+      "}
+      .parse::<Fixture>()
+      .unwrap()
+      .bless_with(&language, &Foo),
+      indoc! {"
+        === foo
+        a
+
+        --- diagnostics
+        1:1: warning: bar
+      "},
     );
   }
+
   #[test]
   fn errors() {
     #[track_caller]
