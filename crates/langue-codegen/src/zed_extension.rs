@@ -35,7 +35,12 @@ impl ZedExtension {
     })
   }
 
-  fn library(name: &str, messages: bool, server: Option<&str>) -> String {
+  fn library(
+    name: &str,
+    messages: bool,
+    languages: &[(String, String)],
+    server: Option<&str>,
+  ) -> String {
     if let Some(server) = server {
       return formatdoc! {r#"
         use zed_extension_api::{{
@@ -92,7 +97,7 @@ impl ZedExtension {
             .join("{name}.langue");
 
           fs::write(&grammar, include_str!("../{name}.langue"))
-            .map_err(|error| error.to_string())?;{messages}
+            .map_err(|error| error.to_string())?;{messages}{languages}
 
           let grammar = grammar.to_str().ok_or("invalid grammar path")?;
 
@@ -115,7 +120,13 @@ impl ZedExtension {
       )
     } else {
       String::new()
-    }}
+    }, languages = languages
+      .iter()
+      .map(|(path, _)| format!(
+        "\n\n    fs::write(\n      grammar.with_file_name(\"{path}\"),\n      include_str!(\"../{path}\"),\n    )\n    .map_err(|error| error.to_string())?;"
+      ))
+      .collect::<Vec<String>>()
+      .concat()}
   }
 
   fn manifest(compilation: &Compilation, root: &str) -> Value {
@@ -193,7 +204,12 @@ impl ZedExtension {
         Artifact::new(&format!("{language}/highlights.scm"), highlights),
         Artifact::new(
           "src/lib.rs",
-          Self::library(name, compilation.messages.is_some(), server),
+          Self::library(
+            name,
+            compilation.messages.is_some(),
+            compilation.languages,
+            server,
+          ),
         ),
       ])
       .collect(),

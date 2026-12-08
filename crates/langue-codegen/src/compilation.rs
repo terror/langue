@@ -5,6 +5,7 @@ pub(crate) type CompileResult<T> = Result<T, Vec<Diagnostic>>;
 pub(crate) struct Compilation<'a, 'src> {
   pub(crate) context: &'a Context<'a, 'src>,
   pub(crate) language: &'a Language,
+  pub(crate) languages: &'src [(String, String)],
   pub(crate) messages: Option<&'src str>,
   pub(crate) source: &'src str,
 }
@@ -21,6 +22,7 @@ impl Compilation<'_, '_> {
   pub(crate) fn run<T>(
     source: &str,
     messages: Option<&str>,
+    languages: &[(String, String)],
     f: impl FnOnce(&Compilation) -> CompileResult<T>,
   ) -> CompileResult<T> {
     let grammar = Parser::parse(source)?;
@@ -32,6 +34,7 @@ impl Compilation<'_, '_> {
     f(&Compilation {
       context: &context,
       language: &language,
+      languages,
       messages,
       source,
     })
@@ -68,6 +71,12 @@ impl Compilation<'_, '_> {
     .chain(self.messages.map(|messages| {
       Artifact::new(&format!("{directory}{name}.messages"), messages)
     }))
+    .chain(
+      self
+        .languages
+        .iter()
+        .map(|(path, text)| Artifact::new(&format!("{directory}{path}"), text)),
+    )
     .collect()
   }
 }

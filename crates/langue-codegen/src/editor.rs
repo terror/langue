@@ -16,10 +16,11 @@ impl Editor {
     self,
     source: &str,
     messages: Option<&str>,
+    languages: &[(String, String)],
     root: &str,
     server: Option<&str>,
   ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
-    Compilation::run(source, messages, |compilation| match self {
+    Compilation::run(source, messages, languages, |compilation| match self {
       Self::Helix => HelixConfig::package(compilation, root, server),
       Self::Neovim => NeovimPlugin::package(compilation, server),
       Self::Vscode => VscodeExtension::package(compilation, server),
