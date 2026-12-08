@@ -1,10 +1,14 @@
 use {
   self::rope_ext::RopeExt,
   langue_fmt::format,
-  langue_semantics::{Definition, Hooks, Index, Indexer, Lookup, Reference},
+  langue_semantics::{
+    Hooks,
+    internal::{Definition, Index, Indexer, Lookup, Reference},
+  },
   langue_syntax::{
-    Binding, Diagnostic, Edit, Fix, Kind, Language, Parse, Severity,
-    SyntaxKind, SyntaxToken, Tag,
+    Diagnostic, Edit, Fix, Language, Parse, Severity, SyntaxKind, SyntaxToken,
+    Tag,
+    internal::{Binding, Kind},
   },
   ropey::Rope,
   rowan::{NodeOrToken, TextSize},

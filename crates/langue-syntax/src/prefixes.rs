@@ -1,7 +1,7 @@
 use super::*;
 
 #[derive(Debug, Default)]
-pub struct Prefixes {
+pub(crate) struct Prefixes {
   firsts: Vec<Option<SyntaxKind>>,
   pairs: Vec<(Option<SyntaxKind>, Option<SyntaxKind>)>,
   singles: Vec<Option<SyntaxKind>>,

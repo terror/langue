@@ -1,6 +1,6 @@
 use super::*;
 
-pub struct Compiler<'a, 'src> {
+pub(crate) struct Compiler<'a, 'src> {
   grammar: &'a Grammar<'src>,
   kinds: HashMap<&'src str, SyntaxKind>,
   lookahead: &'a Lookahead<'src>,

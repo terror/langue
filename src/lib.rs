@@ -1,7 +1,7 @@
 use {
   self::{header::Header, marker::Marker, section::Section},
-  langue_semantics::{Index, Occurrence},
-  langue_syntax::Position,
+  langue_semantics::internal::{Index, Occurrence},
+  langue_syntax::internal::Position,
   rowan::{NodeOrToken, TextSize},
   similar::TextDiff,
   std::{
@@ -15,7 +15,7 @@ use {
 
 #[cfg(feature = "mcp")]
 use {
-  langue_syntax::{Context, Parser, Pattern},
+  langue_syntax::internal::{Context, Parser, Pattern},
   rmcp::{
     Json, ServerHandler, ServiceExt,
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},

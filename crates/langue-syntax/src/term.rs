@@ -1,7 +1,7 @@
 use super::*;
 
 #[derive(Debug)]
-pub enum Term {
+pub(crate) enum Term {
   Bind { binding: Binding, term: Box<Term> },
   Choice(Vec<Branch>),
   Eof,

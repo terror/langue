@@ -2,7 +2,7 @@ use super::*;
 
 pub type Sequences = BTreeSet<Sequence>;
 
-pub const EOF: &str = "eof";
+pub(crate) const EOF: &str = "eof";
 
 pub struct Lookahead<'src> {
   first: HashMap<&'src str, Sequences>,

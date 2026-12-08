@@ -1,7 +1,7 @@
 use super::*;
 
 #[derive(Debug)]
-pub struct KindMap<T>(Vec<Option<T>>);
+pub(crate) struct KindMap<T>(Vec<Option<T>>);
 
 impl<T> KindMap<T> {
   pub(crate) fn contains(&self, kind: SyntaxKind) -> bool {

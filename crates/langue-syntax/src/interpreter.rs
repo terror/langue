@@ -2,7 +2,7 @@ use super::*;
 
 const MAX_DEPTH: usize = 1024;
 
-pub struct Interpreter<'a> {
+pub(crate) struct Interpreter<'a> {
   aborted: bool,
   bindings: HashMap<usize, Binding>,
   builder: Builder,

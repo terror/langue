@@ -1,6 +1,6 @@
 use super::*;
 
-pub const DEFAULT_MODE: &str = "default";
+pub(crate) const DEFAULT_MODE: &str = "default";
 
 #[derive(Debug, Default)]
 pub struct Modes {

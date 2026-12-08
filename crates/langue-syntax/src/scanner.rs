@@ -1,7 +1,7 @@
 use super::*;
 
 #[derive(Debug)]
-pub struct Scanner {
+pub(crate) struct Scanner {
   active: Vec<Vec<Vec<usize>>>,
   kinds: Vec<SyntaxKind>,
   literal_bytes: [bool; 256],

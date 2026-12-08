@@ -1,7 +1,7 @@
 use super::*;
 
 #[derive(Default)]
-pub struct Builder {
+pub(crate) struct Builder {
   children: Vec<usize>,
   green: GreenNodeBuilder<'static>,
   parents: Vec<usize>,
