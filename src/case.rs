@@ -60,7 +60,7 @@ impl Case {
     language: &Language,
     root: &SyntaxNode,
     lines: &[Range<usize>],
-  ) -> Vec<(usize, Marker<'_>)> {
+  ) -> Vec<(usize, Result<Marker<'_>, String>)> {
     root
       .descendants_with_tokens()
       .filter_map(NodeOrToken::into_token)
@@ -80,7 +80,7 @@ impl Case {
           return None;
         }
 
-        Marker::parse(&self.source[range], before.chars().count())
+        Marker::parse(&self.source[range], line, before.chars().count())
           .map(|marker| (line, marker))
       })
       .collect()
@@ -144,7 +144,7 @@ impl Case {
 
     let markers = self.find_markers(language, &root, &lines);
 
-    let marked = markers
+    let annotated = markers
       .iter()
       .map(|(line, _)| *line)
       .collect::<HashSet<usize>>();
@@ -158,9 +158,19 @@ impl Case {
     let mut references = Vec::new();
 
     for (line, marker) in &markers {
+      let marker = match marker {
+        Ok(marker) => marker,
+        Err(message) => {
+          failures.push(Failure::Marker {
+            message: message.clone(),
+          });
+          continue;
+        }
+      };
+
       let target = (0..*line)
         .rev()
-        .find(|line| !marked.contains(line))
+        .find(|line| !annotated.contains(line))
         .and_then(|target| {
           self.target(language, &root, &lines[target], marker)
         });
@@ -442,6 +452,7 @@ mod tests {
         #   ^ ref c
         let e;
         #   ^^ def
+        #   ^ deff
       "},
       &[
         "expected reference at 1:5",
@@ -449,6 +460,7 @@ mod tests {
         "expected definition at 4:5",
         "duplicate label `c`",
         "marker at 14:5 does not point at a token",
+        "malformed marker at 15:5: expected `def` or `ref`, found `deff`",
         "undefined label `b`",
         "expected reference at 11:5 to resolve to `c`",
       ],

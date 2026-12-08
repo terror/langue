@@ -146,6 +146,12 @@ impl FromStr for Fixture {
 
           case.spans.push((*section, content));
         }
+        Header::Unknown(name) => diagnostics.push(Diagnostic::new(
+          format!(
+            "unknown section `{name}`, expected `tree`, `format` or `diagnostics`"
+          ),
+          range.clone(),
+        )),
       }
     }
 
@@ -254,6 +260,13 @@ mod tests {
       &[Diagnostic::new("expected `=== <name>`", 0..8)],
     );
     case("===\n", &[Diagnostic::new("missing case name", 0..3)]);
+    case(
+      "=== foo\n--- bar\n",
+      &[Diagnostic::new(
+        "unknown section `bar`, expected `tree`, `format` or `diagnostics`",
+        8..15,
+      )],
+    );
     case(
       "=== foo\n--- tree\n--- tree\n",
       &[Diagnostic::new("duplicate section `tree`", 17..25)],
