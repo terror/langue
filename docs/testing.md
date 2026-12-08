@@ -99,7 +99,16 @@ Everything else in the file, including source text, names, markers and blank lin
 
 ## Results
 
-`langue test` prints nothing when every case passes. Otherwise, it prints each failing check with the expected and actual text, and exits with status 1.
+`langue test` prints nothing when every case passes. Otherwise, it prints each failing check, with a unified diff from the expected text to the actual text, and exits with status 1:
+
+```text
+error: case `spacing` in `tests/calc.test`: format output does not match
+--- expected
++++ actual
+@@ -1 +1 @@
+-let x = 1;
++let x=1;
+```
 
 ## From Rust
 

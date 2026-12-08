@@ -39,7 +39,13 @@ impl Display for Failure {
       }
     };
 
-    write!(f, "{message}\nexpected:\n{expected}actual:\n{actual}")
+    write!(
+      f,
+      "{message}\n{}",
+      TextDiff::from_lines(expected, actual)
+        .unified_diff()
+        .header("expected", "actual"),
+    )
   }
 }
 
@@ -59,7 +65,7 @@ mod tests {
         actual: "foo\n".into(),
         expected: "bar\n".into(),
       },
-      "syntax tree does not match\nexpected:\nbar\nactual:\nfoo\n",
+      "syntax tree does not match\n--- expected\n+++ actual\n@@ -1 +1 @@\n-bar\n+foo\n",
     );
 
     case(

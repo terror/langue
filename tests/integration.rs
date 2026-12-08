@@ -984,10 +984,11 @@ fn test_failure() {
     .expected_status(1)
     .expected_stderr(indoc! {"
       error: case `qux` in `qux.test`: format output does not match
-      expected:
-      corge
-      actual:
-      quux
+      --- expected
+      +++ actual
+      @@ -1 +1 @@
+      -corge
+      +quux
 
       error: 1 of 1 test cases failed
     "})

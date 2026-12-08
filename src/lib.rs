@@ -92,6 +92,7 @@ use {
     WalkEvent,
   },
   serde_json::{Map, Value, json},
+  similar::TextDiff,
   std::{
     cmp::{Ordering, Reverse},
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
