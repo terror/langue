@@ -121,7 +121,7 @@ fn assert_package(editor: Editor, source: &str, expected: &[(&str, &str)]) {
 
   expected.sort_by(|a, b| a.path.cmp(&b.path));
 
-  let mut actual = editor.package(source, "/foo").unwrap();
+  let mut actual = editor.package(source, "/foo", None).unwrap();
 
   actual.sort_by(|a, b| a.path.cmp(&b.path));
 
@@ -218,6 +218,120 @@ fn neovim() {
       ("queries/foo/highlights.scm", "\"baz\" @keyword\n"),
       ("queries/foo/locals.scm", ""),
     ],
+  );
+}
+
+#[test]
+fn server() {
+  #[track_caller]
+  fn case(editor: Editor, path: &str, expected: &str) {
+    let artifacts = editor
+      .package("grammar foo; Bar = 'baz';", "/foo", Some("bar"))
+      .unwrap();
+
+    let artifact = artifacts
+      .iter()
+      .find(|artifact| artifact.path == Path::new(path))
+      .unwrap();
+
+    assert_eq!(artifact.contents, expected);
+  }
+
+  case(
+    Editor::Helix,
+    "languages.toml",
+    indoc! {r#"
+      [[language]]
+      name = "foo"
+      scope = "source.foo"
+      file-types = ["foo"]
+      comment-tokens = []
+      language-servers = ["langue-foo"]
+
+      [language-server.langue-foo]
+      command = "bar"
+      args = ["serve"]
+
+      [[grammar]]
+      name = "foo"
+
+      [grammar.source]
+      path = "/foo/grammar"
+    "#},
+  );
+
+  case(
+    Editor::Neovim,
+    "lsp/langue-foo.lua",
+    indoc! {r#"
+      return {
+        cmd = {
+          "bar",
+          'serve',
+        },
+        filetypes = { 'foo' },
+      }
+    "#},
+  );
+
+  case(
+    Editor::Vscode,
+    "extension.js",
+    indoc! {r#"
+      const { LanguageClient } = require('vscode-languageclient/node');
+
+      let client;
+
+      exports.activate = (context) => {
+        client = new LanguageClient(
+          'foo',
+          'foo',
+          {
+            command: "bar",
+            args: ['serve'],
+          },
+          { documentSelector: [{ language: 'foo' }] },
+        );
+
+        return client.start();
+      };
+
+      exports.deactivate = () => client?.stop();
+    "#},
+  );
+
+  case(
+    Editor::Zed,
+    "src/lib.rs",
+    indoc! {r#"
+      use zed_extension_api::{
+        Command, Extension, LanguageServerId, Result, Worktree, register_extension,
+      };
+
+      struct Langue;
+
+      impl Extension for Langue {
+        fn language_server_command(
+          &mut self,
+          _: &LanguageServerId,
+          worktree: &Worktree,
+        ) -> Result<Command> {
+          let command = worktree.which("bar").ok_or("`bar` not found")?;
+
+          Ok(Command {
+            command,
+            args: vec!["serve".into()],
+            env: Vec::new(),
+          })
+        }
+
+        fn new() -> Self {
+          Self
+        }
+      }
+
+      register_extension!(Langue);
+    "#},
   );
 }
 

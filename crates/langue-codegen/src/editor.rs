@@ -15,12 +15,13 @@ impl Editor {
     self,
     source: &str,
     root: &str,
+    server: Option<&str>,
   ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
     Compilation::run(source, |compilation| match self {
-      Self::Helix => HelixConfig::package(compilation, root),
-      Self::Neovim => NeovimPlugin::package(compilation),
-      Self::Vscode => VscodeExtension::package(compilation),
-      Self::Zed => ZedExtension::package(compilation, root),
+      Self::Helix => HelixConfig::package(compilation, root, server),
+      Self::Neovim => NeovimPlugin::package(compilation, server),
+      Self::Vscode => VscodeExtension::package(compilation, server),
+      Self::Zed => ZedExtension::package(compilation, root, server),
     })
   }
 }

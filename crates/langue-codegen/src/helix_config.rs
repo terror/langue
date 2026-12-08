@@ -3,8 +3,20 @@ use super::*;
 pub(crate) struct HelixConfig;
 
 impl HelixConfig {
-  fn languages(compilation: &Compilation, root: &str) -> Value {
+  fn languages(
+    compilation: &Compilation,
+    root: &str,
+    server: Option<&str>,
+  ) -> Value {
     let name = compilation.name();
+
+    let (command, args) = match server {
+      Some(server) => (server.to_owned(), vec!["serve".to_owned()]),
+      None => (
+        "langue".to_owned(),
+        vec!["serve".to_owned(), format!("{root}/{name}.langue")],
+      ),
+    };
 
     let server = format!("langue-{}", compilation.package_name());
 
@@ -23,8 +35,8 @@ impl HelixConfig {
       }],
       "language-server": {
         server: {
-          "command": "langue",
-          "args": ["serve", format!("{root}/{name}.langue")],
+          "command": command,
+          "args": args,
         },
       },
       "grammar": [{
@@ -37,6 +49,7 @@ impl HelixConfig {
   pub(crate) fn package(
     compilation: &Compilation,
     root: &str,
+    server: Option<&str>,
   ) -> CompileResult<Vec<Artifact>> {
     let name = compilation.name();
 
@@ -51,7 +64,10 @@ impl HelixConfig {
     Ok(
       [
         Artifact::new(&format!("{name}.langue"), compilation.source),
-        Artifact::toml("languages.toml", &Self::languages(compilation, root)),
+        Artifact::toml(
+          "languages.toml",
+          &Self::languages(compilation, root, server),
+        ),
       ]
       .into_iter()
       .chain(grammar)
