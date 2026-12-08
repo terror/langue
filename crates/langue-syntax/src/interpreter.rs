@@ -22,6 +22,10 @@ pub(crate) struct Interpreter<'a, T: Trace> {
 }
 
 impl<'a, T: Trace> Interpreter<'a, T> {
+  fn adjacent(&self, index: usize) -> bool {
+    index == 0 || !self.language.trivia(self.lexemes[index - 1].kind)
+  }
+
   fn advance(&mut self, kind: Option<SyntaxKind>) {
     self.trivia();
 
@@ -35,13 +39,26 @@ impl<'a, T: Trace> Interpreter<'a, T> {
 
   fn candidates(
     &self,
-    kind: Option<SyntaxKind>,
+    n: usize,
   ) -> impl Iterator<Item = Option<SyntaxKind>> + Clone {
-    iter::once(kind).chain(
+    let index = self.significant(n);
+
+    let kind = index.map(|index| self.lexemes[index].kind);
+
+    let contextual = kind.and_then(|kind| self.language.contextual(kind));
+
+    let immediate = |kind: Option<SyntaxKind>| {
       kind
-        .and_then(|kind| self.language.contextual(kind))
-        .map(Some),
-    )
+        .filter(|_| index.is_some_and(|index| self.adjacent(index)))
+        .and_then(|kind| self.language.immediates.immediate(kind))
+    };
+
+    [immediate(kind), immediate(contextual)]
+      .into_iter()
+      .flatten()
+      .map(Some)
+      .chain(iter::once(kind))
+      .chain(contextual.map(Some))
   }
 
   fn choose<'b>(
@@ -58,7 +75,11 @@ impl<'a, T: Trace> Interpreter<'a, T> {
 
   fn complete(&mut self, kinds: impl IntoIterator<Item = SyntaxKind>) {
     if self.completing() {
-      self.completions.extend(kinds);
+      self.completions.extend(
+        kinds
+          .into_iter()
+          .map(|kind| self.language.immediates.base(kind)),
+      );
     }
   }
 
@@ -121,6 +142,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
   ) -> String {
     let kinds = prefixes
       .flat_map(Prefixes::firsts)
+      .map(|kind| kind.map(|kind| self.language.immediates.base(kind)))
       .collect::<BTreeSet<Option<SyntaxKind>>>();
 
     let expected = kinds
@@ -187,7 +209,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       return None;
     }
 
-    let seconds = self.candidates(self.nth(1));
+    let seconds = self.candidates(1);
 
     let begins =
       |prefixes: &Prefixes| prefixes.firsts().any(|first| first.is_some());
@@ -239,11 +261,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
   }
 
   fn nth(&self, n: usize) -> Option<SyntaxKind> {
-    self.lexemes[self.position..]
-      .iter()
-      .filter(|lexeme| !self.language.trivia(lexeme.kind))
-      .nth(n)
-      .map(|lexeme| lexeme.kind)
+    self.significant(n).map(|index| self.lexemes[index].kind)
   }
 
   fn operator(
@@ -471,7 +489,18 @@ impl<'a, T: Trace> Interpreter<'a, T> {
   fn recovering(&self) -> bool {
     let first = self.nth(0);
 
-    first.is_none() || self.recovery.iter().any(|follow| follow.begins(first))
+    let immediate = self
+      .significant(0)
+      .filter(|index| self.adjacent(*index))
+      .and_then(|index| {
+        self.language.immediates.immediate(self.lexemes[index].kind)
+      });
+
+    first.is_none()
+      || self.recovery.iter().any(|follow| {
+        follow.begins(first)
+          || immediate.is_some_and(|kind| follow.begins(Some(kind)))
+      })
   }
 
   fn repetition(&mut self, repetition: &'a Repetition) {
@@ -541,7 +570,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
     options: &(impl Iterator<Item = &'b Prefixes> + Clone),
     admit: impl Fn(usize) -> bool + Copy,
   ) -> Option<usize> {
-    let firsts = self.candidates(self.nth(0));
+    let firsts = self.candidates(0);
 
     let mut beginning = firsts.clone().flat_map(|first| {
       dispatch
@@ -557,7 +586,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       return Some(fallback);
     }
 
-    let seconds = self.candidates(self.nth(1));
+    let seconds = self.candidates(1);
 
     firsts
       .clone()
@@ -576,6 +605,12 @@ impl<'a, T: Trace> Interpreter<'a, T> {
           })
       })
       .or(Some(fallback))
+  }
+
+  fn significant(&self, n: usize) -> Option<usize> {
+    (self.position..self.lexemes.len())
+      .filter(|index| !self.language.trivia(self.lexemes[*index].kind))
+      .nth(n)
   }
 
   fn span(&self, start: usize) -> Option<Range<usize>> {
@@ -705,15 +740,28 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       Term::Token { kind, site } => {
         self.complete([*kind]);
 
-        match self.nth(0) {
-          Some(first) if self.language.accepts(first, *kind) => {
-            self.advance(Some(*kind));
+        let base = self.language.immediates.base(*kind);
+
+        if self.candidates(0).any(|candidate| candidate == Some(*kind)) {
+          self.advance(Some(base));
+        } else if base != *kind
+          && self.candidates(0).any(|candidate| candidate == Some(base))
+        {
+          if self.reportable() {
+            self.errors.push(Diagnostic::new(
+              format!(
+                "expected no trivia before `{}`",
+                self.language.name(base)
+              ),
+              self.found(),
+            ));
           }
-          Some(SyntaxKind::HOLE) => self.advance(None),
-          _ => {
-            self
-              .error(&format!("`{}`", self.language.name(*kind)), Some(*site));
-          }
+
+          self.advance(Some(base));
+        } else if self.nth(0) == Some(SyntaxKind::HOLE) {
+          self.advance(None);
+        } else {
+          self.error(&format!("`{}`", self.language.name(*kind)), Some(*site));
         }
       }
     }

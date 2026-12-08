@@ -7,7 +7,7 @@ pub(crate) const EOF: &str = "eof";
 pub struct Lookahead<'src> {
   first: HashMap<&'src str, Sequences>,
   follow: HashMap<&'src str, Sequences>,
-  ids: HashMap<&'src str, TerminalId>,
+  ids: HashMap<Terminal<'src>, TerminalId>,
   terminals: Vec<Terminal<'src>>,
 }
 
@@ -55,15 +55,22 @@ impl<'src> Lookahead<'src> {
   #[must_use]
   pub fn first(&self, expression: &Expression<'src>) -> Sequences {
     match expression {
-      Expression::Annotated { expression, .. }
-      | Expression::Field { expression, .. } => self.first(expression),
+      Expression::Annotated {
+        expression: inner, ..
+      } => match self.immediate(expression) {
+        Some(id) => BTreeSet::from([Sequence::from(id)]),
+        None => self.first(inner),
+      },
+      Expression::Field { expression, .. } => self.first(expression),
       Expression::Eof(_) => BTreeSet::from([Sequence::from(TerminalId::END)]),
       Expression::Literal(token) => {
-        BTreeSet::from([Sequence::from(self.ids[token.text])])
+        BTreeSet::from([Sequence::from(self.ids[&Terminal::Token(token.text)])])
       }
       Expression::Name(token) => match self.first.get(token.text) {
         Some(first) => first.clone(),
-        None => BTreeSet::from([Sequence::from(self.ids[token.text])]),
+        None => BTreeSet::from([Sequence::from(
+          self.ids[&Terminal::Token(token.text)],
+        )]),
       },
       Expression::Choice(expressions) => expressions
         .iter()
@@ -96,16 +103,19 @@ impl<'src> Lookahead<'src> {
     }
   }
 
+  fn immediate(&self, expression: &Expression<'src>) -> Option<TerminalId> {
+    let token = expression.immediate()?;
+    self.ids.get(&Terminal::Immediate(token.text)).copied()
+  }
+
   pub(crate) fn new(grammar: &Grammar<'src>) -> Self {
     let terminals = Self::terminals(grammar);
 
     let ids = terminals
       .iter()
       .enumerate()
-      .filter_map(|(index, terminal)| match terminal {
-        Terminal::End => None,
-        Terminal::Token(text) => Some((*text, TerminalId::new(index))),
-      })
+      .filter(|(_, terminal)| **terminal != Terminal::End)
+      .map(|(index, terminal)| (*terminal, TerminalId::new(index)))
       .collect();
 
     let mut lookahead = Self {
@@ -299,6 +309,13 @@ impl<'src> Lookahead<'src> {
 
     for rule in &grammar.rules {
       rule.walk(&mut |expression| match expression {
+        Expression::Annotated { .. } => {
+          if let Some(token) = expression.immediate()
+            && !rules.contains(token.text)
+          {
+            terminals.insert(Terminal::Immediate(token.text));
+          }
+        }
         Expression::Literal(token) => {
           terminals.insert(Terminal::Token(token.text));
         }
@@ -359,7 +376,7 @@ mod tests {
         sequence
           .iter()
           .fold(Sequence::default(), |sequence, token| {
-            sequence.push(lookahead.ids[token])
+            sequence.push(lookahead.ids[&Terminal::Token(token)])
           })
       })
       .collect()

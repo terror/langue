@@ -15,7 +15,7 @@ trivia comment = /#[^\n]*/;
 Document = Item*;
 Item @inline = Pair | Table | ArrayTable;
 Table = '[' key:Key ']';
-ArrayTable = '[' '[' key:Key ']' ']';
+ArrayTable = '[' '[' @immediate key:Key ']' ']' @immediate;
 Pair = key:Key '=' value:Value;
 Key = Simple ('.' Simple)*;
 Simple @inline = bare | string | literal | integer;

@@ -36,6 +36,7 @@ Using an annotation on the wrong target, or with the wrong arguments, is reporte
 | `@mode` | Token | Modes separated by `|` |
 | `@push` | Token | A mode |
 | `@pop` | Token | None |
+| `@immediate` | Item | None |
 | `@prec` | Alternative | A precedence and `left`, `right`, `prefix` or `postfix` |
 | `@entry` | Rule | None |
 | `@inline` | Rule | None |

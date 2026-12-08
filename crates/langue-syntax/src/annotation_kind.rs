@@ -8,7 +8,7 @@ impl AnnotationKind {
   pub(crate) fn target(self) -> AnnotationTarget {
     match self {
       Self::Builtin | Self::Export | Self::Unused => AnnotationTarget::Kind,
-      Self::Def | Self::Import | Self::Ref | Self::Type => {
+      Self::Def | Self::Immediate | Self::Import | Self::Ref | Self::Type => {
         AnnotationTarget::Item
       }
       Self::Entry | Self::Inline | Self::Scope => AnnotationTarget::Rule,
@@ -33,6 +33,7 @@ impl AnnotationKind {
       Self::Export => "`@export` takes no arguments",
       Self::Greedy => "`@greedy` takes no arguments",
       Self::Highlight => "`@highlight` expects a highlight name",
+      Self::Immediate => "`@immediate` takes no arguments",
       Self::Import => "`@import` takes no arguments",
       Self::Inline => "`@inline` takes no arguments",
       Self::Mode => "`@mode` expects modes separated by `|`",

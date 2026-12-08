@@ -164,7 +164,15 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
 
   fn expression(&self, expression: &Expression<'src>) -> String {
     match expression {
-      Expression::Annotated { expression, .. } => self.expression(expression),
+      Expression::Annotated {
+        expression: inner, ..
+      } => match expression
+        .immediate()
+        .and_then(|token| self.immediate(token))
+      {
+        Some(immediate) => immediate,
+        None => self.expression(inner),
+      },
       Expression::Eof(_) => "blank()".into(),
       Expression::Literal(token) => quote(&token.unescape(), '\''),
       Expression::Name(token)
@@ -204,6 +212,30 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
           .collect(),
       ),
     }
+  }
+
+  fn immediate(&self, token: Token<'src>) -> Option<String> {
+    if self.scanned {
+      return None;
+    }
+
+    if token.kind != TokenKind::Ident {
+      return Some(format!(
+        "token.immediate({})",
+        quote(&token.unescape(), '\'')
+      ));
+    }
+
+    let declaration = self
+      .context
+      .grammar()
+      .tokens
+      .iter()
+      .find(|declaration| declaration.name.text == token.text)?;
+
+    let regex = Self::regex(declaration.regex.contents())?;
+
+    Some(format!("alias(token.immediate({regex}), $.{})", token.text))
   }
 
   fn nonempty(&self, expression: &Expression<'src>) -> Option<String> {
@@ -610,7 +642,7 @@ impl Display for TreeSitterGrammar<'_, '_> {
 
 #[cfg(test)]
 mod tests {
-  use {super::*, pretty_assertions::assert_eq};
+  use {super::*, indoc::indoc, pretty_assertions::assert_eq};
 
   #[test]
   fn regex() {
@@ -676,6 +708,65 @@ mod tests {
     case(
       "grammar foo; token bar = /[0-9]+/; token baz = /[0-9a-z]+/; Qux = bar baz;",
       true,
+    );
+  }
+
+  #[test]
+  fn immediate() {
+    let artifacts = Backend::TreeSitter
+      .generate("grammar foo; token bar = /baz/; Qux = 'quux' @immediate bar @immediate;", None)
+      .unwrap();
+
+    assert_eq!(
+      artifacts[0].contents,
+      indoc! {"
+        module.exports = grammar({
+          name: 'foo',
+
+          extras: $ => [
+          ],
+
+          rules: {
+            source_file: $ => $.Qux,
+
+            Qux: $ => seq(token.immediate('quux'), alias(token.immediate(/baz/), $.bar)),
+
+            bar: $ => /baz/,
+          },
+        });
+      "},
+    );
+  }
+
+  #[test]
+  fn immediate_with_modes() {
+    let artifacts = Backend::TreeSitter
+      .generate(
+        "grammar foo; mode bar; token baz = /qux/; Quux = baz @immediate;",
+        None,
+      )
+      .unwrap();
+
+    assert_eq!(
+      artifacts[0].contents,
+      indoc! {"
+        module.exports = grammar({
+          name: 'foo',
+
+          extras: $ => [
+          ],
+
+          externals: $ => [
+            $.baz,
+          ],
+
+          rules: {
+            source_file: $ => $.Quux,
+
+            Quux: $ => $.baz,
+          },
+        });
+      "},
     );
   }
 }

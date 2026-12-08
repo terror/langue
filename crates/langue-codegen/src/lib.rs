@@ -17,7 +17,7 @@ use {
     internal::{
       Action, Alternative, AnnotationKind, AnnotationsExt, Context, Directive,
       Expression, Fixity, Grammar, HirExt, Inlined, Lookahead, Parser, Pattern,
-      Rule, Sequences, StandardHighlight, TerminalId, TokenDeclaration,
+      Rule, Sequences, StandardHighlight, TerminalId, Token, TokenDeclaration,
       TokenKind, TokenRegex, quote,
     },
   },

@@ -11,6 +11,15 @@ pub struct Grammar<'src> {
 }
 
 impl<'src> Grammar<'src> {
+  #[must_use]
+  pub fn annotation(&self, kind: AnnotationKind) -> Option<&Annotation<'src>> {
+    self
+      .annotations()
+      .into_iter()
+      .map(|(_, annotation)| annotation)
+      .find(|annotation| annotation.kind() == Some(kind))
+  }
+
   pub(crate) fn annotations(
     &self,
   ) -> Vec<(AnnotationTarget, &Annotation<'src>)> {

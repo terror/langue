@@ -70,6 +70,7 @@ Annotations follow what they apply to. Arguments are names or numbers, and some 
 | `@scope` | Rule | The rule's node is a scope for names |
 | `@prec(n, left)` | Alternative | Precedence and associativity: `left`, `right`, `prefix` or `postfix` |
 | `@greedy` | Repetition | Keep matching while the input matches, which accepts an ambiguous `?`, `*` or `+` |
+| `@immediate` | Item | The token or literal only matches with no trivia before it, so `'[' '[' @immediate` matches `[[` but not `[ [` |
 | `@def(kind)` | Item | A definition. `@def(kind, outer)` adds it to the enclosing scope. `@def(kind, members)` does too, and makes the rule's scope its members |
 | `@ref(a \| b)` | Item | A reference to a name of one of the kinds. `@ref(a \| b, member)` looks the name up among the members of what precedes it in the rule |
 | `@import` | Item | A path to another file whose exported names are visible |

@@ -18,6 +18,7 @@ use {
     fixity::Fixity,
     grammar::Grammar,
     highlights::Highlights,
+    immediates::Immediates,
     interpreter::{Interpreter, MAX_DEPTH},
     keyword::Keyword,
     kind_declaration::KindDeclaration,
@@ -201,6 +202,7 @@ mod grammar;
 mod highlight;
 mod highlights;
 mod hir_ext;
+mod immediates;
 mod inlined;
 mod interpreter;
 mod keyword;

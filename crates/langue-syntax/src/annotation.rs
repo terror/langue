@@ -3,7 +3,7 @@ use super::*;
 #[derive(Debug)]
 pub struct Annotation<'src> {
   pub(crate) arguments: Vec<Argument<'src>>,
-  pub(crate) name: Token<'src>,
+  pub name: Token<'src>,
 }
 
 impl<'src> Annotation<'src> {
@@ -69,6 +69,7 @@ impl<'src> Annotation<'src> {
       (AnnotationKind::Highlight, [highlight]) => Some(Directive::Highlight {
         name: name(highlight)?,
       }),
+      (AnnotationKind::Immediate, []) => Some(Directive::Immediate),
       (AnnotationKind::Import, []) => Some(Directive::Import),
       (AnnotationKind::Inline, []) => Some(Directive::Inline),
       (AnnotationKind::Mode, [modes]) => Some(Directive::Mode {
@@ -127,7 +128,8 @@ impl<'src> Annotation<'src> {
     }
   }
 
-  pub(crate) fn kind(&self) -> Option<AnnotationKind> {
+  #[must_use]
+  pub fn kind(&self) -> Option<AnnotationKind> {
     self.name.text.parse().ok()
   }
 }

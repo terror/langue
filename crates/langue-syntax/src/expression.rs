@@ -55,6 +55,26 @@ impl<'src> Expression<'src> {
     fields
   }
 
+  #[must_use]
+  pub fn immediate(&self) -> Option<Token<'src>> {
+    let Self::Annotated {
+      annotations,
+      expression,
+    } = self
+    else {
+      return None;
+    };
+
+    if !annotations.has(AnnotationKind::Immediate) {
+      return None;
+    }
+
+    match **expression {
+      Self::Literal(token) | Self::Name(token) => Some(token),
+      _ => None,
+    }
+  }
+
   pub(crate) fn leftmost(&self, nullable: &HashSet<&str>) -> Vec<Token<'src>> {
     match self {
       Self::Annotated { expression, .. }

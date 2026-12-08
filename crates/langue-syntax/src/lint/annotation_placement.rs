@@ -34,22 +34,31 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
         return;
       };
 
-      if expression
+      let token = expression
         .reference()
-        .is_some_and(|reference| tokens.contains(reference.text))
-      {
-        return;
-      }
+        .is_some_and(|reference| tokens.contains(reference.text));
+
+      let literal = matches!(**expression, Expression::Literal(_));
 
       for annotation in annotations {
-        if let Some(kind) = annotation.kind()
-          && kind.binds_token()
-        {
-          diagnostics.push(Diagnostic::new(
-            format!("`@{kind}` can only be applied to a token"),
-            annotation.name.range(),
-          ));
+        let Some(kind) = annotation.kind() else {
+          continue;
+        };
+
+        if !kind.binds_token() && kind != AnnotationKind::Immediate {
+          continue;
         }
+
+        let message = match kind {
+          AnnotationKind::Immediate if token || literal => continue,
+          AnnotationKind::Immediate => {
+            format!("`@{kind}` can only be applied to a token or literal")
+          }
+          _ if token => continue,
+          _ => format!("`@{kind}` can only be applied to a token"),
+        };
+
+        diagnostics.push(Diagnostic::new(message, annotation.name.range()));
       }
     });
   }
