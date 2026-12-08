@@ -41,6 +41,17 @@ jobs:
     - name: Differential
       run: cargo test --test integration differential -- --ignored --nocapture
 
+  decoding:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: Swatinem/rust-cache@v2
+
+    - name: Decoding
+      run: cargo test --test integration decoding -- --ignored --nocapture
+
   incremental:
     runs-on: ubuntu-latest
 
