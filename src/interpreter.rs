@@ -62,13 +62,23 @@ impl<'a> Interpreter<'a> {
     }
   }
 
+  fn describe(&self, lexeme: &Lexeme) -> String {
+    let text = &self.text[lexeme.range.clone()];
+
+    if !self.language.named(lexeme.kind) {
+      return format!("`{text}`");
+    }
+
+    format!("`{}` `{text}`", self.language.name(lexeme.kind))
+  }
+
   fn error(&mut self, expected: &str) {
     if !self.reportable() {
       return;
     }
 
     let found = match self.peek() {
-      Some(lexeme) => format!("`{}`", &self.text[lexeme.range.clone()]),
+      Some(lexeme) => self.describe(lexeme),
       None => "end of file".into(),
     };
 
