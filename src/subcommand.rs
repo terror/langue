@@ -1,12 +1,13 @@
 use {
-  super::*, check::Check, format::Format, generate::Generate, mcp::Mcp,
-  new::New, package::Package, parse::Parse, reduce::Reduce, sample::Sample,
-  serve::Serve, test::Test,
+  super::*, check::Check, format::Format, generate::Generate, grep::Grep,
+  mcp::Mcp, new::New, package::Package, parse::Parse, reduce::Reduce,
+  sample::Sample, serve::Serve, test::Test,
 };
 
 mod check;
 mod format;
 mod generate;
+mod grep;
 mod lints;
 mod mcp;
 mod new;
@@ -25,6 +26,8 @@ pub(crate) enum Subcommand {
   Format(Format),
   #[clap(about = "Generate code from a grammar")]
   Generate(Generate),
+  #[clap(about = "Search files for a pattern written in the language")]
+  Grep(Grep),
   #[clap(about = "List lints and their severities")]
   Lints,
   #[clap(about = "Run a Model Context Protocol server for a grammar")]
@@ -51,6 +54,7 @@ impl Subcommand {
       Self::Check(check) => check.run(),
       Self::Format(format) => format.run(),
       Self::Generate(generate) => generate.run(),
+      Self::Grep(grep) => grep.run(),
       Self::Lints => lints::run(),
       Self::Mcp(mcp) => mcp.run(),
       Self::New(new) => new.run(),
@@ -181,13 +185,11 @@ pub(crate) fn json_element(
 }
 
 fn json_position(source: &str, offset: usize) -> Value {
-  let prefix = &source[..offset];
-
-  let start = prefix.rfind('\n').map_or(0, |newline| newline + 1);
+  let (line, column) = location(source, offset);
 
   json!({
-    "column": prefix[start..].chars().count() + 1,
-    "line": prefix.matches('\n').count() + 1,
+    "column": column,
+    "line": line,
     "offset": offset,
   })
 }
@@ -197,6 +199,17 @@ fn json_range(source: &str, range: &Range<usize>) -> Value {
     "end": json_position(source, range.end),
     "start": json_position(source, range.start),
   })
+}
+
+pub(crate) fn location(source: &str, offset: usize) -> (usize, usize) {
+  let prefix = &source[..offset];
+
+  let start = prefix.rfind('\n').map_or(0, |newline| newline + 1);
+
+  (
+    prefix.matches('\n').count() + 1,
+    prefix[start..].chars().count() + 1,
+  )
 }
 
 pub(crate) fn print(output: impl Display) -> Result {

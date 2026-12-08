@@ -42,6 +42,7 @@ mod example;
 mod examples;
 mod format;
 mod generate;
+mod grep;
 mod lints;
 mod markdown;
 mod mcp;

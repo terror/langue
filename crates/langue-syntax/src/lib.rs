@@ -96,6 +96,7 @@ pub use self::{
   reducer::Reducer,
   rule_summary::RuleSummary,
   sampler::Sampler,
+  search::{Match, Search},
   severity::Severity,
   summary::Summary,
   syntax::{Syntax, SyntaxElement, SyntaxNode, SyntaxToken},
@@ -192,6 +193,7 @@ mod rule;
 mod rule_summary;
 mod sampler;
 mod scanner;
+mod search;
 mod sequence;
 mod severity;
 mod standard_highlight;
