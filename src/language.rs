@@ -474,7 +474,9 @@ mod tests {
       "grammar foo; Bar = baz;".parse::<Language>().unwrap_err(),
       vec![Diagnostic {
         code: Some("undefined_name"),
-        ..Diagnostic::new("undefined rule or token `baz`", 19..22)
+        ..Diagnostic::new("undefined rule or token `baz`", 19..22).help(
+          "define a rule, such as `baz = 'foo';`, or a token, such as `token baz = /foo/;`",
+        )
       }],
     );
   }

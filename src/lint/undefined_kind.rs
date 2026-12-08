@@ -23,7 +23,12 @@ impl UndefinedKindLint {
       .flat_map(Directive::kinds)
       .filter(|kind| !kinds.contains(kind.text))
       .map(|kind| {
-        Diagnostic::new(format!("undefined kind `{}`", kind.text), kind.range())
+        let name = kind.text;
+
+        Diagnostic::new(format!("undefined kind `{name}`"), kind.range())
+          .help(format!(
+            "declare it, such as `kind {name}: sequential;` or `kind {name}: hoisted;`"
+          ))
       })
       .collect()
   }
@@ -45,6 +50,9 @@ mod tests {
   fn undefined() {
     AnalyzerTest::new("grammar foo; token bar = /baz/; Qux = bar @ref(quux);")
       .error("undefined kind `quux`", 47..51)
+      .help(
+        "declare it, such as `kind quux: sequential;` or `kind quux: hoisted;`",
+      )
       .run();
   }
 }

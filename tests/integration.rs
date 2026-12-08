@@ -653,6 +653,8 @@ fn parse_invalid_grammar() {
        2 │ Bar = baz;
          │       ─┬─
          │        ╰─── undefined rule or token `baz`
+         │
+         │ Help: define a rule, such as `baz = 'foo';`, or a token, such as `token baz = /foo/;`
       ───╯
       error: invalid grammar `foo.langue`
     "})
@@ -723,6 +725,8 @@ fn serve_invalid_grammar() {
        2 │ Bar = baz;
          │       ─┬─
          │        ╰─── undefined rule or token `baz`
+         │
+         │ Help: define a rule, such as `baz = 'foo';`, or a token, such as `token baz = /foo/;`
       ───╯
       error: invalid grammar `foo.langue`
     "})
