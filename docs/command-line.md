@@ -94,6 +94,16 @@ langue sample <grammar> [--count <count>] [--depth <depth>] [--seed <seed>]
 
 Prints random programs that parse without errors, one per line. `--count` sets how many, 1 by default. `--depth` bounds how deeply rules nest, 8 by default. `--seed` makes the output reproducible. See [Agent tooling](/docs/agent-tooling).
 
+## semver
+
+```sh
+langue semver <old> <new> [--count <count>] [--seed <seed>]
+```
+
+Compares two versions of a grammar and prints the version bump the change needs: `major` if the new grammar rejects a program the old one accepts, or parses a program into a different syntax tree, `minor` if it only accepts new programs, and `patch` otherwise. Before the bump, it prints a small example of each kind of difference it found, labelled `removed`, `added` or `changed`.
+
+Differences are found by sampling `--count` random programs from each grammar, 100 by default, so a `patch` result means no difference was found, not that there is none. `--seed` changes which programs are sampled. Each example is shrunk with the same steps as `reduce`. A changed syntax tree counts as breaking because the [typed syntax tree API](/docs/rust-api) and editor queries depend on node kinds.
+
 ## package
 
 ```sh

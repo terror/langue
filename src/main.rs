@@ -5,9 +5,9 @@ use {
   ariadne::{Color, Config, IndexType, Label, Report, ReportKind, Source},
   clap::{Parser, ValueEnum, builder::styling},
   langue::{
-    Artifact, Backend, Checker, Diagnostic, Editor, Failure, Fixture, Language,
-    Lint, Markdown, McpServer, Reducer, Sampler, Search, Server, Severity,
-    SyntaxElement,
+    Artifact, Backend, Checker, Comparison, Diagnostic, Editor, Failure,
+    Fixture, Language, Lint, Markdown, McpServer, Reducer, Sampler, Search,
+    Server, Severity, SyntaxElement,
   },
   rowan::NodeOrToken,
   serde_json::{Value, json},
