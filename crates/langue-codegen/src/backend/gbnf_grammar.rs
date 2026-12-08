@@ -24,6 +24,8 @@ impl GbnfGrammar {
 
     Backend::Gbnf.check_modes(grammar)?;
 
+    Backend::Gbnf.check_layouts(grammar)?;
+
     let pattern = |token: &TokenDeclaration| {
       Self::pattern(token, &Self::keywords(compilation, token))
     };

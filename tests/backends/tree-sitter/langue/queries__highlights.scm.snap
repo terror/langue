@@ -2,6 +2,7 @@
 source: tests/backends.rs
 ---
 (Kind name: (name) @namespace)
+(Layout name: (name) @variable)
 (Mode name: (name) @namespace)
 (Token name: (name) @variable)
 (Rule name: (name) @type)
@@ -12,6 +13,9 @@ source: tests/backends.rs
 ":" @operator
 "hoisted" @keyword
 "sequential" @keyword
+"layout" @keyword
+"dedent" @keyword
+"newline" @keyword
 "mode" @keyword
 "token" @keyword
 "trivia" @keyword

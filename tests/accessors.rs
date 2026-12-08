@@ -37,6 +37,11 @@ mod modules {
 }
 
 #[allow(dead_code, unreachable_pub)]
+mod python {
+  include!("backends/rust/python/syntax.rs");
+}
+
+#[allow(dead_code, unreachable_pub)]
 mod sql {
   include!("backends/rust/sql/syntax.rs");
 }

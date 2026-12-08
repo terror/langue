@@ -1,0 +1,40 @@
+---
+source: tests/backends.rs
+---
+(Def name: (name) @function)
+"def" @keyword
+"(" @operator
+")" @operator
+":" @operator
+"," @operator
+"if" @keyword
+"elif" @keyword
+"else" @keyword
+"while" @keyword
+"for" @keyword
+"in" @keyword
+"return" @keyword
+"pass" @keyword
+"=" @operator
+"or" @keyword
+"and" @keyword
+"not" @keyword
+"==" @operator
+"!=" @operator
+"<" @operator
+"<=" @operator
+">" @operator
+">=" @operator
+"+" @operator
+"-" @operator
+"*" @operator
+"/" @operator
+"%" @operator
+"[" @operator
+"]" @operator
+"True" @keyword
+"False" @keyword
+"None" @keyword
+(number) @number
+(string) @string
+(comment) @comment

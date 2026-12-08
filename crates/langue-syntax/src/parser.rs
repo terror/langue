@@ -9,6 +9,7 @@ pub struct Parser<'src> {
   end: usize,
   indent: Option<Token<'src>>,
   kinds: Vec<KindDeclaration<'src>>,
+  layouts: Vec<LayoutDeclaration<'src>>,
   modes: Vec<Token<'src>>,
   name: Option<Token<'src>>,
   position: usize,
@@ -334,6 +335,7 @@ impl<'src> Parser<'src> {
     match self.keyword() {
       Some(Keyword::Indent) => self.indent_declaration(),
       Some(Keyword::Kind) => self.kind_declaration(),
+      Some(Keyword::Layout) => self.layout_declaration(),
       Some(Keyword::Mode) => self.mode_declaration(),
       Some(Keyword::Token | Keyword::Trivia) => self.token_declaration(),
       None => self.rule(),
@@ -380,6 +382,29 @@ impl<'src> Parser<'src> {
     Some(())
   }
 
+  fn layout_declaration(&mut self) -> Option<()> {
+    self.position += 1;
+
+    let name = self.expect(TokenKind::Ident)?;
+    self.expect(TokenKind::Colon)?;
+
+    let layout = self
+      .expect_with("`indent`, `dedent` or `newline`", |token| {
+        token
+          .ident()
+          .is_some_and(|layout| layout.parse::<Layout>().is_ok())
+      })?
+      .text
+      .parse::<Layout>()
+      .ok()?;
+
+    self.expect(TokenKind::Semicolon)?;
+
+    self.layouts.push(LayoutDeclaration { layout, name });
+
+    Some(())
+  }
+
   fn mode_declaration(&mut self) -> Option<()> {
     self.position += 1;
 
@@ -405,6 +430,7 @@ impl<'src> Parser<'src> {
       end: source.len(),
       indent: None,
       kinds: Vec::new(),
+      layouts: Vec::new(),
       modes: Vec::new(),
       name: None,
       position: 0,
@@ -427,6 +453,7 @@ impl<'src> Parser<'src> {
       Some(name) if parser.diagnostics.is_empty() => Ok(Grammar {
         indent: parser.indent,
         kinds: parser.kinds,
+        layouts: parser.layouts,
         modes: parser.modes,
         name,
         rules: parser.rules,
@@ -571,12 +598,13 @@ mod tests {
     std::{sync::LazyLock, thread},
   };
 
-  const GRAMMARS: [&str; 5] = [
+  const GRAMMARS: [&str; 6] = [
     include_str!("../../../examples/graphql.langue"),
     include_str!("../../../examples/json.langue"),
     include_str!("../../../examples/just.langue"),
     include_str!("../../../examples/langue.langue"),
     include_str!("../../../examples/lua.langue"),
+    include_str!("../../../examples/python.langue"),
   ];
 
   static LANGUE: LazyLock<Language> = LazyLock::new(|| {
@@ -617,6 +645,10 @@ mod tests {
       .iter()
       .map(|kind| (kind.name.offset, format!("kind {}", kind.name.text)));
 
+    let layouts = grammar.layouts.iter().map(|layout| {
+      (layout.name.offset, format!("layout {}", layout.name.text))
+    });
+
     let modes = grammar
       .modes
       .iter()
@@ -635,6 +667,7 @@ mod tests {
     });
 
     let mut declarations = kinds
+      .chain(layouts)
       .chain(modes)
       .chain(tokens)
       .chain(rules)
@@ -670,6 +703,7 @@ mod tests {
 
         let declaration = match LANGUE.name(node.kind()) {
           "Kind" => format!("kind {}", name.text()),
+          "Layout" => format!("layout {}", name.text()),
           "Mode" => format!("mode {}", name.text()),
           "Rule" => format!(
             "rule {} {}",
@@ -781,6 +815,12 @@ mod tests {
     name: kind,
     text: "grammar foo; kind bar: hoisted; kind baz: sequential;",
     tree: "(grammar (kind bar hoisted) (kind baz sequential))",
+  }
+
+  test! {
+    name: layout,
+    text: "grammar foo; layout bar: indent; layout baz: newline;",
+    tree: "(grammar (layout bar indent) (layout baz newline))",
   }
 
   test! {
@@ -994,6 +1034,12 @@ mod tests {
     name: kind_invalid_visibility,
     text: "grammar foo; kind bar: baz;",
     diagnostics: [("expected `hoisted` or `sequential`, found `baz`", 23..26)],
+  }
+
+  error! {
+    name: layout_invalid,
+    text: "grammar foo; layout bar: baz;",
+    diagnostics: [("expected `indent`, `dedent` or `newline`, found `baz`", 25..28)],
   }
 
   error! {

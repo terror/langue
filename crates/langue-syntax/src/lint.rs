@@ -6,9 +6,11 @@ mod annotation_placement;
 mod capitalized_field;
 mod duplicate_definition;
 mod duplicate_entry;
+mod duplicate_layout;
 mod duplicate_operator;
 mod empty_token;
 mod eof_placement;
+mod incomplete_layout;
 mod inconsistent_label_fields;
 mod invalid_annotation_arguments;
 mod invalid_literal;
@@ -41,9 +43,11 @@ pub enum Lint {
   CapitalizedField,
   DuplicateDefinition,
   DuplicateEntry,
+  DuplicateLayout,
   DuplicateOperator,
   EmptyToken,
   EofPlacement,
+  IncompleteLayout,
   InconsistentLabelFields,
   InvalidAnnotationArguments,
   InvalidLiteral,
@@ -82,9 +86,11 @@ impl Lint {
       Self::CapitalizedField => capitalized_field::run(context),
       Self::DuplicateDefinition => duplicate_definition::run(context),
       Self::DuplicateEntry => duplicate_entry::run(context),
+      Self::DuplicateLayout => duplicate_layout::run(context),
       Self::DuplicateOperator => duplicate_operator::run(context),
       Self::EmptyToken => empty_token::run(context),
       Self::EofPlacement => eof_placement::run(context),
+      Self::IncompleteLayout => incomplete_layout::run(context),
       Self::InconsistentLabelFields => inconsistent_label_fields::run(context),
       Self::InvalidAnnotationArguments => {
         invalid_annotation_arguments::run(context)
@@ -120,8 +126,10 @@ impl Lint {
       | Self::AnnotationPlacement
       | Self::DuplicateDefinition
       | Self::DuplicateEntry
+      | Self::DuplicateLayout
       | Self::DuplicateOperator
       | Self::EofPlacement
+      | Self::IncompleteLayout
       | Self::InconsistentLabelFields
       | Self::InvalidAnnotationArguments
       | Self::InvalidLiteral

@@ -1,9 +1,11 @@
 use super::*;
 
 pub(crate) struct TreeSitterScanner<'a> {
+  pub(crate) comment: Option<String>,
   pub(crate) language: &'a Language,
+  pub(crate) layouts: Vec<Layout>,
   pub(crate) name: &'a str,
-  pub(crate) tables: Vec<DfaTable>,
+  pub(crate) tables: Option<Vec<DfaTable>>,
 }
 
 impl TreeSitterScanner<'_> {
@@ -42,7 +44,28 @@ impl TreeSitterScanner<'_> {
     writeln!(f, "}};")
   }
 
-  fn write_scan(&self, f: &mut Formatter) -> fmt::Result {
+  fn write_comment(&self, f: &mut Formatter) -> fmt::Result {
+    let Some(comment) = &self.comment else {
+      return Ok(());
+    };
+
+    writeln!(f)?;
+    writeln!(f, "static bool comment(TSLexer *lexer) {{")?;
+
+    for character in comment.chars() {
+      writeln!(
+        f,
+        "  if (lexer->lookahead != '{}') return false;",
+        character.escape_default()
+      )?;
+      writeln!(f, "  lexer->advance(lexer, true);")?;
+    }
+
+    writeln!(f, "  return true;")?;
+    writeln!(f, "}}")
+  }
+
+  fn write_encode(f: &mut Formatter) -> fmt::Result {
     writeln!(f)?;
     writeln!(
       f,
@@ -80,15 +103,107 @@ impl TreeSitterScanner<'_> {
     )?;
     writeln!(f, "  bytes[3] = (uint8_t)(0x80 | (character & 0x3F));")?;
     writeln!(f, "  return 4;")?;
-    writeln!(f, "}}")?;
+    writeln!(f, "}}")
+  }
+
+  fn write_layout(&self, f: &mut Formatter) -> fmt::Result {
+    writeln!(f, "  lexer->mark_end(lexer);")?;
     writeln!(f)?;
+    writeln!(f, "  bool found_end_of_line = false;")?;
+    writeln!(f, "  uint32_t indent_length = 0;")?;
+    writeln!(f)?;
+    writeln!(f, "  for (;;) {{")?;
+    writeln!(f, "    if (lexer->lookahead == '\\n') {{")?;
+    writeln!(f, "      found_end_of_line = true;")?;
+    writeln!(f, "      indent_length = 0;")?;
+    writeln!(f, "      lexer->advance(lexer, true);")?;
     writeln!(
       f,
-      "bool tree_sitter_{}_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {{",
-      self.name,
+      "    }} else if (lexer->lookahead == ' ' || lexer->lookahead == '\\t') {{"
     )?;
-    writeln!(f, "  Scanner *scanner = payload;")?;
+    writeln!(f, "      indent_length++;")?;
+    writeln!(f, "      lexer->advance(lexer, true);")?;
+    writeln!(
+      f,
+      "    }} else if (lexer->lookahead == '\\r' || lexer->lookahead == '\\f') {{"
+    )?;
+    writeln!(f, "      indent_length = 0;")?;
+    writeln!(f, "      lexer->advance(lexer, true);")?;
+    writeln!(f, "    }} else if (lexer->eof(lexer)) {{")?;
+    writeln!(f, "      found_end_of_line = true;")?;
+    writeln!(f, "      indent_length = 0;")?;
+    writeln!(f, "      break;")?;
+
+    match (&self.comment, &self.tables) {
+      (Some(comment), Some(_)) => {
+        if let Some(first) = comment.chars().next() {
+          writeln!(
+            f,
+            "    }} else if (found_end_of_line && lexer->lookahead == '{}') {{",
+            first.escape_default()
+          )?;
+          writeln!(f, "      return false;")?;
+        }
+      }
+      (Some(_), None) => {
+        writeln!(f, "    }} else if (found_end_of_line && comment(lexer)) {{")?;
+        writeln!(
+          f,
+          "      while (lexer->lookahead != '\\n' && !lexer->eof(lexer)) lexer->advance(lexer, true);"
+        )?;
+      }
+      (None, _) => {}
+    }
+
+    writeln!(f, "    }} else {{")?;
+    writeln!(f, "      break;")?;
+    writeln!(f, "    }}")?;
+    writeln!(f, "  }}")?;
     writeln!(f)?;
+    writeln!(f, "  if (!found_end_of_line) return false;")?;
+
+    if self.layouts.contains(&Layout::Indent) {
+      writeln!(f)?;
+      writeln!(
+        f,
+        "  uint16_t current = scanner->indent_depth == 0 ? 0 : scanner->indents[scanner->indent_depth - 1];"
+      )?;
+      writeln!(f)?;
+      writeln!(
+        f,
+        "  if (valid_symbols[INDENT] && indent_length > current && scanner->indent_depth < MAX_INDENTS) {{"
+      )?;
+      writeln!(
+        f,
+        "    scanner->indents[scanner->indent_depth++] = (uint16_t)indent_length;"
+      )?;
+      writeln!(f, "    lexer->result_symbol = INDENT;")?;
+      writeln!(f, "    return true;")?;
+      writeln!(f, "  }}")?;
+      writeln!(f)?;
+      writeln!(
+        f,
+        "  if (valid_symbols[DEDENT] && indent_length < current) {{"
+      )?;
+      writeln!(f, "    scanner->indent_depth--;")?;
+      writeln!(f, "    lexer->result_symbol = DEDENT;")?;
+      writeln!(f, "    return true;")?;
+      writeln!(f, "  }}")?;
+    }
+
+    if self.layouts.contains(&Layout::Newline) {
+      writeln!(f)?;
+      writeln!(f, "  if (valid_symbols[NEWLINE]) {{")?;
+      writeln!(f, "    lexer->result_symbol = NEWLINE;")?;
+      writeln!(f, "    return true;")?;
+      writeln!(f, "  }}")?;
+    }
+
+    writeln!(f)?;
+    writeln!(f, "  return false;")
+  }
+
+  fn write_lex(f: &mut Formatter) -> fmt::Result {
     writeln!(
       f,
       "  const Dfa *dfa = &DFAS[scanner->depth == 0 ? 0 : scanner->modes[scanner->depth - 1]];"
@@ -158,7 +273,64 @@ impl TreeSitterScanner<'_> {
     writeln!(f, "  }}")?;
     writeln!(f)?;
     writeln!(f, "  lexer->result_symbol = (TSSymbol)token;")?;
-    writeln!(f, "  return true;")?;
+    writeln!(f, "  return true;")
+  }
+
+  fn write_scan(&self, f: &mut Formatter) -> fmt::Result {
+    let name = self.name;
+
+    let modes = self.tables.is_some();
+
+    let layouts = !self.layouts.is_empty();
+
+    if modes {
+      Self::write_encode(f)?;
+    } else {
+      self.write_comment(f)?;
+    }
+
+    if modes && layouts {
+      writeln!(f)?;
+      writeln!(
+        f,
+        "static bool layout(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {{"
+      )?;
+      self.write_layout(f)?;
+      writeln!(f, "}}")?;
+      writeln!(f)?;
+      writeln!(
+        f,
+        "static bool lex(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {{"
+      )?;
+      Self::write_lex(f)?;
+      writeln!(f, "}}")?;
+    }
+
+    writeln!(f)?;
+    writeln!(
+      f,
+      "bool tree_sitter_{name}_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {{"
+    )?;
+    writeln!(f, "  Scanner *scanner = payload;")?;
+    writeln!(f)?;
+
+    match (modes, layouts) {
+      (true, true) => {
+        writeln!(
+          f,
+          "  if (scanner->depth == 0 && !valid_symbols[ERROR_SENTINEL] && layout(scanner, lexer, valid_symbols)) return true;"
+        )?;
+        writeln!(f)?;
+        writeln!(f, "  return lex(scanner, lexer, valid_symbols);")?;
+      }
+      (true, false) => Self::write_lex(f)?,
+      (false, _) => {
+        writeln!(f, "  if (valid_symbols[ERROR_SENTINEL]) return false;")?;
+        writeln!(f)?;
+        self.write_layout(f)?;
+      }
+    }
+
     writeln!(f, "}}")
   }
 
@@ -185,9 +357,37 @@ impl TreeSitterScanner<'_> {
       "unsigned tree_sitter_{name}_external_scanner_serialize(void *payload, char *buffer) {{"
     )?;
     writeln!(f, "  Scanner *scanner = payload;")?;
-    writeln!(f, "  unsigned size = scanner->depth * sizeof(uint16_t);")?;
-    writeln!(f, "  memcpy(buffer, scanner->modes, size);")?;
-    writeln!(f, "  return size;")?;
+
+    match (self.tables.is_some(), self.layouts.is_empty()) {
+      (true, false) => {
+        writeln!(f, "  unsigned modes = scanner->depth * sizeof(uint16_t);")?;
+        writeln!(
+          f,
+          "  unsigned indents = scanner->indent_depth * sizeof(uint16_t);"
+        )?;
+        writeln!(f, "  buffer[0] = (char)scanner->depth;")?;
+        writeln!(f, "  memcpy(buffer + 1, scanner->modes, modes);")?;
+        writeln!(
+          f,
+          "  memcpy(buffer + 1 + modes, scanner->indents, indents);"
+        )?;
+        writeln!(f, "  return 1 + modes + indents;")?;
+      }
+      (true, true) => {
+        writeln!(f, "  unsigned size = scanner->depth * sizeof(uint16_t);")?;
+        writeln!(f, "  memcpy(buffer, scanner->modes, size);")?;
+        writeln!(f, "  return size;")?;
+      }
+      (false, _) => {
+        writeln!(
+          f,
+          "  unsigned size = scanner->indent_depth * sizeof(uint16_t);"
+        )?;
+        writeln!(f, "  memcpy(buffer, scanner->indents, size);")?;
+        writeln!(f, "  return size;")?;
+      }
+    }
+
     writeln!(f, "}}")?;
     writeln!(f)?;
     writeln!(
@@ -195,16 +395,51 @@ impl TreeSitterScanner<'_> {
       "void tree_sitter_{name}_external_scanner_deserialize(void *payload, const char *buffer, unsigned length) {{"
     )?;
     writeln!(f, "  Scanner *scanner = payload;")?;
-    writeln!(f, "  scanner->depth = length / sizeof(uint16_t);")?;
-    writeln!(
-      f,
-      "  memcpy(scanner->modes, buffer, scanner->depth * sizeof(uint16_t));"
-    )?;
+
+    match (self.tables.is_some(), self.layouts.is_empty()) {
+      (true, false) => {
+        writeln!(f, "  scanner->depth = 0;")?;
+        writeln!(f, "  scanner->indent_depth = 0;")?;
+        writeln!(f)?;
+        writeln!(f, "  if (length == 0) return;")?;
+        writeln!(f)?;
+        writeln!(f, "  scanner->depth = (uint8_t)buffer[0];")?;
+        writeln!(f, "  unsigned modes = scanner->depth * sizeof(uint16_t);")?;
+        writeln!(f, "  memcpy(scanner->modes, buffer + 1, modes);")?;
+        writeln!(
+          f,
+          "  scanner->indent_depth = (length - 1 - modes) / sizeof(uint16_t);"
+        )?;
+        writeln!(
+          f,
+          "  memcpy(scanner->indents, buffer + 1 + modes, scanner->indent_depth * sizeof(uint16_t));"
+        )?;
+      }
+      (true, true) => {
+        writeln!(f, "  scanner->depth = length / sizeof(uint16_t);")?;
+        writeln!(
+          f,
+          "  memcpy(scanner->modes, buffer, scanner->depth * sizeof(uint16_t));"
+        )?;
+      }
+      (false, _) => {
+        writeln!(f, "  scanner->indent_depth = length / sizeof(uint16_t);")?;
+        writeln!(
+          f,
+          "  memcpy(scanner->indents, buffer, scanner->indent_depth * sizeof(uint16_t));"
+        )?;
+      }
+    }
+
     writeln!(f, "}}")
   }
 
-  fn write_tables(&self, f: &mut Formatter) -> fmt::Result {
-    for (mode, table) in self.tables.iter().enumerate() {
+  fn write_tables(
+    &self,
+    f: &mut Formatter,
+    tables: &[DfaTable],
+  ) -> fmt::Result {
+    for (mode, table) in tables.iter().enumerate() {
       Self::write_array(
         f,
         "uint8_t",
@@ -251,7 +486,7 @@ impl TreeSitterScanner<'_> {
     writeln!(f)?;
     writeln!(f, "static const Dfa DFAS[] = {{")?;
 
-    for (mode, table) in self.tables.iter().enumerate() {
+    for (mode, table) in tables.iter().enumerate() {
       writeln!(
         f,
         "  {{CLASSES_{mode}, {}, TRANSITIONS_{mode}, ACCEPTS_{mode}, ENDS_{mode}}},",
@@ -293,6 +528,67 @@ impl TreeSitterScanner<'_> {
       contextual.chunks(16).map(<[i64]>::to_vec),
     )
   }
+
+  fn write_types(&self, f: &mut Formatter) -> fmt::Result {
+    let modes = self.tables.is_some();
+
+    let layouts = !self.layouts.is_empty();
+
+    match (modes, layouts) {
+      (true, true) => {
+        writeln!(f, "#define MAX_MODES 255")?;
+        writeln!(f, "#define MAX_INDENTS 255")?;
+      }
+      (true, false) => writeln!(f, "#define MAX_MODES 512")?,
+      (false, _) => writeln!(f, "#define MAX_INDENTS 256")?,
+    }
+
+    if layouts {
+      writeln!(f)?;
+      writeln!(f, "enum TokenType {{")?;
+
+      for (index, layout) in self.layouts.iter().enumerate() {
+        let name = layout.to_string().to_uppercase();
+
+        if index == 0 && modes {
+          writeln!(f, "  {name} = {},", self.language.patterns.len())?;
+        } else {
+          writeln!(f, "  {name},")?;
+        }
+      }
+
+      writeln!(f, "  ERROR_SENTINEL,")?;
+      writeln!(f, "}};")?;
+    }
+
+    writeln!(f)?;
+    writeln!(f, "typedef struct {{")?;
+
+    if modes {
+      writeln!(f, "  uint32_t depth;")?;
+      writeln!(f, "  uint16_t modes[MAX_MODES];")?;
+    }
+
+    if layouts {
+      writeln!(f, "  uint32_t indent_depth;")?;
+      writeln!(f, "  uint16_t indents[MAX_INDENTS];")?;
+    }
+
+    writeln!(f, "}} Scanner;")?;
+
+    if modes {
+      writeln!(f)?;
+      writeln!(f, "typedef struct {{")?;
+      writeln!(f, "  const uint8_t *classes;")?;
+      writeln!(f, "  uint32_t width;")?;
+      writeln!(f, "  const uint32_t *transitions;")?;
+      writeln!(f, "  const int16_t *accepts;")?;
+      writeln!(f, "  const int16_t *ends;")?;
+      writeln!(f, "}} Dfa;")?;
+    }
+
+    Ok(())
+  }
 }
 
 impl Display for TreeSitterScanner<'_> {
@@ -304,23 +600,293 @@ impl Display for TreeSitterScanner<'_> {
     writeln!(f, "#include <stdlib.h>")?;
     writeln!(f, "#include <string.h>")?;
     writeln!(f)?;
-    writeln!(f, "#define MAX_MODES 512")?;
-    writeln!(f)?;
-    writeln!(f, "typedef struct {{")?;
-    writeln!(f, "  uint32_t depth;")?;
-    writeln!(f, "  uint16_t modes[MAX_MODES];")?;
-    writeln!(f, "}} Scanner;")?;
-    writeln!(f)?;
-    writeln!(f, "typedef struct {{")?;
-    writeln!(f, "  const uint8_t *classes;")?;
-    writeln!(f, "  uint32_t width;")?;
-    writeln!(f, "  const uint32_t *transitions;")?;
-    writeln!(f, "  const int16_t *accepts;")?;
-    writeln!(f, "  const int16_t *ends;")?;
-    writeln!(f, "}} Dfa;")?;
 
-    self.write_tables(f)?;
+    self.write_types(f)?;
+
+    if let Some(tables) = &self.tables {
+      self.write_tables(f, tables)?;
+    }
+
     self.write_state(f)?;
     self.write_scan(f)
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use {super::*, indoc::indoc, pretty_assertions::assert_eq};
+
+  #[test]
+  fn layouts_and_modes() {
+    let artifacts = Backend::TreeSitter
+      .generate("grammar foo; mode bar; layout baz: newline; token qux = /a/ @push(bar); token quux = /b/ @mode(bar) @pop; Corge = qux quux baz;", None)
+      .unwrap();
+
+    assert_eq!(
+      artifacts[6].contents,
+      indoc! {r#"
+        #include "tree_sitter/parser.h"
+
+        #include <stdbool.h>
+        #include <stdint.h>
+        #include <stdlib.h>
+        #include <string.h>
+
+        #define MAX_MODES 255
+        #define MAX_INDENTS 255
+
+        enum TokenType {
+          NEWLINE = 2,
+          ERROR_SENTINEL,
+        };
+
+        typedef struct {
+          uint32_t depth;
+          uint16_t modes[MAX_MODES];
+          uint32_t indent_depth;
+          uint16_t indents[MAX_INDENTS];
+        } Scanner;
+
+        typedef struct {
+          const uint8_t *classes;
+          uint32_t width;
+          const uint32_t *transitions;
+          const int16_t *accepts;
+          const int16_t *ends;
+        } Dfa;
+
+        static const uint8_t CLASSES_0[] = {
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+          2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+          2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+          2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+          2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+          2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+          2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+          2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+          2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+          2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+        };
+
+        static const uint32_t TRANSITIONS_0[] = {
+          0, 0, 0,
+          0, 2, 0,
+          3, 3, 3,
+          0, 0, 0,
+        };
+
+        static const int16_t ACCEPTS_0[] = {
+          -1, -1, -1, 0,
+        };
+
+        static const int16_t ENDS_0[] = {
+          -1, -1, 0, -1,
+        };
+
+        static const uint8_t CLASSES_1[] = {
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+          2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+          2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+          2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+          2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+          2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+          2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+          2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+          2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+          2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+        };
+
+        static const uint32_t TRANSITIONS_1[] = {
+          0, 0, 0,
+          0, 2, 0,
+          3, 3, 3,
+          0, 0, 0,
+        };
+
+        static const int16_t ACCEPTS_1[] = {
+          -1, -1, -1, 1,
+        };
+
+        static const int16_t ENDS_1[] = {
+          -1, -1, 1, -1,
+        };
+
+        static const Dfa DFAS[] = {
+          {CLASSES_0, 3, TRANSITIONS_0, ACCEPTS_0, ENDS_0},
+          {CLASSES_1, 3, TRANSITIONS_1, ACCEPTS_1, ENDS_1},
+        };
+
+        static const int16_t ACTIONS[] = {
+          1, -2,
+        };
+
+        static const int16_t CONTEXTUAL[] = {
+          -1, -1,
+        };
+
+        void *tree_sitter_foo_external_scanner_create(void) {
+          return calloc(1, sizeof(Scanner));
+        }
+
+        void tree_sitter_foo_external_scanner_destroy(void *payload) {
+          free(payload);
+        }
+
+        unsigned tree_sitter_foo_external_scanner_serialize(void *payload, char *buffer) {
+          Scanner *scanner = payload;
+          unsigned modes = scanner->depth * sizeof(uint16_t);
+          unsigned indents = scanner->indent_depth * sizeof(uint16_t);
+          buffer[0] = (char)scanner->depth;
+          memcpy(buffer + 1, scanner->modes, modes);
+          memcpy(buffer + 1 + modes, scanner->indents, indents);
+          return 1 + modes + indents;
+        }
+
+        void tree_sitter_foo_external_scanner_deserialize(void *payload, const char *buffer, unsigned length) {
+          Scanner *scanner = payload;
+          scanner->depth = 0;
+          scanner->indent_depth = 0;
+
+          if (length == 0) return;
+
+          scanner->depth = (uint8_t)buffer[0];
+          unsigned modes = scanner->depth * sizeof(uint16_t);
+          memcpy(scanner->modes, buffer + 1, modes);
+          scanner->indent_depth = (length - 1 - modes) / sizeof(uint16_t);
+          memcpy(scanner->indents, buffer + 1 + modes, scanner->indent_depth * sizeof(uint16_t));
+        }
+
+        static unsigned encode(int32_t character, uint8_t *bytes) {
+          if (character < 0x80) {
+            bytes[0] = (uint8_t)character;
+            return 1;
+          }
+
+          if (character < 0x800) {
+            bytes[0] = (uint8_t)(0xC0 | (character >> 6));
+            bytes[1] = (uint8_t)(0x80 | (character & 0x3F));
+            return 2;
+          }
+
+          if (character < 0x10000) {
+            bytes[0] = (uint8_t)(0xE0 | (character >> 12));
+            bytes[1] = (uint8_t)(0x80 | ((character >> 6) & 0x3F));
+            bytes[2] = (uint8_t)(0x80 | (character & 0x3F));
+            return 3;
+          }
+
+          bytes[0] = (uint8_t)(0xF0 | (character >> 18));
+          bytes[1] = (uint8_t)(0x80 | ((character >> 12) & 0x3F));
+          bytes[2] = (uint8_t)(0x80 | ((character >> 6) & 0x3F));
+          bytes[3] = (uint8_t)(0x80 | (character & 0x3F));
+          return 4;
+        }
+
+        static bool layout(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
+          lexer->mark_end(lexer);
+
+          bool found_end_of_line = false;
+          uint32_t indent_length = 0;
+
+          for (;;) {
+            if (lexer->lookahead == '\n') {
+              found_end_of_line = true;
+              indent_length = 0;
+              lexer->advance(lexer, true);
+            } else if (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
+              indent_length++;
+              lexer->advance(lexer, true);
+            } else if (lexer->lookahead == '\r' || lexer->lookahead == '\f') {
+              indent_length = 0;
+              lexer->advance(lexer, true);
+            } else if (lexer->eof(lexer)) {
+              found_end_of_line = true;
+              indent_length = 0;
+              break;
+            } else {
+              break;
+            }
+          }
+
+          if (!found_end_of_line) return false;
+
+          if (valid_symbols[NEWLINE]) {
+            lexer->result_symbol = NEWLINE;
+            return true;
+          }
+
+          return false;
+        }
+
+        static bool lex(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
+          const Dfa *dfa = &DFAS[scanner->depth == 0 ? 0 : scanner->modes[scanner->depth - 1]];
+
+          uint32_t state = 1;
+          int32_t token = -1;
+          bool advanced = false;
+
+          while (!lexer->eof(lexer)) {
+            uint8_t bytes[4];
+            unsigned length = encode(lexer->lookahead, bytes);
+
+            state = dfa->transitions[state * dfa->width + dfa->classes[bytes[0]]];
+
+            if (advanced && dfa->accepts[state] >= 0) {
+              token = dfa->accepts[state];
+              lexer->mark_end(lexer);
+            }
+
+            for (unsigned i = 1; i < length && state != 0; i++) {
+              state = dfa->transitions[state * dfa->width + dfa->classes[bytes[i]]];
+            }
+
+            if (state == 0) break;
+
+            lexer->advance(lexer, false);
+            advanced = true;
+          }
+
+          if (advanced && state != 0 && lexer->eof(lexer) && dfa->ends[state] >= 0) {
+            token = dfa->ends[state];
+            lexer->mark_end(lexer);
+          }
+
+          if (token < 0) return false;
+
+          if (ACTIONS[token] == -2 && scanner->depth > 0) {
+            scanner->depth--;
+          } else if (ACTIONS[token] >= 0 && scanner->depth < MAX_MODES) {
+            scanner->modes[scanner->depth++] = (uint16_t)ACTIONS[token];
+          }
+
+          if (!valid_symbols[token] && CONTEXTUAL[token] >= 0 && valid_symbols[CONTEXTUAL[token]]) {
+            token = CONTEXTUAL[token];
+          }
+
+          lexer->result_symbol = (TSSymbol)token;
+          return true;
+        }
+
+        bool tree_sitter_foo_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
+          Scanner *scanner = payload;
+
+          if (scanner->depth == 0 && !valid_symbols[ERROR_SENTINEL] && layout(scanner, lexer, valid_symbols)) return true;
+
+          return lex(scanner, lexer, valid_symbols);
+        }
+      "#},
+    );
   }
 }

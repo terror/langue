@@ -5,6 +5,7 @@ use super::*;
 pub(crate) enum Keyword {
   Indent,
   Kind,
+  Layout,
   Mode,
   Token,
   Trivia,

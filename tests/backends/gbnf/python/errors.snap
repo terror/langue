@@ -1,0 +1,4 @@
+---
+source: tests/backends.rs
+---
+5:8: error: cannot export layout tokens to GBNF

@@ -23,7 +23,11 @@ impl<'a> Sampler<'a> {
       let lexeme = self.lexeme(base)?;
 
       for separator in [" ", ""] {
-        if (text.is_empty() || base != kind) && !separator.is_empty() {
+        if (text.is_empty()
+          || text.ends_with(char::is_whitespace)
+          || base != kind)
+          && !separator.is_empty()
+        {
           continue;
         }
 
@@ -325,8 +329,16 @@ impl<'a> Sampler<'a> {
       .language
       .lex(text)
       .into_iter()
-      .filter(|lexeme| !self.language.trivia(lexeme.kind))
+      .filter(|lexeme| {
+        !self.language.trivia(lexeme.kind)
+          && self.language.layout(lexeme.kind).is_none()
+      })
       .collect::<Vec<Lexeme>>();
+
+    let kinds = kinds
+      .iter()
+      .filter(|kind| self.language.layout(**kind).is_none())
+      .collect::<Vec<&SyntaxKind>>();
 
     lexemes.len() == kinds.len()
       && lexemes.iter().zip(kinds).all(|(lexeme, kind)| {
@@ -412,8 +424,21 @@ impl<'a> Sampler<'a> {
   fn render(&mut self, kinds: &[SyntaxKind]) -> Option<String> {
     let mut text = String::new();
 
+    let mut depth = 0usize;
+
     for end in 1..=kinds.len() {
-      text = self.append(&text, &kinds[..end])?;
+      match self.language.layout(kinds[end - 1]) {
+        Some(Layout::Dedent) => depth = depth.saturating_sub(1),
+        Some(Layout::Indent) => depth += 1,
+        Some(Layout::Newline) => text.push('\n'),
+        None => {
+          if text.ends_with('\n') {
+            text.push_str(&"  ".repeat(depth));
+          }
+
+          text = self.append(&text, &kinds[..end])?;
+        }
+      }
     }
 
     Some(text)
@@ -560,6 +585,11 @@ mod tests {
       "token bar = /a/; trivia baz = / /; Qux = bar bar @immediate;",
       8,
       Some("aa"),
+    );
+    case(
+      "layout bar: indent; layout baz: dedent; layout qux: newline; trivia quux = /\\s+/; Corge = 'a' qux bar 'b' qux baz 'c' qux;",
+      8,
+      Some("a\n  b\nc\n"),
     );
     case(
       "token bar = /if|a/; trivia baz = / /; Qux = 'if' bar;",

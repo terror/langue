@@ -180,8 +180,9 @@ impl<'a> Indexer<'a> {
 
           let start = usize::from(token.text_range().start());
 
-          if let Some((_, binding)) =
-            bindings.next_if(|(offset, _)| *offset == start)
+          if !token.text().is_empty()
+            && let Some((_, binding)) =
+              bindings.next_if(|(offset, _)| *offset == start)
           {
             indexer.bind(&token, binding, &labels);
           }

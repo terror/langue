@@ -1,0 +1,69 @@
+=== block
+if x:
+  y
+
+--- tree
+ROOT@0..10
+  File@0..9
+    If@0..9
+      'if'@0..2 "if"
+      whitespace@2..3 " "
+      Name@3..4
+        name@3..4 "x"
+      ':'@4..5 ":"
+      Block@5..9
+        newline@5..5 ""
+        whitespace@5..8 "\n  "
+        indent@8..8 ""
+        ExprStatement@8..9
+          Name@8..9
+            name@8..9 "y"
+          newline@9..9 ""
+        dedent@9..9 ""
+  whitespace@9..10 "\n"
+
+=== brackets
+x = [
+1,
+]
+
+--- tree
+ROOT@0..11
+  File@0..10
+    Assign@0..10
+      name@0..1 "x"
+      whitespace@1..2 " "
+      '='@2..3 "="
+      whitespace@3..4 " "
+      List@4..10
+        '['@4..5 "["
+        whitespace@5..6 "\n"
+        Number@6..7
+          number@6..7 "1"
+        ','@7..8 ","
+        whitespace@8..9 "\n"
+        ']'@9..10 "]"
+      newline@10..10 ""
+  whitespace@10..11 "\n"
+
+=== format
+if x:
+      y
+      if z:
+              w
+v
+
+--- format
+if x:
+  y
+  if z:
+    w
+v
+
+=== unexpected indent
+x
+  y
+
+--- diagnostics
+2:3: error: expected one of `'def'`, `'('`, `'if'`, `'while'`, `'for'`, `'return'`, `'pass'`, `'not'`, `'-'`, `'['`, `'True'`, `'False'`, `'None'`, `name`, `number`, `string`, end of file, found `indent`
+2:4: error: expected one of `'def'`, `'('`, `'if'`, `'while'`, `'for'`, `'return'`, `'pass'`, `'not'`, `'-'`, `'['`, `'True'`, `'False'`, `'None'`, `name`, `number`, `string`, end of file, found `dedent`

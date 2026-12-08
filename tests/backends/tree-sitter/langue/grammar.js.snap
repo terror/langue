@@ -22,6 +22,9 @@ module.exports = grammar({
     ':',
     'hoisted',
     'sequential',
+    'layout',
+    'dedent',
+    'newline',
     'mode',
     'token',
     'trivia',
@@ -50,11 +53,13 @@ module.exports = grammar({
 
     Header: $ => seq('grammar', $.name, ';'),
 
-    _Item: $ => choice($.Indent, $.Kind, $.Mode, $.Token, $.Rule),
+    _Item: $ => choice($.Indent, $.Kind, $.Layout, $.Mode, $.Token, $.Rule),
 
     Indent: $ => seq('indent', field('width', $.number), ';'),
 
     Kind: $ => seq('kind', field('name', $.name), ':', field('visibility', choice('hoisted', 'sequential')), field('annotations', repeat($.Annotation)), ';'),
+
+    Layout: $ => seq('layout', field('name', $.name), ':', field('layout', choice('indent', 'dedent', 'newline')), ';'),
 
     Mode: $ => seq('mode', field('name', $.name), ';'),
 

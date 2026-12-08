@@ -17,6 +17,8 @@ impl<'src> LarkGrammar<'_, 'src> {
 
     Backend::Lark.check_modes(grammar)?;
 
+    Backend::Lark.check_layouts(grammar)?;
+
     Backend::Lark.check_annotation(
       grammar,
       AnnotationKind::Immediate,

@@ -1,6 +1,7 @@
 use super::*;
 
 pub(crate) struct Printer<'a> {
+  depth: usize,
   ends: Vec<usize>,
   gap: Gap,
   indents: HashMap<usize, usize>,
@@ -151,6 +152,7 @@ impl<'a> Printer<'a> {
     };
 
     let mut printer = Self {
+      depth: 0,
       ends,
       gap: Gap::None,
       indents: HashMap::new(),
@@ -188,7 +190,7 @@ impl<'a> Printer<'a> {
 
         let closed = self.ends.partition_point(|region| *region <= start);
 
-        (opened - closed) * self.language.indent
+        (opened - closed + self.depth) * self.language.indent
       }
     };
 
@@ -241,6 +243,16 @@ impl<'a> Printer<'a> {
 
   fn token(&mut self, token: &SyntaxToken) {
     let contents = token.text();
+
+    if contents.is_empty() {
+      match self.language.layout(token.kind()) {
+        Some(Layout::Dedent) => self.depth = self.depth.saturating_sub(1),
+        Some(Layout::Indent) => self.depth += 1,
+        Some(Layout::Newline) | None => {}
+      }
+
+      return;
+    }
 
     if self.whitespace(token.kind(), contents) {
       self.gap = self.gap.whitespace(contents.matches('\n').count());

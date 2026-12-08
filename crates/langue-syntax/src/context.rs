@@ -95,6 +95,7 @@ impl<'a, 'src> Context<'a, 'src> {
       .iter()
       .map(|rule| rule.name)
       .chain(grammar.tokens.iter().map(|token| token.name))
+      .chain(grammar.layouts.iter().map(|layout| layout.name))
       .collect::<Vec<Token>>();
 
     symbols.sort_by_key(|symbol| symbol.offset);

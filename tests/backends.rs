@@ -57,3 +57,78 @@ fn backends() {
     }
   }
 }
+
+#[test]
+#[ignore = "runs the tree-sitter CLI"]
+fn scanner() {
+  #[track_caller]
+  fn case(grammar: &str, sample: &str) {
+    let tempdir = TempDir::new().unwrap();
+
+    for artifact in Backend::TreeSitter.generate(grammar, None).unwrap() {
+      let path = tempdir.path().join(&artifact.path);
+      fs::create_dir_all(path.parent().unwrap()).unwrap();
+      fs::write(path, artifact.contents).unwrap();
+    }
+
+    fs::write(tempdir.path().join("sample"), sample).unwrap();
+
+    for arguments in [&["generate"][..], &["parse", "--quiet", "sample"]] {
+      let output = Command::new("tree-sitter")
+        .args(arguments)
+        .current_dir(tempdir.path())
+        .output()
+        .unwrap();
+
+      assert!(
+        output.status.success(),
+        "{}{}",
+        str::from_utf8(&output.stdout).unwrap(),
+        str::from_utf8(&output.stderr).unwrap(),
+      );
+    }
+  }
+
+  case(
+    &fs::read_to_string("examples/python.langue").unwrap(),
+    &fs::read_to_string("examples/python.py").unwrap(),
+  );
+
+  case(
+    &fs::read_to_string("examples/ini.langue").unwrap(),
+    &fs::read_to_string("examples/ini.ini").unwrap(),
+  );
+
+  case(
+    indoc! {r#"
+      grammar foo;
+
+      mode string;
+
+      layout indent: indent;
+      layout dedent: dedent;
+      layout newline: newline;
+
+      token name = /[a-z]+/;
+      token open = /"/ @push(string);
+      token text = /[^"]+/ @mode(string);
+      token close = /"/ @mode(string) @pop;
+      trivia whitespace = /\s+/;
+      trivia comment = /#[^\n]*/;
+
+      File = Statement*;
+      Statement @inline = Block | Line;
+      Block = name ':' newline indent Statement+ dedent;
+      Line = name String? newline;
+      String = open text? close;
+    "#},
+    indoc! {r#"
+      foo:
+        bar "baz
+      qux"
+      # quux
+        corge
+      grault
+    "#},
+  );
+}
