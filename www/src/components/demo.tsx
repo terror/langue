@@ -3,6 +3,7 @@ import { Spans } from '@/components/code';
 import { Diagnostics } from '@/components/diagnostics';
 import { Editor, type EditorHandle } from '@/components/editor';
 import { Pane } from '@/components/pane';
+import { Panes } from '@/components/panes';
 import { Stale } from '@/components/stale';
 import { Tabs } from '@/components/tabs';
 import { TreeView } from '@/components/tree-view';
@@ -12,6 +13,7 @@ import { Session, highlighter } from '@/lib/langue';
 import { encode } from '@/lib/share';
 import { find } from '@/lib/tree';
 import { useGrammar } from '@/lib/use-grammar';
+import { useMediaQuery } from '@/lib/use-media-query';
 import { use, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -23,6 +25,8 @@ export const Demo = () => {
   const meta = use(highlighter);
 
   const navigate = useNavigate();
+
+  const narrow = useMediaQuery('(max-width: 767px)');
 
   const [session] = useState(() => new Session());
 
@@ -166,76 +170,80 @@ export const Demo = () => {
           <span aria-hidden>→</span>
         </button>
       </div>
-      <div className='grid min-h-0 flex-1 grid-rows-[3fr_2fr_3fr] md:grid-cols-2 md:grid-rows-2'>
-        <div className='border-border min-h-0 border-t md:row-span-2 md:border-r'>
-          <Pane
-            footer={
-              <Diagnostics
-                diagnostics={grammarDiagnostics}
-                onSelect={(diagnostic) =>
-                  selectInGrammar(diagnostic.from, diagnostic.to)
-                }
-                text={grammar}
-              />
-            }
-            label='Grammar'
-          >
-            <Editor
-              diagnostics={grammarDiagnostics}
-              highlights={grammarHighlights}
-              label='Grammar'
-              onChange={changeGrammar}
-              ref={grammarEditor}
-              value={grammar}
-            />
-          </Pane>
-        </div>
-        <div className='border-border min-h-0 border-t'>
-          <Pane
-            footer={
-              <Diagnostics
-                diagnostics={analysis?.diagnostics ?? []}
-                onSelect={(diagnostic) =>
-                  inputEditor.current?.select(diagnostic.from, diagnostic.to)
-                }
-                text={input}
-              />
-            }
-            label='Input'
-          >
-            <Editor
-              diagnostics={analysis?.diagnostics}
-              highlights={analysis?.highlights}
-              label='Input'
-              mark={selectedNode}
-              onChange={setInput}
-              ref={inputEditor}
-              value={input}
-            />
-          </Pane>
-        </div>
-        <div className='border-border min-h-0 border-t'>
-          <Pane
-            footer={
-              generated && (
+      <div className='border-border flex min-h-0 flex-1 flex-col border-t'>
+        <Panes
+          grammar={
+            <Pane
+              footer={
                 <Diagnostics
-                  diagnostics={generated.diagnostics}
+                  diagnostics={grammarDiagnostics}
                   onSelect={(diagnostic) =>
                     selectInGrammar(diagnostic.from, diagnostic.to)
                   }
-                  text={valid ?? ''}
+                  text={grammar}
                 />
-              )
-            }
-            label={
-              <div className='[scrollbar-width:none] overflow-x-auto'>
-                <Tabs onSelect={setOutput} selected={output} tabs={outputs} />
-              </div>
-            }
-          >
-            <Stale stale={stale}>{result}</Stale>
-          </Pane>
-        </div>
+              }
+              label='Grammar'
+            >
+              <Editor
+                diagnostics={grammarDiagnostics}
+                highlights={grammarHighlights}
+                label='Grammar'
+                onChange={changeGrammar}
+                ref={grammarEditor}
+                value={grammar}
+              />
+            </Pane>
+          }
+          id='demo'
+          input={
+            <Pane
+              footer={
+                <Diagnostics
+                  diagnostics={analysis?.diagnostics ?? []}
+                  onSelect={(diagnostic) =>
+                    inputEditor.current?.select(diagnostic.from, diagnostic.to)
+                  }
+                  text={input}
+                />
+              }
+              label='Input'
+            >
+              <Editor
+                diagnostics={analysis?.diagnostics}
+                highlights={analysis?.highlights}
+                label='Input'
+                mark={selectedNode}
+                onChange={setInput}
+                ref={inputEditor}
+                value={input}
+              />
+            </Pane>
+          }
+          output={
+            <Pane
+              footer={
+                generated && (
+                  <Diagnostics
+                    diagnostics={generated.diagnostics}
+                    onSelect={(diagnostic) =>
+                      selectInGrammar(diagnostic.from, diagnostic.to)
+                    }
+                    text={valid ?? ''}
+                  />
+                )
+              }
+              label={
+                <div className='[scrollbar-width:none] overflow-x-auto'>
+                  <Tabs onSelect={setOutput} selected={output} tabs={outputs} />
+                </div>
+              }
+            >
+              <Stale stale={stale}>{result}</Stale>
+            </Pane>
+          }
+          stacked={narrow}
+        />
       </div>
     </div>
   );
