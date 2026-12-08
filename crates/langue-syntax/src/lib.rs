@@ -20,6 +20,7 @@ use {
     keyword::Keyword,
     kind_declaration::KindDeclaration,
     kind_map::KindMap,
+    kind_set::KindSet,
     lexer::Lexer,
     lookahead::{EOF, Lookahead, Sequences},
     modes::{DEFAULT_MODE, Modes},
@@ -170,6 +171,7 @@ mod keyword;
 mod kind;
 mod kind_declaration;
 mod kind_map;
+mod kind_set;
 mod label;
 mod language;
 mod lexeme;
