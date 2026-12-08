@@ -406,13 +406,14 @@ fn generate_invalid_grammar() {
 
 #[test]
 fn mcp() {
-  fn result(id: u64, text: &str, error: bool) -> Value {
+  fn result(id: u64, value: &Value, error: bool) -> Value {
     json!({
       "id": id,
       "jsonrpc": "2.0",
       "result": {
-        "content": [{ "text": text, "type": "text" }],
+        "content": [{ "text": value.to_string(), "type": "text" }],
         "isError": error,
+        "structuredContent": value,
       },
     })
   }
@@ -502,17 +503,18 @@ fn mcp() {
       }),
       result(
         1,
-        &json!([{
-          "message": "undefined bar `a`",
-          "range": { "end": 5, "start": 4 },
-          "severity": "error",
-        }])
-        .to_string(),
+        &json!({
+          "diagnostics": [{
+            "message": "undefined bar `a`",
+            "range": { "end": 5, "start": 4 },
+            "severity": "error",
+          }],
+        }),
         false,
       ),
       result(
         2,
-        &json!({ "names": ["a"], "tokens": ["'let'", "'use'"] }).to_string(),
+        &json!({ "names": ["a"], "tokens": ["'let'", "'use'"] }),
         false,
       ),
       result(
@@ -528,33 +530,35 @@ fn mcp() {
             { "name": "baz", "pattern": "[a-z]+", "trivia": false },
             { "name": "space", "pattern": " +", "trivia": true },
           ],
-        })
-        .to_string(),
+        }),
         false,
       ),
-      result(4, "let a", false),
+      result(4, &json!({ "text": "let a" }), false),
       result(
         5,
-        &json!([{
-          "message": "expected `baz`, found end of file",
-          "range": { "end": 3, "start": 3 },
-          "severity": "error",
-        }])
-        .to_string(),
+        &json!({
+          "diagnostics": [{
+            "message": "expected `baz`, found end of file",
+            "range": { "end": 3, "start": 3 },
+            "severity": "error",
+          }],
+        }),
         true,
       ),
       result(
         6,
-        indoc! {r#"
-          ROOT@0..5
-            Qux@0..5
-              'let'@0..3 "let"
-              space@3..4 " "
-              baz@4..5 "a" [def bar]
-        "#},
+        &json!({
+          "tree": indoc! {r#"
+            ROOT@0..5
+              Qux@0..5
+                'let'@0..3 "let"
+                space@3..4 " "
+                baz@4..5 "a" [def bar]
+          "#},
+        }),
         false,
       ),
-      result(7, r#"[""]"#, false),
+      result(7, &json!({ "samples": [""] }), false),
     ],
   );
 }

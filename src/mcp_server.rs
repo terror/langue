@@ -1,5 +1,32 @@
 use super::*;
 
+#[derive(Serialize, JsonSchema)]
+struct Completions {
+  names: Vec<String>,
+  tokens: Vec<String>,
+}
+
+#[derive(Clone, Serialize, JsonSchema)]
+struct Description {
+  entry: Option<String>,
+  grammar: String,
+  kinds: Vec<String>,
+  literals: Vec<String>,
+  name: Option<String>,
+  rules: Vec<RuleDescription>,
+  tokens: Vec<TokenDescription>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Diagnostics {
+  diagnostics: Vec<Problem>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Formatted {
+  text: String,
+}
+
 #[derive(Deserialize, JsonSchema)]
 struct Input {
   text: String,
@@ -12,6 +39,24 @@ struct Position {
   text: String,
 }
 
+#[derive(Serialize, JsonSchema)]
+struct Problem {
+  message: String,
+  range: Span,
+  severity: &'static str,
+}
+
+#[derive(Clone, Serialize, JsonSchema)]
+struct RuleDescription {
+  labels: Vec<String>,
+  name: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Samples {
+  samples: Vec<String>,
+}
+
 #[derive(Deserialize, JsonSchema)]
 struct Sampling {
   count: Option<usize>,
@@ -19,8 +64,26 @@ struct Sampling {
   seed: Option<u64>,
 }
 
+#[derive(Serialize, JsonSchema)]
+struct Span {
+  end: usize,
+  start: usize,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct SyntaxTree {
+  tree: String,
+}
+
+#[derive(Clone, Serialize, JsonSchema)]
+struct TokenDescription {
+  name: String,
+  pattern: String,
+  trivia: bool,
+}
+
 pub struct McpServer {
-  description: String,
+  description: Description,
   language: Language,
   tool_router: ToolRouter<Self>,
 }
@@ -28,7 +91,10 @@ pub struct McpServer {
 #[tool_router]
 impl McpServer {
   #[tool(description = "Check text for syntax and name binding errors")]
-  fn check(&self, Parameters(Input { text }): Parameters<Input>) -> String {
+  fn check(
+    &self,
+    Parameters(Input { text }): Parameters<Input>,
+  ) -> Json<Diagnostics> {
     Self::diagnostics(&self.language.analyze(&text).diagnostics)
   }
 
@@ -38,7 +104,7 @@ impl McpServer {
   fn complete_at(
     &self,
     Parameters(Position { offset, text }): Parameters<Position>,
-  ) -> Result<String, String> {
+  ) -> Result<Json<Completions>, String> {
     let Some(prefix) = text.get(..offset) else {
       return Err(format!("invalid offset {offset}"));
     };
@@ -59,100 +125,100 @@ impl McpServer {
       .parse(prefix)
       .completions
       .into_iter()
-      .map(|kind| self.language.name(kind))
-      .collect::<Vec<&str>>();
+      .map(|kind| self.language.name(kind).to_string())
+      .collect::<Vec<String>>();
 
-    Ok(json!({ "names": names, "tokens": tokens }).to_string())
+    Ok(Json(Completions { names, tokens }))
   }
 
-  fn describe(source: &str, context: &Context, language: &Language) -> String {
+  fn describe(
+    source: &str,
+    context: &Context,
+    language: &Language,
+  ) -> Description {
     let grammar = context.grammar();
 
     let literals = language
       .patterns
       .iter()
       .filter_map(|(_, pattern)| match pattern {
-        Pattern::Literal(text) => Some(text.as_str()),
+        Pattern::Literal(text) => Some(text.clone()),
         Pattern::Regex(_) => None,
       })
-      .collect::<Vec<&str>>();
+      .collect();
 
     let kinds = grammar
       .kinds
       .iter()
-      .map(|kind| kind.name.text)
-      .collect::<Vec<&str>>();
+      .map(|kind| kind.name.text.to_string())
+      .collect();
 
     let rules = grammar
       .rules
       .iter()
-      .map(|rule| json!({ "labels": rule.labels(), "name": rule.name.text }))
-      .collect::<Vec<Value>>();
+      .map(|rule| RuleDescription {
+        labels: rule.labels().into_iter().map(str::to_string).collect(),
+        name: rule.name.text.to_string(),
+      })
+      .collect();
 
     let tokens = grammar
       .tokens
       .iter()
-      .map(|token| {
-        json!({
-          "name": token.name.text,
-          "pattern": token.regex.contents(),
-          "trivia": token.trivia,
-        })
+      .map(|token| TokenDescription {
+        name: token.name.text.to_string(),
+        pattern: token.regex.contents().to_string(),
+        trivia: token.trivia,
       })
-      .collect::<Vec<Value>>();
+      .collect();
 
-    json!({
-      "entry": grammar.entry().map(|rule| rule.name.text),
-      "grammar": source,
-      "kinds": kinds,
-      "literals": literals,
-      "name": grammar.name.map(|name| name.text),
-      "rules": rules,
-      "tokens": tokens,
-    })
-    .to_string()
+    Description {
+      entry: grammar.entry().map(|rule| rule.name.text.to_string()),
+      grammar: source.to_string(),
+      kinds,
+      literals,
+      name: grammar.name.map(|name| name.text.to_string()),
+      rules,
+      tokens,
+    }
   }
 
   #[tool(
     description = "Describe the language: its grammar, rules, tokens, literals and binding kinds"
   )]
-  fn describe_language(&self) -> String {
-    self.description.clone()
+  fn describe_language(&self) -> Json<Description> {
+    Json(self.description.clone())
   }
 
-  fn diagnostics(diagnostics: &[Diagnostic]) -> String {
-    Value::Array(
-      diagnostics
-        .iter()
-        .map(|diagnostic| {
-          let severity = if diagnostic.is_error() {
-            "error"
-          } else {
-            "warning"
-          };
+  fn diagnostics(diagnostics: &[Diagnostic]) -> Json<Diagnostics> {
+    let diagnostics = diagnostics
+      .iter()
+      .map(|diagnostic| Problem {
+        message: diagnostic.message.clone(),
+        range: Span {
+          end: diagnostic.range.end,
+          start: diagnostic.range.start,
+        },
+        severity: if diagnostic.is_error() {
+          "error"
+        } else {
+          "warning"
+        },
+      })
+      .collect();
 
-          let range = &diagnostic.range;
-
-          json!({
-            "message": diagnostic.message,
-            "range": { "end": range.end, "start": range.start },
-            "severity": severity,
-          })
-        })
-        .collect(),
-    )
-    .to_string()
+    Json(Diagnostics { diagnostics })
   }
 
   #[tool(description = "Format text")]
   fn format(
     &self,
     Parameters(Input { text }): Parameters<Input>,
-  ) -> Result<String, String> {
-    self
-      .language
-      .format(&text)
-      .map_err(|diagnostics| Self::diagnostics(&diagnostics))
+  ) -> Result<Json<Formatted>, Json<Diagnostics>> {
+    match self.language.format(&text) {
+      Ok(text) => Ok(Json(Formatted { text })),
+      Err(diagnostics) => Err(Self::diagnostics(&diagnostics)),
+    }
   }
 
   pub fn new(source: &str) -> Result<Self, Vec<Diagnostic>> {
@@ -172,8 +238,13 @@ impl McpServer {
   #[tool(
     description = "Parse text and print its syntax tree followed by any syntax errors"
   )]
-  fn parse(&self, Parameters(Input { text }): Parameters<Input>) -> String {
-    self.language.tree(&self.language.parse(&text)).to_string()
+  fn parse(
+    &self,
+    Parameters(Input { text }): Parameters<Input>,
+  ) -> Json<SyntaxTree> {
+    Json(SyntaxTree {
+      tree: self.language.tree(&self.language.parse(&text)).to_string(),
+    })
   }
 
   pub async fn run(self) -> io::Result<()> {
@@ -192,7 +263,7 @@ impl McpServer {
   fn sample(
     &self,
     Parameters(Sampling { count, depth, seed }): Parameters<Sampling>,
-  ) -> Result<String, String> {
+  ) -> Result<Json<Samples>, String> {
     let count = count.unwrap_or(1);
 
     let samples = Sampler::new(
@@ -206,7 +277,7 @@ impl McpServer {
       return Err("failed to generate a valid sample".into());
     }
 
-    Ok(json!(samples).to_string())
+    Ok(Json(Samples { samples }))
   }
 }
 
