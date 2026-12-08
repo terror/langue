@@ -38,6 +38,7 @@ use {
     layout_declaration::LayoutDeclaration,
     lexer::Lexer,
     line::Line,
+    loader::Loader,
     lookahead::{EOF, Lookahead, Sequences},
     member::Member,
     mode_declaration::ModeDeclaration,
@@ -96,11 +97,11 @@ use {
     marker::PhantomData,
     mem,
     ops::Range,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     rc::Rc,
     slice,
     str::FromStr,
-    sync::OnceLock,
+    sync::{Arc, OnceLock},
   },
   strum::{
     Display, EnumDiscriminants, EnumIter, EnumString, IntoEnumIterator,
@@ -281,6 +282,7 @@ mod lexeme;
 mod lexer;
 mod line;
 mod lint;
+mod loader;
 mod lookahead;
 mod member;
 mod merge;

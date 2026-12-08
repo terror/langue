@@ -1,10 +1,13 @@
 use {
   langue_codegen::Backend,
   langue_lsp::Session,
-  langue_syntax::{Language, SyntaxNode},
+  langue_syntax::{Bundle, Language, SyntaxNode},
   rowan::WalkEvent,
-  serde::Serialize,
-  std::ops::Range,
+  serde::{Deserialize, Serialize},
+  std::{
+    ops::Range,
+    path::{Path, PathBuf},
+  },
   typeshare_annotation::typeshare,
   wasm_bindgen::prelude::*,
 };
@@ -82,6 +85,13 @@ pub struct Playground {
 pub enum Severity {
   Error,
   Warning,
+}
+
+#[derive(Debug, Deserialize)]
+#[typeshare]
+pub struct Source {
+  pub name: String,
+  pub text: String,
 }
 
 struct Offsets(Vec<u32>);
@@ -175,6 +185,18 @@ impl LanguageServer {
       highlights,
     }
   }
+
+  fn with_sources(sources: &[Source]) -> Result<Self, JsError> {
+    let Some((_, Some(language))) =
+      bundle(sources).map(|bundle| compile(&bundle))
+    else {
+      return Err(JsError::new("invalid grammar"));
+    };
+
+    Ok(Self {
+      session: Session::new(language, ()),
+    })
+  }
 }
 
 impl Highlight {
@@ -204,14 +226,8 @@ impl LanguageServer {
   }
 
   #[wasm_bindgen(constructor)]
-  pub fn new(grammar: &str) -> Result<LanguageServer, JsError> {
-    let Ok(language) = grammar.parse::<Language>() else {
-      return Err(JsError::new("invalid grammar"));
-    };
-
-    Ok(Self {
-      session: Session::new(language, ()),
-    })
+  pub fn new(sources: JsValue) -> Result<LanguageServer, JsError> {
+    Self::with_sources(&deserialize(sources)?)
   }
 }
 
@@ -264,25 +280,42 @@ impl Playground {
     })
   }
 
-  pub fn diagnostics(&mut self, grammar: &str) -> Vec<Diagnostic> {
-    let offsets = Offsets::new(grammar);
+  pub fn diagnostics(&mut self, sources: &[Source]) -> Vec<Vec<Diagnostic>> {
+    let Some(bundle) = bundle(sources) else {
+      return Vec::new();
+    };
 
-    let (diagnostics, language) = langue_syntax::check_and_compile(grammar);
+    let (diagnostics, language) = compile(&bundle);
 
     if language.is_some() {
       self.language = language;
     }
 
-    diagnostics
-      .into_iter()
-      .map(|diagnostic| Diagnostic::new(diagnostic, &offsets))
+    let files = bundle.files(diagnostics);
+
+    sources
+      .iter()
+      .map(|source| {
+        let Some((_, text, diagnostics)) = files
+          .iter()
+          .find(|(path, _, _)| *path == Path::new(&source.name))
+        else {
+          return Vec::new();
+        };
+
+        let offsets = Offsets::new(text);
+
+        diagnostics
+          .iter()
+          .cloned()
+          .map(|diagnostic| Diagnostic::new(diagnostic, &offsets))
+          .collect()
+      })
       .collect()
   }
 
   #[must_use]
-  pub fn generated(grammar: &str, backend: &str) -> Generated {
-    let offsets = Offsets::new(grammar);
-
+  pub fn generated(sources: &[Source], backend: &str) -> Generated {
     let Ok(backend) = backend.parse::<Backend>() else {
       return Generated {
         artifacts: Vec::new(),
@@ -295,7 +328,22 @@ impl Playground {
       };
     };
 
-    match backend.generate(grammar, None) {
+    let Some(bundle) = bundle(sources) else {
+      return Generated {
+        artifacts: Vec::new(),
+        diagnostics: Vec::new(),
+      };
+    };
+
+    let generated = if bundle.diagnostics().is_empty() {
+      backend.generate(bundle.text(), None)
+    } else {
+      Err(bundle.diagnostics().to_vec())
+    };
+
+    let offsets = Offsets::new(&sources[0].text);
+
+    match generated {
       Ok(artifacts) => Generated {
         artifacts: artifacts
           .into_iter()
@@ -308,7 +356,8 @@ impl Playground {
       },
       Err(diagnostics) => Generated {
         artifacts: Vec::new(),
-        diagnostics: diagnostics
+        diagnostics: bundle
+          .root(diagnostics)
           .into_iter()
           .map(|diagnostic| Diagnostic::new(diagnostic, &offsets))
           .collect(),
@@ -329,8 +378,8 @@ impl Playground {
   /// # Errors
   ///
   /// Returns a `JsError` if serialization fails.
-  pub fn compile(&mut self, grammar: &str) -> Result<JsValue, JsError> {
-    serialize(&self.diagnostics(grammar))
+  pub fn compile(&mut self, sources: JsValue) -> Result<JsValue, JsError> {
+    serialize(&self.diagnostics(&deserialize(sources)?))
   }
 
   #[must_use]
@@ -341,8 +390,8 @@ impl Playground {
   /// # Errors
   ///
   /// Returns a `JsError` if serialization fails.
-  pub fn generate(grammar: &str, backend: &str) -> Result<JsValue, JsError> {
-    serialize(&Self::generated(grammar, backend))
+  pub fn generate(sources: JsValue, backend: &str) -> Result<JsValue, JsError> {
+    serialize(&Self::generated(&deserialize(sources)?, backend))
   }
 
   #[must_use]
@@ -350,6 +399,48 @@ impl Playground {
   pub fn new() -> Self {
     Self::default()
   }
+}
+
+fn bundle(sources: &[Source]) -> Option<Bundle> {
+  let root = sources.first()?;
+
+  Some(Bundle::memory(
+    Path::new(&root.name),
+    sources
+      .iter()
+      .map(|source| (PathBuf::from(&source.name), source.text.clone()))
+      .collect(),
+  ))
+}
+
+fn compile(
+  bundle: &Bundle,
+) -> (Vec<langue_syntax::Diagnostic>, Option<Language>) {
+  if !bundle.diagnostics().is_empty() {
+    return (bundle.diagnostics().to_vec(), None);
+  }
+
+  let (diagnostics, language) = langue_syntax::check_and_compile(bundle.text());
+
+  let (languages, unresolved) = bundle.languages();
+
+  let language = language.map(|mut language| {
+    for (name, embedded) in languages {
+      language.embed(name, embedded);
+    }
+
+    language
+  });
+
+  (
+    diagnostics.into_iter().chain(unresolved).collect(),
+    language,
+  )
+}
+
+fn deserialize(sources: JsValue) -> Result<Vec<Source>, JsError> {
+  serde_wasm_bindgen::from_value(sources)
+    .map_err(|error| JsError::new(&error.to_string()))
 }
 
 fn serialize(value: &impl Serialize) -> Result<JsValue, JsError> {
@@ -366,10 +457,11 @@ mod tests {
     let mut playground = Playground::new();
 
     assert_eq!(
-      playground.diagnostics(
+      playground.diagnostics(&sources(&[(
+        "foo.langue",
         r"grammar foo; token bar = /\S+/ @highlight(baz); trivia space = /\s+/; Qux = bar*;"
-      ),
-      Vec::new(),
+      )])),
+      [Vec::new()],
     );
 
     assert_eq!(
@@ -404,29 +496,52 @@ mod tests {
     let mut playground = Playground::new();
 
     assert_eq!(
-      playground.diagnostics("grammar foo; Bar = baz;"),
-      vec![Diagnostic {
-        from: 19,
-        message: "undefined rule or token `baz`".into(),
-        severity: Severity::Error,
-        to: 22,
-      }],
+      playground.diagnostics(&sources(&[
+        (
+          "foo.langue",
+          "grammar foo; import 'bar.langue'; Foo = baz Bar;"
+        ),
+        ("bar.langue", "Bar = qux;"),
+        ("baz.langue", "Bar = qux;"),
+      ])),
+      [
+        vec![Diagnostic {
+          from: 40,
+          message: "undefined rule or token `baz`".into(),
+          severity: Severity::Error,
+          to: 43,
+        }],
+        vec![Diagnostic {
+          from: 6,
+          message: "undefined rule or token `qux`".into(),
+          severity: Severity::Error,
+          to: 9,
+        }],
+        Vec::new(),
+      ],
     );
 
     assert_eq!(playground.analysis("baz"), None);
 
-    playground.diagnostics("grammar foo; Bar = 'baz';");
+    playground.diagnostics(&sources(&[("foo", "grammar foo; Bar = 'baz';")]));
 
-    playground.diagnostics("grammar foo; Bar = baz;");
+    playground.diagnostics(&sources(&[("foo", "grammar foo; Bar = baz;")]));
 
     assert_eq!(playground.analysis("baz").unwrap().diagnostics, Vec::new());
   }
 
   #[test]
   fn published() {
-    let Ok(mut server) = LanguageServer::new(
-      "grammar foo; kind bar: hoisted; token name = /[a-z]+/; trivia space = /\\s+/; Items = Use*; Use = 'use' name @ref(bar);",
-    ) else {
+    let Ok(mut server) = LanguageServer::with_sources(&sources(&[
+      (
+        "foo.langue",
+        "grammar foo; import 'bar.langue'; Items = Use*; Use = 'use' name @ref(bar);",
+      ),
+      (
+        "bar.langue",
+        "kind bar: hoisted; token name = /[a-z]+/; trivia space = /\\s+/;",
+      ),
+    ])) else {
       panic!("invalid grammar");
     };
 
@@ -466,7 +581,9 @@ mod tests {
 
   #[test]
   fn language_server() {
-    let Ok(mut server) = LanguageServer::new("grammar foo;") else {
+    let Ok(mut server) =
+      LanguageServer::with_sources(&sources(&[("foo", "grammar foo;")]))
+    else {
       panic!("invalid grammar");
     };
 
@@ -482,9 +599,10 @@ mod tests {
   fn format() {
     let mut playground = Playground::new();
 
-    playground.diagnostics(
+    playground.diagnostics(&sources(&[(
+      "foo",
       r"grammar foo; token bar = /[a-z]+/; trivia space = /\s+/; Baz = bar*;",
-    );
+    )]));
 
     assert_eq!(playground.format("a   b"), Some("a b".into()));
   }
@@ -494,7 +612,10 @@ mod tests {
     #[track_caller]
     fn case(backend: &str, expected: &Generated) {
       assert_eq!(
-        &Playground::generated("grammar foo; Bar = 'baz';", backend),
+        &Playground::generated(
+          &sources(&[("foo.langue", "grammar foo; Bar = 'baz';")]),
+          backend,
+        ),
         expected,
       );
     }
@@ -524,6 +645,46 @@ mod tests {
     );
   }
 
+  #[test]
+  fn generated_import() {
+    assert_eq!(
+      Playground::generated(
+        &sources(&[("foo.langue", "grammar foo; import 'bar.langue';")]),
+        "lark",
+      ),
+      Generated {
+        artifacts: Vec::new(),
+        diagnostics: vec![Diagnostic {
+          from: 20,
+          message: "failed to read import 'bar.langue': file not found".into(),
+          severity: Severity::Error,
+          to: 32,
+        }],
+      },
+    );
+  }
+
+  #[test]
+  fn languages() {
+    let mut playground = Playground::new();
+
+    assert_eq!(
+      playground.diagnostics(&sources(&[
+        ("foo.langue", "grammar foo; language bar = 'bar.langue'; language baz = 'baz.langue'; Foo = 'foo';"),
+        ("bar.langue", "grammar bar; Bar = 'bar';"),
+      ])),
+      [
+        vec![Diagnostic {
+          from: 57,
+          message: "failed to load language `baz` from 'baz.langue': file not found".into(),
+          severity: Severity::Warning,
+          to: 69,
+        }],
+        Vec::new(),
+      ],
+    );
+  }
+
   fn node(kind: &str, from: u32, to: u32, parent: Option<u32>) -> Element {
     Element {
       from,
@@ -532,6 +693,16 @@ mod tests {
       to,
       token: false,
     }
+  }
+
+  fn sources(sources: &[(&str, &str)]) -> Vec<Source> {
+    sources
+      .iter()
+      .map(|(name, text)| Source {
+        name: (*name).into(),
+        text: (*text).into(),
+      })
+      .collect()
   }
 
   fn token(kind: &str, from: u32, to: u32, parent: u32) -> Element {

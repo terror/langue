@@ -49,3 +49,8 @@ export interface Generated {
 	diagnostics: Diagnostic[];
 }
 
+export interface Source {
+	name: string;
+	text: string;
+}
+

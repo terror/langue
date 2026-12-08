@@ -11,7 +11,7 @@ import { Stale } from '@/components/stale';
 import { Tabs } from '@/components/tabs';
 import { TreeView } from '@/components/tree-view';
 import { type Example, examples } from '@/lib/examples';
-import { type File, renamable, untitled, uri } from '@/lib/files';
+import { type File, equal, renamable, untitled, uri } from '@/lib/files';
 import { Session, highlighter, ready } from '@/lib/langue';
 import { type Connection, type Report, connect } from '@/lib/lsp';
 import {
@@ -61,7 +61,7 @@ const initial = (visit: string, hash: string) => {
       state ??
       stored() ?? {
         files: examples[0].files,
-        grammar: examples[0].grammar,
+        grammars: examples[0].grammars,
         tab: 'tree',
       }
   );
@@ -118,13 +118,21 @@ export const PlaygroundPage = () => {
   const [session] = useState(() => new Session());
 
   const {
+    active: activeGrammar,
+    add: addGrammar,
     change: changeGrammar,
-    load: loadGrammar,
+    close: closeGrammar,
+    count: grammarCount,
     diagnostics: grammarDiagnostics,
     grammar,
+    grammars,
+    load: loadGrammar,
+    names: grammarNames,
+    rename: renameGrammar,
+    select: selectGrammar,
     stale,
     valid: validGrammar,
-  } = useGrammar(session, start.grammar);
+  } = useGrammar(session, start.grammars);
 
   const [files, setFiles] = useState(() => identify(start.files));
   const [active, setActive] = useState(() => uri(start.files[0].name));
@@ -172,8 +180,11 @@ export const PlaygroundPage = () => {
   const narrow = useMediaQuery('(max-width: 767px)');
 
   useEffect(() => {
-    localStorage.setItem(key, serialize({ files: strip(files), grammar, tab }));
-  }, [grammar, files, tab]);
+    localStorage.setItem(
+      key,
+      serialize({ files: strip(files), grammars, tab })
+    );
+  }, [grammars, files, tab]);
 
   const grammarHighlights = useMemo(
     () => meta.analyze(grammar)?.highlights ?? [],
@@ -257,7 +268,7 @@ export const PlaygroundPage = () => {
   };
 
   const loadExample = (example: Example) => {
-    loadGrammar(example.grammar);
+    loadGrammar(example.grammars);
     setFiles(identify(example.files));
     selectFile(example.files[0].name);
   };
@@ -286,13 +297,21 @@ export const PlaygroundPage = () => {
     }
   };
 
+  const selectRootDiagnostic = (diagnostic: Diagnostic) => {
+    selectGrammar(0);
+
+    requestAnimationFrame(() =>
+      grammarEditor.current?.select(diagnostic.from, diagnostic.to)
+    );
+  };
+
   const selectedNode =
     analysis && selected !== undefined
       ? find(analysis.tree, input, selected)
       : undefined;
 
-  const currentExample = examples.find(
-    (example) => example.grammar === grammar
+  const currentExample = examples.find((example) =>
+    equal(example.grammars, grammars)
   )?.name;
 
   const copyOutput = () =>
@@ -303,7 +322,7 @@ export const PlaygroundPage = () => {
     );
 
   const counts: Record<PaneName, number> = {
-    grammar: grammarDiagnostics.length,
+    grammar: grammarCount,
     input: inputDiagnostics.length,
     output: 0,
   };
@@ -320,11 +339,21 @@ export const PlaygroundPage = () => {
           text={grammar}
         />
       }
-      label='Grammar'
+      label={
+        <FileTabs
+          active={activeGrammar}
+          names={grammarNames}
+          onAdd={addGrammar}
+          onClose={closeGrammar}
+          onRename={renameGrammar}
+          onSelect={selectGrammar}
+        />
+      }
     >
       <Editor
         diagnostics={grammarDiagnostics}
         highlights={grammarHighlights}
+        key={activeGrammar}
         label='Grammar'
         onChange={changeGrammar}
         onFormat={formatGrammar}
@@ -382,10 +411,8 @@ export const PlaygroundPage = () => {
         generated && (
           <Diagnostics
             diagnostics={generated.diagnostics}
-            onSelect={(diagnostic) =>
-              grammarEditor.current?.select(diagnostic.from, diagnostic.to)
-            }
-            text={validGrammar ?? ''}
+            onSelect={selectRootDiagnostic}
+            text={validGrammar?.[0].text ?? ''}
           />
         )
       }
@@ -442,7 +469,7 @@ export const PlaygroundPage = () => {
           onSelect={loadExample}
         />
         <div className='flex-1' />
-        <ShareButton state={{ files: strip(files), grammar, tab }} />
+        <ShareButton state={{ files: strip(files), grammars, tab }} />
       </header>
       {narrow ? (
         <>

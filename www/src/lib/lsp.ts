@@ -28,6 +28,7 @@ import {
   showTooltip,
 } from '@codemirror/view';
 
+import type { File } from './files';
 import { LanguageServer } from './langue-wasm/langue_wasm.js';
 import type { Diagnostic, Document } from './types';
 
@@ -879,7 +880,7 @@ const ignore: Callbacks = {
 };
 
 export const connect = (
-  grammar: string,
+  grammars: File[],
   { display, publish }: Callbacks = ignore
 ): Connection | undefined => {
   let server: LanguageServer;
@@ -887,7 +888,7 @@ export const connect = (
   let workspace: Workspace | undefined;
 
   try {
-    server = new LanguageServer(grammar);
+    server = new LanguageServer(grammars);
   } catch {
     return undefined;
   }

@@ -11,7 +11,7 @@ export class LanguageServer {
      */
     document(uri: string): any;
     handle(message: string): string[];
-    constructor(grammar: string);
+    constructor(sources: any);
 }
 
 export class Playground {
@@ -28,14 +28,14 @@ export class Playground {
      *
      * Returns a `JsError` if serialization fails.
      */
-    compile(grammar: string): any;
+    compile(sources: any): any;
     format(text: string): string | undefined;
     /**
      * # Errors
      *
      * Returns a `JsError` if serialization fails.
      */
-    static generate(grammar: string, backend: string): any;
+    static generate(sources: any, backend: string): any;
     constructor();
 }
 
@@ -47,15 +47,17 @@ export interface InitOutput {
     readonly __wbg_playground_free: (a: number, b: number) => void;
     readonly languageserver_document: (a: number, b: number, c: number) => [number, number, number];
     readonly languageserver_handle: (a: number, b: number, c: number) => [number, number];
-    readonly languageserver_new: (a: number, b: number) => [number, number, number];
+    readonly languageserver_new: (a: any) => [number, number, number];
     readonly playground_analyze: (a: number, b: number, c: number) => [number, number, number];
-    readonly playground_compile: (a: number, b: number, c: number) => [number, number, number];
+    readonly playground_compile: (a: number, b: any) => [number, number, number];
     readonly playground_format: (a: number, b: number, c: number) => [number, number];
-    readonly playground_generate: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly playground_generate: (a: any, b: number, c: number) => [number, number, number];
     readonly playground_new: () => number;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_exn_store: (a: number) => void;
+    readonly __externref_table_alloc: () => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __externref_table_dealloc: (a: number) => void;
     readonly __externref_drop_slice: (a: number, b: number) => void;

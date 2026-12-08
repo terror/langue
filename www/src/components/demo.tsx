@@ -10,6 +10,7 @@ import { Tabs } from '@/components/tabs';
 import { TreeView } from '@/components/tree-view';
 import { type Output, outputs, playgroundTab } from '@/lib/demo';
 import { type Example, examples } from '@/lib/examples';
+import { equal } from '@/lib/files';
 import { Session, highlighter } from '@/lib/langue';
 import { encode } from '@/lib/share';
 import { find } from '@/lib/tree';
@@ -33,9 +34,10 @@ export const Demo = () => {
     load: loadGrammar,
     diagnostics: grammarDiagnostics,
     grammar,
+    grammars,
     stale,
     valid,
-  } = useGrammar(session, examples[0].grammar);
+  } = useGrammar(session, examples[0].grammars);
 
   const inputLsp = useLsp(valid);
 
@@ -83,10 +85,12 @@ export const Demo = () => {
       ? find(analysis.tree, input, selected)
       : undefined;
 
-  const current = examples.find((example) => example.grammar === grammar)?.name;
+  const current = examples.find((example) =>
+    equal(example.grammars, grammars)
+  )?.name;
 
   const loadExample = (example: Example) => {
-    loadGrammar(example.grammar);
+    loadGrammar(example.grammars);
     setInput(example.input);
     setSelected(undefined);
   };
@@ -94,7 +98,7 @@ export const Demo = () => {
   const openPlayground = async () => {
     const hash = await encode({
       files: [{ name: 'input', text: input }],
-      grammar,
+      grammars,
       tab: playgroundTab(output),
     });
 
@@ -219,7 +223,7 @@ export const Demo = () => {
                     onSelect={(diagnostic) =>
                       selectInGrammar(diagnostic.from, diagnostic.to)
                     }
-                    text={valid ?? ''}
+                    text={valid?.[0].text ?? ''}
                   />
                 )
               }

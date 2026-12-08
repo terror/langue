@@ -27,7 +27,7 @@ import type { File } from './files';
 
 export type Example = {
   files: File[];
-  grammar: string;
+  grammars: File[];
   input: string;
   name: string;
 };
@@ -39,7 +39,7 @@ const example = (
   input: string
 ): Example => ({
   files: [{ name: path, text: input }],
-  grammar,
+  grammars: [{ name: `${name}.langue`, text: grammar }],
   input,
   name,
 });
@@ -55,7 +55,7 @@ export const examples: Example[] = [
       { name: 'main.mod', text: modulesMain },
       { name: 'geometry.mod', text: modulesGeometry },
     ],
-    grammar: modulesGrammar,
+    grammars: [{ name: 'modules.langue', text: modulesGrammar }],
     input: modulesInput,
     name: 'modules',
   },

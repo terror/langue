@@ -1,6 +1,21 @@
 import { expect, test } from 'bun:test';
 
-import { renamable, untitled, uri } from './files';
+import { equal, renamable, untitled, uri } from './files';
+
+test('equal', () => {
+  const case_ = (right: [string, string][], expected: boolean) =>
+    expect(
+      equal(
+        [{ name: 'foo', text: 'bar' }],
+        right.map(([name, text]) => ({ name, text }))
+      )
+    ).toBe(expected);
+
+  case_([['foo', 'bar']], true);
+  case_([['foo', 'baz']], false);
+  case_([['baz', 'bar']], false);
+  case_([], false);
+});
 
 test('renamable', () => {
   const case_ = (name: string, expected: boolean) =>

@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
 
+import type { File } from './files';
 import { connect } from './lsp';
 
-export const useLsp = (grammar: string | undefined) =>
+export const useLsp = (grammars: File[] | undefined) =>
   useMemo(
-    () => (grammar === undefined ? undefined : connect(grammar)),
-    [grammar]
+    () => (grammars === undefined ? undefined : connect(grammars)),
+    [grammars]
   );
