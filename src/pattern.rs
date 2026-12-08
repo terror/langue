@@ -3,7 +3,7 @@ use super::*;
 #[derive(Debug)]
 pub(crate) enum Pattern {
   Literal(String),
-  Regex(Regex),
+  Regex(TokenRegex),
 }
 
 impl Pattern {
@@ -19,7 +19,7 @@ impl Pattern {
       Self::Literal(literal) => {
         text.starts_with(literal).then_some(literal.len())
       }
-      Self::Regex(regex) => regex.find(text).map(|found| found.end()),
+      Self::Regex(regex) => regex.match_length(text),
     }
   }
 
@@ -43,6 +43,6 @@ mod tests {
     case(&Pattern::Literal("_foo".into()), Some("_foo"));
     case(&Pattern::Literal("foo-bar".into()), None);
     case(&Pattern::Literal(String::new()), None);
-    case(&Pattern::Regex(Regex::new("foo").unwrap()), None);
+    case(&Pattern::Regex(TokenRegex::new("foo").unwrap()), None);
   }
 }

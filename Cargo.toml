@@ -60,6 +60,7 @@ inventory = "0.3.25"
 lsp-server = { version = "0.10.0", optional = true }
 lsp-types = { version = "0.94.1", optional = true }
 regex = "1.13.2"
+regex-automata = "0.4.19"
 regex-syntax = "0.8.12"
 rmcp = { version = "3.12.1", default-features = false, features = ["macros", "server", "transport-io"], optional = true }
 ropey = { version = "1.6.1", optional = true, default-features = false, features = ["cr_lines", "simd"] }
