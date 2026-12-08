@@ -291,5 +291,101 @@ expression: "serde_json::to_string_pretty(&responses).unwrap()"
       },
       "isError": false
     }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 10,
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"matches\":[{\"bindings\":{\"p\":{\"range\":{\"end\":{\"column\":6,\"line\":1,\"offset\":5},\"start\":{\"column\":1,\"line\":1,\"offset\":0}},\"text\":\"let b\"},\"x\":{\"range\":{\"end\":{\"column\":12,\"line\":1,\"offset\":11},\"start\":{\"column\":11,\"line\":1,\"offset\":10}},\"text\":\"a\"}},\"range\":{\"end\":{\"column\":12,\"line\":1,\"offset\":11},\"start\":{\"column\":1,\"line\":1,\"offset\":0}},\"text\":\"let b use a\"}]}"
+        }
+      ],
+      "structuredContent": {
+        "matches": [
+          {
+            "bindings": {
+              "p": {
+                "range": {
+                  "end": {
+                    "column": 6,
+                    "line": 1,
+                    "offset": 5
+                  },
+                  "start": {
+                    "column": 1,
+                    "line": 1,
+                    "offset": 0
+                  }
+                },
+                "text": "let b"
+              },
+              "x": {
+                "range": {
+                  "end": {
+                    "column": 12,
+                    "line": 1,
+                    "offset": 11
+                  },
+                  "start": {
+                    "column": 11,
+                    "line": 1,
+                    "offset": 10
+                  }
+                },
+                "text": "a"
+              }
+            },
+            "range": {
+              "end": {
+                "column": 12,
+                "line": 1,
+                "offset": 11
+              },
+              "start": {
+                "column": 1,
+                "line": 1,
+                "offset": 0
+              }
+            },
+            "text": "let b use a"
+          }
+        ]
+      },
+      "isError": false
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 11,
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"text\":\"let a\"}"
+        }
+      ],
+      "structuredContent": {
+        "text": "let a"
+      },
+      "isError": false
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 12,
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"text\":\"use b\"}"
+        }
+      ],
+      "structuredContent": {
+        "text": "use b"
+      },
+      "isError": false
+    }
   }
 ]

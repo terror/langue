@@ -21,6 +21,21 @@ struct Edit {
 }
 
 #[derive(Serialize, JsonSchema)]
+struct Excerpt {
+  range: Region,
+  text: String,
+}
+
+impl Excerpt {
+  fn new(text: &str, range: &Range<usize>) -> Self {
+    Self {
+      range: Region::new(text, range),
+      text: text[range.clone()].to_owned(),
+    }
+  }
+}
+
+#[derive(Serialize, JsonSchema)]
 struct Fix {
   edits: Vec<Edit>,
   title: String,
@@ -49,6 +64,15 @@ impl Formatted {
 }
 
 #[derive(Serialize, JsonSchema)]
+struct Found {
+  bindings: BTreeMap<String, Excerpt>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  path: Option<String>,
+  range: Region,
+  text: String,
+}
+
+#[derive(Serialize, JsonSchema)]
 struct Label {
   message: String,
   range: Region,
@@ -70,6 +94,31 @@ impl Location {
       line: position.line(),
       offset,
     }
+  }
+}
+
+#[derive(Default, Serialize, JsonSchema)]
+pub struct Matches {
+  matches: Vec<Found>,
+}
+
+impl Matches {
+  #[must_use]
+  pub fn is_empty(&self) -> bool {
+    self.matches.is_empty()
+  }
+
+  pub fn push(&mut self, path: Option<&str>, text: &str, found: &Match) {
+    self.matches.push(Found {
+      bindings: found
+        .bindings
+        .iter()
+        .map(|(name, range)| (name.clone(), Excerpt::new(text, range)))
+        .collect(),
+      path: path.map(str::to_owned),
+      range: Region::new(text, &found.range),
+      text: text[found.range.clone()].to_owned(),
+    });
   }
 }
 

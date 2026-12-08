@@ -31,10 +31,10 @@ With `--format json`, the output is a JSON object with the `diagnostics`, writte
 ## grep
 
 ```sh
-langue grep <grammar> <pattern> [input]...
+langue grep <grammar> <pattern> [input]... [--format <format>]
 ```
 
-Searches files for a pattern written in the language itself, and prints each match with its file, line and column. It fails if nothing matches. The pattern can contain metavariables, like `$name`, which match any single node or token, so in a Lua grammar `$f($x)` matches calls with arguments. Ellipses, like `$$$name`, match any number of neighbouring nodes and tokens, including none, so `f($a, $$$rest)` matches calls of `f` with one or more arguments. A metavariable used twice must match the same text both times, and `$_` and `$$$_` match anything without being named.
+Searches files for a pattern written in the language itself, and prints each match with its file, line and column. It fails if nothing matches. The pattern can contain metavariables, like `$name`, which match any single node or token, so in a Lua grammar `$f($x)` matches calls with arguments. Ellipses, like `$$$name`, match any number of neighbouring nodes and tokens, including none, so `f($a, $$$rest)` matches calls of `f` with one or more arguments. A metavariable used twice must match the same text both times, and `$_` and `$$$_` match anything without being named. With `--format json`, the matches are printed as one JSON object, with the path, range and text of each match and of each metavariable.
 
 The pattern is parsed with the grammar, starting from each rule in turn, so it can be a whole statement, an expression or a single token, and matches only where the syntax tree agrees: `a + b` doesn't match inside `a + b * c`, which parses as `a + (b * c)`. Matches don't overlap: once a node matches, nodes inside it aren't searched. Patterns can't use metavariables in languages whose tokens can contain `$`.
 

@@ -43,8 +43,11 @@ This runs a [Model Context Protocol](https://modelcontextprotocol.io) server ove
 | `complete_at` | The tokens and names that can appear at a byte offset |
 | `describe_language` | The grammar, its rules, tokens, literals and binding kinds |
 | `format` | The formatted text, or diagnostics if it doesn't parse |
+| `grep` | The matches of a pattern, with the ranges of its metavariables |
 | `parse` | The syntax tree, with node kinds, byte ranges and token text, and syntax errors |
+| `reduce` | A smaller text that still has a diagnostic with a given message, or still matches a pattern |
 | `resolve` | The definition of the name at a byte offset and its references |
+| `rewrite` | The text with each match of a pattern replaced, as with `langue rewrite` |
 | `sample` | Random programs that parse |
 
 Results are structured JSON, and offsets and ranges are in bytes.

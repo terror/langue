@@ -9,7 +9,7 @@ use {
     Artifact, Backend, Bump, Checker, Comparison, Diagnostic, Editor, Failure,
     Fixture, Language, Lint, Markdown, McpServer, Position, Reducer,
     RewriteError, Sampler, Search, Server, Severity, hygiene,
-    json::{Diagnostics, Formatted, SyntaxTree},
+    json::{Diagnostics, Formatted, Matches, SyntaxTree},
   },
   serde::Serialize,
   serde_json::json,
