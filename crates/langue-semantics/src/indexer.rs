@@ -148,7 +148,10 @@ impl<'a> Indexer<'a> {
   }
 
   fn import(&mut self, token: &SyntaxToken) {
-    self.index.imports.push(Self::unquote(token.text()).into());
+    self.index.imports.push(Import {
+      path: Self::unquote(token.text()).into(),
+      range: token.text_range().into(),
+    });
   }
 
   pub(crate) fn index(

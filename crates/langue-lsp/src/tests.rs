@@ -352,6 +352,11 @@ fn capabilities() {
       document_formatting_provider: Some(lsp_types::OneOf::Left(true)),
       document_range_formatting_provider: Some(lsp_types::OneOf::Left(true)),
       document_highlight_provider: Some(lsp_types::OneOf::Left(true)),
+      document_link_provider: Some(lsp_types::DocumentLinkOptions {
+        resolve_provider: Some(false),
+        work_done_progress_options: lsp_types::WorkDoneProgressOptions::default(
+        ),
+      }),
       document_symbol_provider: Some(lsp_types::OneOf::Left(true)),
       folding_range_provider: Some(
         lsp_types::FoldingRangeProviderCapability::Simple(true),
@@ -955,6 +960,32 @@ fn exports_imports() {
   )
   .open_at(baz.clone(), "import foo use a")
   .diagnostics_at(baz, Some(1), Vec::new())
+  .run();
+}
+
+#[test]
+fn document_link() {
+  Test::new(
+    &NAMES
+      .replace("(Def | Use)*", "(Import | Use)*")
+      .replace("Use =", "Import = 'import' name @import; Use ="),
+  )
+  .initialize()
+  .open("import bar")
+  .diagnostics(Some(1), Vec::new())
+  .request::<request::DocumentLinkRequest>(
+    lsp_types::DocumentLinkParams {
+      partial_result_params: lsp_types::PartialResultParams::default(),
+      text_document: lsp_types::TextDocumentIdentifier::new(Test::uri()),
+      work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+    },
+    Some(vec![lsp_types::DocumentLink {
+      data: None,
+      range: Test::range(7, 10),
+      target: Some("file:///bar".parse().unwrap()),
+      tooltip: None,
+    }]),
+  )
   .run();
 }
 

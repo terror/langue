@@ -1,7 +1,8 @@
 use {
   self::{
-    definition_data::DefinitionData, index::Index, indexer::Indexer,
-    lookup::Lookup, range_ext::RangeExt, reference::Reference, scope::Scope,
+    definition_data::DefinitionData, import::Import, index::Index,
+    indexer::Indexer, lookup::Lookup, range_ext::RangeExt,
+    reference::Reference, scope::Scope,
   },
   langue_syntax::{
     AstNode, Binding, Diagnostic, Edit, Highlight, Kind, Language, Parse,
@@ -31,8 +32,9 @@ pub use self::{
 #[doc(hidden)]
 pub mod internal {
   pub use crate::{
-    definition_data::DefinitionData, index::Index, indexer::Indexer,
-    lookup::Lookup, occurrence::Occurrence, reference::Reference, scope::Scope,
+    definition_data::DefinitionData, import::Import, index::Index,
+    indexer::Indexer, lookup::Lookup, occurrence::Occurrence,
+    reference::Reference, scope::Scope,
   };
 }
 
@@ -44,6 +46,7 @@ mod definition;
 mod definition_data;
 mod hooks;
 mod hygiene;
+mod import;
 mod index;
 mod indexer;
 mod lookup;
