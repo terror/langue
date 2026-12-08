@@ -26,9 +26,11 @@ impl RopeExt for Rope {
   fn byte_to_lsp_position(&self, byte: usize) -> lsp_types::Position {
     let line = self.byte_to_line(byte);
 
-    let character = (self.char_to_utf16_cu(self.byte_to_char(byte))
-      - self.char_to_utf16_cu(self.line_to_char(line)))
-    .min(self.line_width(line));
+    let start = self.char_to_utf16_cu(self.line_to_char(line));
+
+    let end = self.char_to_utf16_cu(self.byte_to_char(byte));
+
+    let character = (end - start).min(self.line_width(line));
 
     lsp_types::Position::new(
       u32::try_from(line).unwrap_or(u32::MAX),
