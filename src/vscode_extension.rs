@@ -53,11 +53,15 @@ impl VscodeExtension {
   }
 
   pub(crate) fn package(
-    source: &str,
-    context: &Context<'_, '_>,
-    language: &Language,
-  ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
-    let name = context.grammar().name.map_or("", |name| name.text);
+    compilation: &Compilation,
+  ) -> CompileResult<Vec<Artifact>> {
+    let Compilation {
+      context,
+      language,
+      source,
+    } = compilation;
+
+    let name = compilation.name();
 
     let syntaxes =
       TextmateGrammar::emit(context, language)?
