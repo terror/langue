@@ -1,0 +1,14 @@
+{
+  "name": "langue",
+  "description": "Plugins for langue, a language workbench that turns grammars into language servers",
+  "owner": {
+    "name": "Liam"
+  },
+  "plugins": [
+    {
+      "name": "langue",
+      "source": "./plugins/langue",
+      "description": "Write, check and test langue grammars"
+    }
+  ]
+}
