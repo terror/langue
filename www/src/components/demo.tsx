@@ -14,6 +14,7 @@ import { Session, highlighter } from '@/lib/langue';
 import { encode } from '@/lib/share';
 import { find } from '@/lib/tree';
 import { useGrammar } from '@/lib/use-grammar';
+import { useLsp } from '@/lib/use-lsp';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { use, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -35,6 +36,8 @@ export const Demo = () => {
     stale,
     valid,
   } = useGrammar(session, examples[0].grammar);
+
+  const inputLsp = useLsp(valid, 'file:///input');
 
   const [input, setInput] = useState(examples[0].input);
   const [output, setOutput] = useState<Output>('tree');
@@ -195,6 +198,7 @@ export const Demo = () => {
                 diagnostics={analysis?.diagnostics}
                 highlights={analysis?.highlights}
                 label='Input'
+                lsp={inputLsp}
                 mark={selectedNode}
                 onChange={setInput}
                 ref={inputEditor}
