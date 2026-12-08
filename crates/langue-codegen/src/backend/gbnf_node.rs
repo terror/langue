@@ -2,6 +2,7 @@
 pub(crate) enum GbnfNode {
   Choice(Vec<Self>),
   Empty,
+  Immediate(usize),
   Never,
   Repetition {
     node: Box<Self>,

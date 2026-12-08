@@ -74,6 +74,39 @@ pub enum Backend {
 }
 
 impl Backend {
+  fn adjacent(grammar: &Grammar) -> HashSet<usize> {
+    let mut adjacent = HashSet::new();
+
+    for rule in &grammar.rules {
+      for alternative in &rule.alternatives {
+        alternative.expression.walk(&mut |expression| {
+          let Expression::Sequence(elements) = expression else {
+            return;
+          };
+
+          for pair in elements.windows(2) {
+            let Expression::Annotated { annotations, .. } = &pair[1] else {
+              continue;
+            };
+
+            let immediate = annotations.iter().find(|annotation| {
+              annotation.kind() == Some(AnnotationKind::Immediate)
+            });
+
+            if let Some(annotation) = immediate
+              && pair[1].immediate().is_some()
+              && Self::terminal(grammar, &pair[0])
+            {
+              adjacent.insert(annotation.name.range().start);
+            }
+          }
+        });
+      }
+    }
+
+    adjacent
+  }
+
   #[must_use]
   pub fn approximations(self, source: &str) -> Vec<Diagnostic> {
     if !matches!(self, Self::Gbnf | Self::Lark) {
@@ -88,6 +121,8 @@ impl Backend {
       .parse::<Language>()
       .ok()
       .filter(|_| self == Self::Lark);
+
+    let adjacent = Self::adjacent(&grammar);
 
     let mut approximated = None;
 
@@ -104,12 +139,14 @@ impl Backend {
             return;
           };
 
-          let exact = language
-            .as_ref()
-            .zip(expression.immediate())
-            .is_some_and(|(language, token)| {
-              LarkGrammar::behind(language, token).is_some()
-            });
+          let exact = match self {
+            Self::Gbnf => adjacent.contains(&annotation.name.range().start),
+            _ => language.as_ref().zip(expression.immediate()).is_some_and(
+              |(language, token)| {
+                LarkGrammar::behind(language, token).is_some()
+              },
+            ),
+          };
 
           if !exact {
             approximated.get_or_insert(annotation.name.range());
@@ -198,6 +235,20 @@ impl Backend {
     })
   }
 
+  fn terminal(grammar: &Grammar, expression: &Expression) -> bool {
+    match expression {
+      Expression::Annotated { expression, .. }
+      | Expression::Field { expression, .. } => {
+        Self::terminal(grammar, expression)
+      }
+      Expression::Literal(_) => true,
+      Expression::Name(name) => {
+        grammar.rules.iter().all(|rule| rule.name.text != name.text)
+      }
+      _ => false,
+    }
+  }
+
   fn unsupported(self, feature: &str, range: Range<usize>) -> Diagnostic {
     Diagnostic::new(
       format!("cannot export {feature} to {}", self.display_name()),
@@ -220,7 +271,7 @@ mod tests {
       assert_eq!(backend.approximations(source), expected);
     }
 
-    let source = "grammar foo; trivia bar = / +/; token baz = /a /; Qux = baz 'qux' @immediate;";
+    let source = "grammar foo; trivia bar = / +/; token baz = /a /; Qux = baz Quux; Quux = 'qux' @immediate;";
 
     for backend in [Backend::Gbnf, Backend::Lark] {
       case(
@@ -231,13 +282,18 @@ mod tests {
             "exporting immediate tokens to {} as tokens that may follow trivia",
             backend.display_name(),
           ),
-          67..76,
+          80..89,
         )
         .code("export")],
       );
     }
 
     case(Backend::TreeSitter, source, &[]);
+    case(
+      Backend::Gbnf,
+      "grammar foo; Bar = 'baz' 'qux' @immediate;",
+      &[],
+    );
     case(Backend::Lark, "grammar foo; Bar = 'baz';", &[]);
     case(
       Backend::Lark,

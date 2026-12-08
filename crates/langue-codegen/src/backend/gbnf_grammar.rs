@@ -538,6 +538,25 @@ mod tests {
   }
 
   #[test]
+  fn immediate() {
+    assert_eq!(
+      Backend::Gbnf.generate(
+        "grammar foo; trivia bar = / +/; Baz = 'qux' 'quux' @immediate;",
+        None,
+      ),
+      Ok(vec![Artifact::new(
+        "grammar.gbnf",
+        indoc! {r#"
+          root ::= ws r-Baz
+          r-Baz ::= "qux" "quux" ws
+          t-bar ::= " "+
+          ws ::= (t-bar)*
+        "#},
+      )]),
+    );
+  }
+
+  #[test]
   fn keywords() {
     #[track_caller]
     fn case(pattern: &str, keywords: &[&str], expected: Option<&str>) {

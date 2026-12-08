@@ -186,7 +186,7 @@ r0-400-Item ::= r0-400-Pair | r-Table | r-ArrayTable
 r0-2000-Item ::= r0-2000-Pair | r-Table | r-ArrayTable
 r0-4000-Item ::= r0-4000-Pair | r-Table | r-ArrayTable
 r-Table ::= "[" ws r-Key "]" ws
-r-ArrayTable ::= "[" ws "[" ws r-Key "]" ws "]" ws
+r-ArrayTable ::= "[" "[" ws r-Key "]" "]" ws
 r2-1-Pair ::= r2-1-Key "=" ws r-Value
 r2-2-Pair ::= r2-1-Key "=" ws r0-2-Value
 r2-4-Pair ::= r2-1-Key "=" ws r0-4-Value
