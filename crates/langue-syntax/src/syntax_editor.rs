@@ -117,6 +117,18 @@ impl SyntaxEditor {
       }
     }
 
+    if !language.layouts.is_empty() {
+      let text = self.root.to_string();
+
+      for edit in &mut self.edits {
+        edit.text = Self::indent(
+          language,
+          &edit.text,
+          Self::indentation(&text, edit.range.start),
+        );
+      }
+    }
+
     let deletions = self.deletions(language);
 
     self.edits.extend(deletions);
@@ -141,6 +153,49 @@ impl SyntaxEditor {
     }
 
     self.parenthesize(language, edits)
+  }
+
+  fn indent(language: &Language, text: &str, indentation: &str) -> String {
+    let breaks = language
+      .lex(text)
+      .into_iter()
+      .filter(|lexeme| language.trivia(lexeme.kind))
+      .flat_map(|lexeme| {
+        text[lexeme.range.clone()]
+          .match_indices('\n')
+          .map(move |(offset, _)| lexeme.range.start + offset + 1)
+      })
+      .collect::<Vec<usize>>();
+
+    let mut indented = String::new();
+
+    let mut start = 0;
+
+    for end in breaks {
+      indented.push_str(&text[start..end]);
+
+      let line = text[end..].split('\n').next().unwrap_or_default();
+
+      if !line.trim().is_empty() {
+        indented.push_str(indentation);
+      }
+
+      start = end;
+    }
+
+    indented.push_str(&text[start..]);
+
+    indented
+  }
+
+  fn indentation(text: &str, position: usize) -> &str {
+    let start = text[..position]
+      .rfind('\n')
+      .map_or(0, |newline| newline + 1);
+
+    let line = &text[start..position];
+
+    &line[..line.len() - line.trim_start().len()]
   }
 
   pub fn insert_after(
@@ -494,6 +549,62 @@ mod tests {
         editor.replace(tokens[1].clone(), "d");
       },
       None,
+    );
+  }
+
+  #[test]
+  fn indent() {
+    #[track_caller]
+    fn case(
+      text: &str,
+      edit: impl FnOnce(&mut SyntaxEditor, &SyntaxNode),
+      expected: &str,
+    ) {
+      let language = r#"
+        grammar foo;
+        layout indent: indent;
+        layout dedent: dedent;
+        layout newline: newline;
+        token bar = /[a-z]+/;
+        token baz = /"[^"]*"/;
+        trivia space = /[ \n]+/;
+        Baz = Qux*;
+        Qux = bar newline | baz newline | bar ':' newline indent Qux+ dedent;
+      "#
+      .parse::<Language>()
+      .unwrap();
+
+      let root = language.parse(text).syntax();
+
+      let node = root.descendants().find(|node| node.text() == "b").unwrap();
+
+      let mut editor = SyntaxEditor::new(root.clone());
+
+      edit(&mut editor, &node);
+
+      let mut text = root.to_string();
+
+      for edit in editor.finish(&language).unwrap().iter().rev() {
+        edit.apply(&mut text);
+      }
+
+      assert_eq!(text, expected);
+    }
+
+    case(
+      "a:\n  b\n  c\n",
+      |editor, node| editor.replace(node.clone(), "d:\n  e\n\n  f"),
+      "a:\n  d:\n    e\n\n    f\n  c\n",
+    );
+    case(
+      "a:\n  b\n  c\n",
+      |editor, node| editor.insert_after(node.clone(), "\nd:\n  e"),
+      "a:\n  b\n  d:\n    e\n  c\n",
+    );
+    case(
+      "a:\n  b\n  c\n",
+      |editor, node| editor.replace(node.clone(), "\"d\ne\""),
+      "a:\n  \"d\ne\"\n  c\n",
     );
   }
 }
