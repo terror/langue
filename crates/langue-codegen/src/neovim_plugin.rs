@@ -47,7 +47,6 @@ impl NeovimPlugin {
             vim.bo.softtabstop = {indent}
           ", indent = compilation.language.indent},
         ),
-        Artifact::new(&format!("langue/{name}.langue"), compilation.source),
         Artifact::new(
           &format!("lsp/{server}.lua"),
           formatdoc! {"
@@ -74,6 +73,7 @@ impl NeovimPlugin {
         ),
       ]
       .into_iter()
+      .chain(compilation.sources("langue/"))
       .chain(grammar)
       .chain([
         Artifact::new(

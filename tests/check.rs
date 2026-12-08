@@ -104,3 +104,14 @@ fn check_invalid_messages() {
     .stderr_snapshot()
     .failure();
 }
+
+#[test]
+fn check_messages_json() {
+  Test::new()
+    .write("foo.langue", "grammar foo; Bar = 'baz';")
+    .write("foo.messages", "> baz\nqux\n")
+    .args(["check", "--format", "json", "foo.langue"])
+    .stdout_snapshot()
+    .stderr("error: invalid messages in `foo.messages`\n")
+    .failure();
+}

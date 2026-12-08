@@ -3,13 +3,24 @@ use super::*;
 #[derive(Serialize, JsonSchema)]
 pub struct Diagnostics {
   diagnostics: Vec<Problem>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  messages: Option<Vec<Problem>>,
 }
 
 impl Diagnostics {
   #[must_use]
+  pub fn messages(self, text: &str, diagnostics: &[Diagnostic]) -> Self {
+    Self {
+      messages: Some(Problem::all(text, diagnostics)),
+      ..self
+    }
+  }
+
+  #[must_use]
   pub fn new(text: &str, diagnostics: &[Diagnostic]) -> Self {
     Self {
       diagnostics: Problem::all(text, diagnostics),
+      messages: None,
     }
   }
 }

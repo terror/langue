@@ -84,7 +84,7 @@ impl Test {
   pub(crate) fn run(self) -> Result {
     let (source, mut language) = Self::source(&self.grammar)?;
 
-    messages(&self.grammar, &mut language)?;
+    messages(&self.grammar, |text| language.messages(text))?;
 
     let mut cases = 0_usize;
 

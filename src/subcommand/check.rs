@@ -13,9 +13,12 @@ pub(crate) struct Check {
 }
 
 impl Check {
-  fn messages(&self, source: &str) -> Result {
+  fn messages(
+    &self,
+    source: &str,
+  ) -> Result<Option<(PathBuf, String, Vec<Diagnostic>)>> {
     let Some((path, text)) = messages_file(&self.grammar)? else {
-      return Ok(());
+      return Ok(None);
     };
 
     let mut language = compile(&self.grammar, source, str::parse::<Language>)?;
@@ -47,14 +50,7 @@ impl Check {
       }
     }
 
-    report(&path, &text, &diagnostics)?;
-
-    ensure!(
-      !diagnostics.iter().any(Diagnostic::is_error),
-      error::Messages { path }
-    );
-
-    Ok(())
+    Ok(Some((path, text, diagnostics)))
   }
 
   pub(crate) fn run(self) -> Result {
@@ -64,18 +60,43 @@ impl Check {
 
     let diagnostics = langue::check(&source);
 
+    let invalid = diagnostics.iter().any(Diagnostic::is_error);
+
+    let messages = if invalid {
+      None
+    } else {
+      self.messages(&source)?
+    };
+
     match self.output {
-      OutputFormat::Human => report(&self.grammar, &source, &diagnostics),
-      OutputFormat::Json => {
-        print_json(&Diagnostics::new(&source, &diagnostics))
+      OutputFormat::Human => {
+        report(&self.grammar, &source, &diagnostics)?;
+
+        if let Some((path, text, diagnostics)) = &messages {
+          report(path, text, diagnostics)?;
+        }
       }
-    }?;
+      OutputFormat::Json => {
+        let json = Diagnostics::new(&source, &diagnostics);
 
-    ensure!(
-      !diagnostics.iter().any(Diagnostic::is_error),
-      error::Invalid { path: self.grammar }
-    );
+        let json = match &messages {
+          Some((_, text, diagnostics)) => json.messages(text, diagnostics),
+          None => json,
+        };
 
-    self.messages(&source)
+        print_json(&json)?;
+      }
+    }
+
+    ensure!(!invalid, error::Invalid { path: self.grammar });
+
+    if let Some((path, _, diagnostics)) = messages {
+      ensure!(
+        !diagnostics.iter().any(Diagnostic::is_error),
+        error::Messages { path }
+      );
+    }
+
+    Ok(())
   }
 }

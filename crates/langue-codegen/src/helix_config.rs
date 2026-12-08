@@ -66,29 +66,28 @@ impl HelixConfig {
     let queries = format!("runtime/queries/{name}");
 
     Ok(
-      [
-        Artifact::new(&format!("{name}.langue"), compilation.source),
-        Artifact::toml(
+      compilation
+        .sources("")
+        .into_iter()
+        .chain([Artifact::toml(
           "languages.toml",
           &Self::languages(compilation, root, server),
-        ),
-      ]
-      .into_iter()
-      .chain(grammar)
-      .chain([
-        Artifact::new(
-          &format!("{queries}/highlights.scm"),
-          TreeSitterHighlights {
-            grammar: context.grammar(),
-            language: compilation.language,
-          },
-        ),
-        Artifact::new(
-          &format!("{queries}/locals.scm"),
-          TreeSitterLocals { context },
-        ),
-      ])
-      .collect(),
+        )])
+        .chain(grammar)
+        .chain([
+          Artifact::new(
+            &format!("{queries}/highlights.scm"),
+            TreeSitterHighlights {
+              grammar: context.grammar(),
+              language: compilation.language,
+            },
+          ),
+          Artifact::new(
+            &format!("{queries}/locals.scm"),
+            TreeSitterLocals { context },
+          ),
+        ])
+        .collect(),
     )
   }
 }

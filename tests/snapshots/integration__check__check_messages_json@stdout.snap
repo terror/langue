@@ -1,0 +1,28 @@
+---
+source: tests/test.rs
+---
+{
+  "diagnostics": [],
+  "messages": [
+    {
+      "code": null,
+      "fixes": [],
+      "help": null,
+      "labels": [],
+      "message": "`baz` does not reach an error",
+      "range": {
+        "end": {
+          "column": 4,
+          "line": 2,
+          "offset": 9
+        },
+        "start": {
+          "column": 1,
+          "line": 1,
+          "offset": 0
+        }
+      },
+      "severity": "error"
+    }
+  ]
+}

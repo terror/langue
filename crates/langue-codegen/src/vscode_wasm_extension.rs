@@ -5,7 +5,7 @@ const BUILD: &str = "esbuild src/extension.js --bundle --outfile=dist/extension.
 pub(crate) struct VscodeWasmExtension;
 
 impl VscodeWasmExtension {
-  fn client(name: &str, server: Option<&str>) -> String {
+  fn client(name: &str, messages: bool, server: Option<&str>) -> String {
     let (module, args) = match server {
       Some(server) => (json!(server).to_string(), "['serve']".into()),
       None => (
@@ -35,7 +35,7 @@ impl VscodeWasmExtension {
         const server = async () => {{
           const grammar = await wasm.createMemoryFileSystem();
 
-          grammar.createFile('{name}.langue', await read('{name}.langue'));
+          grammar.createFile('{name}.langue', await read('{name}.langue'));{messages}
 
           const process = await wasm.createProcess(
             '{name}',
@@ -62,7 +62,11 @@ impl VscodeWasmExtension {
       }};
 
       exports.deactivate = () => client?.stop();
-    "}
+    ", messages = if messages {
+      format!("\n    grammar.createFile('{name}.messages', await read('{name}.messages'));")
+    } else {
+      String::new()
+    }}
   }
 
   fn manifest(compilation: &Compilation, server: Option<&str>) -> Value {
@@ -116,7 +120,11 @@ impl VscodeWasmExtension {
         Artifact::json("package.json", &Self::manifest(compilation, server)),
         Artifact::new(
           "src/extension.js",
-          Self::client(compilation.name(), server),
+          Self::client(
+            compilation.name(),
+            compilation.messages.is_some(),
+            server,
+          ),
         ),
         VscodeExtension::workflow(),
       ]
