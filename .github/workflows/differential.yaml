@@ -1,0 +1,42 @@
+name: Differential
+
+on:
+  schedule:
+  - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  differential:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: Swatinem/rust-cache@v2
+
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.13'
+
+    - name: Install Lark
+      run: pip install lark
+
+    - name: Install Tree-sitter
+      run: npm install --global tree-sitter-cli
+
+    - name: Build GBNF Validator
+      run: |
+        git clone --depth 1 https://github.com/ggml-org/llama.cpp
+        cmake -S llama.cpp -B llama.cpp/build -DLLAMA_BUILD_TESTS=ON -DLLAMA_CURL=OFF
+        cmake --build llama.cpp/build --target test-gbnf-validator --parallel
+        echo "$PWD/llama.cpp/build/bin" >> "$GITHUB_PATH"
+
+    - name: Differential
+      run: cargo test --test integration differential -- --ignored --nocapture

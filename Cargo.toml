@@ -136,6 +136,7 @@ server = ["dep:langue-lsp"]
 
 [dev-dependencies]
 criterion.workspace = true
+fastrand.workspace = true
 hegeltest.workspace = true
 insta.workspace = true
 pretty_assertions.workspace = true

@@ -50,6 +50,10 @@ fmt-check:
   cargo fmt --all -- --check
 
 [group: 'test']
+differential:
+  cargo test --test integration differential -- --ignored --nocapture
+
+[group: 'test']
 eval *tasks:
   ./bin/eval {{ tasks }}
 
