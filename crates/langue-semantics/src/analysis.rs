@@ -40,18 +40,13 @@ impl Analysis {
 
     let mut tokens = Vec::new();
 
-    let index = Indexer::index(language, &parse, |token| {
+    let semantics = Semantics::index(language, &parse, |token| {
       tokens.push((Range::<usize>::from(token.text_range()), token.kind()));
     });
 
-    let diagnostics = parse
-      .errors
-      .iter()
-      .cloned()
-      .chain(index.diagnostics(language, &parse, |_| false))
-      .collect();
+    let diagnostics = semantics.diagnostics();
 
-    let highlights = Self::highlights(language, tokens, &index);
+    let highlights = Self::highlights(language, tokens, &semantics.index);
 
     Self {
       diagnostics,

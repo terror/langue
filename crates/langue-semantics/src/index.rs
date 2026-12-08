@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Clone, Debug, Default)]
 pub struct Index {
-  pub definitions: Vec<Definition>,
+  pub definitions: Vec<DefinitionData>,
   pub imports: Vec<String>,
   pub references: Vec<Reference>,
   pub scopes: Vec<Scope>,
@@ -16,7 +16,7 @@ impl Index {
     iter::successors(Some(scope), |scope| scopes[*scope].parent)
   }
 
-  fn checked(&self, reference: &Reference) -> bool {
+  pub(crate) fn checked(&self, reference: &Reference) -> bool {
     match reference.lookup {
       Lookup::Lexical => true,
       Lookup::Member { qualifier } => self.members(qualifier).is_some(),
@@ -81,7 +81,7 @@ impl Index {
   pub fn exports(
     &self,
     language: &Language,
-  ) -> impl Iterator<Item = &Definition> {
+  ) -> impl Iterator<Item = &DefinitionData> {
     self
       .definitions
       .iter()
@@ -108,12 +108,12 @@ impl Index {
 
   pub fn items(
     &self,
-  ) -> impl Iterator<Item = (&Definition, Option<&Definition>)> {
+  ) -> impl Iterator<Item = (&DefinitionData, Option<&DefinitionData>)> {
     let owners = self
       .definitions
       .iter()
       .filter_map(|definition| Some((definition.members?, definition)))
-      .collect::<FxHashMap<usize, &Definition>>();
+      .collect::<FxHashMap<usize, &DefinitionData>>();
 
     self.definitions.iter().filter_map(move |definition| {
       if definition.scope == 0 {
@@ -253,7 +253,7 @@ impl Index {
     &self,
     language: &Language,
     offset: usize,
-  ) -> Vec<&Definition> {
+  ) -> Vec<&DefinitionData> {
     let Some(scope) = self
       .scopes
       .iter()
@@ -280,7 +280,7 @@ impl Index {
     language: &Language,
     qualifier: usize,
     offset: usize,
-  ) -> Vec<&Definition> {
+  ) -> Vec<&DefinitionData> {
     let Some(scope) = self.members(qualifier) else {
       return Vec::new();
     };

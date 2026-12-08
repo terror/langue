@@ -34,7 +34,7 @@ fn captured(
 fn fresh(
   language: &Language,
   index: &Index,
-  definition: &Definition,
+  definition: &DefinitionData,
 ) -> Option<String> {
   let used = index
     .definitions

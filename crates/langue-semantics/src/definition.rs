@@ -1,72 +1,68 @@
 use super::*;
 
-#[derive(Clone, Debug)]
-pub struct Definition {
-  pub kind: usize,
-  pub(crate) members: Option<usize>,
-  pub name: String,
-  pub node: Range<usize>,
-  pub range: Range<usize>,
-  pub scope: usize,
-  pub token: SyntaxKind,
+#[derive(Clone, Copy)]
+pub struct Definition<'a> {
+  pub(crate) id: usize,
+  pub(crate) semantics: &'a Semantics<'a>,
 }
 
-impl Definition {
-  pub(crate) fn exported(&self, language: &Language) -> bool {
-    self.scope == 0 && self.kind(language).exported
+impl Debug for Definition<'_> {
+  fn fmt(&self, f: &mut Formatter) -> fmt::Result {
+    f.debug_struct("Definition")
+      .field("kind", &self.kind())
+      .field("name", &self.name())
+      .field("range", &self.range())
+      .finish()
+  }
+}
+
+impl PartialEq for Definition<'_> {
+  fn eq(&self, other: &Self) -> bool {
+    self.id == other.id && ptr::eq(self.semantics, other.semantics)
+  }
+}
+
+impl<'a> Definition<'a> {
+  fn data(self) -> &'a DefinitionData {
+    &self.semantics.index.definitions[self.id]
   }
 
   #[must_use]
-  pub fn kind<'a>(&self, language: &'a Language) -> &'a Kind {
-    &language.kinds[self.kind]
+  pub fn kind(self) -> &'a str {
+    &self.data().kind(self.semantics.language).name
   }
 
-  fn removal(&self, language: &Language, parse: &Parse) -> Option<Edit> {
-    let bindings = parse
-      .bindings
+  #[must_use]
+  pub fn name(self) -> &'a str {
+    &self.data().name
+  }
+
+  #[must_use]
+  pub fn node(self) -> SyntaxNode {
+    self
+      .token()
+      .parent()
+      .unwrap_or_else(|| self.semantics.root.clone())
+  }
+
+  #[must_use]
+  pub fn range(self) -> Range<usize> {
+    self.data().range.clone()
+  }
+
+  pub fn references(self) -> impl Iterator<Item = SyntaxToken> + 'a {
+    self
+      .semantics
+      .index
+      .references
       .iter()
-      .filter(|(offset, _)| self.node.contains(offset))
-      .count();
-
-    if bindings > 1 {
-      return None;
-    }
-
-    let edit = Edit {
-      range: self.node.clone(),
-      text: String::new(),
-    };
-
-    let mut text = parse.syntax().to_string();
-
-    edit.apply(&mut text);
-
-    language.parse(&text).errors.is_empty().then_some(edit)
+      .zip(&self.semantics.references)
+      .filter(move |(reference, _)| reference.resolved == Some(self.id))
+      .map(|(_, token)| token.clone())
   }
 
-  pub(crate) fn unused(
-    &self,
-    language: &Language,
-    parse: &Parse,
-  ) -> Diagnostic {
-    let kind = &self.kind(language).name;
-
-    let diagnostic = Diagnostic::warning(
-      format!("unused {kind} `{}`", self.name),
-      self.range.clone(),
-    )
-    .code("unused_definition")
-    .tag(Tag::Unnecessary);
-
-    match self.removal(language, parse) {
-      Some(edit) => diagnostic
-        .fix(format!("Remove unused {kind} `{}`", self.name), vec![edit]),
-      None => diagnostic,
-    }
-  }
-
-  pub(crate) fn visible(&self, language: &Language, offset: usize) -> bool {
-    self.kind(language).visibility == Visibility::Hoisted
-      || self.node.end <= offset
+  #[must_use]
+  pub fn token(self) -> SyntaxToken {
+    self.semantics.definitions[self.id].clone()
   }
 }

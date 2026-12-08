@@ -2,7 +2,7 @@ use super::*;
 
 pub(crate) struct Outline<'a> {
   children: Vec<Vec<usize>>,
-  definitions: Vec<Vec<&'a Definition>>,
+  definitions: Vec<Vec<&'a DefinitionData>>,
   document: &'a Document,
   language: &'a Language,
 }
@@ -12,7 +12,7 @@ impl<'a> Outline<'a> {
     self.children.get(scope).map_or(&[], Vec::as_slice)
   }
 
-  fn definitions(&self, scope: usize) -> &[&'a Definition] {
+  fn definitions(&self, scope: usize) -> &[&'a DefinitionData] {
     self.definitions.get(scope).map_or(&[], Vec::as_slice)
   }
 
@@ -43,7 +43,7 @@ impl<'a> Outline<'a> {
 
   fn owners(
     &self,
-    definitions: &[&Definition],
+    definitions: &[&DefinitionData],
     children: &[usize],
   ) -> Vec<Option<usize>> {
     let scopes = &self.document.index().scopes;
