@@ -498,7 +498,27 @@ impl<'src> Parser<'src> {
 
 #[cfg(test)]
 mod tests {
-  use {super::*, indoc::indoc, pretty_assertions::assert_eq, std::thread};
+  use {
+    super::*,
+    hegel::{TestCase, generators},
+    indoc::indoc,
+    pretty_assertions::assert_eq,
+    std::{sync::LazyLock, thread},
+  };
+
+  const GRAMMARS: [&str; 5] = [
+    include_str!("../examples/graphql.langue"),
+    include_str!("../examples/json.langue"),
+    include_str!("../examples/just.langue"),
+    include_str!("../examples/langue.langue"),
+    include_str!("../examples/lua.langue"),
+  ];
+
+  static LANGUE: LazyLock<Language> = LazyLock::new(|| {
+    include_str!("../examples/langue.langue")
+      .parse::<Language>()
+      .unwrap()
+  });
 
   macro_rules! test {
     {
@@ -526,9 +546,81 @@ mod tests {
     };
   }
 
+  fn declarations(grammar: &Grammar) -> Vec<(usize, String)> {
+    let kinds = grammar
+      .kinds
+      .iter()
+      .map(|kind| (kind.name.offset, format!("kind {}", kind.name.text)));
+
+    let modes = grammar
+      .modes
+      .iter()
+      .map(|mode| (mode.offset, format!("mode {}", mode.text)));
+
+    let tokens = grammar
+      .tokens
+      .iter()
+      .map(|token| (token.name.offset, format!("token {}", token.name.text)));
+
+    let rules = grammar.rules.iter().map(|rule| {
+      (
+        rule.name.offset,
+        format!("rule {} {}", rule.name.text, rule.alternatives.len()),
+      )
+    });
+
+    let mut declarations = kinds
+      .chain(modes)
+      .chain(tokens)
+      .chain(rules)
+      .collect::<Vec<(usize, String)>>();
+
+    declarations.sort();
+
+    declarations
+  }
+
+  fn draw(tc: &TestCase, max: usize) -> usize {
+    tc.draw(generators::integers::<usize>().max_value(max))
+  }
+
   #[track_caller]
   fn error(text: &str, expected: &[Diagnostic]) {
     assert_eq!(Parser::parse(text).unwrap_err(), expected);
+  }
+
+  fn pieces(text: &'static str) -> Vec<&'static str> {
+    Lexer::new(text).map(|token| token.text).collect()
+  }
+
+  fn self_hosted_declarations(parse: &Parse) -> Vec<(usize, String)> {
+    parse
+      .syntax()
+      .descendants()
+      .filter_map(|node| {
+        let name = node
+          .children_with_tokens()
+          .filter_map(NodeOrToken::into_token)
+          .find(|token| LANGUE.name(token.kind()) == "name")?;
+
+        let declaration = match LANGUE.name(node.kind()) {
+          "Kind" => format!("kind {}", name.text()),
+          "Mode" => format!("mode {}", name.text()),
+          "Rule" => format!(
+            "rule {} {}",
+            name.text(),
+            node
+              .children()
+              .filter(|child| LANGUE.name(child.kind()) == "Alternative")
+              .count()
+          ),
+          "Token" => format!("token {}", name.text()),
+          _ => return None,
+        };
+
+        Some((usize::from(name.text_range().start()), declaration))
+      })
+      .collect()
   }
 
   #[track_caller]
@@ -565,6 +657,50 @@ mod tests {
       &grammar(MAX_DEPTH + 1),
       &[Diagnostic::new("maximum nesting depth exceeded", 723..724)],
     );
+  }
+
+  #[hegel::test]
+  fn self_hosted_grammar_agrees(tc: TestCase) {
+    let pool = GRAMMARS.into_iter().flat_map(pieces).collect::<Vec<&str>>();
+
+    let mut pieces = pieces(GRAMMARS[draw(&tc, GRAMMARS.len() - 1)]);
+
+    for _ in 0..=draw(&tc, 3) {
+      let index = draw(&tc, pieces.len());
+
+      let piece = pool[draw(&tc, pool.len() - 1)];
+
+      match draw(&tc, 2) {
+        0 => pieces.insert(index, piece),
+        1 if index < pieces.len() => {
+          pieces.remove(index);
+        }
+        _ if index < pieces.len() => pieces[index] = piece,
+        _ => {}
+      }
+    }
+
+    let text = pieces.concat();
+
+    let grammar = Parser::parse(&text);
+
+    let parse = LANGUE.parse(&text);
+
+    assert_eq!(
+      grammar.is_ok(),
+      parse.errors.is_empty(),
+      "{text}\n{:?}\n{:?}",
+      grammar.as_ref().err(),
+      parse.errors,
+    );
+
+    if let Ok(grammar) = grammar {
+      assert_eq!(
+        self_hosted_declarations(&parse),
+        declarations(&grammar),
+        "{text}"
+      );
+    }
   }
 
   test! {
