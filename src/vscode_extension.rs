@@ -46,7 +46,7 @@ impl VscodeExtension {
       "displayName": name,
       "engines": { "vscode": "^1.82.0" },
       "main": "./extension.js",
-      "name": name,
+      "name": Self::package_name(name),
       "publisher": "langue",
       "version": "0.0.0",
     });
@@ -80,5 +80,45 @@ impl VscodeExtension {
       .chain(syntaxes)
       .collect(),
     )
+  }
+
+  fn package_name(name: &str) -> String {
+    let name = name
+      .chars()
+      .map(|character| {
+        if character.is_ascii_alphanumeric() {
+          character.to_ascii_lowercase()
+        } else {
+          '-'
+        }
+      })
+      .collect::<String>();
+
+    let name = name.trim_start_matches('-');
+
+    if name.is_empty() {
+      return "language".into();
+    }
+
+    name.into()
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn package_name() {
+    #[track_caller]
+    fn case(name: &str, expected: &str) {
+      assert_eq!(VscodeExtension::package_name(name), expected);
+    }
+
+    case("foo", "foo");
+    case("FooBar", "foobar");
+    case("foo_bar", "foo-bar");
+    case("_foo", "foo");
+    case("_", "language");
   }
 }
