@@ -8,9 +8,61 @@ pub fn check(source: &str) -> Vec<Diagnostic> {
   }
 }
 
+#[must_use]
+pub fn check_and_compile(source: &str) -> (Vec<Diagnostic>, Option<Language>) {
+  let grammar = match Parser::parse(source) {
+    Ok(grammar) => grammar,
+    Err(diagnostics) => return (diagnostics, None),
+  };
+
+  let context = Context::new(&grammar);
+
+  let diagnostics = Analyzer::analyze(&context);
+
+  if diagnostics.iter().any(Diagnostic::is_error) {
+    return (diagnostics, None);
+  }
+
+  let language = Compiler::compile(&context).ok();
+
+  (diagnostics, language)
+}
+
 #[cfg(test)]
 mod tests {
   use {super::*, pretty_assertions::assert_eq};
+
+  #[test]
+  fn check_and_compile() {
+    #[track_caller]
+    fn case(source: &str, diagnostics: &[Diagnostic], compiled: bool) {
+      let (actual, language) = super::check_and_compile(source);
+      assert_eq!(actual, diagnostics);
+      assert_eq!(language.is_some(), compiled);
+    }
+
+    case(
+      "grammar",
+      &[Diagnostic::new(
+        "expected identifier, found end of file",
+        7..7,
+      )],
+      false,
+    );
+    case(
+      "grammar foo; Bar = baz;",
+      &[Diagnostic::new("undefined rule or token `baz`", 19..22)],
+      false,
+    );
+    case(
+      "grammar foo; Bar = 'baz'; Qux = 'bob';",
+      &[Diagnostic {
+        severity: Severity::Warning,
+        ..Diagnostic::new("unused rule `Qux`", 26..29)
+      }],
+      true,
+    );
+  }
 
   #[test]
   fn examples() {
