@@ -382,47 +382,15 @@ impl<'a> Search<'a> {
         Origin::Text,
       );
 
-      let start = rewrite.output.len();
-
-      let mut captures = Vec::new();
-
-      let mut offset = 0;
-
-      for range in &holes {
-        let hole = &replacement[range.clone()];
-
-        let binding = found.bindings[Self::name(hole)].clone();
-
-        rewrite.push(
-          &replacement[offset..range.start],
-          found.range.clone(),
-          Origin::Template,
-        );
-
-        let output = rewrite.output.len()..rewrite.output.len() + binding.len();
-
-        rewrite.push(&text[binding.clone()], binding, Origin::Capture);
-
-        if !hole.starts_with("$$$") && !output.is_empty() {
-          captures.push(output);
-        }
-
-        offset = range.end;
-      }
-
-      rewrite.push(
-        &replacement[offset..],
-        found.range.clone(),
-        Origin::Template,
-      );
-
       position = found.range.end;
 
-      substitutions.push(Substitution {
-        captures,
-        input: found.range,
-        replacement: start..rewrite.output.len(),
-      });
+      substitutions.push(Self::substitute(
+        &mut rewrite,
+        text,
+        replacement,
+        &holes,
+        found,
+      ));
     }
 
     rewrite.push(&text[position..], position..text.len(), Origin::Text);
@@ -510,6 +478,56 @@ impl<'a> Search<'a> {
         _ if node.kind() == SyntaxKind::ROOT => return None,
         _ => return Some(element),
       }
+    }
+  }
+
+  fn substitute(
+    rewrite: &mut Rewrite,
+    text: &str,
+    replacement: &str,
+    holes: &[Range<usize>],
+    found: Match,
+  ) -> Substitution {
+    let start = rewrite.output.len();
+
+    let mut captures = Vec::new();
+
+    let mut offset = 0;
+
+    for range in holes {
+      let hole = &replacement[range.clone()];
+
+      let Some(binding) = found.bindings.get(Self::name(hole)).cloned() else {
+        continue;
+      };
+
+      rewrite.push(
+        &replacement[offset..range.start],
+        found.range.clone(),
+        Origin::Template,
+      );
+
+      let output = rewrite.output.len()..rewrite.output.len() + binding.len();
+
+      rewrite.push(&text[binding.clone()], binding, Origin::Capture);
+
+      if !hole.starts_with("$$$") && !output.is_empty() {
+        captures.push(output);
+      }
+
+      offset = range.end;
+    }
+
+    rewrite.push(
+      &replacement[offset..],
+      found.range.clone(),
+      Origin::Template,
+    );
+
+    Substitution {
+      captures,
+      input: found.range,
+      replacement: start..rewrite.output.len(),
     }
   }
 
