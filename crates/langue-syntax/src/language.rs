@@ -6,6 +6,7 @@ pub struct Language {
   pub(crate) entry: Option<usize>,
   pub highlights: Highlights,
   pub imports: bool,
+  pub indent: usize,
   pub kinds: Vec<Kind>,
   pub modes: Modes,
   pub(crate) names: Vec<String>,

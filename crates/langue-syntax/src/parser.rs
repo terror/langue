@@ -7,6 +7,7 @@ pub struct Parser<'src> {
   depth: usize,
   diagnostics: Vec<Diagnostic>,
   end: usize,
+  indent: Option<Token<'src>>,
   kinds: Vec<KindDeclaration<'src>>,
   modes: Vec<Token<'src>>,
   name: Option<Token<'src>>,
@@ -275,6 +276,29 @@ impl<'src> Parser<'src> {
     Some(())
   }
 
+  fn indent_declaration(&mut self) -> Option<()> {
+    self.position += 1;
+
+    let width = self.expect(TokenKind::Number)?;
+    self.expect(TokenKind::Semicolon)?;
+
+    if self.indent.is_some() {
+      self.diagnostics.push(Diagnostic::new(
+        "duplicate `indent` declaration",
+        width.range(),
+      ));
+    } else if width.text.parse::<usize>().is_err() {
+      self.diagnostics.push(Diagnostic::new(
+        format!("invalid indent width `{}`", width.text),
+        width.range(),
+      ));
+    }
+
+    self.indent = Some(width);
+
+    Some(())
+  }
+
   fn is_atom(token: Token) -> bool {
     matches!(
       token.kind,
@@ -289,6 +313,7 @@ impl<'src> Parser<'src> {
     }
 
     match self.keyword() {
+      Some(Keyword::Indent) => self.indent_declaration(),
       Some(Keyword::Kind) => self.kind_declaration(),
       Some(Keyword::Mode) => self.mode_declaration(),
       Some(Keyword::Token | Keyword::Trivia) => self.token_declaration(),
@@ -298,7 +323,9 @@ impl<'src> Parser<'src> {
 
   fn keyword(&self) -> Option<Keyword> {
     match self.tokens.get(self.position..self.position + 2)? {
-      [keyword, name] if name.kind == TokenKind::Ident => {
+      [keyword, name]
+        if matches!(name.kind, TokenKind::Ident | TokenKind::Number) =>
+      {
         keyword.ident()?.parse().ok()
       }
       _ => None,
@@ -357,6 +384,7 @@ impl<'src> Parser<'src> {
         .filter_map(Token::diagnostic)
         .collect(),
       end: source.len(),
+      indent: None,
       kinds: Vec::new(),
       modes: Vec::new(),
       name: None,
@@ -378,6 +406,7 @@ impl<'src> Parser<'src> {
 
     match parser.name {
       Some(name) if parser.diagnostics.is_empty() => Ok(Grammar {
+        indent: parser.indent,
         kinds: parser.kinds,
         modes: parser.modes,
         name,
@@ -739,6 +768,24 @@ mod tests {
     name: mode,
     text: "grammar foo; mode bar;",
     tree: "(grammar (mode bar))",
+  }
+
+  test! {
+    name: indent,
+    text: "grammar foo; indent 4;",
+    tree: "(grammar (indent 4))",
+  }
+
+  error! {
+    name: indent_duplicate,
+    text: "grammar foo; indent 2; indent 4;",
+    diagnostics: [("duplicate `indent` declaration", 30..31)],
+  }
+
+  error! {
+    name: indent_invalid,
+    text: "grammar foo; indent 99999999999999999999;",
+    diagnostics: [("invalid indent width `99999999999999999999`", 20..40)],
   }
 
   test! {

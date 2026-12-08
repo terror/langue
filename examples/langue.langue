@@ -17,7 +17,9 @@ File = Header Item*;
 
 Header = 'grammar' name ';';
 
-Item @inline = Kind | Mode | Token | Rule;
+Item @inline = Indent | Kind | Mode | Token | Rule;
+
+Indent = 'indent' width:number ';';
 
 Kind =
   'kind' name:name @def(namespace) ':' visibility:('hoisted' | 'sequential')
