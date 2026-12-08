@@ -50,7 +50,7 @@ impl AnnotationPlacementLint {
 
         for annotation in annotations {
           if let Some(kind) = annotation.kind()
-            && kind.target() == Target::Item
+            && kind.target() == AnnotationTarget::Item
           {
             diagnostics.push(Diagnostic::new(
               format!("`@{kind}` can only be applied to a token"),

@@ -1,7 +1,7 @@
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Target {
+pub(crate) enum AnnotationTarget {
   Alternative,
   Item,
   Kind,
@@ -10,7 +10,7 @@ pub(crate) enum Target {
   Token,
 }
 
-impl Display for Target {
+impl Display for AnnotationTarget {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
     f.write_str(match self {
       Self::Alternative => "an alternative",
