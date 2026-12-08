@@ -78,14 +78,17 @@ impl<'a> Viability<'a> {
         .any(|byte| !dfa.is_dead_state(dfa.next_state(state, byte)))
   }
 
-  fn mode(&self, lexemes: &[Lexeme]) -> usize {
-    let mut modes = vec![0];
+  fn modes(&self, lexemes: &[Lexeme]) -> Vec<usize> {
+    let mut stack = vec![0];
+
+    let mut modes = Vec::with_capacity(lexemes.len());
 
     for lexeme in lexemes {
-      self.language.transition(&mut modes, lexeme.kind);
+      modes.push(stack.last().copied().unwrap_or_default());
+      self.language.transition(&mut stack, lexeme.kind);
     }
 
-    modes.last().copied().unwrap_or_default()
+    modes
   }
 
   #[must_use]
@@ -142,18 +145,29 @@ impl<'a> Viability<'a> {
       return true;
     };
 
+    let modes = self.modes(&lexemes[..=anchor]);
+
     (0..=anchor)
       .rev()
       .filter(|index| !lexemes[*index].range.is_empty())
       .any(|index| {
-        self.viable_at(prefix, &lexemes[..index], lexemes[index].range.start)
+        self.viable_at(
+          prefix,
+          &lexemes[..index],
+          lexemes[index].range.start,
+          modes[index],
+        )
       })
   }
 
-  fn viable_at(&self, prefix: &str, lexemes: &[Lexeme], start: usize) -> bool {
+  fn viable_at(
+    &self,
+    prefix: &str,
+    lexemes: &[Lexeme],
+    start: usize,
+    mode: usize,
+  ) -> bool {
     let tail = &prefix[start..];
-
-    let mode = self.mode(lexemes);
 
     self.language.patterns.iter().any(|(kind, pattern)| {
       self.language.modes.active(*kind, mode)
