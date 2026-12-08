@@ -2,14 +2,15 @@ use super::*;
 
 #[derive(Debug, Default)]
 pub(crate) struct Prefixes {
+  begins: KindSet,
   firsts: Vec<Option<SyntaxKind>>,
   pairs: Vec<(Option<SyntaxKind>, Option<SyntaxKind>)>,
-  singles: Vec<Option<SyntaxKind>>,
+  singles: KindSet,
 }
 
 impl Prefixes {
   pub(crate) fn begins(&self, first: Option<SyntaxKind>) -> bool {
-    self.firsts.binary_search(&first).is_ok()
+    self.begins.contains(first)
   }
 
   pub(crate) fn firsts(&self) -> impl Iterator<Item = Option<SyntaxKind>> {
@@ -21,7 +22,7 @@ impl Prefixes {
     first: Option<SyntaxKind>,
     second: Option<SyntaxKind>,
   ) -> bool {
-    self.singles.binary_search(&first).is_ok()
+    self.singles.contains(first)
       || self.pairs.binary_search(&(first, second)).is_ok()
   }
 }
@@ -49,6 +50,7 @@ impl FromIterator<Vec<Option<SyntaxKind>>> for Prefixes {
     }
 
     Self {
+      begins: firsts.iter().copied().collect(),
       firsts: firsts.into_iter().collect(),
       pairs: pairs.into_iter().collect(),
       singles: singles.into_iter().collect(),
