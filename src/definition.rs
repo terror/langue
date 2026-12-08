@@ -49,13 +49,10 @@ impl Definition {
   ) -> Diagnostic {
     let kind = &self.kind(language).name;
 
-    let diagnostic = Diagnostic {
-      severity: Severity::Warning,
-      ..Diagnostic::new(
-        format!("unused {kind} `{}`", self.name),
-        self.range.clone(),
-      )
-    }
+    let diagnostic = Diagnostic::warning(
+      format!("unused {kind} `{}`", self.name),
+      self.range.clone(),
+    )
     .tag(Tag::Unnecessary);
 
     match self.removal(language, parse) {
