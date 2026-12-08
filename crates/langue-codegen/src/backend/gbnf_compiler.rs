@@ -131,6 +131,11 @@ impl GbnfCompiler {
     right: u64,
     context: u64,
   ) -> LarkExpression {
+    if matches!(rest.first(), Some(GbnfNode::Immediate(_))) {
+      let adjacent = self.sequence(rest, context & !conflicts, right);
+      return LarkExpression::sequence(vec![text, adjacent.expression]);
+    }
+
     let following = self.sequence(rest, self.all(), right).optional();
 
     if context & conflicts == 0 {
@@ -237,7 +242,7 @@ impl GbnfCompiler {
       }
       GbnfNode::Rule(rule) => self.reference(*rule, first, right),
       GbnfNode::Sequence(elements) => self.sequence(elements, first, right),
-      GbnfNode::Terminal(terminal) => {
+      GbnfNode::Immediate(terminal) | GbnfNode::Terminal(terminal) => {
         self.terminal(*terminal, &[], first, right, right)
       }
     }
@@ -376,8 +381,15 @@ impl GbnfCompiler {
 
   fn lower(&self, expression: &Expression, end: bool) -> GbnfNode {
     match expression {
-      Expression::Annotated { expression, .. }
-      | Expression::Field { expression, .. } => self.lower(expression, end),
+      Expression::Annotated {
+        expression: inner, ..
+      } => match self.lower(inner, end) {
+        GbnfNode::Terminal(terminal) if expression.immediate().is_some() => {
+          GbnfNode::Immediate(terminal)
+        }
+        node => node,
+      },
+      Expression::Field { expression, .. } => self.lower(expression, end),
       Expression::Choice(expressions) => GbnfNode::Choice(
         expressions
           .iter()
@@ -1022,7 +1034,7 @@ impl GbnfCompiler {
 
     let context = suffix.first | if suffix.nullable { right } else { 0 };
 
-    if let GbnfNode::Terminal(terminal) = head {
+    if let GbnfNode::Immediate(terminal) | GbnfNode::Terminal(terminal) = head {
       return self.terminal(*terminal, rest, first, right, context);
     }
 
@@ -1103,7 +1115,9 @@ impl GbnfCompiler {
 
         (starts, true)
       }
-      GbnfNode::Terminal(terminal) => (BTreeSet::from([*terminal]), false),
+      GbnfNode::Immediate(terminal) | GbnfNode::Terminal(terminal) => {
+        (BTreeSet::from([*terminal]), false)
+      }
     }
   }
 
@@ -1146,7 +1160,9 @@ impl GbnfCompiler {
           after.extend(element);
         }
       }
-      GbnfNode::Terminal(terminal) => terminals[*terminal].extend(after),
+      GbnfNode::Immediate(terminal) | GbnfNode::Terminal(terminal) => {
+        terminals[*terminal].extend(after);
+      }
     }
   }
 
@@ -1239,7 +1255,7 @@ impl GbnfCompiler {
 
         summary
       }
-      GbnfNode::Terminal(terminal) => {
+      GbnfNode::Immediate(terminal) | GbnfNode::Terminal(terminal) => {
         let terminal = &self.terminals[*terminal];
 
         let last = if terminal.variants.is_empty() {
