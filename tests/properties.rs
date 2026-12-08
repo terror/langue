@@ -216,7 +216,9 @@ fn decoding_agrees_with_viability(tc: TestCase) {
 
   let text = mutate(&tc, sample);
 
-  let Some(mut decoder) = Decoder::new(example.language()) else {
+  let vocabulary = Vocabulary::new::<&str>([]);
+
+  let Some(mut decoder) = Decoder::new(example.language(), &vocabulary) else {
     return;
   };
 
@@ -228,12 +230,46 @@ fn decoding_agrees_with_viability(tc: TestCase) {
 }
 
 #[hegel::test]
+fn masks_agree_with_pushes(tc: TestCase) {
+  let (example, sample) = example(&tc);
+
+  let sample = sample.as_bytes();
+
+  let prefix = &sample[..index(&tc, 0, sample.len())];
+
+  let tokens = (0..16)
+    .map(|_| {
+      let start = index(&tc, 0, sample.len() - 1);
+      &sample[start..index(&tc, start + 1, sample.len().min(start + 8))]
+    })
+    .collect::<Vec<&[u8]>>();
+
+  let vocabulary = Vocabulary::new(&tokens);
+
+  let Some(mut decoder) = Decoder::new(example.language(), &vocabulary) else {
+    return;
+  };
+
+  assert!(decoder.push(prefix));
+
+  for (token, allowed) in tokens.iter().zip(decoder.mask()) {
+    let mut decoder = Decoder::new(example.language(), &vocabulary).unwrap();
+
+    assert!(decoder.push(prefix));
+
+    assert_eq!(decoder.push(token), allowed, "{prefix:?} {token:?}");
+  }
+}
+
+#[hegel::test]
 fn samples_decode(tc: TestCase) {
   let (example, sample) = example(&tc);
 
   let (head, tail) = sample.as_bytes().split_at(index(&tc, 0, sample.len()));
 
-  let Some(mut decoder) = Decoder::new(example.language()) else {
+  let vocabulary = Vocabulary::new::<&str>([]);
+
+  let Some(mut decoder) = Decoder::new(example.language(), &vocabulary) else {
     return;
   };
 

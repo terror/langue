@@ -10,6 +10,23 @@ pub(crate) struct Cursor {
 }
 
 impl Cursor {
+  pub(crate) fn advance(
+    &self,
+    state: StateID,
+    length: usize,
+    accept: Option<(SyntaxKind, usize)>,
+  ) -> Self {
+    Self {
+      accept: accept
+        .map(|(kind, offset)| (kind, self.position + offset))
+        .or(self.accept),
+      modes: self.modes.clone(),
+      position: self.position + length,
+      start: self.start,
+      state,
+    }
+  }
+
   pub(crate) fn close(
     &mut self,
     language: &Language,
@@ -112,6 +129,10 @@ impl Cursor {
       start: 0,
       state: dfas[0].initial(),
     }
+  }
+
+  pub(crate) fn open(&self) -> bool {
+    self.position > self.start
   }
 
   pub(crate) fn split(

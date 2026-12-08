@@ -2,8 +2,8 @@ use super::*;
 
 #[derive(Debug)]
 pub struct Vocabulary {
-  len: usize,
   pub(crate) nodes: Vec<VocabularyNode>,
+  pub(crate) tokens: Vec<Vec<u8>>,
 }
 
 impl Vocabulary {
@@ -21,25 +21,26 @@ impl Vocabulary {
 
   #[must_use]
   pub fn is_empty(&self) -> bool {
-    self.len == 0
+    self.tokens.is_empty()
   }
 
   #[must_use]
   pub fn len(&self) -> usize {
-    self.len
+    self.tokens.len()
   }
 
   pub fn new<T: AsRef<[u8]>>(tokens: impl IntoIterator<Item = T>) -> Self {
+    let tokens = tokens
+      .into_iter()
+      .map(|token| token.as_ref().to_vec())
+      .collect::<Vec<Vec<u8>>>();
+
     let mut nodes = vec![VocabularyNode::default()];
 
-    let mut len = 0;
-
-    for (index, token) in tokens.into_iter().enumerate() {
-      len = index + 1;
-
+    for (index, token) in tokens.iter().enumerate() {
       let mut node = 0;
 
-      for &byte in token.as_ref() {
+      for &byte in token {
         let child = nodes[node]
           .children
           .iter()
@@ -65,6 +66,6 @@ impl Vocabulary {
       node.children.sort_unstable();
     }
 
-    Self { len, nodes }
+    Self { nodes, tokens }
   }
 }

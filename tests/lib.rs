@@ -11,7 +11,7 @@ use {
     Analysis, Artifact, AstNode, AstPtr, Backend, Checks, Decoder, Diagnostic,
     Edit, Editor, Failure, Fixture, Hooks, Language, Markdown, Parse,
     Resolution, Sampler, Semantics, Severity, SyntaxEditor, SyntaxNode,
-    Viability,
+    Viability, Vocabulary,
   },
   langue_lsp::Session,
   langue_semantics::internal::Index,

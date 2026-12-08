@@ -2,6 +2,9 @@ use super::*;
 
 const LOOKBEHIND: usize = 3;
 
+type Slices =
+  Rc<RefCell<FxHashMap<(usize, usize, StateID, bool), Rc<TokenSlice>>>>;
+
 pub struct Decoder<'a> {
   accepted: RefCell<FxHashMap<Vec<SyntaxKind>, bool>>,
   bytes: Vec<u8>,
@@ -9,8 +12,30 @@ pub struct Decoder<'a> {
   dfas: Vec<&'a ModeDfa>,
   language: &'a Language,
   lexemes: Vec<Lexeme>,
+  slices: Slices,
   snapshot: Option<Interpreter<'a, ()>>,
   tokens: usize,
+  vocabulary: &'a Vocabulary,
+}
+
+impl Clone for Decoder<'_> {
+  fn clone(&self) -> Self {
+    Self {
+      accepted: RefCell::new(FxHashMap::default()),
+      bytes: self.bytes.clone(),
+      cursor: self.cursor.clone(),
+      dfas: self.dfas.clone(),
+      language: self.language,
+      lexemes: self.lexemes.clone(),
+      slices: self.slices.clone(),
+      snapshot: self
+        .snapshot
+        .as_ref()
+        .map(|snapshot| snapshot.extended(iter::empty())),
+      tokens: self.tokens,
+      vocabulary: self.vocabulary,
+    }
+  }
 }
 
 impl<'a> Decoder<'a> {
@@ -111,42 +136,45 @@ impl<'a> Decoder<'a> {
   }
 
   fn live(&self, cursor: &Cursor, kinds: &[SyntaxKind]) -> bool {
-    if cursor.position == cursor.start {
+    if !cursor.open() {
       return self.accepts(kinds);
     }
 
+    self.lives(cursor.mode(), cursor.state, kinds)
+  }
+
+  fn lives(&self, mode: usize, state: StateID, kinds: &[SyntaxKind]) -> bool {
     let mut extended = kinds.to_vec();
 
-    self.dfas[cursor.mode()]
-      .live(cursor.state)
-      .iter()
-      .any(|kind| {
-        if self.language.trivia(*kind) {
-          return self.accepts(kinds);
-        }
+    self.dfas[mode].live(state).iter().any(|kind| {
+      if self.language.trivia(*kind) {
+        return self.accepts(kinds);
+      }
 
-        extended.push(*kind);
-        let accepted = self.accepts(&extended);
-        extended.pop();
-        accepted
-      })
+      extended.push(*kind);
+      let accepted = self.accepts(&extended);
+      extended.pop();
+      accepted
+    })
   }
 
   #[must_use]
-  pub fn mask(&self, vocabulary: &Vocabulary) -> Vec<bool> {
+  pub fn mask(&self) -> Vec<bool> {
     let mut walk = Walk {
-      mask: vec![false; vocabulary.len()],
+      mask: vec![false; self.vocabulary.len()],
       stream: self.bytes.clone(),
-      vocabulary,
     };
 
-    self.walk(&mut walk, 0, &self.cursor, &[], &mut FxHashMap::default());
+    self.walk(&mut walk, 0, &self.cursor, &[]);
 
     walk.mask
   }
 
   #[must_use]
-  pub fn new(language: &'a Language) -> Option<Self> {
+  pub fn new(
+    language: &'a Language,
+    vocabulary: &'a Vocabulary,
+  ) -> Option<Self> {
     if !language.layouts.is_empty() {
       return None;
     }
@@ -165,8 +193,10 @@ impl<'a> Decoder<'a> {
       dfas,
       language,
       lexemes: Vec::new(),
+      slices: Rc::new(RefCell::new(FxHashMap::default())),
       snapshot: None,
       tokens: 0,
+      vocabulary,
     })
   }
 
@@ -234,6 +264,26 @@ impl<'a> Decoder<'a> {
     snapshot.rebase();
   }
 
+  fn slice(&self, node: usize, cursor: &Cursor) -> Rc<TokenSlice> {
+    let key = (node, cursor.mode(), cursor.state, cursor.open());
+
+    if let Some(slice) = self.slices.borrow().get(&key) {
+      return slice.clone();
+    }
+
+    let slice = Rc::new(TokenSlice::new(
+      self.dfas[cursor.mode()],
+      self.vocabulary,
+      node,
+      cursor.state,
+      cursor.open(),
+    ));
+
+    self.slices.borrow_mut().insert(key, slice.clone());
+
+    slice
+  }
+
   fn split(
     &self,
     cursor: &Cursor,
@@ -269,72 +319,105 @@ impl<'a> Decoder<'a> {
     self.live(cursor, kinds) || self.split(cursor, stream, kinds)
   }
 
+  fn visit(
+    &self,
+    walk: &mut Walk,
+    byte: u8,
+    child: usize,
+    cursor: &Cursor,
+    kinds: &[SyntaxKind],
+  ) {
+    walk.stream.push(byte);
+
+    let mut cursor = cursor.clone();
+
+    let mut emitted = Vec::new();
+
+    let fed =
+      cursor.feed(self.language, &self.dfas, &walk.stream, &mut |lexeme| {
+        if !self.language.trivia(lexeme.kind) {
+          emitted.push(lexeme.kind);
+        }
+      });
+
+    match fed {
+      Err(Stop::Quit) => self.vocabulary.fill(child, &mut walk.mask),
+      Err(Stop::Dead) => {}
+      Ok(()) => {
+        let kinds = kinds
+          .iter()
+          .copied()
+          .chain(emitted)
+          .collect::<Vec<SyntaxKind>>();
+
+        if self.viable(&cursor, &walk.stream, &kinds) {
+          for token in &self.vocabulary.nodes[child].tokens {
+            walk.mask[*token] = true;
+          }
+
+          self.walk(walk, child, &cursor, &kinds);
+        }
+      }
+    }
+
+    walk.stream.pop();
+  }
+
   fn walk(
     &self,
     walk: &mut Walk,
     node: usize,
     cursor: &Cursor,
     kinds: &[SyntaxKind],
-    memo: &mut FxHashMap<(usize, StateID), bool>,
   ) {
-    let vocabulary = walk.vocabulary;
+    let slice = self.slice(node, cursor);
 
-    for &(byte, child) in &vocabulary.nodes[node].children {
-      walk.stream.push(byte);
+    let mode = cursor.mode();
 
-      let mut cursor = cursor.clone();
+    let dfa = self.dfas[mode];
 
-      let mut emitted = Vec::new();
+    let depth = walk.stream.len() - self.bytes.len();
 
-      let fed =
-        cursor.feed(self.language, &self.dfas, &walk.stream, &mut |lexeme| {
-          if !self.language.trivia(lexeme.kind) {
-            emitted.push(lexeme.kind);
-          }
-        });
-
-      match fed {
-        Err(Stop::Quit) => vocabulary.fill(child, &mut walk.mask),
-        Err(Stop::Dead) => {}
-        Ok(()) if emitted.is_empty() => {
-          let key = (cursor.mode(), cursor.state);
-
-          let live = if let Some(live) = memo.get(&key) {
-            *live
-          } else {
-            let live = self.live(&cursor, kinds);
-            memo.insert(key, live);
-            live
-          };
-
-          let viable = live || self.split(&cursor, &walk.stream, kinds);
-
-          if viable {
-            for token in &vocabulary.nodes[child].tokens {
-              walk.mask[*token] = true;
-            }
-
-            self.walk(walk, child, &cursor, kinds, memo);
-          }
+    for group in &slice.groups {
+      if self.lives(mode, group.state, kinds) {
+        for member in &group.members {
+          walk.mask[member.token] = true;
         }
-        Ok(()) => {
-          let kinds = kinds
-            .iter()
-            .copied()
-            .chain(emitted)
-            .collect::<Vec<SyntaxKind>>();
 
-          if self.viable(&cursor, &walk.stream, &kinds) {
-            for token in &vocabulary.nodes[child].tokens {
-              walk.mask[*token] = true;
-            }
-
-            self.walk(walk, child, &cursor, &kinds, &mut FxHashMap::default());
-          }
-        }
+        continue;
       }
 
-      walk.stream.pop();
+      if dfa.kind(dfa.eoi(group.state)).is_some() {
+        continue;
+      }
+
+      for member in &group.members {
+        let probe = cursor.advance(group.state, member.length, member.accept);
+
+        let mut stream = walk.stream.clone();
+
+        stream
+          .extend_from_slice(&self.vocabulary.tokens[member.token][depth..]);
+
+        if self.split(&probe, &stream, kinds) {
+          walk.mask[member.token] = true;
+        }
+      }
+    }
+
+    for boundary in &slice.boundaries {
+      let probe =
+        cursor.advance(boundary.state, boundary.bytes.len(), boundary.accept);
+
+      let len = walk.stream.len();
+
+      walk.stream.extend_from_slice(&boundary.bytes);
+
+      for &(byte, child) in &boundary.children {
+        self.visit(walk, byte, child, &probe, kinds);
+      }
+
+      walk.stream.truncate(len);
     }
   }
 }
@@ -358,7 +441,9 @@ mod tests {
     fn case(text: &str, expected: bool) {
       let language = GRAMMAR.parse::<Language>().unwrap();
 
-      let mut decoder = Decoder::new(&language).unwrap();
+      let vocabulary = Vocabulary::new::<&str>([]);
+
+      let mut decoder = Decoder::new(&language, &vocabulary).unwrap();
 
       assert!(decoder.push(text.as_bytes()), "{text:?}");
 
@@ -384,7 +469,7 @@ mod tests {
     .parse::<Language>()
     .unwrap();
 
-    assert!(Decoder::new(&language).is_none());
+    assert!(Decoder::new(&language, &Vocabulary::new::<&str>([])).is_none());
   }
 
   #[test]
@@ -393,16 +478,18 @@ mod tests {
     fn case(text: &str, expected: &[&str]) {
       let language = GRAMMAR.parse::<Language>().unwrap();
 
-      let mut decoder = Decoder::new(&language).unwrap();
-
-      assert!(decoder.push(text.as_bytes()), "{text:?}");
-
       let tokens = [
         " ", ";", "=", "a", "a;", "do", "le", "let", "let a", "x =", "\"",
         "\"a", "\"a\";", "{", "}", "0",
       ];
 
-      let mask = decoder.mask(&Vocabulary::new(tokens));
+      let vocabulary = Vocabulary::new(tokens);
+
+      let mut decoder = Decoder::new(&language, &vocabulary).unwrap();
+
+      assert!(decoder.push(text.as_bytes()), "{text:?}");
+
+      let mask = decoder.mask();
 
       assert_eq!(
         tokens
@@ -432,7 +519,9 @@ mod tests {
     fn case(chunks: &[&str], expected: &[bool]) {
       let language = GRAMMAR.parse::<Language>().unwrap();
 
-      let mut decoder = Decoder::new(&language).unwrap();
+      let vocabulary = Vocabulary::new::<&str>([]);
+
+      let mut decoder = Decoder::new(&language, &vocabulary).unwrap();
 
       assert_eq!(
         chunks

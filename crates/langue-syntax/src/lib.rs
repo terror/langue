@@ -7,6 +7,7 @@ use {
     annotation_target::AnnotationTarget,
     annotations_ext::AnnotationsExt,
     argument::Argument,
+    boundary::Boundary,
     branch::Branch,
     builder::Builder,
     bundle_file::BundleFile,
@@ -19,7 +20,9 @@ use {
     dispatch::Dispatch,
     expression::Expression,
     fixity::Fixity,
+    frame::Frame,
     grammar::Grammar,
+    group::Group,
     highlights::Highlights,
     immediates::Immediates,
     import_declaration::ImportDeclaration,
@@ -35,6 +38,7 @@ use {
     lexer::Lexer,
     line::Line,
     lookahead::{EOF, Lookahead, Sequences},
+    member::Member,
     mode_declaration::ModeDeclaration,
     mode_dfa::ModeDfa,
     mode_table::ModeTable,
@@ -58,6 +62,7 @@ use {
     token_declaration::TokenDeclaration,
     token_kind::TokenKind,
     token_regex::TokenRegex,
+    token_slice::TokenSlice,
     trace::Trace,
     vocabulary_node::VocabularyNode,
     walk::Walk,
@@ -205,6 +210,7 @@ mod argument;
 mod ast_node;
 mod ast_ptr;
 mod binding;
+mod boundary;
 mod branch;
 mod builder;
 mod bump;
@@ -231,7 +237,9 @@ mod edit;
 mod expression;
 mod fix;
 mod fixity;
+mod frame;
 mod grammar;
+mod group;
 mod highlight;
 mod highlights;
 mod hir_ext;
@@ -257,6 +265,7 @@ mod lexer;
 mod line;
 mod lint;
 mod lookahead;
+mod member;
 mod message_entry;
 mod mode_declaration;
 mod mode_dfa;
@@ -309,6 +318,7 @@ mod token;
 mod token_declaration;
 mod token_kind;
 mod token_regex;
+mod token_slice;
 mod token_summary;
 mod trace;
 #[cfg(test)]

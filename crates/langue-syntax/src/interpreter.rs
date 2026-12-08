@@ -37,10 +37,15 @@ impl<'a> Interpreter<'a, ()> {
 
 impl<'a, T: Trace> Interpreter<'a, T> {
   pub(crate) fn accepts(mut self) -> bool {
-    while self.position < self.lexemes.len()
+    while !self.premature
+      && self.position < self.lexemes.len()
       && let Some(task) = self.tasks.pop()
     {
       self.step(task);
+    }
+
+    if self.premature {
+      return false;
     }
 
     self.end();
