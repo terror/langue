@@ -14,7 +14,8 @@ impl Pattern {
     }
   }
 
-  pub(crate) fn match_length(&self, text: &str) -> Option<usize> {
+  #[must_use]
+  pub fn match_length(&self, text: &str) -> Option<usize> {
     match self {
       Self::Literal(literal) => {
         text.starts_with(literal).then_some(literal.len())

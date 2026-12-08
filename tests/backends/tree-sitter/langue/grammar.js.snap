@@ -14,7 +14,34 @@ module.exports = grammar({
     [$.Argument],
   ],
 
-  word: $ => $.name,
+  externals: $ => [
+    'grammar',
+    ';',
+    'indent',
+    'kind',
+    ':',
+    'hoisted',
+    'sequential',
+    'mode',
+    'token',
+    'trivia',
+    '=',
+    '|',
+    '*',
+    '+',
+    '?',
+    '(',
+    ')',
+    ',',
+    $.name,
+    $.annotation,
+    $.annotation_call,
+    $.literal,
+    $.regex,
+    $.number,
+    $.whitespace,
+    $.comment,
+  ],
 
   rules: {
     source_file: $ => $.File,
@@ -50,21 +77,5 @@ module.exports = grammar({
     Literal: $ => $.literal,
 
     Group: $ => seq('(', optional('|'), $.Alternative, repeat(seq('|', $.Alternative)), ')'),
-
-    name: $ => /[A-Za-z_][A-Za-z0-9_]*/,
-
-    annotation: $ => /@[A-Za-z_][A-Za-z0-9_]*/,
-
-    annotation_call: $ => /@[A-Za-z_][A-Za-z0-9_]*\(/,
-
-    literal: $ => /'([^'\\\n]|\\.)*'/,
-
-    regex: $ => /\/([^\/\\\n]|\\.)+\//,
-
-    number: $ => /[0-9]+/,
-
-    whitespace: $ => /\p{White_Space}+/,
-
-    comment: $ => /\/\/[^\n]*/,
   },
 });
