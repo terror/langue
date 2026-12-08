@@ -38,6 +38,7 @@ use {
   },
   ropey::Rope,
   rowan::{NodeOrToken, TextSize},
+  rustc_hash::FxHashMap,
   serde::{Serialize, Serializer, ser::SerializeStruct},
   serde_json::value::RawValue,
   std::{
