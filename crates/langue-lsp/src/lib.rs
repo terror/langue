@@ -1,7 +1,7 @@
 use {
   self::{
     cursor::Cursor,
-    diagnostic_ext::DiagnosticExt,
+    diagnostic_ext::{DiagnosticExt, code_action},
     document::Document,
     entry::Entry,
     event::Event,
@@ -21,7 +21,7 @@ use {
   langue_fmt::format,
   langue_semantics::{
     Hooks, Semantics,
-    internal::{DefinitionData, Index, Indexer, Project, Reference},
+    internal::{DefinitionData, Import, Index, Indexer, Project, Reference},
   },
   langue_syntax::{
     Binding, Diagnostic, Edit, FileId, Fix, Highlight, Kind, Language, Parse,
@@ -32,7 +32,7 @@ use {
     request::{self, Request},
   },
   ropey::Rope,
-  rowan::{NodeOrToken, TextSize},
+  rowan::{NodeOrToken, TextRange, TextSize},
   std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     fs, io, iter,

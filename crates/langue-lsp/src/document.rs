@@ -93,7 +93,12 @@ impl Document {
     language
       .repair(&self.rope.to_string(), &self.parse, &diagnostics)
       .iter()
-      .flat_map(|diagnostic| diagnostic.code_actions(&self.rope, uri, exports))
+      .flat_map(|diagnostic| {
+        diagnostic
+          .code_actions(&self.rope, uri, exports)
+          .into_iter()
+          .chain(self.import_actions(language, diagnostic, uri, exports))
+      })
       .chain(self.inline(language, start, uri))
       .collect()
   }
@@ -388,11 +393,140 @@ impl Document {
     })
   }
 
+  fn import_actions(
+    &self,
+    language: &Language,
+    diagnostic: &Diagnostic,
+    uri: &lsp_types::Url,
+    exports: Exports,
+  ) -> Vec<lsp_types::CodeActionOrCommand> {
+    if diagnostic.code != Some("undefined_name") {
+      return Vec::new();
+    }
+
+    let Some(reference) = self.index.reference_at(diagnostic.range.start)
+    else {
+      return Vec::new();
+    };
+
+    let targets = exports.importable(uri, reference);
+
+    let lsp = diagnostic.lsp(&self.rope, uri, exports);
+
+    targets
+      .iter()
+      .filter_map(|target| {
+        let path = uri.make_relative(target)?;
+
+        let edit = self.import_edit(language, &path, exports)?;
+
+        let fix = Fix {
+          edits: vec![edit],
+          title: format!("Import `{}` from `{path}`", reference.name),
+        };
+
+        Some(lsp_types::CodeActionOrCommand::CodeAction(code_action(
+          &fix,
+          &self.rope,
+          uri,
+          lsp.clone(),
+          targets.len() == 1,
+        )))
+      })
+      .collect()
+  }
+
   fn import_content(&self, offset: usize) -> Option<Range<usize>> {
     self.index.imports.iter().find_map(|import| {
       let range = import.content();
       (range.start <= offset && offset <= range.end).then_some(range)
     })
+  }
+
+  fn import_edit(
+    &self,
+    language: &Language,
+    path: &str,
+    exports: Exports,
+  ) -> Option<Edit> {
+    let (template, content) = self
+      .import_template(language)
+      .or_else(|| exports.import_template(language))?;
+
+    let text = format!(
+      "{}{path}{}",
+      &template[..content.start],
+      &template[content.end..],
+    );
+
+    let edit = match self.index.imports.last() {
+      Some(last) => {
+        let end = self.import_range(language, last)?.end;
+
+        Edit {
+          range: end..end,
+          text: format!("\n{text}"),
+        }
+      }
+      None => Edit {
+        range: 0..0,
+        text: format!("{text}\n"),
+      },
+    };
+
+    let mut source = self.text();
+
+    source.replace_range(edit.range.clone(), &edit.text);
+
+    let parse = language.parse(&source);
+
+    let valid = parse.errors.len() <= self.parse.errors.len()
+      && Index::new(language, &parse).imports.len()
+        == self.index.imports.len() + 1;
+
+    valid.then_some(edit)
+  }
+
+  fn import_range(
+    &self,
+    language: &Language,
+    import: &Import,
+  ) -> Option<Range<usize>> {
+    let root = self.parse.syntax();
+
+    let node = root
+      .covering_element(TextRange::new(
+        TextSize::try_from(import.range.start).ok()?,
+        TextSize::try_from(import.range.end).ok()?,
+      ))
+      .parent()?;
+
+    let mut tokens = node
+      .descendants_with_tokens()
+      .filter_map(NodeOrToken::into_token)
+      .filter(|token| !language.trivia(token.kind()));
+
+    let first = tokens.next()?;
+
+    let last = tokens.last().unwrap_or_else(|| first.clone());
+
+    Some(first.text_range().start().into()..last.text_range().end().into())
+  }
+
+  pub(crate) fn import_template(
+    &self,
+    language: &Language,
+  ) -> Option<(String, Range<usize>)> {
+    let import = self.index.imports.first()?;
+
+    let range = self.import_range(language, import)?;
+
+    let content = import.content();
+
+    Some((
+      self.text()[range.clone()].to_owned(),
+      content.start - range.start..content.end - range.start,
+    ))
   }
 
   pub(crate) fn index(&self) -> &Index {

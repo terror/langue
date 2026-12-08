@@ -507,6 +507,115 @@ fn code_action() {
 }
 
 #[test]
+fn code_action_import() {
+  let uri =
+    |name: &str| format!("file:///{name}").parse::<lsp_types::Url>().unwrap();
+
+  let undefined = |start| lsp_types::Diagnostic {
+    code: Some(lsp_types::NumberOrString::String("undefined_name".into())),
+    message: "undefined bar `b`".into(),
+    range: Test::range(start, start + 1),
+    severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+    source: Some("langue".into()),
+    ..lsp_types::Diagnostic::default()
+  };
+
+  let params = |name: &str, start| lsp_types::CodeActionParams {
+    context: lsp_types::CodeActionContext::default(),
+    partial_result_params: lsp_types::PartialResultParams::default(),
+    range: Test::range(start, start),
+    text_document: lsp_types::TextDocumentIdentifier::new(uri(name)),
+    work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+  };
+
+  let action = |name: &str, start, edit: lsp_types::TextEdit| {
+    Some(vec![lsp_types::CodeActionOrCommand::CodeAction(
+      lsp_types::CodeAction {
+        diagnostics: Some(vec![undefined(start)]),
+        edit: Some(lsp_types::WorkspaceEdit::new(HashMap::from([(
+          uri(name),
+          vec![edit],
+        )]))),
+        is_preferred: Some(true),
+        kind: Some(lsp_types::CodeActionKind::QUICKFIX),
+        title: "Import `b` from `b`".into(),
+        ..lsp_types::CodeAction::default()
+      },
+    )])
+  };
+
+  Test::new(PATHS)
+    .initialize()
+    .open_at(uri("a"), "def a")
+    .diagnostics_at(uri("a"), Some(1), Vec::new())
+    .open_at(uri("b"), "def b")
+    .diagnostics_at(uri("b"), Some(1), Vec::new())
+    .open_at(uri("c"), "import \"a\" use a")
+    .diagnostics_at(uri("c"), Some(1), Vec::new())
+    .open_at(uri("d"), "import \"a\" use a use b")
+    .diagnostics_at(uri("d"), Some(1), vec![undefined(21)])
+    .open_at(uri("e"), "use b")
+    .diagnostics_at(uri("e"), Some(1), vec![undefined(4)])
+    .request::<request::CodeActionRequest>(
+      params("d", 21),
+      action(
+        "d",
+        21,
+        lsp_types::TextEdit::new(Test::range(10, 10), "\nimport \"b\"".into()),
+      ),
+    )
+    .request::<request::CodeActionRequest>(
+      params("e", 4),
+      action(
+        "e",
+        4,
+        lsp_types::TextEdit::new(Test::range(0, 0), "import \"b\"\n".into()),
+      ),
+    )
+    .run();
+}
+
+#[test]
+fn code_action_import_invalid() {
+  let uri =
+    |name: &str| format!("file:///{name}").parse::<lsp_types::Url>().unwrap();
+
+  Test::new(&PATHS.replace(
+    "Items = (Import | Def | Use)*",
+    "Items = 'module' Import* (Def | Use)*",
+  ))
+  .initialize()
+  .open_at(uri("a"), "module def a")
+  .diagnostics_at(uri("a"), Some(1), Vec::new())
+  .open_at(uri("b"), "module import \"a\" use a")
+  .diagnostics_at(uri("b"), Some(1), Vec::new())
+  .open_at(uri("c"), "module use a")
+  .diagnostics_at(
+    uri("c"),
+    Some(1),
+    vec![lsp_types::Diagnostic {
+      code: Some(lsp_types::NumberOrString::String("undefined_name".into())),
+      message: "undefined bar `a`".into(),
+      range: Test::range(11, 12),
+      severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+      source: Some("langue".into()),
+      ..lsp_types::Diagnostic::default()
+    }],
+  )
+  .request::<request::CodeActionRequest>(
+    lsp_types::CodeActionParams {
+      context: lsp_types::CodeActionContext::default(),
+      partial_result_params: lsp_types::PartialResultParams::default(),
+      range: Test::range(11, 11),
+      text_document: lsp_types::TextDocumentIdentifier::new(uri("c")),
+      work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+    },
+    Some(Vec::new()),
+  )
+  .run();
+}
+
+#[test]
 fn code_action_inline() {
   Test::new(
     r"

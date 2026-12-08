@@ -86,7 +86,7 @@ impl DiagnosticExt for Diagnostic {
   }
 }
 
-fn code_action(
+pub(crate) fn code_action(
   fix: &Fix,
   rope: &Rope,
   uri: &lsp_types::Url,
