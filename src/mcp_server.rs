@@ -46,6 +46,12 @@ struct Problem {
   severity: &'static str,
 }
 
+#[derive(Serialize, JsonSchema)]
+struct Resolution {
+  definition: Symbol,
+  references: Vec<Span>,
+}
+
 #[derive(Clone, Serialize, JsonSchema)]
 struct RuleDescription {
   labels: Vec<String>,
@@ -68,6 +74,22 @@ struct Sampling {
 struct Span {
   end: usize,
   start: usize,
+}
+
+impl From<Range<usize>> for Span {
+  fn from(range: Range<usize>) -> Self {
+    Self {
+      end: range.end,
+      start: range.start,
+    }
+  }
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Symbol {
+  kind: String,
+  name: String,
+  range: Span,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -195,10 +217,7 @@ impl McpServer {
       .iter()
       .map(|diagnostic| Problem {
         message: diagnostic.message.clone(),
-        range: Span {
-          end: diagnostic.range.end,
-          start: diagnostic.range.start,
-        },
+        range: diagnostic.range.clone().into(),
         severity: if diagnostic.is_error() {
           "error"
         } else {
@@ -245,6 +264,40 @@ impl McpServer {
     Json(SyntaxTree {
       tree: self.language.tree(&self.language.parse(&text)).to_string(),
     })
+  }
+
+  #[tool(
+    description = "Find the definition of the name at a byte offset and all references to it"
+  )]
+  fn resolve(
+    &self,
+    Parameters(Position { offset, text }): Parameters<Position>,
+  ) -> Result<Json<Resolution>, String> {
+    let parse = self.language.parse(&text);
+
+    let index = Index::new(&self.language, &parse);
+
+    let Some(target) = index.definition_at(offset) else {
+      return Err(format!("no definition found at offset {offset}"));
+    };
+
+    let definition = &index.definitions[target];
+
+    let references = index
+      .references
+      .iter()
+      .filter(|reference| reference.resolved == Some(target))
+      .map(|reference| reference.range.clone().into())
+      .collect();
+
+    Ok(Json(Resolution {
+      definition: Symbol {
+        kind: definition.kind(&self.language).name.clone(),
+        name: definition.name.clone(),
+        range: definition.range.clone().into(),
+      },
+      references,
+    }))
   }
 
   pub async fn run(self) -> io::Result<()> {

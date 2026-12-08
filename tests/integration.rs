@@ -457,7 +457,13 @@ fn mcp() {
     call(4, "format", &json!({ "text": "let  a" })),
     call(5, "format", &json!({ "text": "let" })),
     call(6, "parse", &json!({ "text": "let a" })),
-    call(7, "sample", &json!({ "depth": 0, "seed": 0 })),
+    call(
+      7,
+      "resolve",
+      &json!({ "offset": 10, "text": "let a use a" }),
+    ),
+    call(8, "resolve", &json!({ "offset": 3, "text": "let a" })),
+    call(9, "sample", &json!({ "depth": 0, "seed": 0 })),
   ];
 
   let mut child = Command::new(executable_path("langue"))
@@ -558,7 +564,30 @@ fn mcp() {
         }),
         false,
       ),
-      result(7, &json!({ "samples": [""] }), false),
+      result(
+        7,
+        &json!({
+          "definition": {
+            "kind": "bar",
+            "name": "a",
+            "range": { "end": 5, "start": 4 },
+          },
+          "references": [{ "end": 11, "start": 10 }],
+        }),
+        false,
+      ),
+      json!({
+        "id": 8,
+        "jsonrpc": "2.0",
+        "result": {
+          "content": [{
+            "text": "no definition found at offset 3",
+            "type": "text",
+          }],
+          "isError": true,
+        },
+      }),
+      result(9, &json!({ "samples": [""] }), false),
     ],
   );
 }
