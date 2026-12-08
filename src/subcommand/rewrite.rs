@@ -16,16 +16,7 @@ impl Rewrite {
   pub(crate) fn run(self) -> Result {
     let language = grammar(&self.grammar, str::parse::<Language>)?;
 
-    let search = match Search::new(&language, &self.pattern) {
-      Ok(search) => search,
-      Err(diagnostics) => {
-        report(Path::new("<pattern>"), &self.pattern, &diagnostics)?;
-        return error::Pattern {
-          pattern: self.pattern,
-        }
-        .fail();
-      }
-    };
+    let search = search(&language, &self.pattern)?;
 
     let text = input(self.input.as_deref())?;
 
