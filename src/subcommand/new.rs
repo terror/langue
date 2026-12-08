@@ -1,6 +1,6 @@
 use super::*;
 
-const FILES: [(&str, &str); 9] = [
+const FILES: [(&str, &str); 11] = [
   (".github/workflows/ci.yaml", include_str!("new/ci.yaml")),
   (".gitignore", include_str!("new/gitignore")),
   ("Cargo.toml", include_str!("new/manifest.toml")),
@@ -9,6 +9,8 @@ const FILES: [(&str, &str); 9] = [
   ("src/lib.rs", include_str!("new/lib.rs")),
   ("src/main.rs", include_str!("new/main.rs")),
   ("tests/example.rs", include_str!("new/test.rs")),
+  ("tests/fixtures.rs", include_str!("new/fixtures.rs")),
+  ("tests/{{name}}.test", include_str!("new/fixture.test")),
   ("{{name}}.langue", include_str!("new/grammar.langue")),
 ];
 
