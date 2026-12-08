@@ -27,7 +27,7 @@ impl Display for DisplayTree<'_> {
           if let NodeOrToken::Token(token) = element {
             write!(f, " {:?}", token.text())?;
 
-            match self.parse.bindings.get(&usize::from(range.start())) {
+            match self.parse.binding(usize::from(range.start())) {
               Some(Binding::Definition { kind, .. }) => {
                 write!(
                   f,

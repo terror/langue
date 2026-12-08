@@ -55,7 +55,6 @@ use {
     GreenNode, GreenNodeBuilder, GreenToken, NodeOrToken, TextRange, TextSize,
     WalkEvent,
   },
-  rustc_hash::FxHashMap,
   std::{
     cmp::{Ordering, Reverse},
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},

@@ -1059,7 +1059,6 @@ dependencies = [
  "regex-automata",
  "regex-syntax",
  "rowan",
- "rustc-hash 2.1.4",
  "strum",
 ]
 
