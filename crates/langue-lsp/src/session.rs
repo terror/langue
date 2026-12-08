@@ -30,9 +30,9 @@ impl Session {
       .process(message)
       .into_iter()
       .filter_map(|message| {
-        let mut value = serde_json::to_value(message).ok()?;
-        value["jsonrpc"] = "2.0".into();
-        Some(value.to_string())
+        let text = serde_json::to_string(&message).ok()?;
+        let text = text.strip_suffix('}')?;
+        Some(format!(r#"{text},"jsonrpc":"2.0"}}"#))
       })
       .collect()
   }
