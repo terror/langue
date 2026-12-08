@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Parse {
-  pub bindings: HashMap<usize, Binding>,
+  pub bindings: FxHashMap<usize, Binding>,
   pub completion_bindings: Vec<Binding>,
   pub completions: BTreeSet<SyntaxKind>,
   pub errors: Vec<Diagnostic>,

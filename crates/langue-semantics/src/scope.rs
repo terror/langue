@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Clone, Debug)]
 pub struct Scope {
-  pub(crate) definitions: HashMap<String, Vec<usize>>,
+  pub(crate) definitions: FxHashMap<String, Vec<usize>>,
   pub parent: Option<usize>,
   pub range: Range<usize>,
 }
