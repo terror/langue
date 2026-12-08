@@ -1,0 +1,159 @@
+use super::*;
+
+pub(crate) struct ZedExtension;
+
+impl ZedExtension {
+  fn config(compilation: &Compilation) -> Value {
+    let name = compilation.name();
+
+    let configuration = LanguageConfiguration::new(compilation);
+
+    let brackets = configuration
+      .brackets()
+      .into_iter()
+      .map(|[start, end]| {
+        json!({ "start": start, "end": end, "close": true, "newline": true })
+      });
+
+    let quotes = configuration.quotes().into_iter().map(|[start, end]| {
+      json!({ "start": start, "end": end, "close": true, "newline": false })
+    });
+
+    let line_comments = configuration
+      .line_comment()
+      .map(|comment| format!("{comment} "))
+      .into_iter()
+      .collect::<Vec<String>>();
+
+    json!({
+      "name": name,
+      "grammar": name,
+      "path_suffixes": [name],
+      "line_comments": line_comments,
+      "brackets": brackets.chain(quotes).collect::<Vec<Value>>(),
+    })
+  }
+
+  fn library(name: &str) -> String {
+    formatdoc! {r#"
+      use {{
+        std::{{env, fs}},
+        zed_extension_api::{{
+          Command, Extension, LanguageServerId, Result, Worktree,
+          register_extension,
+        }},
+      }};
+
+      struct Langue;
+
+      impl Extension for Langue {{
+        fn language_server_command(
+          &mut self,
+          _: &LanguageServerId,
+          worktree: &Worktree,
+        ) -> Result<Command> {{
+          let command = worktree.which("langue").ok_or("`langue` not found")?;
+
+          let grammar = env::current_dir()
+            .map_err(|error| error.to_string())?
+            .join("{name}.langue");
+
+          fs::write(&grammar, include_str!("../{name}.langue"))
+            .map_err(|error| error.to_string())?;
+
+          let grammar = grammar.to_str().ok_or("invalid grammar path")?;
+
+          Ok(Command {{
+            command,
+            args: vec!["serve".into(), grammar.into()],
+            env: Vec::new(),
+          }})
+        }}
+
+        fn new() -> Self {{
+          Self
+        }}
+      }}
+
+      register_extension!(Langue);
+    "#}
+  }
+
+  fn manifest(compilation: &Compilation, root: &str) -> Value {
+    let name = compilation.name();
+
+    let id = compilation.package_name();
+
+    json!({
+      "id": id,
+      "name": name,
+      "version": "0.0.0",
+      "schema_version": 1,
+      "authors": [],
+      "description": format!("{name} language support"),
+      "grammars": {
+        name: {
+          "repository": format!("file://{root}"),
+          "rev": "main",
+          "path": "grammar",
+        },
+      },
+      "language_servers": {
+        format!("langue-{id}"): {
+          "name": "langue",
+          "languages": [name],
+        },
+      },
+    })
+  }
+
+  pub(crate) fn package(
+    compilation: &Compilation,
+    root: &str,
+  ) -> CompileResult<Vec<Artifact>> {
+    let name = compilation.name();
+
+    let grammar = TreeSitterGrammar::artifacts(compilation)?
+      .into_iter()
+      .map(|artifact| artifact.nest("grammar"));
+
+    let highlights = TreeSitterHighlights {
+      grammar: compilation.context.grammar(),
+      language: compilation.language,
+    };
+
+    let language = format!("languages/{name}");
+
+    Ok(
+      [
+        Artifact::new(".gitignore", "/extension.wasm\n/grammars\n/target\n"),
+        Artifact::toml(
+          "Cargo.toml",
+          &json!({
+            "package": {
+              "name": compilation.package_name(),
+              "version": "0.0.0",
+              "edition": "2024",
+            },
+            "lib": { "crate-type": ["cdylib"] },
+            "dependencies": { "zed_extension_api": "0.7.0" },
+            "workspace": {},
+          }),
+        ),
+        Artifact::toml("extension.toml", &Self::manifest(compilation, root)),
+        Artifact::new(&format!("{name}.langue"), compilation.source),
+      ]
+      .into_iter()
+      .chain(grammar)
+      .chain([
+        Artifact::toml(
+          &format!("{language}/config.toml"),
+          &Self::config(compilation),
+        ),
+        Artifact::new(&format!("{language}/highlights.scm"), highlights),
+        Artifact::new("src/lib.rs", Self::library(name)),
+      ])
+      .collect(),
+    )
+  }
+}

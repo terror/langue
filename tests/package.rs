@@ -1,4 +1,4 @@
-use super::*;
+use {super::*, pretty_assertions::assert_eq};
 
 #[test]
 fn package() {
@@ -97,4 +97,164 @@ fn package() {
       "#},
     )
     .success();
+}
+
+#[track_caller]
+fn assert_package(editor: Editor, source: &str, expected: &[(&str, &str)]) {
+  let grammar = Backend::TreeSitter
+    .generate(source)
+    .unwrap()
+    .into_iter()
+    .map(|artifact| Artifact {
+      path: Path::new("grammar").join(artifact.path),
+      ..artifact
+    });
+
+  let mut expected = expected
+    .iter()
+    .map(|(path, contents)| Artifact {
+      contents: (*contents).into(),
+      path: path.into(),
+    })
+    .chain(grammar)
+    .collect::<Vec<Artifact>>();
+
+  expected.sort_by(|a, b| a.path.cmp(&b.path));
+
+  let mut actual = editor.package(source, "/foo").unwrap();
+
+  actual.sort_by(|a, b| a.path.cmp(&b.path));
+
+  assert_eq!(actual, expected);
+}
+
+#[test]
+fn zed() {
+  let source = indoc! {r#"
+    grammar foo;
+    token bar = /"[^"]*"/ @highlight(string);
+    trivia baz = /#[^\n]*/ @highlight(comment);
+    Qux = '(' bar ')';
+  "#};
+
+  assert_package(
+    Editor::Zed,
+    source,
+    &[
+      (".gitignore", "/extension.wasm\n/grammars\n/target\n"),
+      (
+        "Cargo.toml",
+        indoc! {r#"
+          [package]
+          name = "foo"
+          version = "0.0.0"
+          edition = "2024"
+
+          [lib]
+          crate-type = ["cdylib"]
+
+          [dependencies]
+          zed_extension_api = "0.7.0"
+
+          [workspace]
+        "#},
+      ),
+      (
+        "extension.toml",
+        indoc! {r#"
+          id = "foo"
+          name = "foo"
+          version = "0.0.0"
+          schema_version = 1
+          authors = []
+          description = "foo language support"
+
+          [grammars.foo]
+          repository = "file:///foo"
+          rev = "main"
+          path = "grammar"
+
+          [language_servers.langue-foo]
+          name = "langue"
+          languages = ["foo"]
+        "#},
+      ),
+      ("foo.langue", source),
+      (
+        "languages/foo/config.toml",
+        indoc! {r##"
+          name = "foo"
+          grammar = "foo"
+          path_suffixes = ["foo"]
+          line_comments = ["# "]
+
+          [[brackets]]
+          start = "("
+          end = ")"
+          close = true
+          newline = true
+
+          [[brackets]]
+          start = '"'
+          end = '"'
+          close = true
+          newline = false
+        "##},
+      ),
+      (
+        "languages/foo/highlights.scm",
+        indoc! {r#"
+          "(" @operator
+          ")" @operator
+          (bar) @string
+          (baz) @comment
+        "#},
+      ),
+      (
+        "src/lib.rs",
+        indoc! {r#"
+          use {
+            std::{env, fs},
+            zed_extension_api::{
+              Command, Extension, LanguageServerId, Result, Worktree,
+              register_extension,
+            },
+          };
+
+          struct Langue;
+
+          impl Extension for Langue {
+            fn language_server_command(
+              &mut self,
+              _: &LanguageServerId,
+              worktree: &Worktree,
+            ) -> Result<Command> {
+              let command = worktree.which("langue").ok_or("`langue` not found")?;
+
+              let grammar = env::current_dir()
+                .map_err(|error| error.to_string())?
+                .join("foo.langue");
+
+              fs::write(&grammar, include_str!("../foo.langue"))
+                .map_err(|error| error.to_string())?;
+
+              let grammar = grammar.to_str().ok_or("invalid grammar path")?;
+
+              Ok(Command {
+                command,
+                args: vec!["serve".into(), grammar.into()],
+                env: Vec::new(),
+              })
+            }
+
+            fn new() -> Self {
+              Self
+            }
+          }
+
+          register_extension!(Langue);
+        "#},
+      ),
+    ],
+  );
 }

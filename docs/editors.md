@@ -4,6 +4,10 @@
 
 `langue package vscode` generates an extension that registers the language, highlights it with a TextMate grammar, and starts the server with a copy of the grammar. Package and install the extension again after changing the grammar. See [Packaging](/docs/packaging).
 
+## Zed
+
+`langue package zed` generates an extension that registers the language, highlights it with a Tree-sitter grammar, and starts the server with a copy of the grammar. See [Packaging](/docs/packaging).
+
 ## Neovim
 
 ```lua

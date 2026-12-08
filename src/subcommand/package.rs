@@ -22,9 +22,16 @@ impl Package {
   }
 
   pub(crate) fn run(self) -> Result {
-    let artifacts =
-      grammar(&self.grammar, |source| self.editor.package(source))?;
+    let output = self.output();
 
-    write(&self.output(), artifacts)
+    let root =
+      path::absolute(&output).context(error::Absolute { path: &output })?;
+
+    let root = root.to_str().context(error::Unicode { path: &root })?;
+
+    let artifacts =
+      grammar(&self.grammar, |source| self.editor.package(source, root))?;
+
+    write(&output, artifacts)
   }
 }

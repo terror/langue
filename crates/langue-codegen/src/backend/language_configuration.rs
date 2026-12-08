@@ -23,15 +23,11 @@ impl LanguageConfiguration<'_, '_> {
   pub(crate) fn artifacts(compilation: &Compilation) -> Vec<Artifact> {
     vec![Artifact::json(
       "language-configuration.json",
-      &LanguageConfiguration {
-        grammar: compilation.context.grammar(),
-        language: compilation.language,
-      }
-      .json(),
+      &LanguageConfiguration::new(compilation).json(),
     )]
   }
 
-  fn brackets(&self) -> Vec<[String; 2]> {
+  pub(crate) fn brackets(&self) -> Vec<[String; 2]> {
     BRACKETS
       .into_iter()
       .filter(|(open, close)| self.literal(open) && self.literal(close))
@@ -93,13 +89,30 @@ impl LanguageConfiguration<'_, '_> {
     })
   }
 
+  pub(crate) fn line_comment(&self) -> Option<String> {
+    self
+      .comments()
+      .remove("lineComment")?
+      .as_str()
+      .map(str::to_owned)
+  }
+
   fn literal(&self, literal: &str) -> bool {
     self.language.patterns.iter().any(|(_, pattern)| {
       matches!(pattern, Pattern::Literal(text) if text == literal)
     })
   }
 
-  fn quotes(&self) -> Vec<[String; 2]> {
+  pub(crate) fn new<'a>(
+    compilation: &'a Compilation,
+  ) -> LanguageConfiguration<'a, 'a> {
+    LanguageConfiguration {
+      grammar: compilation.context.grammar(),
+      language: compilation.language,
+    }
+  }
+
+  pub(crate) fn quotes(&self) -> Vec<[String; 2]> {
     let mut quotes = Vec::new();
 
     for token in self.tokens(StandardHighlight::String) {

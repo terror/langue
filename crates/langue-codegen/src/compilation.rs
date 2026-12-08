@@ -13,6 +13,10 @@ impl Compilation<'_, '_> {
     self.context.grammar().name.text
   }
 
+  pub(crate) fn package_name(&self) -> String {
+    Self::sanitize(self.name())
+  }
+
   pub(crate) fn run<T>(
     source: &str,
     f: impl FnOnce(&Compilation) -> CompileResult<T>,
@@ -28,5 +32,45 @@ impl Compilation<'_, '_> {
       language: &language,
       source,
     })
+  }
+
+  fn sanitize(name: &str) -> String {
+    let name = name
+      .chars()
+      .map(|character| {
+        if character.is_ascii_alphanumeric() {
+          character.to_ascii_lowercase()
+        } else {
+          '-'
+        }
+      })
+      .collect::<String>();
+
+    let name = name.trim_start_matches('-');
+
+    if name.is_empty() {
+      return "language".into();
+    }
+
+    name.into()
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn sanitize() {
+    #[track_caller]
+    fn case(name: &str, expected: &str) {
+      assert_eq!(Compilation::sanitize(name), expected);
+    }
+
+    case("foo", "foo");
+    case("FooBar", "foobar");
+    case("foo_bar", "foo-bar");
+    case("_foo", "foo");
+    case("_", "language");
   }
 }
