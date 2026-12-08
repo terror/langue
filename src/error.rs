@@ -48,8 +48,8 @@ pub(crate) enum Error {
     path: PathBuf,
     source: io::Error,
   },
-  #[snafu(display("failed to start async runtime"))]
-  Runtime {
+  #[snafu(display("failed to run language server"))]
+  Serve {
     backtrace: Option<Backtrace>,
     source: io::Error,
   },

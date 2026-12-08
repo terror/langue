@@ -52,9 +52,11 @@ lto = true
 aho-corasick = "1.1.5"
 ariadne = { version = "0.6.0", optional = true, features = ["auto-color"] }
 clap = { version = "4.6.10", features = ["derive"], optional = true }
+crossbeam-channel = { version = "0.5.17", optional = true }
 ignore = { version = "0.4.35", optional = true }
 indoc = "2.0.8"
 inventory = "0.3.25"
+lsp-server = { version = "0.10.0", optional = true }
 lsp-types = { version = "0.94.1", optional = true }
 regex = "1.13.2"
 regex-syntax = "0.8.12"
@@ -63,28 +65,24 @@ rowan = "0.17.0"
 serde_json = "1.0.157"
 snafu = "0.9.2"
 strum = { version = "0.28.0", features = ["derive"] }
-tokio = { version = "1.54.1", optional = true, features = ["io-std", "macros", "rt-multi-thread", "sync"] }
-tower-lsp = { version = "0.20.0", optional = true }
 
 [features]
 default = ["cli", "server"]
 cli = ["dep:ariadne", "dep:clap", "server"]
 server = [
+  "dep:crossbeam-channel",
   "dep:ignore",
+  "dep:lsp-server",
   "dep:lsp-types",
   "dep:ropey",
-  "dep:tokio",
-  "dep:tower-lsp",
 ]
 
 [dev-dependencies]
 criterion = "0.8.2"
 executable-path = "1.0.1"
-futures-util = "0.3.34"
 hegeltest = "0.54.3"
 pretty_assertions = "1.4.1"
 tempfile = "3.27.0"
-tower-test = "0.4.0"
 
 [[bench]]
 name = "parse"

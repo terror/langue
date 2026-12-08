@@ -64,9 +64,8 @@ impl langue::Hooks for Calc {
   }
 }
 
-#[tokio::main]
-async fn main() {
-  langue::Server::run(language, Calc).await;
+fn main() -> std::io::Result<()> {
+  langue::Server::run(language, Calc)
 }
 ```
 
@@ -110,7 +109,7 @@ let checks = langue::Checks::new().on::<Binary>(|binary, context| {
   }
 });
 
-langue::Server::run(language, checks).await;
+langue::Server::run(language, checks)?;
 ```
 
 `Checks` implements `Hooks`, so it can be passed to `Server::run` directly, or called from the `validate` method of another `Hooks` implementation.

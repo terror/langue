@@ -1,12 +1,19 @@
-use super::*;
+use {
+  super::*,
+  lsp_types::{
+    notification::{self, Notification},
+    request::{self, Request},
+  },
+};
 
 pub struct Server {
-  client: Client,
   hooks: Box<dyn Hooks>,
   language: Language,
-  publishing: tokio::sync::Mutex<()>,
-  watching: AtomicBool,
-  workspace: RwLock<Workspace>,
+  phase: Phase,
+  requests: lsp_server::ReqQueue<(), ()>,
+  sender: Sender<lsp_server::Message>,
+  watching: bool,
+  workspace: Workspace,
 }
 
 impl Server {
@@ -62,305 +69,246 @@ impl Server {
     }
   }
 
-  fn document<T>(
-    &self,
-    uri: &lsp_types::Url,
-    f: impl FnOnce(&Document) -> T,
-  ) -> Option<T> {
-    self
-      .workspace
-      .read()
-      .unwrap()
-      .entry(uri)
-      .map(|entry| f(&entry.document))
-  }
-
-  fn document_with_exports<T>(
-    &self,
-    uri: &lsp_types::Url,
-    f: impl FnOnce(&Document, &Exports, &lsp_types::Url) -> T,
-  ) -> Option<T> {
-    let workspace = self.workspace.read().unwrap();
-
-    let uri = Workspace::normalize(uri);
-
-    workspace
-      .entry(&uri)
-      .map(|entry| f(&entry.document, workspace.exports(), &uri))
-  }
-
-  fn new(client: Client, language: Language, hooks: impl Hooks) -> Self {
-    let workspace = Workspace::new(&language);
-
-    Self {
-      client,
-      hooks: Box::new(hooks),
-      language,
-      publishing: tokio::sync::Mutex::new(()),
-      watching: AtomicBool::new(false),
-      workspace: RwLock::new(workspace),
-    }
-  }
-
-  async fn publish(&self, uri: lsp_types::Url) {
-    let _publishing = self.publishing.lock().await;
-
-    let (diagnostics, version) = self
-      .workspace
-      .read()
-      .unwrap()
-      .entry(&uri)
-      .map_or_default(|entry| {
-        (
-          entry.document.lsp_diagnostics(&entry.diagnostics, &uri),
-          Some(entry.version),
-        )
-      });
-
-    self
-      .client
-      .publish_diagnostics(uri, diagnostics, version)
-      .await;
-  }
-
-  pub async fn run(language: Language, hooks: impl Hooks) {
-    let (service, socket) =
-      LspService::new(|client| Self::new(client, language, hooks));
-
-    tower_lsp::Server::new(tokio::io::stdin(), tokio::io::stdout(), socket)
-      .serve(service)
-      .await;
-  }
-
-  async fn update(
-    &self,
-    f: impl FnOnce(&mut Workspace, &Language, &dyn Hooks) -> Vec<lsp_types::Url>,
-  ) {
-    let uris = f(
-      &mut self.workspace.write().unwrap(),
-      &self.language,
-      &*self.hooks,
-    );
-
-    for uri in uris {
-      self.publish(uri).await;
-    }
-  }
-
-  fn workspace<T>(&self, f: impl FnOnce(&Workspace) -> T) -> T {
-    f(&self.workspace.read().unwrap())
-  }
-}
-
-#[tower_lsp::async_trait]
-impl LanguageServer for Server {
-  async fn code_action(
-    &self,
-    params: lsp_types::CodeActionParams,
-  ) -> jsonrpc::Result<Option<lsp_types::CodeActionResponse>> {
-    let uri = Workspace::normalize(&params.text_document.uri);
-
-    Ok(self.workspace(|workspace| {
-      workspace.entry(&uri).map(|entry| {
-        entry
-          .document
-          .code_actions(&entry.diagnostics, params.range, &uri)
-      })
-    }))
-  }
-
-  async fn completion(
-    &self,
-    params: lsp_types::CompletionParams,
-  ) -> jsonrpc::Result<Option<lsp_types::CompletionResponse>> {
-    let lsp_types::TextDocumentPositionParams {
-      position,
-      text_document,
-    } = params.text_document_position;
-
-    Ok(self.document(&text_document.uri, |document| {
-      lsp_types::CompletionResponse::Array(
-        document.completions(&self.language, position),
+  fn did_change(&mut self, params: lsp_types::DidChangeTextDocumentParams) {
+    self.update(|workspace, language, hooks| {
+      workspace.change(
+        language,
+        hooks,
+        &params.text_document.uri,
+        params.content_changes,
+        params.text_document.version,
       )
-    }))
+    });
   }
 
-  async fn did_change(&self, params: lsp_types::DidChangeTextDocumentParams) {
-    self
-      .update(|workspace, language, hooks| {
-        workspace.change(
-          language,
-          hooks,
-          &params.text_document.uri,
-          params.content_changes,
-          params.text_document.version,
-        )
-      })
-      .await;
-  }
-
-  async fn did_change_watched_files(
-    &self,
+  fn did_change_watched_files(
+    &mut self,
     params: lsp_types::DidChangeWatchedFilesParams,
   ) {
-    self
-      .update(|workspace, language, hooks| {
-        workspace.reload(
-          language,
-          hooks,
-          params.changes.into_iter().map(|change| change.uri),
-        )
-      })
-      .await;
+    self.update(|workspace, language, hooks| {
+      workspace.reload(
+        language,
+        hooks,
+        params.changes.into_iter().map(|change| change.uri),
+      )
+    });
   }
 
-  async fn did_close(&self, params: lsp_types::DidCloseTextDocumentParams) {
-    self
-      .update(|workspace, language, hooks| {
-        workspace.close(language, hooks, &params.text_document.uri)
-      })
-      .await;
+  fn did_close(&mut self, params: lsp_types::DidCloseTextDocumentParams) {
+    let uri = params.text_document.uri;
+
+    self.update(|workspace, language, hooks| {
+      workspace.close(language, hooks, &uri)
+    });
   }
 
-  async fn did_open(&self, params: lsp_types::DidOpenTextDocumentParams) {
+  fn did_open(&mut self, params: lsp_types::DidOpenTextDocumentParams) {
     let document = params.text_document;
 
-    self
-      .update(|workspace, language, hooks| {
-        workspace.open(
-          language,
-          hooks,
-          &document.uri,
-          &document.text,
-          document.version,
-        )
-      })
-      .await;
-  }
-
-  async fn document_highlight(
-    &self,
-    params: lsp_types::DocumentHighlightParams,
-  ) -> jsonrpc::Result<Option<Vec<lsp_types::DocumentHighlight>>> {
-    let lsp_types::TextDocumentPositionParams {
-      position,
-      text_document,
-    } = params.text_document_position_params;
-
-    Ok(Some(self.workspace(|workspace| {
-      workspace.highlights(&text_document.uri, position)
-    })))
-  }
-
-  async fn document_symbol(
-    &self,
-    params: lsp_types::DocumentSymbolParams,
-  ) -> jsonrpc::Result<Option<lsp_types::DocumentSymbolResponse>> {
-    Ok(self.document(&params.text_document.uri, |document| {
-      lsp_types::DocumentSymbolResponse::Nested(
-        document.symbols(&self.language),
+    self.update(|workspace, language, hooks| {
+      workspace.open(
+        language,
+        hooks,
+        &document.uri,
+        &document.text,
+        document.version,
       )
-    }))
+    });
   }
 
-  async fn folding_range(
-    &self,
-    params: lsp_types::FoldingRangeParams,
-  ) -> jsonrpc::Result<Option<Vec<lsp_types::FoldingRange>>> {
-    Ok(self.document(&params.text_document.uri, |document| {
-      document.folding_ranges(&self.language)
-    }))
+  fn dispatch(&self, request: lsp_server::Request) {
+    match request.method.as_str() {
+      request::CodeActionRequest::METHOD => {
+        self.read::<request::CodeActionRequest, _>(
+          request,
+          Snapshot::code_action,
+        );
+      }
+      request::Completion::METHOD => {
+        self.read::<request::Completion, _>(request, Snapshot::completion);
+      }
+      request::DocumentHighlightRequest::METHOD => {
+        self.read::<request::DocumentHighlightRequest, _>(
+          request,
+          Snapshot::document_highlight,
+        );
+      }
+      request::DocumentSymbolRequest::METHOD => {
+        self.read::<request::DocumentSymbolRequest, _>(
+          request,
+          Snapshot::document_symbol,
+        );
+      }
+      request::FoldingRangeRequest::METHOD => {
+        self.read::<request::FoldingRangeRequest, _>(
+          request,
+          Snapshot::folding_range,
+        );
+      }
+      request::Formatting::METHOD => {
+        self.read::<request::Formatting, _>(request, Snapshot::formatting);
+      }
+      request::GotoDefinition::METHOD => {
+        self.read::<request::GotoDefinition, _>(
+          request,
+          Snapshot::goto_definition,
+        );
+      }
+      request::HoverRequest::METHOD => {
+        self.read::<request::HoverRequest, _>(request, Snapshot::hover);
+      }
+      request::PrepareRenameRequest::METHOD => {
+        self.read::<request::PrepareRenameRequest, _>(
+          request,
+          Snapshot::prepare_rename,
+        );
+      }
+      request::References::METHOD => {
+        self.read::<request::References, _>(request, Snapshot::references);
+      }
+      request::Rename::METHOD => {
+        self.try_read::<request::Rename>(request, Snapshot::rename);
+      }
+      request::SelectionRangeRequest::METHOD => {
+        self.read::<request::SelectionRangeRequest, _>(
+          request,
+          Snapshot::selection_range,
+        );
+      }
+      request::SemanticTokensFullRequest::METHOD => {
+        self.read::<request::SemanticTokensFullRequest, _>(
+          request,
+          Snapshot::semantic_tokens_full,
+        );
+      }
+      _ => self.reject(
+        request.id,
+        lsp_server::ErrorCode::MethodNotFound,
+        "Method not found",
+      ),
+    }
   }
 
-  async fn formatting(
-    &self,
-    params: lsp_types::DocumentFormattingParams,
-  ) -> jsonrpc::Result<Option<Vec<lsp_types::TextEdit>>> {
-    Ok(
-      self
-        .document(&params.text_document.uri, |document| {
-          document.formatting(&self.language)
-        })
-        .flatten(),
-    )
+  fn handle(&mut self, event: Event) {
+    match event {
+      Event::Notification(notification) => {
+        self.handle_notification(notification);
+      }
+      Event::Request(request) => self.handle_request(request),
+      Event::Response(response) => {
+        self.requests.outgoing.complete(response.id);
+      }
+    }
   }
 
-  async fn goto_definition(
-    &self,
-    params: lsp_types::GotoDefinitionParams,
-  ) -> jsonrpc::Result<Option<lsp_types::GotoDefinitionResponse>> {
-    let lsp_types::TextDocumentPositionParams {
-      position,
-      text_document,
-    } = params.text_document_position_params;
+  fn handle_notification(&mut self, notification: lsp_server::Notification) {
+    if notification.method == notification::Exit::METHOD {
+      self.phase = Phase::Exited;
+      return;
+    }
 
-    Ok(
-      self
-        .document_with_exports(&text_document.uri, |document, exports, uri| {
-          document.symbol(position, uri, exports)
-        })
-        .flatten()
-        .map(|symbol| {
-          lsp_types::GotoDefinitionResponse::Scalar(symbol.location)
-        }),
-    )
+    if self.phase != Phase::Initialized {
+      return;
+    }
+
+    match notification.method.as_str() {
+      notification::DidChangeTextDocument::METHOD => {
+        self.notify::<notification::DidChangeTextDocument>(
+          notification,
+          Self::did_change,
+        );
+      }
+      notification::DidChangeWatchedFiles::METHOD => {
+        self.notify::<notification::DidChangeWatchedFiles>(
+          notification,
+          Self::did_change_watched_files,
+        );
+      }
+      notification::DidCloseTextDocument::METHOD => {
+        self.notify::<notification::DidCloseTextDocument>(
+          notification,
+          Self::did_close,
+        );
+      }
+      notification::DidOpenTextDocument::METHOD => {
+        self.notify::<notification::DidOpenTextDocument>(
+          notification,
+          Self::did_open,
+        );
+      }
+      notification::Initialized::METHOD => self.initialized(),
+      _ => {}
+    }
   }
 
-  async fn hover(
-    &self,
-    params: lsp_types::HoverParams,
-  ) -> jsonrpc::Result<Option<lsp_types::Hover>> {
-    let lsp_types::TextDocumentPositionParams {
-      position,
-      text_document,
-    } = params.text_document_position_params;
-
-    Ok(
-      self
-        .document_with_exports(&text_document.uri, |document, exports, uri| {
-          document.hover(&self.language, &*self.hooks, position, uri, exports)
-        })
-        .flatten(),
-    )
+  fn handle_request(&mut self, request: lsp_server::Request) {
+    match (self.phase, request.method.as_str()) {
+      (Phase::Uninitialized, request::Initialize::METHOD) => {
+        self.initialize(request);
+      }
+      (Phase::Uninitialized, _) => self.reject(
+        request.id,
+        lsp_server::ErrorCode::ServerNotInitialized,
+        "Server not initialized",
+      ),
+      (Phase::Initialized, request::Initialize::METHOD)
+      | (Phase::Exited | Phase::ShutDown, _) => self.reject(
+        request.id,
+        lsp_server::ErrorCode::InvalidRequest,
+        "Invalid request",
+      ),
+      (Phase::Initialized, request::Shutdown::METHOD) => {
+        self.phase = Phase::ShutDown;
+        self.respond::<request::Shutdown>(request.id, Ok(()));
+      }
+      (Phase::Initialized, _) => self.dispatch(request),
+    }
   }
 
-  async fn initialize(
-    &self,
-    params: lsp_types::InitializeParams,
-  ) -> jsonrpc::Result<lsp_types::InitializeResult> {
-    self.watching.store(
-      params
-        .capabilities
-        .workspace
-        .as_ref()
-        .and_then(|workspace| workspace.did_change_watched_files)
-        .and_then(|capabilities| capabilities.dynamic_registration)
-        .unwrap_or_default(),
-      atomic::Ordering::Relaxed,
-    );
+  fn initialize(&mut self, request: lsp_server::Request) {
+    let params = match Self::params::<request::Initialize>(request.params) {
+      Ok(params) => params,
+      Err(error) => {
+        self.respond::<request::Initialize>(request.id, Err(error));
+        return;
+      }
+    };
+
+    self.watching = params
+      .capabilities
+      .workspace
+      .as_ref()
+      .and_then(|workspace| workspace.did_change_watched_files)
+      .and_then(|capabilities| capabilities.dynamic_registration)
+      .unwrap_or_default();
 
     let folders = match params.workspace_folders {
       Some(folders) => folders.into_iter().map(|folder| folder.uri).collect(),
       None => params.root_uri.into_iter().collect::<Vec<lsp_types::Url>>(),
     };
 
-    self.workspace.write().unwrap().add_folders(
+    self.workspace.add_folders(
       folders
         .into_iter()
         .filter_map(|uri| uri.to_file_path().ok()),
     );
 
-    Ok(lsp_types::InitializeResult {
-      capabilities: Self::capabilities(&self.language),
-      server_info: Some(lsp_types::ServerInfo {
-        name: env!("CARGO_PKG_NAME").into(),
-        version: Some(env!("CARGO_PKG_VERSION").into()),
+    self.phase = Phase::Initialized;
+
+    self.respond::<request::Initialize>(
+      request.id,
+      Ok(lsp_types::InitializeResult {
+        capabilities: Self::capabilities(&self.language),
+        server_info: Some(lsp_types::ServerInfo {
+          name: env!("CARGO_PKG_NAME").into(),
+          version: Some(env!("CARGO_PKG_VERSION").into()),
+        }),
       }),
-    })
+    );
   }
 
-  async fn initialized(&self, _params: lsp_types::InitializedParams) {
-    if !self.watching.load(atomic::Ordering::Relaxed) {
+  fn initialized(&mut self) {
+    if !self.watching {
       return;
     }
 
@@ -371,110 +319,173 @@ impl LanguageServer for Server {
       }],
     };
 
-    self
-      .client
-      .register_capability(vec![lsp_types::Registration {
-        id: "watched-files".into(),
-        method: "workspace/didChangeWatchedFiles".into(),
-        register_options: serde_json::to_value(options).ok(),
-      }])
-      .await
-      .ok();
-  }
-
-  async fn prepare_rename(
-    &self,
-    params: lsp_types::TextDocumentPositionParams,
-  ) -> jsonrpc::Result<Option<lsp_types::PrepareRenameResponse>> {
-    Ok(
-      self
-        .document_with_exports(
-          &params.text_document.uri,
-          |document, exports, uri| {
-            document.prepare_rename(params.position, uri, exports)
-          },
-        )
-        .flatten()
-        .map(lsp_types::PrepareRenameResponse::Range),
-    )
-  }
-
-  async fn references(
-    &self,
-    params: lsp_types::ReferenceParams,
-  ) -> jsonrpc::Result<Option<Vec<lsp_types::Location>>> {
-    let lsp_types::TextDocumentPositionParams {
-      position,
-      text_document,
-    } = params.text_document_position;
-
-    Ok(Some(self.workspace(|workspace| {
-      workspace.occurrences(
-        &text_document.uri,
-        position,
-        params.context.include_declaration,
-      )
-    })))
-  }
-
-  async fn rename(
-    &self,
-    params: lsp_types::RenameParams,
-  ) -> jsonrpc::Result<Option<lsp_types::WorkspaceEdit>> {
-    let lsp_types::TextDocumentPositionParams {
-      position,
-      text_document,
-    } = params.text_document_position;
-
-    self
-      .workspace(|workspace| {
-        workspace.rename(
-          &self.language,
-          &text_document.uri,
-          position,
-          &params.new_name,
-        )
-      })
-      .map_err(jsonrpc::Error::invalid_params)
-  }
-
-  async fn selection_range(
-    &self,
-    params: lsp_types::SelectionRangeParams,
-  ) -> jsonrpc::Result<Option<Vec<lsp_types::SelectionRange>>> {
-    Ok(self.document(&params.text_document.uri, |document| {
-      params
-        .positions
-        .into_iter()
-        .map(|position| {
-          document.selection_range(position).unwrap_or_else(|| {
-            lsp_types::SelectionRange {
-              parent: None,
-              range: lsp_types::Range::new(position, position),
-            }
-          })
-        })
-        .collect()
-    }))
-  }
-
-  async fn semantic_tokens_full(
-    &self,
-    params: lsp_types::SemanticTokensParams,
-  ) -> jsonrpc::Result<Option<lsp_types::SemanticTokensResult>> {
-    Ok(self.document_with_exports(
-      &params.text_document.uri,
-      |document, exports, uri| {
-        lsp_types::SemanticTokensResult::Tokens(lsp_types::SemanticTokens {
-          data: document.semantic_tokens(&self.language, uri, exports),
-          result_id: None,
-        })
+    let request = self.requests.outgoing.register(
+      request::RegisterCapability::METHOD.into(),
+      lsp_types::RegistrationParams {
+        registrations: vec![lsp_types::Registration {
+          id: "watched-files".into(),
+          method: notification::DidChangeWatchedFiles::METHOD.into(),
+          register_options: serde_json::to_value(options).ok(),
+        }],
       },
-    ))
+      (),
+    );
+
+    self.send(request);
   }
 
-  async fn shutdown(&self) -> jsonrpc::Result<()> {
-    Ok(())
+  fn new(
+    sender: Sender<lsp_server::Message>,
+    language: Language,
+    hooks: impl Hooks,
+  ) -> Self {
+    let workspace = Workspace::new(&language);
+
+    Self {
+      hooks: Box::new(hooks),
+      language,
+      phase: Phase::Uninitialized,
+      requests: lsp_server::ReqQueue::default(),
+      sender,
+      watching: false,
+      workspace,
+    }
+  }
+
+  fn notify<N: Notification>(
+    &mut self,
+    notification: lsp_server::Notification,
+    handler: fn(&mut Self, N::Params),
+  ) {
+    if let Ok(params) = serde_json::from_value::<N::Params>(notification.params)
+    {
+      handler(self, params);
+    }
+  }
+
+  fn params<R: Request>(
+    params: serde_json::Value,
+  ) -> Result<R::Params, lsp_server::ResponseError> {
+    serde_json::from_value::<R::Params>(params).map_err(|error| {
+      lsp_server::ResponseError {
+        code: lsp_server::ErrorCode::InvalidParams as i32,
+        data: None,
+        message: error.to_string(),
+      }
+    })
+  }
+
+  fn publish(&self, uri: lsp_types::Url) {
+    let (diagnostics, version) =
+      self.workspace.entry(&uri).map_or_default(|entry| {
+        (
+          entry.document.lsp_diagnostics(&entry.diagnostics, &uri),
+          Some(entry.version),
+        )
+      });
+
+    self.send(lsp_server::Notification::new(
+      notification::PublishDiagnostics::METHOD.into(),
+      lsp_types::PublishDiagnosticsParams {
+        diagnostics,
+        uri,
+        version,
+      },
+    ));
+  }
+
+  fn read<'a, R: Request, T: Into<R::Result>>(
+    &'a self,
+    request: lsp_server::Request,
+    handler: fn(&Snapshot<'a>, &R::Params) -> T,
+  ) {
+    self.try_read::<R>(request, |snapshot, params| {
+      Ok(handler(snapshot, params).into())
+    });
+  }
+
+  fn reject(
+    &self,
+    id: lsp_server::RequestId,
+    code: lsp_server::ErrorCode,
+    message: &str,
+  ) {
+    self.send(lsp_server::Response::new_err(
+      id,
+      code as i32,
+      message.into(),
+    ));
+  }
+
+  fn respond<R: Request>(
+    &self,
+    id: lsp_server::RequestId,
+    result: Result<R::Result, lsp_server::ResponseError>,
+  ) {
+    let response = match result {
+      Ok(result) => lsp_server::Response::new_ok(id, result),
+      Err(error) => lsp_server::Response {
+        id,
+        response_result: Err(error),
+      },
+    };
+
+    self.send(response);
+  }
+
+  pub fn run(language: Language, hooks: impl Hooks) -> io::Result<()> {
+    let (connection, threads) = lsp_server::Connection::stdio();
+
+    Self::new(connection.sender, language, hooks).serve(&connection.receiver);
+
+    threads.join()
+  }
+
+  fn send(&self, message: impl Into<lsp_server::Message>) {
+    self.sender.send(message.into()).ok();
+  }
+
+  fn serve(mut self, receiver: &Receiver<lsp_server::Message>) {
+    while self.phase != Phase::Exited {
+      let Ok(message) = receiver.recv() else {
+        return;
+      };
+
+      self.handle(Event::from(message));
+    }
+  }
+
+  fn snapshot(&self) -> Snapshot<'_> {
+    Snapshot {
+      hooks: &*self.hooks,
+      language: &self.language,
+      workspace: &self.workspace,
+    }
+  }
+
+  fn try_read<'a, R: Request>(
+    &'a self,
+    request: lsp_server::Request,
+    handler: impl FnOnce(
+      &Snapshot<'a>,
+      &R::Params,
+    ) -> Result<R::Result, lsp_server::ResponseError>,
+  ) {
+    let result = Self::params::<R>(request.params)
+      .and_then(|params| handler(&self.snapshot(), &params));
+
+    self.respond::<R>(request.id, result);
+  }
+
+  fn update(
+    &mut self,
+    f: impl FnOnce(&mut Workspace, &Language, &dyn Hooks) -> Vec<lsp_types::Url>,
+  ) {
+    let uris = f(&mut self.workspace, &self.language, &*self.hooks);
+
+    for uri in uris {
+      self.publish(uri);
+    }
   }
 }
 
@@ -482,26 +493,21 @@ impl LanguageServer for Server {
 mod tests {
   use {
     super::*,
-    futures_util::{SinkExt, StreamExt},
-    lsp_types::{notification, request},
     pretty_assertions::assert_eq,
     serde_json::{Value, json},
-    tower_lsp::ClientSocket,
-    tower_test::mock::Spawn,
   };
 
-  struct Message {
+  struct Step {
     effect: Option<Box<dyn FnOnce()>>,
-    expected: Option<jsonrpc::Response>,
-    notifications: Vec<jsonrpc::Request>,
-    request: jsonrpc::Request,
+    expected: Vec<Value>,
+    message: lsp_server::Message,
   }
 
   struct Test {
     capabilities: lsp_types::ServerCapabilities,
-    messages: Vec<Message>,
-    service: Spawn<LspService<Server>>,
-    socket: ClientSocket,
+    client: Receiver<lsp_server::Message>,
+    server: Server,
+    steps: Vec<Step>,
   }
 
   impl Test {
@@ -542,21 +548,28 @@ mod tests {
     }
 
     fn diagnostics_at(
-      mut self,
+      self,
       uri: lsp_types::Url,
       version: Option<i32>,
       diagnostics: Vec<lsp_types::Diagnostic>,
     ) -> Self {
-      self.messages.last_mut().unwrap().notifications.push(
-        Self::message::<notification::PublishDiagnostics>(
-          lsp_types::PublishDiagnosticsParams {
-            diagnostics,
-            uri,
-            version,
-          },
-        )
-        .finish(),
-      );
+      self.expect(lsp_server::Notification::new(
+        notification::PublishDiagnostics::METHOD.into(),
+        lsp_types::PublishDiagnosticsParams {
+          diagnostics,
+          uri,
+          version,
+        },
+      ))
+    }
+
+    fn expect(mut self, message: impl Into<lsp_server::Message>) -> Self {
+      self
+        .steps
+        .last_mut()
+        .unwrap()
+        .expected
+        .push(serde_json::to_value(message.into()).unwrap());
 
       self
     }
@@ -566,14 +579,13 @@ mod tests {
 
       let capabilities = Server::capabilities(&language);
 
-      let (service, socket) =
-        LspService::new(|client| Server::new(client, language, hooks));
+      let (sender, client) = crossbeam_channel::unbounded();
 
       Self {
         capabilities,
-        messages: Vec::new(),
-        service: Spawn::new(service),
-        socket,
+        client,
+        server: Server::new(sender, language, hooks),
+        steps: Vec::new(),
       }
     }
 
@@ -602,29 +614,12 @@ mod tests {
       )
     }
 
-    fn message<N: notification::Notification>(
-      params: N::Params,
-    ) -> jsonrpc::RequestBuilder {
-      jsonrpc::Request::build(N::METHOD)
-        .params(serde_json::to_value(params).unwrap())
-    }
-
     fn new(grammar: &str) -> Self {
       Self::hooks(grammar, ())
     }
 
-    fn notification<N: notification::Notification>(
-      mut self,
-      params: N::Params,
-    ) -> Self {
-      self.messages.push(Message {
-        effect: None,
-        expected: None,
-        notifications: Vec::new(),
-        request: Self::message::<N>(params).finish(),
-      });
-
-      self
+    fn notification<N: Notification>(self, params: N::Params) -> Self {
+      self.step(lsp_server::Notification::new(N::METHOD.into(), params))
     }
 
     fn open(self, text: &str) -> Self {
@@ -659,20 +654,15 @@ mod tests {
     }
 
     fn registration(
-      mut self,
-      id: i64,
+      self,
+      id: i32,
       params: lsp_types::RegistrationParams,
     ) -> Self {
-      self.messages.last_mut().unwrap().notifications.push(
-        jsonrpc::Request::build(
-          <request::RegisterCapability as request::Request>::METHOD,
-        )
-        .params(serde_json::to_value(params).unwrap())
-        .id(id)
-        .finish(),
-      );
-
-      self
+      self.expect(lsp_server::Request::new(
+        id.into(),
+        request::RegisterCapability::METHOD.into(),
+        params,
+      ))
     }
 
     fn request<R: request::Request>(
@@ -683,76 +673,58 @@ mod tests {
       self.respond::<R>(params, Ok(expected))
     }
 
-    fn respond<R: request::Request>(
-      mut self,
+    fn respond<R: Request>(
+      self,
       params: R::Params,
-      expected: jsonrpc::Result<R::Result>,
+      expected: Result<R::Result, lsp_server::ResponseError>,
     ) -> Self {
-      let id = i64::try_from(self.messages.len()).unwrap();
+      let id =
+        lsp_server::RequestId::from(i32::try_from(self.steps.len()).unwrap());
 
-      self.messages.push(Message {
-        effect: None,
-        expected: Some(jsonrpc::Response::from_parts(
-          id.into(),
-          expected.map(|expected| serde_json::to_value(expected).unwrap()),
-        )),
-        notifications: Vec::new(),
-        request: jsonrpc::Request::build(R::METHOD)
-          .params(serde_json::to_value(params).unwrap())
-          .id(id)
-          .finish(),
-      });
+      let response = match expected {
+        Ok(result) => lsp_server::Response::new_ok(id.clone(), result),
+        Err(error) => lsp_server::Response {
+          id: id.clone(),
+          response_result: Err(error),
+        },
+      };
 
       self
+        .step(lsp_server::Request::new(id, R::METHOD.into(), params))
+        .expect(response)
     }
 
-    async fn run(mut self) {
-      for Message {
+    fn run(mut self) {
+      for Step {
         effect,
         expected,
-        notifications,
-        request,
-      } in self.messages
+        message,
+      } in self.steps
       {
         if let Some(effect) = effect {
           effect();
         }
 
-        let response = self.service.call(request);
+        self.server.handle(Event::from(message));
 
-        tokio::pin!(response);
+        let actual = self
+          .client
+          .try_iter()
+          .map(|message| serde_json::to_value(message).unwrap())
+          .collect::<Vec<Value>>();
 
-        let mut actual = Vec::new();
-
-        let response = loop {
-          tokio::select! {
-            biased;
-            Some(notification) = self.socket.next() => {
-              if let Some(id) = notification.id() {
-                self
-                  .socket
-                  .send(jsonrpc::Response::from_ok(id.clone(), Value::Null))
-                  .await
-                  .unwrap();
-              }
-
-              actual.push(notification);
-            }
-            response = &mut response => break response.unwrap(),
-          }
-        };
-
-        loop {
-          tokio::select! {
-            biased;
-            Some(notification) = self.socket.next() => actual.push(notification),
-            () = async {} => break,
-          }
-        }
-
-        assert_eq!(response, expected);
-        assert_eq!(actual, notifications);
+        assert_eq!(actual, expected);
       }
+    }
+
+    fn step(mut self, message: impl Into<lsp_server::Message>) -> Self {
+      self.steps.push(Step {
+        effect: None,
+        expected: Vec::new(),
+        message: message.into(),
+      });
+
+      self
     }
 
     fn uri() -> lsp_types::Url {
@@ -771,7 +743,7 @@ mod tests {
         },
       );
 
-      self.messages.last_mut().unwrap().effect = Some(Box::new(effect));
+      self.steps.last_mut().unwrap().effect = Some(Box::new(effect));
 
       self
     }
@@ -837,8 +809,8 @@ mod tests {
     );
   }
 
-  #[tokio::test]
-  async fn checker() {
+  #[test]
+  fn checker() {
     Test::hooks(include_str!("../examples/langue.langue"), Checker)
       .initialize()
       .open("grammar foo; Bar = 'baz' | 'baz';")
@@ -863,12 +835,11 @@ mod tests {
           ..lsp_types::Diagnostic::default()
         }],
       )
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn code_action() {
+  #[test]
+  fn code_action() {
     struct Foo;
 
     impl Hooks for Foo {
@@ -926,12 +897,11 @@ mod tests {
         params(Test::range(0, 3)),
         Some(Vec::new()),
       )
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn completion() {
+  #[test]
+  fn completion() {
     fn params(character: u32) -> lsp_types::CompletionParams {
       lsp_types::CompletionParams {
         context: None,
@@ -979,12 +949,11 @@ mod tests {
         params(4),
         Some(lsp_types::CompletionResponse::Array(vec![name])),
       )
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn completion_scope() {
+  #[test]
+  fn completion_scope() {
     fn params(character: u32) -> lsp_types::CompletionParams {
       lsp_types::CompletionParams {
         context: None,
@@ -1051,12 +1020,11 @@ mod tests {
         },
       ])),
     )
-    .run()
-    .await;
+    .run();
   }
 
-  #[tokio::test]
-  async fn definition() {
+  #[test]
+  fn definition() {
     Test::new(NAMES)
       .initialize()
       .open("def a use a")
@@ -1072,12 +1040,11 @@ mod tests {
           lsp_types::Location::new(Test::uri(), Test::range(4, 5)),
         )),
       )
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn diagnostics() {
+  #[test]
+  fn diagnostics() {
     Test::new("grammar foo; token bar = /[a-z]+/; Baz = bar;")
       .initialize()
       .open("a;")
@@ -1098,12 +1065,11 @@ mod tests {
       .diagnostics(Some(2), Vec::new())
       .close()
       .diagnostics(None, Vec::new())
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn document_highlight() {
+  #[test]
+  fn document_highlight() {
     Test::new(NAMES)
       .initialize()
       .open("def a use a")
@@ -1126,12 +1092,11 @@ mod tests {
           },
         ]),
       )
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn document_symbol() {
+  #[test]
+  fn document_symbol() {
     #[expect(deprecated)]
     fn symbol(
       name: &str,
@@ -1207,12 +1172,11 @@ mod tests {
         ),
       ])),
     )
-    .run()
-    .await;
+    .run();
   }
 
-  #[tokio::test]
-  async fn exports() {
+  #[test]
+  fn exports() {
     let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
 
     Test::new(&NAMES.replace("hoisted", "hoisted @export"))
@@ -1234,12 +1198,11 @@ mod tests {
           ..lsp_types::Diagnostic::default()
         }],
       )
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn exports_imports() {
+  #[test]
+  fn exports_imports() {
     let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
 
     let baz = "file:///baz".parse::<lsp_types::Url>().unwrap();
@@ -1267,12 +1230,11 @@ mod tests {
     )
     .open_at(baz.clone(), "import foo use a")
     .diagnostics_at(baz, Some(1), Vec::new())
-    .run()
-    .await;
+    .run();
   }
 
-  #[tokio::test]
-  async fn exports_extension() {
+  #[test]
+  fn exports_extension() {
     let dir = tempfile::tempdir().unwrap();
 
     fs::write(dir.path().join("foo.qux"), "def a").unwrap();
@@ -1300,12 +1262,11 @@ mod tests {
           ..lsp_types::Diagnostic::default()
         }],
       )
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn exports_encoded() {
+  #[test]
+  fn exports_encoded() {
     let dir = tempfile::tempdir().unwrap();
 
     fs::create_dir(dir.path().join("@foo")).unwrap();
@@ -1349,12 +1310,11 @@ mod tests {
           ..lsp_types::Diagnostic::default()
         }],
       )
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn exports_ignored() {
+  #[test]
+  fn exports_ignored() {
     let dir = tempfile::tempdir().unwrap();
 
     fs::create_dir(dir.path().join(".foo")).unwrap();
@@ -1387,12 +1347,11 @@ mod tests {
       .diagnostics_at(baz.clone(), Some(1), undefined.clone())
       .watch(bar, lsp_types::FileChangeType::CHANGED, || {})
       .diagnostics_at(baz, Some(1), undefined)
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn exports_navigation() {
+  #[test]
+  fn exports_navigation() {
     let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
 
     let position = lsp_types::TextDocumentPositionParams {
@@ -1462,12 +1421,11 @@ mod tests {
           },
         )),
       )
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn exports_outside_folders() {
+  #[test]
+  fn exports_outside_folders() {
     let dir = tempfile::tempdir().unwrap();
 
     fs::create_dir(dir.path().join("foo")).unwrap();
@@ -1505,12 +1463,11 @@ mod tests {
           ..lsp_types::Diagnostic::default()
         }],
       )
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn exports_references() {
+  #[test]
+  fn exports_references() {
     let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
 
     let position = lsp_types::TextDocumentPositionParams {
@@ -1565,12 +1522,11 @@ mod tests {
           ),
         ]))),
       )
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn exports_reopen() {
+  #[test]
+  fn exports_reopen() {
     let dir = tempfile::tempdir().unwrap();
 
     fs::write(dir.path().join("foo.baz"), "def a").unwrap();
@@ -1607,12 +1563,11 @@ mod tests {
       .close_at(foo.clone())
       .diagnostics_at(foo, None, Vec::new())
       .diagnostics_at(bar, Some(1), Vec::new())
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn exports_root_uri() {
+  #[test]
+  fn exports_root_uri() {
     let dir = tempfile::tempdir().unwrap();
 
     fs::write(dir.path().join("foo.baz"), "def a").unwrap();
@@ -1629,12 +1584,11 @@ mod tests {
       .initialize_with(params)
       .open_at(bar.clone(), "use a")
       .diagnostics_at(bar, Some(1), Vec::new())
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn exports_scan() {
+  #[test]
+  fn exports_scan() {
     let dir = tempfile::tempdir().unwrap();
 
     fs::write(dir.path().join("foo.baz"), "def a").unwrap();
@@ -1671,12 +1625,11 @@ mod tests {
       .close_at(foo.clone())
       .diagnostics_at(foo, None, Vec::new())
       .diagnostics_at(bar, Some(1), Vec::new())
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn exports_watch() {
+  #[test]
+  fn exports_watch() {
     let dir = tempfile::tempdir().unwrap();
 
     let path = dir.path().join("foo.baz");
@@ -1751,12 +1704,11 @@ mod tests {
         fs::write(path, "def a").unwrap();
       })
       .diagnostics_at(bar, Some(1), Vec::new())
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn folding_range() {
+  #[test]
+  fn folding_range() {
     Test::new(
       r"
       grammar foo;
@@ -1781,12 +1733,11 @@ mod tests {
         ..lsp_types::FoldingRange::default()
       }]),
     )
-    .run()
-    .await;
+    .run();
   }
 
-  #[tokio::test]
-  async fn formatting() {
+  #[test]
+  fn formatting() {
     Test::new(NAMES)
       .initialize()
       .open("def  a")
@@ -1803,12 +1754,11 @@ mod tests {
           range: Test::range(0, 6),
         }]),
       )
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn hooks() {
+  #[test]
+  fn hooks() {
     struct Foo;
 
     impl Hooks for Foo {
@@ -1850,12 +1800,11 @@ mod tests {
           range: Some(Test::range(0, 3)),
         }),
       )
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn hover() {
+  #[test]
+  fn hover() {
     Test::new(NAMES)
       .initialize()
       .open("def a use a")
@@ -1876,8 +1825,75 @@ mod tests {
           range: Some(Test::range(10, 11)),
         }),
       )
-      .run()
-      .await;
+      .run();
+  }
+
+  #[test]
+  fn lifecycle() {
+    let (sender, receiver) = crossbeam_channel::unbounded();
+
+    let (client, messages) = crossbeam_channel::unbounded();
+
+    for message in [
+      json!({"id": 0, "method": "textDocument/hover", "params": {}}),
+      json!({
+        "method": "textDocument/didOpen",
+        "params": {
+          "textDocument": {
+            "uri": "file:///foo",
+            "languageId": "foo",
+            "version": 1,
+            "text": "bar",
+          },
+        },
+      }),
+      json!({"id": 1, "method": "initialize", "params": {"capabilities": {}}}),
+      json!({"id": 2, "method": "initialize", "params": {"capabilities": {}}}),
+      json!({"id": 3, "method": "foo"}),
+      json!({"id": 4, "method": "textDocument/hover", "params": {}}),
+      json!({"id": 5, "method": "shutdown"}),
+      json!({"id": 6, "method": "shutdown"}),
+      json!({"method": "exit"}),
+      json!({"id": 7, "method": "shutdown"}),
+    ] {
+      sender
+        .send(serde_json::from_value::<lsp_server::Message>(message).unwrap())
+        .unwrap();
+    }
+
+    let language = NAMES.parse::<Language>().unwrap();
+
+    let capabilities = Server::capabilities(&language);
+
+    Server::new(client, language, ()).serve(&receiver);
+
+    assert_eq!(
+      messages
+        .try_iter()
+        .map(|message| serde_json::to_value(message).unwrap())
+        .collect::<Vec<Value>>(),
+      vec![
+        json!({"id": 0, "error": {"code": -32002, "message": "Server not initialized"}}),
+        json!({
+          "id": 1,
+          "result": {
+            "capabilities": capabilities,
+            "serverInfo": {
+              "name": env!("CARGO_PKG_NAME"),
+              "version": env!("CARGO_PKG_VERSION"),
+            },
+          },
+        }),
+        json!({"id": 2, "error": {"code": -32600, "message": "Invalid request"}}),
+        json!({"id": 3, "error": {"code": -32601, "message": "Method not found"}}),
+        json!({
+          "id": 4,
+          "error": {"code": -32602, "message": "missing field `textDocument`"},
+        }),
+        json!({"id": 5, "result": null}),
+        json!({"id": 6, "error": {"code": -32600, "message": "Invalid request"}}),
+      ],
+    );
   }
 
   #[hegel::test]
@@ -1923,44 +1939,31 @@ mod tests {
 
     const URIS: [&str; 2] = ["file:///a", "file:///b"];
 
-    async fn call(
-      service: &mut Spawn<LspService<Server>>,
-      socket: &mut ClientSocket,
+    fn call(
+      server: &mut Server,
+      client: &Receiver<lsp_server::Message>,
       published: &mut BTreeMap<lsp_types::Url, Vec<lsp_types::Diagnostic>>,
-      request: jsonrpc::Request,
-    ) -> Option<jsonrpc::Response> {
-      let response = service.call(request);
+      message: lsp_server::Message,
+    ) -> Option<lsp_server::Response> {
+      server.handle(Event::from(message));
 
-      tokio::pin!(response);
+      let messages = client.try_iter().collect::<Vec<lsp_server::Message>>();
 
-      let mut notifications = Vec::new();
+      for message in &messages {
+        if let lsp_server::Message::Notification(notification) = message {
+          let params = serde_json::from_value::<
+            lsp_types::PublishDiagnosticsParams,
+          >(notification.params.clone())
+          .unwrap();
 
-      let response = loop {
-        tokio::select! {
-          biased;
-          Some(notification) = socket.next() => notifications.push(notification),
-          response = &mut response => break response.unwrap(),
-        }
-      };
-
-      loop {
-        tokio::select! {
-          biased;
-          Some(notification) = socket.next() => notifications.push(notification),
-          () = async {} => break,
+          published.insert(params.uri, params.diagnostics);
         }
       }
 
-      for notification in notifications {
-        let params = serde_json::from_value::<
-          lsp_types::PublishDiagnosticsParams,
-        >(notification.params().unwrap().clone())
-        .unwrap();
-
-        published.insert(params.uri, params.diagnostics);
-      }
-
-      response
+      messages.into_iter().find_map(|message| match message {
+        lsp_server::Message::Response(response) => Some(response),
+        _ => None,
+      })
     }
 
     fn draw(tc: &hegel::TestCase, max: usize) -> usize {
@@ -2029,259 +2032,250 @@ mod tests {
       )
     }
 
-    tokio::runtime::Builder::new_current_thread()
-      .build()
-      .unwrap()
-      .block_on(async {
-        let language = GRAMMAR.parse::<Language>().unwrap();
+    let language = GRAMMAR.parse::<Language>().unwrap();
 
-        let (service, mut socket) = LspService::new(|client| {
-          Server::new(client, GRAMMAR.parse::<Language>().unwrap(), ())
-        });
+    let (sender, client) = crossbeam_channel::unbounded();
 
-        let mut service = Spawn::new(service);
+    let mut server =
+      Server::new(sender, GRAMMAR.parse::<Language>().unwrap(), ());
 
-        let mut published = BTreeMap::new();
+    let mut published = BTreeMap::new();
 
-        let mut model = BTreeMap::<lsp_types::Url, (String, i32)>::new();
+    let mut model = BTreeMap::<lsp_types::Url, (String, i32)>::new();
 
-        call(
-          &mut service,
-          &mut socket,
-          &mut published,
-          jsonrpc::Request::build("initialize")
-            .params(json!({"capabilities": {}}))
-            .id(0)
-            .finish(),
-        )
-        .await;
+    call(
+      &mut server,
+      &client,
+      &mut published,
+      lsp_server::Request::new(
+        0.into(),
+        "initialize".into(),
+        json!({"capabilities": {}}),
+      )
+      .into(),
+    );
 
-        call(
-          &mut service,
-          &mut socket,
-          &mut published,
-          jsonrpc::Request::build("initialized")
-            .params(json!({}))
-            .finish(),
-        )
-        .await;
+    call(
+      &mut server,
+      &client,
+      &mut published,
+      lsp_server::Notification::new("initialized".into(), json!({})).into(),
+    );
 
-        for id in 1..=draw(&tc, 11) + 1 {
-          let uri = URIS[draw(&tc, URIS.len() - 1)]
-            .parse::<lsp_types::Url>()
-            .unwrap();
+    for id in 1..=draw(&tc, 11) + 1 {
+      let uri = URIS[draw(&tc, URIS.len() - 1)]
+        .parse::<lsp_types::Url>()
+        .unwrap();
 
-          let text = model.get(&uri).map_or_default(|(text, _)| text.clone());
+      let text = model.get(&uri).map_or_default(|(text, _)| text.clone());
 
-          let request = match draw(&tc, 5) {
-            0 => {
-              let text = pieces(&tc, 8);
+      let message = match draw(&tc, 5) {
+        0 => {
+          let text = pieces(&tc, 8);
 
-              let request = jsonrpc::Request::build("textDocument/didOpen")
-                .params(json!({
-                  "textDocument": {
-                    "uri": uri,
-                    "languageId": "foo",
-                    "version": 1,
-                    "text": text,
-                  },
-                }))
-                .finish();
-
-              model.insert(uri, (text, 1));
-
-              request
-            }
-            1 => {
-              model.remove(&uri);
-
-              jsonrpc::Request::build("textDocument/didClose")
-                .params(json!({"textDocument": {"uri": uri}}))
-                .finish()
-            }
-            2 | 3 => {
-              let mut text = text;
-
-              let mut changes = Vec::new();
-
-              for _ in 0..=draw(&tc, 2) {
-                let insert = pieces(&tc, 3);
-
-                if draw(&tc, 9) == 0 {
-                  changes.push(json!({"text": insert}));
-                  text = insert;
-                  continue;
-                }
-
-                let a = position(&tc, &text);
-
-                let b = position(&tc, &text);
-
-                let (start, end) = if offset(&text, a) <= offset(&text, b) {
-                  (a, b)
-                } else {
-                  (b, a)
-                };
-
-                text.replace_range(
-                  offset(&text, start)..offset(&text, end),
-                  &insert,
-                );
-
-                changes.push(json!({
-                  "range": {"start": start, "end": end},
-                  "text": insert,
-                }));
-              }
-
-              let version =
-                model.get(&uri).map_or(0, |(_, version)| version + 1);
-
-              let request = jsonrpc::Request::build("textDocument/didChange")
-                .params(json!({
-                  "textDocument": {"uri": uri, "version": version},
-                  "contentChanges": changes,
-                }))
-                .finish();
-
-              if model.contains_key(&uri) {
-                model.insert(uri, (text, version));
-              }
-
-              request
-            }
-            _ => {
-              let document = json!({"uri": uri});
-
-              let position = position(&tc, &text);
-
-              let (method, params) = match draw(&tc, 11) {
-                0 => (
-                  "textDocument/completion",
-                  json!({"textDocument": document, "position": position}),
-                ),
-                1 => (
-                  "textDocument/definition",
-                  json!({"textDocument": document, "position": position}),
-                ),
-                2 => (
-                  "textDocument/documentHighlight",
-                  json!({"textDocument": document, "position": position}),
-                ),
-                3 => (
-                  "textDocument/documentSymbol",
-                  json!({"textDocument": document}),
-                ),
-                4 => (
-                  "textDocument/foldingRange",
-                  json!({"textDocument": document}),
-                ),
-                5 => (
-                  "textDocument/formatting",
-                  json!({
-                    "textDocument": document,
-                    "options": {"tabSize": 2, "insertSpaces": true},
-                  }),
-                ),
-                6 => (
-                  "textDocument/hover",
-                  json!({"textDocument": document, "position": position}),
-                ),
-                7 => (
-                  "textDocument/prepareRename",
-                  json!({"textDocument": document, "position": position}),
-                ),
-                8 => (
-                  "textDocument/references",
-                  json!({
-                    "textDocument": document,
-                    "position": position,
-                    "context": {"includeDeclaration": true},
-                  }),
-                ),
-                9 => (
-                  "textDocument/rename",
-                  json!({
-                    "textDocument": document,
-                    "position": position,
-                    "newName": "foo",
-                  }),
-                ),
-                10 => (
-                  "textDocument/selectionRange",
-                  json!({"textDocument": document, "positions": [position]}),
-                ),
-                _ => (
-                  "textDocument/semanticTokens/full",
-                  json!({"textDocument": document}),
-                ),
-              };
-
-              jsonrpc::Request::build(method)
-                .params(params)
-                .id(i64::try_from(id).unwrap())
-                .finish()
-            }
-          };
-
-          let response =
-            call(&mut service, &mut socket, &mut published, request).await;
-
-          assert!(response.is_none_or(|response| response.is_ok()));
-
-          let workspace = service.get_ref().inner().workspace.read().unwrap();
-
-          let documents = model
-            .iter()
-            .map(|(uri, (text, _))| (uri, Document::new(&language, text)))
-            .collect::<Vec<(&lsp_types::Url, Document)>>();
-
-          let exports = Exports::new(
-            &language,
-            documents.iter().map(|(uri, document)| (*uri, document)),
+          let message = lsp_server::Notification::new(
+            "textDocument/didOpen".into(),
+            json!({
+              "textDocument": {
+                "uri": uri,
+                "languageId": "foo",
+                "version": 1,
+                "text": text,
+              },
+            }),
           );
 
-          for (uri, document) in &documents {
-            let entry = workspace.entry(uri).unwrap();
+          model.insert(uri, (text, 1));
 
-            assert_eq!(entry.version, model[*uri].1);
-
-            assert_eq!(entry.document.parse, document.parse);
-
-            let diagnostics =
-              document.diagnostics(&language, &(), uri, &exports);
-
-            assert_eq!(entry.diagnostics, diagnostics);
-
-            assert_eq!(
-              published.get(*uri),
-              Some(&document.lsp_diagnostics(&diagnostics, uri)),
-            );
-
-            assert_eq!(
-              entry.document.semantic_tokens(
-                &language,
-                uri,
-                workspace.exports()
-              ),
-              document.semantic_tokens(&language, uri, &exports),
-            );
-          }
-
-          for uri in URIS {
-            let uri = uri.parse::<lsp_types::Url>().unwrap();
-
-            if !model.contains_key(&uri) {
-              assert!(workspace.entry(&uri).is_none());
-              assert!(published.get(&uri).is_none_or(Vec::is_empty));
-            }
-          }
+          message.into()
         }
-      });
+        1 => {
+          model.remove(&uri);
+
+          lsp_server::Notification::new(
+            "textDocument/didClose".into(),
+            json!({"textDocument": {"uri": uri}}),
+          )
+          .into()
+        }
+        2 | 3 => {
+          let mut text = text;
+
+          let mut changes = Vec::new();
+
+          for _ in 0..=draw(&tc, 2) {
+            let insert = pieces(&tc, 3);
+
+            if draw(&tc, 9) == 0 {
+              changes.push(json!({"text": insert}));
+              text = insert;
+              continue;
+            }
+
+            let a = position(&tc, &text);
+
+            let b = position(&tc, &text);
+
+            let (start, end) = if offset(&text, a) <= offset(&text, b) {
+              (a, b)
+            } else {
+              (b, a)
+            };
+
+            text
+              .replace_range(offset(&text, start)..offset(&text, end), &insert);
+
+            changes.push(json!({
+              "range": {"start": start, "end": end},
+              "text": insert,
+            }));
+          }
+
+          let version = model.get(&uri).map_or(0, |(_, version)| version + 1);
+
+          let message = lsp_server::Notification::new(
+            "textDocument/didChange".into(),
+            json!({
+              "textDocument": {"uri": uri, "version": version},
+              "contentChanges": changes,
+            }),
+          );
+
+          if model.contains_key(&uri) {
+            model.insert(uri, (text, version));
+          }
+
+          message.into()
+        }
+        _ => {
+          let document = json!({"uri": uri});
+
+          let position = position(&tc, &text);
+
+          let (method, params) = match draw(&tc, 11) {
+            0 => (
+              "textDocument/completion",
+              json!({"textDocument": document, "position": position}),
+            ),
+            1 => (
+              "textDocument/definition",
+              json!({"textDocument": document, "position": position}),
+            ),
+            2 => (
+              "textDocument/documentHighlight",
+              json!({"textDocument": document, "position": position}),
+            ),
+            3 => (
+              "textDocument/documentSymbol",
+              json!({"textDocument": document}),
+            ),
+            4 => (
+              "textDocument/foldingRange",
+              json!({"textDocument": document}),
+            ),
+            5 => (
+              "textDocument/formatting",
+              json!({
+                "textDocument": document,
+                "options": {"tabSize": 2, "insertSpaces": true},
+              }),
+            ),
+            6 => (
+              "textDocument/hover",
+              json!({"textDocument": document, "position": position}),
+            ),
+            7 => (
+              "textDocument/prepareRename",
+              json!({"textDocument": document, "position": position}),
+            ),
+            8 => (
+              "textDocument/references",
+              json!({
+                "textDocument": document,
+                "position": position,
+                "context": {"includeDeclaration": true},
+              }),
+            ),
+            9 => (
+              "textDocument/rename",
+              json!({
+                "textDocument": document,
+                "position": position,
+                "newName": "foo",
+              }),
+            ),
+            10 => (
+              "textDocument/selectionRange",
+              json!({"textDocument": document, "positions": [position]}),
+            ),
+            _ => (
+              "textDocument/semanticTokens/full",
+              json!({"textDocument": document}),
+            ),
+          };
+
+          lsp_server::Request::new(
+            i32::try_from(id).unwrap().into(),
+            method.into(),
+            params,
+          )
+          .into()
+        }
+      };
+
+      let response = call(&mut server, &client, &mut published, message);
+
+      assert!(response.is_none_or(|response| response.response_result.is_ok()));
+
+      let workspace = &server.workspace;
+
+      let documents = model
+        .iter()
+        .map(|(uri, (text, _))| (uri, Document::new(&language, text)))
+        .collect::<Vec<(&lsp_types::Url, Document)>>();
+
+      let exports = Exports::new(
+        &language,
+        documents.iter().map(|(uri, document)| (*uri, document)),
+      );
+
+      for (uri, document) in &documents {
+        let entry = workspace.entry(uri).unwrap();
+
+        assert_eq!(entry.version, model[*uri].1);
+
+        assert_eq!(entry.document.parse, document.parse);
+
+        let diagnostics = document.diagnostics(&language, &(), uri, &exports);
+
+        assert_eq!(entry.diagnostics, diagnostics);
+
+        assert_eq!(
+          published.get(*uri),
+          Some(&document.lsp_diagnostics(&diagnostics, uri)),
+        );
+
+        assert_eq!(
+          entry
+            .document
+            .semantic_tokens(&language, uri, workspace.exports()),
+          document.semantic_tokens(&language, uri, &exports),
+        );
+      }
+
+      for uri in URIS {
+        let uri = uri.parse::<lsp_types::Url>().unwrap();
+
+        if !model.contains_key(&uri) {
+          assert!(workspace.entry(&uri).is_none());
+          assert!(published.get(&uri).is_none_or(Vec::is_empty));
+        }
+      }
+    }
   }
 
-  #[tokio::test]
-  async fn prepare_rename() {
+  #[test]
+  fn prepare_rename() {
     Test::new(NAMES)
       .initialize()
       .open("def a use a")
@@ -2290,12 +2284,11 @@ mod tests {
         Test::position(11),
         Some(lsp_types::PrepareRenameResponse::Range(Test::range(10, 11))),
       )
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn references() {
+  #[test]
+  fn references() {
     Test::new(NAMES)
       .initialize()
       .open("def a use a use a")
@@ -2315,12 +2308,11 @@ mod tests {
           lsp_types::Location::new(Test::uri(), Test::range(16, 17)),
         ]),
       )
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn rename() {
+  #[test]
+  fn rename() {
     fn params(new_name: &str) -> lsp_types::RenameParams {
       lsp_types::RenameParams {
         new_name: new_name.into(),
@@ -2345,16 +2337,17 @@ mod tests {
       )
       .respond::<request::Rename>(
         params("use"),
-        Err(jsonrpc::Error::invalid_params(
-          "`use` is not a valid `name`",
-        )),
+        Err(lsp_server::ResponseError {
+          code: lsp_server::ErrorCode::InvalidParams as i32,
+          data: None,
+          message: "`use` is not a valid `name`".into(),
+        }),
       )
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn selection_range() {
+  #[test]
+  fn selection_range() {
     Test::new(
       r"
       grammar foo;
@@ -2385,12 +2378,11 @@ mod tests {
         range: Test::range(5, 6),
       }]),
     )
-    .run()
-    .await;
+    .run();
   }
 
-  #[tokio::test]
-  async fn selection_range_empty() {
+  #[test]
+  fn selection_range_empty() {
     Test::new(NAMES)
       .initialize()
       .open("")
@@ -2408,12 +2400,11 @@ mod tests {
           range: Test::range(0, 0),
         }]),
       )
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn semantic_tokens() {
+  #[test]
+  fn semantic_tokens() {
     let token =
       |delta_line, delta_start, length, token_type| lsp_types::SemanticToken {
         delta_line,
@@ -2454,12 +2445,11 @@ mod tests {
         },
       )),
     )
-    .run()
-    .await;
+    .run();
   }
 
-  #[tokio::test]
-  async fn semantic_tokens_multiline() {
+  #[test]
+  fn semantic_tokens_multiline() {
     Test::new(
       r#"
       grammar foo;
@@ -2505,12 +2495,11 @@ mod tests {
         },
       )),
     )
-    .run()
-    .await;
+    .run();
   }
 
-  #[tokio::test]
-  async fn semantic_tokens_names() {
+  #[test]
+  fn semantic_tokens_names() {
     let token = |delta_start, length, token_modifiers_bitset, token_type| {
       lsp_types::SemanticToken {
         delta_line: 0,
@@ -2554,12 +2543,11 @@ mod tests {
           },
         )),
       )
-      .run()
-      .await;
+      .run();
   }
 
-  #[tokio::test]
-  async fn unused() {
+  #[test]
+  fn unused() {
     Test::new(&NAMES.replace("hoisted", "hoisted @unused"))
       .initialize()
       .open("def a")
@@ -2574,7 +2562,6 @@ mod tests {
           ..lsp_types::Diagnostic::default()
         }],
       )
-      .run()
-      .await;
+      .run();
   }
 }
