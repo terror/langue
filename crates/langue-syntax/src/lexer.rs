@@ -86,6 +86,7 @@ impl<'src> Iterator for Lexer<'src> {
         self.advance_while(|c| c.is_ascii_digit());
         TokenKind::Number
       }
+      '\u{feff}' if start == 0 => TokenKind::Whitespace,
       c if c.is_whitespace() => {
         self.advance_while(char::is_whitespace);
         TokenKind::Whitespace
@@ -231,6 +232,12 @@ mod tests {
     name: whitespace,
     text: " \t\n",
     tokens: (Whitespace:" \t\n"),
+  }
+
+  test! {
+    name: bom,
+    text: "\u{feff}foo\u{feff}",
+    tokens: (Whitespace:"\u{feff}", Ident:"foo", Error:"\u{feff}"),
   }
 
   test! {
