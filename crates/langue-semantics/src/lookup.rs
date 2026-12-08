@@ -1,5 +1,5 @@
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Lookup {
+pub enum Lookup {
   Lexical,
   Member { qualifier: usize },
   Opaque,

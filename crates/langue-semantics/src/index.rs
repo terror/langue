@@ -1,11 +1,11 @@
 use super::*;
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Index {
-  pub(crate) definitions: Vec<Definition>,
-  pub(crate) imports: Vec<String>,
-  pub(crate) references: Vec<Reference>,
-  pub(crate) scopes: Vec<Scope>,
+pub struct Index {
+  pub definitions: Vec<Definition>,
+  pub imports: Vec<String>,
+  pub references: Vec<Reference>,
+  pub scopes: Vec<Scope>,
 }
 
 impl Index {
@@ -24,11 +24,12 @@ impl Index {
     }
   }
 
-  pub(crate) fn definition_at(&self, offset: usize) -> Option<usize> {
+  #[must_use]
+  pub fn definition_at(&self, offset: usize) -> Option<usize> {
     self.occurrence_at(offset).map(|(_, definition)| definition)
   }
 
-  pub(crate) fn diagnostics(
+  pub fn diagnostics(
     &self,
     language: &Language,
     parse: &Parse,
@@ -69,7 +70,7 @@ impl Index {
     diagnostics
   }
 
-  pub(crate) fn exports(
+  pub fn exports(
     &self,
     language: &Language,
   ) -> impl Iterator<Item = &Definition> {
@@ -97,7 +98,7 @@ impl Index {
       })
   }
 
-  pub(crate) fn kinds(
+  pub fn kinds(
     &self,
     external: impl Fn(&Reference) -> Option<usize>,
   ) -> HashMap<usize, (usize, bool)> {
@@ -122,14 +123,13 @@ impl Index {
     self.definitions[self.references[reference].resolved?].members
   }
 
-  pub(crate) fn new(language: &Language, parse: &Parse) -> Self {
+  #[must_use]
+  pub fn new(language: &Language, parse: &Parse) -> Self {
     Indexer::index(language, parse)
   }
 
-  pub(crate) fn occurrence_at(
-    &self,
-    offset: usize,
-  ) -> Option<(Range<usize>, usize)> {
+  #[must_use]
+  pub fn occurrence_at(&self, offset: usize) -> Option<(Range<usize>, usize)> {
     if let Some(definition) = self
       .definitions
       .iter()
@@ -143,14 +143,16 @@ impl Index {
     Some((reference.range.clone(), reference.resolved?))
   }
 
-  pub(crate) fn reference_at(&self, offset: usize) -> Option<&Reference> {
+  #[must_use]
+  pub fn reference_at(&self, offset: usize) -> Option<&Reference> {
     self
       .references
       .iter()
       .find(|reference| reference.range.touches(offset))
   }
 
-  pub(crate) fn reference_starting_at(&self, start: usize) -> Option<usize> {
+  #[must_use]
+  pub fn reference_starting_at(&self, start: usize) -> Option<usize> {
     self
       .references
       .binary_search_by_key(&start, |reference| reference.range.start)
@@ -216,7 +218,8 @@ impl Index {
       .collect()
   }
 
-  pub(crate) fn visible(
+  #[must_use]
+  pub fn visible(
     &self,
     language: &Language,
     offset: usize,
@@ -241,7 +244,8 @@ impl Index {
       .collect()
   }
 
-  pub(crate) fn visible_members(
+  #[must_use]
+  pub fn visible_members(
     &self,
     language: &Language,
     qualifier: usize,
