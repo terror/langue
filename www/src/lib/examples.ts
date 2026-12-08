@@ -7,6 +7,8 @@ import justGrammar from '../../../examples/just.langue?raw';
 import langueGrammar from '../../../examples/langue.langue?raw';
 import luaGrammar from '../../../examples/lua.langue?raw';
 import luaInput from '../../../examples/lua.lua?raw';
+import modulesGrammar from '../../../examples/modules.langue?raw';
+import modulesInput from '../../../examples/modules.mod?raw';
 
 export type Example = {
   grammar: string;
@@ -20,6 +22,7 @@ export const examples: Example[] = [
   { grammar: graphqlGrammar, input: graphqlInput, name: 'graphql' },
   { grammar: justGrammar, input: justInput, name: 'just' },
   { grammar: langueGrammar, input: jsonGrammar, name: 'langue' },
+  { grammar: modulesGrammar, input: modulesInput, name: 'modules' },
 ];
 
 export const langue = langueGrammar;

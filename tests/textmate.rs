@@ -29,4 +29,5 @@ fn examples() {
   case("just");
   case("langue");
   case("lua");
+  case("modules");
 }
