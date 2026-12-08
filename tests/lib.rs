@@ -8,9 +8,9 @@ use {
   indoc::{formatdoc, indoc},
   insta::assert_snapshot,
   langue::{
-    Analysis, Artifact, Backend, Checks, Diagnostic, Edit, Editor, Failure,
-    Fixture, Hooks, Language, Markdown, Resolution, Sampler, Semantics,
-    Severity, SyntaxNode,
+    Analysis, Artifact, AstPtr, Backend, Checks, Diagnostic, Edit, Editor,
+    Failure, Fixture, Hooks, Language, Markdown, Resolution, Sampler,
+    Semantics, Severity, SyntaxNode,
   },
   pretty_assertions::{Comparison, StrComparison},
   regex::Regex,
