@@ -9,8 +9,8 @@ const FILES: [(&str, &str); 11] = [
   ("src/lib.rs", include_str!("new/lib.rs")),
   ("src/main.rs", include_str!("new/main.rs")),
   ("tests/example.rs", include_str!("new/test.rs")),
-  ("tests/fixtures.rs", include_str!("new/fixtures.rs")),
-  ("tests/{{name}}.test", include_str!("new/fixture.test")),
+  ("tests/suite.rs", include_str!("new/suite.rs")),
+  ("tests/{{name}}.md", include_str!("new/suite.md")),
   ("{{name}}.langue", include_str!("new/grammar.langue")),
 ];
 
