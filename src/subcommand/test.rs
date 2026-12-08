@@ -6,42 +6,27 @@ pub(crate) struct Test {
   bless: bool,
   #[arg(long, help = "Report grammar branches that no test case exercises")]
   coverage: bool,
-  grammar: PathBuf,
   #[arg(long = "format", value_enum, default_value_t, help = "Output format")]
   output: OutputFormat,
-  #[arg(required = true, value_name = "FIXTURES")]
+  #[arg(
+    required = true,
+    value_name = "FILES",
+    help = "Grammar followed by test files, the grammar may be omitted when every file is a Markdown suite with its own grammar"
+  )]
   paths: Vec<PathBuf>,
 }
 
 impl Test {
-  fn coverage_human(&self, source: &str, uncovered: &[&Point]) -> String {
-    uncovered
-      .iter()
-      .map(|point| {
-        format!(
-          "{}:{}: uncovered {} in `{}`: `{}`\n",
-          self.grammar.display(),
-          Position::new(source, point.range.start),
-          point.kind,
-          point.rule,
-          point.text(source),
-        )
-      })
-      .collect::<Vec<String>>()
-      .concat()
-  }
-
   fn fixture(
     &self,
     path: &Path,
     text: &str,
-    language: &Language,
-    coverage: &mut Coverage,
+    target: &mut Target,
   ) -> Result<Vec<(String, Vec<Failure>)>> {
     let fixture = Self::parse::<Fixture>(path, text)?;
 
     let fixture = if self.bless {
-      let blessed = fixture.bless(language);
+      let blessed = fixture.bless(&target.language);
       Self::write(path, text, &blessed)?;
       Self::parse::<Fixture>(path, &blessed)?
     } else {
@@ -50,7 +35,7 @@ impl Test {
 
     if self.coverage {
       for case in &fixture.cases {
-        coverage.record(language, &case.source);
+        target.coverage.record(&target.language, &case.source);
       }
     }
 
@@ -58,7 +43,7 @@ impl Test {
       fixture
         .cases
         .iter()
-        .map(|case| (case.name.clone(), case.run(language)))
+        .map(|case| (case.name.clone(), case.run(&target.language)))
         .collect(),
     )
   }
@@ -67,37 +52,39 @@ impl Test {
     &self,
     path: &Path,
     text: &str,
-    language: &Language,
-    default: &str,
-    coverage: &mut Coverage,
+    target: Option<&mut Target>,
   ) -> Result<Vec<(String, Vec<Failure>)>> {
     let markdown = Self::parse::<Markdown>(path, text)?;
 
-    let default = match &markdown.grammar {
-      Some(grammar) => {
+    let default = match (&markdown.grammar, &target) {
+      (Some(grammar), _) => {
         let grammar = path.parent().unwrap_or(Path::new("")).join(grammar);
-        Self::source(&grammar)?.0
+        Some(Target::source(&grammar)?.0)
       }
-      None => default.to_owned(),
+      (None, Some(target)) => Some(target.source.clone()),
+      (None, None) => None,
     };
 
     let markdown = if self.bless {
-      let blessed = markdown.bless(Some(&default));
+      let blessed = markdown.bless(default.as_deref());
       Self::write(path, text, &blessed)?;
       Self::parse::<Markdown>(path, &blessed)?
     } else {
       markdown
     };
 
-    if self.coverage && markdown.grammar.is_none() {
-      for case in markdown.default_cases(&default) {
-        coverage.record(language, &case.source);
+    if let Some(target) = target
+      && self.coverage
+      && markdown.grammar.is_none()
+    {
+      for case in markdown.default_cases(&target.source) {
+        target.coverage.record(&target.language, &case.source);
       }
     }
 
     Ok(
       markdown
-        .run(Some(&default))
+        .run(default.as_deref())
         .into_iter()
         .map(|(case, failures)| (case.name.clone(), failures))
         .collect(),
@@ -118,22 +105,35 @@ impl Test {
   }
 
   pub(crate) fn run(self) -> Result {
-    let (source, mut language) = Self::source(&self.grammar)?;
+    let (grammar, files) = match self.paths.split_first() {
+      Some((first, rest))
+        if first
+          .extension()
+          .is_some_and(|extension| extension == "langue") =>
+      {
+        (Some(first), rest)
+      }
+      _ => (None, self.paths.as_slice()),
+    };
 
-    messages(&self.grammar, |text| language.messages(text))?;
+    let mut target = grammar.map(|path| Target::new(path)).transpose()?;
 
-    let mut coverage = Coverage::new(&language);
+    ensure!(!self.coverage || target.is_some(), error::CoverageGrammar);
 
     let mut results = Vec::new();
 
-    for path in &self.paths {
+    for path in files {
       let text = fs::read_to_string(path).context(error::Input { path })?;
 
       let outcomes =
         if path.extension().is_some_and(|extension| extension == "md") {
-          self.markdown(path, &text, &language, &source, &mut coverage)?
+          self.markdown(path, &text, target.as_mut())?
         } else {
-          self.fixture(path, &text, &language, &mut coverage)?
+          let Some(target) = &mut target else {
+            return error::FixtureGrammar { path }.fail();
+          };
+
+          self.fixture(path, &text, target)?
         };
 
       for (name, failures) in outcomes {
@@ -148,9 +148,7 @@ impl Test {
       .filter(|(_, _, failures)| !failures.is_empty())
       .count();
 
-    let mut uncovered = coverage.uncovered(&language).collect::<Vec<&Point>>();
-
-    uncovered.sort_by_key(|point| point.range.start);
+    let report = target.as_ref().filter(|_| self.coverage);
 
     match self.output {
       OutputFormat::Human => {
@@ -163,27 +161,76 @@ impl Test {
           }
         }
 
-        if self.coverage {
-          print(format!(
-            "{} of {} grammar branches covered\n{}",
-            coverage.covered(),
-            coverage.total(),
-            self.coverage_human(&source, &uncovered),
-          ))?;
+        if let Some(target) = report {
+          print(target.human())?;
         }
       }
       OutputFormat::Json => {
-        let coverage = self
-          .coverage
-          .then(|| json::Coverage::new(&source, &coverage, &uncovered));
-
-        print_json(&json::TestReport::new(&results, coverage))?;
+        print_json(&json::TestReport::new(&results, report.map(Target::json)))?;
       }
     }
 
     ensure!(failed == 0, error::Failed { cases, failed });
 
     Ok(())
+  }
+
+  fn write(path: &Path, text: &str, blessed: &str) -> Result {
+    if blessed != text {
+      fs::write(path, blessed).context(error::Write { path })?;
+    }
+
+    Ok(())
+  }
+}
+
+struct Target {
+  coverage: Coverage,
+  language: Language,
+  path: PathBuf,
+  source: String,
+}
+
+impl Target {
+  fn human(&self) -> String {
+    let lines = self
+      .uncovered()
+      .into_iter()
+      .map(|point| {
+        format!(
+          "{}:{}: uncovered {} in `{}`: `{}`\n",
+          self.path.display(),
+          Position::new(&self.source, point.range.start),
+          point.kind,
+          point.rule,
+          point.text(&self.source),
+        )
+      })
+      .collect::<Vec<String>>()
+      .concat();
+
+    format!(
+      "{} of {} grammar branches covered\n{lines}",
+      self.coverage.covered(),
+      self.coverage.total(),
+    )
+  }
+
+  fn json(&self) -> json::Coverage {
+    json::Coverage::new(&self.source, &self.coverage, &self.uncovered())
+  }
+
+  fn new(path: &Path) -> Result<Self> {
+    let (source, mut language) = Self::source(path)?;
+
+    messages(path, |text| language.messages(text))?;
+
+    Ok(Self {
+      coverage: Coverage::new(&language),
+      language,
+      path: path.into(),
+      source,
+    })
   }
 
   fn source(path: &Path) -> Result<(String, Language)> {
@@ -194,11 +241,14 @@ impl Test {
     })
   }
 
-  fn write(path: &Path, text: &str, blessed: &str) -> Result {
-    if blessed != text {
-      fs::write(path, blessed).context(error::Write { path })?;
-    }
+  fn uncovered(&self) -> Vec<&Point> {
+    let mut uncovered = self
+      .coverage
+      .uncovered(&self.language)
+      .collect::<Vec<&Point>>();
 
-    Ok(())
+    uncovered.sort_by_key(|point| point.range.start);
+
+    uncovered
   }
 }

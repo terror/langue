@@ -20,6 +20,8 @@ pub(crate) enum Error {
     program: OsString,
     source: io::Error,
   },
+  #[snafu(display("`--coverage` requires a grammar argument"))]
+  CoverageGrammar { backtrace: Option<Backtrace> },
   #[snafu(display("failed to create directory `{}`", path.display()))]
   Create {
     backtrace: Option<Backtrace>,
@@ -34,6 +36,11 @@ pub(crate) enum Error {
   },
   #[snafu(display("invalid fixture `{}`", path.display()))]
   Fixture {
+    backtrace: Option<Backtrace>,
+    path: PathBuf,
+  },
+  #[snafu(display("fixture `{}` requires a grammar argument", path.display()))]
+  FixtureGrammar {
     backtrace: Option<Backtrace>,
     path: PathBuf,
   },

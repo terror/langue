@@ -176,3 +176,45 @@ fn test_json() {
     .stderr("error: 1 of 1 test cases failed\n")
     .failure();
 }
+
+#[test]
+fn test_without_grammar() {
+  Test::new()
+    .write("foo.langue", r"grammar foo; trivia baz = /\s+/; Bar = 'bar';")
+    .write(
+      "baz.md",
+      "---\ngrammar: foo.langue\n---\n```foo\nbar\n```\n",
+    )
+    .write(
+      "qux.md",
+      "```langue\ngrammar foo; trivia baz = /\\s+/; Bar = 'bar';\n```\n\n```foo\nbar\n```\n",
+    )
+    .args(["test", "--format", "json", "baz.md", "qux.md"])
+    .stdout(indoc! {r#"
+      {
+        "cases": 3,
+        "coverage": null,
+        "failed": 0,
+        "failures": []
+      }
+    "#})
+    .success();
+}
+
+#[test]
+fn test_without_grammar_coverage() {
+  Test::new()
+    .write("foo.md", "")
+    .args(["test", "--coverage", "foo.md"])
+    .stderr("error: `--coverage` requires a grammar argument\n")
+    .failure();
+}
+
+#[test]
+fn test_without_grammar_fixture() {
+  Test::new()
+    .write("foo.test", "")
+    .args(["test", "foo.test"])
+    .stderr("error: fixture `foo.test` requires a grammar argument\n")
+    .failure();
+}
