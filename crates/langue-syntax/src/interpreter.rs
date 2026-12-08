@@ -454,9 +454,19 @@ impl<'a> Interpreter<'a> {
 
     let firsts = self.candidates(first);
 
-    let fallback = firsts.clone().find_map(|first| {
-      options.clone().position(|prefixes| prefixes.begins(first))
-    })?;
+    let mut beginning = firsts.clone().flat_map(|first| {
+      options
+        .clone()
+        .enumerate()
+        .filter(move |(_, prefixes)| prefixes.begins(first))
+        .map(|(index, _)| index)
+    });
+
+    let fallback = beginning.next()?;
+
+    if beginning.next().is_none() {
+      return Some(fallback);
+    }
 
     let seconds = self.candidates(self.nth(1));
 
