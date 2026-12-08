@@ -994,6 +994,10 @@ impl Language {
     self.scopes.contains(kind)
   }
 
+  pub(crate) fn site(&self, text: &str) -> Option<usize> {
+    Interpreter::site(self, text, self.lex(text), self.entry, ())
+  }
+
   #[must_use]
   pub fn tables(&self) -> Option<Vec<DfaTable>> {
     self.scanner.tables()

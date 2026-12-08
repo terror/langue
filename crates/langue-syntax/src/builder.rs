@@ -5,6 +5,7 @@ pub(crate) struct Builder {
   children: Vec<usize>,
   green: GreenNodeBuilder<'static>,
   parents: Vec<usize>,
+  silent: bool,
 }
 
 impl Builder {
@@ -38,12 +39,24 @@ impl Builder {
       self.children.push(height + 1);
     }
 
-    self.green.finish_node();
+    if !self.silent {
+      self.green.finish_node();
+    }
+  }
+
+  pub(crate) fn silent() -> Self {
+    Self {
+      silent: true,
+      ..Self::default()
+    }
   }
 
   pub(crate) fn start_node(&mut self, kind: SyntaxKind) {
     self.parents.push(self.children.len());
-    self.green.start_node(kind.into());
+
+    if !self.silent {
+      self.green.start_node(kind.into());
+    }
   }
 
   pub(crate) fn start_node_at(
@@ -52,11 +65,17 @@ impl Builder {
     kind: SyntaxKind,
   ) {
     self.parents.push(checkpoint.children);
-    self.green.start_node_at(checkpoint.green, kind.into());
+
+    if !self.silent {
+      self.green.start_node_at(checkpoint.green, kind.into());
+    }
   }
 
   pub(crate) fn token(&mut self, kind: SyntaxKind, text: &str) {
     self.children.push(0);
-    self.green.token(kind.into(), text);
+
+    if !self.silent {
+      self.green.token(kind.into(), text);
+    }
   }
 }

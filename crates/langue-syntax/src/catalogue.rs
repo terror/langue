@@ -62,7 +62,7 @@ impl Catalogue {
     let mut examples = BTreeMap::<usize, String>::new();
 
     let mut consider = |input: String| {
-      let Some(site) = language.parse(&input).site else {
+      let Some(site) = language.site(&input) else {
         return;
       };
 
@@ -114,7 +114,7 @@ impl Catalogue {
       .map(|(site, rule)| {
         let example = examples.get(&site).map(|example| {
           let reached =
-            |candidate: &str| language.parse(candidate).site == Some(site);
+            |candidate: &str| language.site(candidate) == Some(site);
 
           let example = reducer.reduce(example, reached);
 
