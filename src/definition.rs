@@ -3,6 +3,7 @@ use super::*;
 #[derive(Clone, Debug)]
 pub(crate) struct Definition {
   pub(crate) kind: usize,
+  pub(crate) members: Option<usize>,
   pub(crate) name: String,
   pub(crate) node: Range<usize>,
   pub(crate) range: Range<usize>,

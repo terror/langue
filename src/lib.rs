@@ -45,12 +45,14 @@ use {
     lexer::Lexer,
     lint::Lint,
     lookahead::{EOF, Lookahead, Sequences},
+    lookup::Lookup,
     marker::Marker,
     modes::{DEFAULT_MODE, Modes},
     occurrence::Occurrence,
     operator::Operator,
     parser::Parser,
     pattern::Pattern,
+    placement::Placement,
     portable_regex::PortableRegex,
     position::Position,
     prefixes::Prefixes,
@@ -267,6 +269,7 @@ mod lexeme;
 mod lexer;
 mod lint;
 mod lookahead;
+mod lookup;
 mod marker;
 #[cfg(feature = "mcp")]
 mod mcp_server;
@@ -280,6 +283,7 @@ mod parser;
 mod pattern;
 #[cfg(feature = "server")]
 mod phase;
+mod placement;
 #[cfg(feature = "server")]
 mod pool;
 mod portable_regex;

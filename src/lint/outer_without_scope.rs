@@ -22,7 +22,8 @@ impl OuterWithoutScopeLint {
 
         for directive in annotations.directives() {
           if let Directive::Def {
-            outer: Some(outer), ..
+            placement: Some((Placement::Outer, outer)),
+            ..
           } = directive
           {
             diagnostics.push(Diagnostic::new(

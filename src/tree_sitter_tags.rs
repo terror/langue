@@ -11,7 +11,7 @@ impl Display for TreeSitterTags<'_, '_> {
         Directive::Def { kind, .. } => {
           Some(format!("definition.{}", kind.text))
         }
-        Directive::Ref { kinds } => match kinds.as_slice() {
+        Directive::Ref { kinds, .. } => match kinds.as_slice() {
           [kind] => Some(format!("reference.{}", kind.text)),
           _ => None,
         },

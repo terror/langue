@@ -80,6 +80,10 @@ impl Exports {
     uri: &lsp_types::Url,
     reference: &Reference,
   ) -> Option<&Symbol> {
+    if reference.lookup != Lookup::Lexical {
+      return None;
+    }
+
     self.symbols.get(&reference.name)?.iter().find(|symbol| {
       symbol.location.uri != *uri
         && reference.kinds.contains(&symbol.kind)
@@ -140,7 +144,13 @@ mod tests {
   #[test]
   fn resolve() {
     #[track_caller]
-    fn case(uri: &str, kind: usize, imports: Option<&[&str]>, expected: bool) {
+    fn case(
+      uri: &str,
+      kind: usize,
+      lookup: Lookup,
+      imports: Option<&[&str]>,
+      expected: bool,
+    ) {
       let foo = "file:///foo".parse::<lsp_types::Url>().unwrap();
 
       let exports = Exports {
@@ -169,6 +179,7 @@ mod tests {
       let reference = Reference {
         builtin: None,
         kinds: vec![kind],
+        lookup,
         name: "a".into(),
         range: 0..1,
         resolved: None,
@@ -181,11 +192,36 @@ mod tests {
       );
     }
 
-    case("file:///bar", 0, None, true);
-    case("file:///foo", 0, None, false);
-    case("file:///bar", 1, None, false);
-    case("file:///bar", 0, Some(&["file:///foo"]), true);
-    case("file:///bar", 0, Some(&["file:///baz"]), false);
-    case("file:///baz", 0, Some(&["file:///foo"]), false);
+    case("file:///bar", 0, Lookup::Lexical, None, true);
+    case("file:///foo", 0, Lookup::Lexical, None, false);
+    case("file:///bar", 1, Lookup::Lexical, None, false);
+    case(
+      "file:///bar",
+      0,
+      Lookup::Lexical,
+      Some(&["file:///foo"]),
+      true,
+    );
+    case(
+      "file:///bar",
+      0,
+      Lookup::Lexical,
+      Some(&["file:///baz"]),
+      false,
+    );
+    case(
+      "file:///baz",
+      0,
+      Lookup::Lexical,
+      Some(&["file:///foo"]),
+      false,
+    );
+    case(
+      "file:///bar",
+      0,
+      Lookup::Member { qualifier: 0 },
+      None,
+      false,
+    );
   }
 }

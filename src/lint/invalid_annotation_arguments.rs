@@ -37,19 +37,19 @@ mod tests {
 
     case(
       "grammar foo; kind bar: hoisted; token baz = /qux/; Quux = baz @def(bar, inner);",
-      "`@def` expects a kind and optionally `outer`",
+      "`@def` expects a kind and optionally `outer` or `members`",
       63..66,
     );
 
     case(
       "grammar foo; kind bar: hoisted; token baz = /qux/; Quux = baz @def(bar | bar);",
-      "`@def` expects a kind and optionally `outer`",
+      "`@def` expects a kind and optionally `outer` or `members`",
       63..66,
     );
 
     case(
       "grammar foo; kind bar: hoisted; token baz = /qux/; Quux = baz @ref(bar, bar);",
-      "`@ref` expects kinds separated by `|`",
+      "`@ref` expects kinds separated by `|` and optionally `member`",
       63..66,
     );
 
@@ -93,7 +93,7 @@ mod tests {
   #[test]
   fn valid() {
     AnalyzerTest::new(
-      "grammar foo; kind bar: hoisted; token baz = /qux/ @highlight(keyword); Quux @scope = baz @def(bar, outer) baz @ref(bar | bar);",
+      "grammar foo; kind bar: hoisted; token baz = /qux/ @highlight(keyword); Quux @scope = baz @def(bar, outer) baz @def(bar, members) baz @ref(bar | bar) baz @ref(bar, member);",
     )
     .run();
   }

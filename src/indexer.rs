@@ -9,25 +9,42 @@ pub(crate) struct Indexer<'a> {
 impl<'a> Indexer<'a> {
   fn bind(&mut self, token: &SyntaxToken, binding: &Binding) {
     match binding {
-      Binding::Definition { kind, outer } => self.define(token, *kind, *outer),
+      Binding::Definition { kind, placement } => {
+        self.define(token, *kind, *placement);
+      }
       Binding::Import => self.import(token),
-      Binding::Reference { kinds } => self.refer(token, kinds),
+      Binding::Reference { kinds, member } => {
+        self.refer(token, kinds, *member);
+      }
     }
   }
 
-  fn define(&mut self, token: &SyntaxToken, kind: usize, outer: bool) {
+  fn define(
+    &mut self,
+    token: &SyntaxToken,
+    kind: usize,
+    placement: Option<Placement>,
+  ) {
     let range = Range::<usize>::from(token.text_range());
 
     let name = token.text().to_owned();
 
-    let scope = self
+    let inner = self.stack.last().copied().unwrap_or_default();
+
+    let outer = self
       .stack
       .iter()
       .rev()
-      .nth(usize::from(outer))
+      .nth(1)
       .or(self.stack.first())
       .copied()
       .unwrap_or_default();
+
+    let (scope, members) = match placement {
+      None => (inner, None),
+      Some(Placement::Members) => (outer, Some(inner)),
+      Some(Placement::Outer) => (outer, None),
+    };
 
     self.index.scopes[scope]
       .definitions
@@ -37,6 +54,7 @@ impl<'a> Indexer<'a> {
 
     self.index.definitions.push(Definition {
       kind,
+      members,
       name,
       node: token
         .parent()
@@ -94,15 +112,72 @@ impl<'a> Indexer<'a> {
     }
   }
 
-  fn refer(&mut self, token: &SyntaxToken, kinds: &[usize]) {
+  fn qualifier(
+    language: &Language,
+    element: Option<SyntaxElement>,
+  ) -> Option<SyntaxToken> {
+    let element =
+      iter::successors(element, SyntaxElement::prev_sibling_or_token).find(
+        |element| match element {
+          NodeOrToken::Node(_) => true,
+          NodeOrToken::Token(token) => {
+            !language.trivia(token.kind()) && !language.literal(token.kind())
+          }
+        },
+      )?;
+
+    let node = match element {
+      NodeOrToken::Node(node) => node,
+      NodeOrToken::Token(token) => return Some(token),
+    };
+
+    let start = node.text_range().start();
+
+    iter::successors(node.last_token(), SyntaxToken::prev_token)
+      .take_while(|token| token.text_range().start() >= start)
+      .find(|token| !language.trivia(token.kind()))
+  }
+
+  fn qualify(&self, token: &SyntaxToken) -> Lookup {
+    let Some(qualifier) =
+      Self::qualifier(self.language, token.prev_sibling_or_token())
+    else {
+      return Lookup::Opaque;
+    };
+
+    let start = usize::from(qualifier.text_range().start());
+
+    match self
+      .index
+      .references
+      .binary_search_by_key(&start, |reference| reference.range.start)
+    {
+      Ok(qualifier) => Lookup::Member { qualifier },
+      Err(_) => Lookup::Opaque,
+    }
+  }
+
+  fn refer(&mut self, token: &SyntaxToken, kinds: &[usize], member: bool) {
     let name = token.text().to_owned();
 
-    self.index.references.push(Reference {
-      builtin: kinds
+    let lookup = if member {
+      self.qualify(token)
+    } else {
+      Lookup::Lexical
+    };
+
+    let builtin = match lookup {
+      Lookup::Lexical => kinds
         .iter()
         .copied()
         .find(|kind| self.language.kinds[*kind].builtins.contains(&name)),
+      Lookup::Member { .. } | Lookup::Opaque => None,
+    };
+
+    self.index.references.push(Reference {
+      builtin,
       kinds: kinds.to_vec(),
+      lookup,
       name,
       range: token.text_range().into(),
       resolved: None,
@@ -111,22 +186,12 @@ impl<'a> Indexer<'a> {
   }
 
   fn resolve(mut self) -> Index {
-    let index = &mut self.index;
+    for reference in 0..self.index.references.len() {
+      let resolved = self
+        .index
+        .resolve(self.language, &self.index.references[reference]);
 
-    for reference in &mut index.references {
-      reference.resolved = Index::ancestors(&index.scopes, reference.scope)
-        .find_map(|scope| {
-          index.scopes[scope]
-            .definitions
-            .get(&reference.name)?
-            .iter()
-            .copied()
-            .find(|definition| {
-              let definition = &index.definitions[*definition];
-              reference.kinds.contains(&definition.kind)
-                && definition.visible(self.language, reference.range.start)
-            })
-        });
+      self.index.references[reference].resolved = resolved;
     }
 
     self.index

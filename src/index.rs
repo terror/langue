@@ -16,6 +16,14 @@ impl Index {
     iter::successors(Some(scope), |scope| scopes[*scope].parent)
   }
 
+  fn checked(&self, reference: &Reference) -> bool {
+    match reference.lookup {
+      Lookup::Lexical => true,
+      Lookup::Member { qualifier } => self.members(qualifier).is_some(),
+      Lookup::Opaque => false,
+    }
+  }
+
   pub(crate) fn definition_at(&self, offset: usize) -> Option<usize> {
     self.occurrence_at(offset).map(|(_, definition)| definition)
   }
@@ -48,7 +56,7 @@ impl Index {
     let undefined = self
       .references
       .iter()
-      .filter(|reference| !external(reference))
+      .filter(|reference| self.checked(reference) && !external(reference))
       .filter_map(|reference| reference.undefined(language));
 
     let mut diagnostics = duplicates
@@ -71,6 +79,24 @@ impl Index {
       .filter(move |definition| definition.exported(language))
   }
 
+  fn find(
+    &self,
+    language: &Language,
+    scope: usize,
+    reference: &Reference,
+  ) -> Option<usize> {
+    self.scopes[scope]
+      .definitions
+      .get(&reference.name)?
+      .iter()
+      .copied()
+      .find(|definition| {
+        let definition = &self.definitions[*definition];
+        reference.kinds.contains(&definition.kind)
+          && definition.visible(language, reference.range.start)
+      })
+  }
+
   pub(crate) fn kinds(
     &self,
     external: impl Fn(&Reference) -> Option<usize>,
@@ -90,6 +116,10 @@ impl Index {
     });
 
     definitions.chain(references).collect()
+  }
+
+  fn members(&self, reference: usize) -> Option<usize> {
+    self.definitions[self.references[reference].resolved?].members
   }
 
   pub(crate) fn new(language: &Language, parse: &Parse) -> Self {
@@ -118,6 +148,21 @@ impl Index {
       .references
       .iter()
       .find(|reference| reference.range.touches(offset))
+  }
+
+  pub(crate) fn resolve(
+    &self,
+    language: &Language,
+    reference: &Reference,
+  ) -> Option<usize> {
+    match reference.lookup {
+      Lookup::Lexical => Self::ancestors(&self.scopes, reference.scope)
+        .find_map(|scope| self.find(language, scope, reference)),
+      Lookup::Member { qualifier } => {
+        self.find(language, self.members(qualifier)?, reference)
+      }
+      Lookup::Opaque => None,
+    }
   }
 
   fn unused(&self, language: &Language, parse: &Parse) -> Vec<Diagnostic> {
@@ -249,6 +294,97 @@ mod tests {
         .map(|definition| definition.name.as_str())
         .collect::<Vec<&str>>(),
       ["a"],
+    );
+  }
+
+  #[test]
+  fn members() {
+    #[track_caller]
+    fn case(
+      text: &str,
+      expected: &[(usize, Option<usize>)],
+      diagnostics: &[Diagnostic],
+    ) {
+      let language = r"
+        grammar foo;
+        kind module: hoisted;
+        kind variable: sequential;
+        token name = /[a-z]+/;
+        trivia space = /\s+/;
+        Items = Item*;
+        Item @inline = Module | Let | Use | Import;
+        Module @scope = 'mod' name @def(module, members) '{' Item* '}';
+        Let = 'let' name @def(variable) ';';
+        Use = 'use' Expr ';';
+        Import = 'import' name @ref(module) ('::' name @ref(module | variable, member))* ';';
+        Expr =
+          | Member: Expr '.' name @ref(module | variable, member) @prec(1, postfix)
+          | Call: Expr '(' ')' @prec(1, postfix)
+          | Name: name @ref(module | variable);
+      "
+      .parse::<Language>()
+      .unwrap();
+
+      let parse = language.parse(text);
+
+      assert_eq!(parse.errors, Vec::new());
+
+      let index = Index::new(&language, &parse);
+
+      assert_eq!(
+        index
+          .references
+          .iter()
+          .map(|reference| {
+            (
+              reference.range.start,
+              reference
+                .resolved
+                .map(|definition| index.definitions[definition].range.start),
+            )
+          })
+          .collect::<Vec<(usize, Option<usize>)>>(),
+        expected,
+      );
+
+      assert_eq!(index.diagnostics(&language, &parse, |_| false), diagnostics);
+    }
+
+    case(
+      "mod a { let b; } use a.b;",
+      &[(21, Some(4)), (23, Some(12))],
+      &[],
+    );
+    case(
+      "mod a { mod b { let c; } } use a.b.c;",
+      &[(31, Some(4)), (33, Some(12)), (35, Some(20))],
+      &[],
+    );
+    case(
+      "mod a { let b; } use b;",
+      &[(21, None)],
+      &[Diagnostic::new("undefined module or variable `b`", 21..22)],
+    );
+    case(
+      "mod a { let b; } import a::b;",
+      &[(24, Some(4)), (27, Some(12))],
+      &[],
+    );
+    case(
+      "mod a { let b; } use a().b;",
+      &[(21, Some(4)), (25, None)],
+      &[],
+    );
+    case(
+      "mod a { use a.b; let b; }",
+      &[(12, Some(4)), (14, None)],
+      &[Diagnostic::new("undefined module or variable `b`", 14..15)],
+    );
+    case("let a; use a.b;", &[(11, Some(4)), (13, None)], &[]);
+    case(
+      "use a.b;",
+      &[(4, None), (6, None)],
+      &[Diagnostic::new("undefined module or variable `a`", 4..5)],
     );
   }
 
