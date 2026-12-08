@@ -193,6 +193,7 @@ pub mod internal {
     highlights::Highlights,
     hir_ext::HirExt,
     inlined::Inlined,
+    language_declaration::LanguageDeclaration,
     layout_declaration::LayoutDeclaration,
     lookahead::{Lookahead, Sequences},
     mode_declaration::ModeDeclaration,

@@ -8,6 +8,11 @@ impl VscodeExtension {
   ) -> CompileResult<Vec<Artifact>> {
     let syntaxes = TextmateGrammar::artifacts(compilation)?
       .into_iter()
+      .chain(
+        TextmateGrammar::embedded(compilation)
+          .into_iter()
+          .map(|(_, artifact)| artifact),
+      )
       .map(|artifact| artifact.nest("syntaxes"));
 
     Ok(
@@ -62,11 +67,20 @@ impl VscodeExtension {
           "editor.tabSize": compilation.language.indent,
         },
       },
-      "grammars": [{
+      "grammars": iter::once(json!({
         "language": name,
         "path": format!("./syntaxes/{name}.tmLanguage.json"),
         "scopeName": format!("source.{name}"),
-      }],
+      }))
+      .chain(TextmateGrammar::embedded(compilation).into_iter().map(
+        |(embedded, _)| {
+          json!({
+            "path": format!("./syntaxes/{embedded}.tmLanguage.json"),
+            "scopeName": format!("source.{embedded}"),
+          })
+        },
+      ))
+      .collect::<Vec<Value>>(),
       "languages": [{
         "configuration": "./language-configuration.json",
         "extensions": [format!(".{name}")],

@@ -1,7 +1,7 @@
 use super::*;
 
 #[derive(Debug)]
-pub(crate) struct LanguageDeclaration<'src> {
-  pub(crate) name: Token<'src>,
-  pub(crate) path: Token<'src>,
+pub struct LanguageDeclaration<'src> {
+  pub name: Token<'src>,
+  pub path: Token<'src>,
 }

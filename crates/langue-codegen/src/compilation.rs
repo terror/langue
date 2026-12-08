@@ -10,7 +10,42 @@ pub(crate) struct Compilation<'a, 'src> {
   pub(crate) source: &'src str,
 }
 
-impl Compilation<'_, '_> {
+impl<'src> Compilation<'_, 'src> {
+  pub(crate) fn embedded(&self) -> Vec<(&'src str, &'src str)> {
+    let mut embedded = Vec::<(&str, &str)>::new();
+
+    let sources = iter::once(self.source)
+      .chain(self.languages.iter().map(|(_, text)| text.as_str()));
+
+    for source in sources {
+      let Ok(grammar) = Parser::parse(source) else {
+        continue;
+      };
+
+      for declaration in grammar.languages {
+        let name = declaration.name.text;
+
+        let path = declaration.path.unescape();
+
+        let Some((_, text)) =
+          self.languages.iter().find(|(other, _)| *other == path)
+        else {
+          continue;
+        };
+
+        if name == self.name()
+          || embedded.iter().any(|(other, _)| *other == name)
+        {
+          continue;
+        }
+
+        embedded.push((name, text));
+      }
+    }
+
+    embedded
+  }
+
   pub(crate) fn name(&self) -> &str {
     self.context.grammar().name.text
   }

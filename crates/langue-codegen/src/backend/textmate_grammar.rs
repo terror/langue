@@ -3,7 +3,7 @@ use super::*;
 pub(crate) struct TextmateGrammar<'a, 'src> {
   pub(crate) grammar: &'a Grammar<'src>,
   pub(crate) language: &'a Language,
-  pub(crate) name: &'src str,
+  pub(crate) name: &'a str,
 }
 
 impl TextmateGrammar<'_, '_> {
@@ -20,33 +20,7 @@ impl TextmateGrammar<'_, '_> {
   pub(crate) fn artifacts(
     compilation: &Compilation,
   ) -> CompileResult<Vec<Artifact>> {
-    let grammar = compilation.context.grammar();
-
-    let textmate = TextmateGrammar {
-      grammar,
-      language: compilation.language,
-      name: compilation.name(),
-    };
-
-    let emitted = grammar
-      .tokens
-      .iter()
-      .filter(|token| textmate.emitted(textmate.kind(token)));
-
-    Backend::Textmate.check_tokens(emitted, |token| {
-      if Self::regex(token).is_none() {
-        Some(PortableRegex::UNSUPPORTED)
-      } else if TokenRegex::first_match_shorter(token.regex.contents()) {
-        Some(TokenRegex::FIRST_MATCH_SHORTER)
-      } else {
-        None
-      }
-    })?;
-
-    Ok(vec![Artifact::json(
-      &format!("{}.tmLanguage.json", textmate.name),
-      &textmate.json(),
-    )])
+    Self::named(compilation, compilation.name())
   }
 
   fn captures(&self, group: usize, kind: SyntaxKind) -> Map<String, Value> {
@@ -54,6 +28,24 @@ impl TextmateGrammar<'_, '_> {
       .highlight(kind)
       .map(|scope| (group.to_string(), json!({ "name": scope })))
       .into_iter()
+      .collect()
+  }
+
+  pub(crate) fn embedded<'src>(
+    compilation: &Compilation<'_, 'src>,
+  ) -> Vec<(&'src str, Artifact)> {
+    compilation
+      .embedded()
+      .into_iter()
+      .filter_map(|(name, source)| {
+        let artifacts = Compilation::run(source, None, &[], |embedded| {
+          Self::named(embedded, name)
+        })
+        .ok()?;
+
+        Some(artifacts.into_iter().map(move |artifact| (name, artifact)))
+      })
+      .flatten()
       .collect()
   }
 
@@ -239,6 +231,39 @@ impl TextmateGrammar<'_, '_> {
     }
 
     patterns
+  }
+
+  fn named(
+    compilation: &Compilation,
+    name: &str,
+  ) -> CompileResult<Vec<Artifact>> {
+    let grammar = compilation.context.grammar();
+
+    let textmate = TextmateGrammar {
+      grammar,
+      language: compilation.language,
+      name,
+    };
+
+    let emitted = grammar
+      .tokens
+      .iter()
+      .filter(|token| textmate.emitted(textmate.kind(token)));
+
+    Backend::Textmate.check_tokens(emitted, |token| {
+      if Self::regex(token).is_none() {
+        Some(PortableRegex::UNSUPPORTED)
+      } else if TokenRegex::first_match_shorter(token.regex.contents()) {
+        Some(TokenRegex::FIRST_MATCH_SHORTER)
+      } else {
+        None
+      }
+    })?;
+
+    Ok(vec![Artifact::json(
+      &format!("{}.tmLanguage.json", textmate.name),
+      &textmate.json(),
+    )])
   }
 
   fn regex(token: &TokenDeclaration) -> Option<String> {
