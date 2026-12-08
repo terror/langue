@@ -19,7 +19,7 @@ r_primary: T_NAME | T_LITERAL | "(" ("|")? r_alternative ("|" r_alternative)* ")
 r_annotation: T_ANNOTATION | T_ANNOTATION_CALL r_argument ("," r_argument)* ")"
 r_argument: (T_NAME ":")? (T_NAME | T_NUMBER) ("|" (T_NAME | T_NUMBER))*
 T_NAME: /[A-Za-z_][A-Za-z0-9_]*/
-T_ANNOTATION: /@[A-Za-z_][A-Za-z0-9_]*/
+T_ANNOTATION: /(?:(?=[\x40])(?>@[A-Za-z_][A-Za-z0-9_]*)(?![\x28])|(?![\x40])(?:@[A-Za-z_][A-Za-z0-9_]*))/
 T_ANNOTATION_CALL: /@[A-Za-z_][A-Za-z0-9_]*\(/
 T_LITERAL: /'([^'\\\n]|\\.)*'/
 T_REGEX: /\/([^\/\\\n]|\\.)+\//
