@@ -28,6 +28,16 @@ Parses a file and prints its syntax tree. Each line shows a node or token, its b
 
 With `--format json`, the output is a JSON object with the `diagnostics`, written as for `check`, and the `tree`. Each node in the tree has a `kind`, a `range` with the byte offsets of its `start` and `end`, and `children`. Each token has a `kind`, a `range` and its `text`.
 
+## grep
+
+```sh
+langue grep <grammar> <pattern> [input]...
+```
+
+Searches files for a pattern written in the language itself, and prints each match with its file, line and column. The pattern can contain metavariables, like `$name`, which match any single node or token, so in a Lua grammar `$f($x)` matches calls with arguments. A metavariable used twice must match the same text both times, and `$_` matches anything without being named.
+
+The pattern is parsed with the grammar, starting from each rule in turn, so it can be a whole statement, an expression or a single token, and matches only where the syntax tree agrees: `a + b` doesn't match inside `a + b * c`, which parses as `a + (b * c)`. Matches don't overlap: once a node matches, nodes inside it aren't searched. Patterns can't use metavariables in languages whose tokens can contain `$`.
+
 ## format
 
 ```sh

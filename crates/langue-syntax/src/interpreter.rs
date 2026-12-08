@@ -113,6 +113,19 @@ impl<'a> Interpreter<'a> {
     }
   }
 
+  fn fills(&self, production: &Production) -> bool {
+    if self.nth(0) != Some(SyntaxKind::HOLE) {
+      return false;
+    }
+
+    let node = production.kind.is_some()
+      || production.branches.iter().all(|(kind, _)| kind.is_some());
+
+    let second = self.nth(1);
+
+    node && (second.is_none() || production.follow.begins(second))
+  }
+
   fn fits(&mut self, depth: usize) -> bool {
     if self.aborted {
       return false;
@@ -139,6 +152,29 @@ impl<'a> Interpreter<'a> {
   fn found(&self) -> Range<usize> {
     let end = self.text.len();
     self.peek().map_or(end..end, |lexeme| lexeme.range.clone())
+  }
+
+  fn hole<'b>(
+    &self,
+    options: &(impl Iterator<Item = &'b Prefixes> + Clone),
+  ) -> Option<usize> {
+    let seconds = self.candidates(self.nth(1));
+
+    let begins =
+      |prefixes: &Prefixes| prefixes.firsts().any(|first| first.is_some());
+
+    let continues = |prefixes: &Prefixes| {
+      prefixes.firsts().flatten().any(|first| {
+        seconds
+          .clone()
+          .any(|second| prefixes.matches(Some(first), second))
+      })
+    };
+
+    options
+      .clone()
+      .position(|prefixes| begins(prefixes) && continues(prefixes))
+      .or_else(|| options.clone().position(begins))
   }
 
   fn nth(&self, n: usize) -> Option<SyntaxKind> {
@@ -208,6 +244,7 @@ impl<'a> Interpreter<'a> {
     language: &'a Language,
     text: &'a str,
     lexemes: Vec<Lexeme>,
+    entry: Option<usize>,
   ) -> Parse {
     let mut interpreter = Self {
       aborted: false,
@@ -226,7 +263,7 @@ impl<'a> Interpreter<'a> {
 
     interpreter.builder.start_node(SyntaxKind::ROOT);
 
-    if let Some(entry) = language.entry {
+    if let Some(entry) = entry {
       interpreter.rule(entry);
     }
 
@@ -269,6 +306,11 @@ impl<'a> Interpreter<'a> {
       min,
       production,
     });
+
+    if self.fills(production) {
+      self.advance(None);
+      return;
+    }
 
     let options = production
       .branches
@@ -404,7 +446,13 @@ impl<'a> Interpreter<'a> {
     &self,
     options: &(impl Iterator<Item = &'b Prefixes> + Clone),
   ) -> Option<usize> {
-    let firsts = self.candidates(self.nth(0));
+    let first = self.nth(0);
+
+    if first == Some(SyntaxKind::HOLE) {
+      return self.hole(options);
+    }
+
+    let firsts = self.candidates(first);
 
     let fallback = firsts.clone().find_map(|first| {
       options.clone().position(|prefixes| prefixes.begins(first))
@@ -507,13 +555,12 @@ impl<'a> Interpreter<'a> {
       Term::Token(kind) => {
         self.complete([*kind]);
 
-        if self
-          .nth(0)
-          .is_some_and(|first| self.language.accepts(first, *kind))
-        {
-          self.advance(Some(*kind));
-        } else {
-          self.error(&format!("`{}`", self.language.name(*kind)));
+        match self.nth(0) {
+          Some(SyntaxKind::HOLE) => self.advance(None),
+          Some(first) if self.language.accepts(first, *kind) => {
+            self.advance(Some(*kind));
+          }
+          _ => self.error(&format!("`{}`", self.language.name(*kind))),
         }
       }
     }

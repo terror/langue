@@ -64,6 +64,11 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     path: PathBuf,
   },
+  #[snafu(display("invalid pattern `{pattern}`"))]
+  Pattern {
+    backtrace: Option<Backtrace>,
+    pattern: String,
+  },
   #[snafu(display("failed to print diagnostic"))]
   Print {
     backtrace: Option<Backtrace>,

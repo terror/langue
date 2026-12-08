@@ -29,6 +29,27 @@ impl Language {
     self.contextual.get(kind)
   }
 
+  fn holes(&self, text: &str) -> Vec<Lexeme> {
+    let mut lexemes = Vec::<Lexeme>::new();
+
+    for lexeme in self.lex(text) {
+      if let Some(previous) = lexemes.last_mut()
+        && previous.kind == SyntaxKind::ERROR_TOKEN
+        && &text[previous.range.clone()] == "$"
+        && previous.range.end == lexeme.range.start
+        && Pattern::word(&text[lexeme.range.clone()])
+      {
+        previous.kind = SyntaxKind::HOLE;
+        previous.range.end = lexeme.range.end;
+        continue;
+      }
+
+      lexemes.push(lexeme);
+    }
+
+    lexemes
+  }
+
   #[must_use]
   pub fn keyword(&self, kind: SyntaxKind) -> Option<&str> {
     self
@@ -174,6 +195,10 @@ impl Language {
 
   #[must_use]
   pub fn name(&self, kind: SyntaxKind) -> &str {
+    if kind == SyntaxKind::HOLE {
+      return "HOLE";
+    }
+
     &self.names[usize::from(kind.0)]
   }
 
@@ -195,7 +220,11 @@ impl Language {
 
   #[must_use]
   pub fn parse(&self, text: &str) -> Parse {
-    Interpreter::parse(self, text, self.lex(text))
+    Interpreter::parse(self, text, self.lex(text), self.entry)
+  }
+
+  pub(crate) fn parse_holes(&self, text: &str, rule: usize) -> Parse {
+    Interpreter::parse(self, text, self.holes(text), Some(rule))
   }
 
   #[must_use]
@@ -204,7 +233,7 @@ impl Language {
 
     parse
       .relex(edit, &lexemes, text)
-      .unwrap_or_else(|| Interpreter::parse(self, text, lexemes))
+      .unwrap_or_else(|| Interpreter::parse(self, text, lexemes, self.entry))
   }
 
   #[must_use]
@@ -386,6 +415,59 @@ mod tests {
           Baz@0..2
             bar@0..1 "a"
             ';'@1..2 ";"
+      "#},
+    );
+  }
+
+  #[test]
+  fn holes() {
+    #[track_caller]
+    fn case(text: &str, rule: usize, expected: &str) {
+      let language = r"
+        grammar foo;
+        token bar = /[a-z]+/;
+        trivia space = / +/;
+        Grault = '{' bar ':' Baz '}';
+        Baz = Qux: Baz '+' Baz @prec(1, left) | Quux: '(' Baz ')' | Corge: bar;
+      "
+      .parse::<Language>()
+      .unwrap();
+
+      assert_eq!(
+        language.tree(&language.parse_holes(text, rule)).to_string(),
+        expected,
+      );
+    }
+
+    case(
+      "$a + ($b)",
+      1,
+      indoc! {r#"
+        ROOT@0..9
+          Qux@0..9
+            HOLE@0..2 "$a"
+            space@2..3 " "
+            '+'@3..4 "+"
+            space@4..5 " "
+            Quux@5..9
+              '('@5..6 "("
+              HOLE@6..8 "$b"
+              ')'@8..9 ")"
+      "#},
+    );
+
+    case(
+      "{$a: $b}",
+      0,
+      indoc! {r#"
+        ROOT@0..8
+          Grault@0..8
+            '{'@0..1 "{"
+            HOLE@1..3 "$a"
+            ':'@3..4 ":"
+            space@4..5 " "
+            HOLE@5..7 "$b"
+            '}'@7..8 "}"
       "#},
     );
   }

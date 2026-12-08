@@ -6,7 +6,7 @@ use {
   clap::{Parser, ValueEnum, builder::styling},
   langue::{
     Artifact, Backend, Checker, Diagnostic, Editor, Failure, Fixture, Language,
-    Lint, Markdown, McpServer, Reducer, Sampler, Server, Severity,
+    Lint, Markdown, McpServer, Reducer, Sampler, Search, Server, Severity,
     SyntaxElement,
   },
   rowan::NodeOrToken,
