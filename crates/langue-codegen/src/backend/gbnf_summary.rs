@@ -30,6 +30,14 @@ impl GbnfSummary {
     blocks.into_values().collect()
   }
 
+  pub(crate) fn class(&self) -> Option<u64> {
+    if self.nullable || self.last.len() != 1 {
+      return None;
+    }
+
+    self.last.first().copied()
+  }
+
   pub(crate) fn conflicts(&self) -> u64 {
     self.last.iter().fold(0, |conflicts, last| conflicts | last)
   }
