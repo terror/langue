@@ -63,7 +63,7 @@ impl<'a> Interpreter<'a> {
   }
 
   fn error(&mut self, expected: &str) {
-    if self.aborted {
+    if !self.reportable() {
       return;
     }
 
@@ -72,15 +72,9 @@ impl<'a> Interpreter<'a> {
       None => "end of file".into(),
     };
 
-    let range = self.found();
-
-    if self.errors.last().is_some_and(|error| error.range == range) {
-      return;
-    }
-
     self.errors.push(Diagnostic::new(
       format!("expected {expected}, found {found}"),
-      range,
+      self.found(),
     ));
   }
 
@@ -260,8 +254,7 @@ impl<'a> Interpreter<'a> {
       }
       None => {
         self.node(production.kind, |interpreter| {
-          let expected = interpreter.expected(options);
-          interpreter.recover(&expected);
+          interpreter.recover(options);
         });
       }
     }
@@ -285,8 +278,11 @@ impl<'a> Interpreter<'a> {
     }
   }
 
-  fn recover(&mut self, expected: &str) {
-    self.error(expected);
+  fn recover<'b>(&mut self, options: impl Iterator<Item = &'b Prefixes>) {
+    if self.reportable() {
+      let expected = self.expected(options);
+      self.error(&expected);
+    }
 
     if !self.recovering() {
       self.trivia();
@@ -300,6 +296,14 @@ impl<'a> Interpreter<'a> {
     let first = self.nth(0);
 
     first.is_none() || self.recovery.iter().any(|follow| follow.begins(first))
+  }
+
+  fn reportable(&self) -> bool {
+    !self.aborted
+      && self
+        .errors
+        .last()
+        .is_none_or(|error| error.range != self.found())
   }
 
   fn rest(&mut self) {
@@ -368,8 +372,7 @@ impl<'a> Interpreter<'a> {
         if let Some(index) = self.choose(&options) {
           self.term(&branches[index].term);
         } else {
-          let expected = self.expected(options);
-          self.recover(&expected);
+          self.recover(options);
         }
       }
       Term::Eof => {
@@ -399,8 +402,7 @@ impl<'a> Interpreter<'a> {
               }
             }
             None if *operator != TokenKind::Question && !self.recovering() => {
-              let expected = self.expected([enter, exit].into_iter());
-              self.recover(&expected);
+              self.recover([enter, exit].into_iter());
             }
             _ => break,
           }
