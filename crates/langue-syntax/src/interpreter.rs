@@ -10,6 +10,7 @@ pub(crate) struct Interpreter<'a, T: Trace> {
   completions: BTreeSet<SyntaxKind>,
   erred: bool,
   errors: Vec<Diagnostic>,
+  follow: Option<&'a Prefixes>,
   labels: Vec<(String, Range<usize>)>,
   language: &'a Language,
   lexemes: Vec<Lexeme>,
@@ -151,6 +152,16 @@ impl<'a, T: Trace> Interpreter<'a, T> {
     }
   }
 
+  fn ending(
+    &self,
+  ) -> impl Iterator<Item = Option<SyntaxKind>> + Clone + use<'a, T> {
+    self
+      .follow
+      .filter(|_| self.significant(1).is_none())
+      .into_iter()
+      .flat_map(Prefixes::firsts)
+  }
+
   fn error(
     &mut self,
     expected: &str,
@@ -280,6 +291,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       completions: BTreeSet::new(),
       erred: false,
       errors: self.errors.clone(),
+      follow: self.follow,
       labels: Vec::new(),
       language: self.language,
       lexemes,
@@ -309,7 +321,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       return None;
     }
 
-    let seconds = self.immediates(1);
+    let seconds = self.immediates(1).chain(self.ending());
 
     let begins =
       |prefixes: &Prefixes| prefixes.firsts().any(|first| first.is_some());
@@ -437,6 +449,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       bindings: Vec::new(),
       builder,
       errors: Vec::new(),
+      follow: entry.map(|entry| &language.productions[entry].follow),
       completion_bindings: Vec::new(),
       completions: BTreeSet::new(),
       erred: false,
@@ -852,11 +865,11 @@ impl<'a, T: Trace> Interpreter<'a, T> {
   ) -> Option<usize> {
     if self.language.immediates.is_empty() {
       Self::pick(dispatch, options, admit, &self.candidates(0), || {
-        self.candidates(1)
+        self.candidates(1).chain(self.ending())
       })
     } else {
       Self::pick(dispatch, options, admit, &self.immediates(0), || {
-        self.immediates(1)
+        self.immediates(1).chain(self.ending())
       })
     }
   }
