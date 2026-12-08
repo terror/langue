@@ -327,7 +327,7 @@ impl<'a> Sampler<'a> {
     }
   }
 
-  fn lexeme(&mut self, kind: SyntaxKind) -> Option<String> {
+  pub(crate) fn lexeme(&mut self, kind: SyntaxKind) -> Option<String> {
     if let Some(hir) = self.regexes.get(&kind) {
       let mut text = String::new();
       Self::generate(&mut self.rng, hir, &mut text);

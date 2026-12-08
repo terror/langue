@@ -701,6 +701,32 @@ impl Language {
   }
 
   #[must_use]
+  pub fn repair(
+    &self,
+    text: &str,
+    parse: &Parse,
+    diagnostics: &[Diagnostic],
+  ) -> Vec<Diagnostic> {
+    diagnostics
+      .iter()
+      .map(|diagnostic| {
+        if !parse.errors.contains(diagnostic) {
+          return diagnostic.clone();
+        }
+
+        Diagnostic {
+          fixes: self.repairs(text, diagnostic.range.start),
+          ..diagnostic.clone()
+        }
+      })
+      .collect()
+  }
+
+  pub(crate) fn repairs(&self, text: &str, offset: usize) -> Vec<Fix> {
+    Repairer::new(self, text, offset).repairs()
+  }
+
+  #[must_use]
   pub fn reparse(&self, parse: &Parse, edit: &Edit, text: &str) -> Parse {
     let (lexemes, lookahead) = self
       .lex_incremental(parse, edit, text)
