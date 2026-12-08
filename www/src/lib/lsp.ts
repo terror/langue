@@ -28,11 +28,58 @@ export type Fix = {
 
 export type Fixed = Diagnostic & { fixes: Fix[] };
 
-export type Report = Omit<Document, 'diagnostics'> & { diagnostics: Fixed[] };
+export type Outline = {
+  children: Outline[];
+  from: number;
+  kind: string;
+  name: string;
+  to: number;
+};
+
+export type Report = Omit<Document, 'diagnostics'> & {
+  diagnostics: Fixed[];
+  symbols: Outline[];
+};
 
 type Position = { character: number; line: number };
 
 type Range = { end: Position; start: Position };
+
+type DocumentSymbol = {
+  children?: DocumentSymbol[];
+  kind: number;
+  name: string;
+  selectionRange: Range;
+};
+
+const kinds = [
+  'file',
+  'module',
+  'namespace',
+  'package',
+  'class',
+  'method',
+  'property',
+  'field',
+  'constructor',
+  'enum',
+  'interface',
+  'function',
+  'variable',
+  'constant',
+  'string',
+  'number',
+  'boolean',
+  'array',
+  'object',
+  'key',
+  'null',
+  'enum member',
+  'struct',
+  'event',
+  'operator',
+  'type parameter',
+];
 
 type CodeAction = {
   diagnostics?: { range: Range }[];
@@ -202,6 +249,37 @@ export const fixes = (
   });
 };
 
+export const symbols = (
+  server: Pick<LanguageServer, 'handle'>,
+  uri: string,
+  doc: Text
+): Outline[] => {
+  const [reply] = server.handle(
+    JSON.stringify({
+      id: 'symbols',
+      jsonrpc: '2.0',
+      method: 'textDocument/documentSymbol',
+      params: { textDocument: { uri } },
+    })
+  );
+
+  if (reply === undefined) {
+    return [];
+  }
+
+  const { result } = JSON.parse(reply) as { result?: DocumentSymbol[] | null };
+
+  const outline = (symbol: DocumentSymbol): Outline => ({
+    children: (symbol.children ?? []).map(outline),
+    from: offset(doc, symbol.selectionRange.start),
+    kind: kinds[symbol.kind - 1] ?? 'symbol',
+    name: symbol.name,
+    to: offset(doc, symbol.selectionRange.end),
+  });
+
+  return (result ?? []).map(outline);
+};
+
 export const transport = (
   server: Pick<LanguageServer, 'handle'>
 ): Transport => {
@@ -300,6 +378,7 @@ export const connect = (
                 ...diagnostic,
                 fixes: doc ? fixes(server, uri, doc, diagnostic) : [],
               })),
+              symbols: doc ? symbols(server, uri, doc) : [],
             });
           }
         });

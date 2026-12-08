@@ -1,7 +1,7 @@
 import { Text } from '@codemirror/state';
 import { expect, test } from 'bun:test';
 
-import { fixes, published, transport } from './lsp';
+import { fixes, published, symbols, transport } from './lsp';
 import { Severity } from './types';
 
 test('transport', async () => {
@@ -111,6 +111,62 @@ test('fixes', () => {
         range: range(1, 4, 7),
         textDocument: { uri: 'file:///foo' },
       },
+    },
+  ]);
+});
+
+test('symbols', () => {
+  const doc = Text.of(['foo', 'bar baz']);
+
+  const range = (line: number, start: number, end: number) => ({
+    end: { character: end, line },
+    start: { character: start, line },
+  });
+
+  const requests: unknown[] = [];
+
+  const server = {
+    handle: (message: string) => {
+      requests.push(JSON.parse(message));
+
+      return [
+        JSON.stringify({
+          id: 'symbols',
+          result: [
+            {
+              children: [
+                { kind: 13, name: 'baz', selectionRange: range(1, 4, 7) },
+              ],
+              kind: 12,
+              name: 'foo',
+              selectionRange: range(0, 0, 3),
+            },
+            { kind: 99, name: 'bar', selectionRange: range(1, 0, 3) },
+          ],
+        }),
+      ];
+    },
+  };
+
+  expect(symbols(server, 'file:///foo', doc)).toEqual([
+    {
+      children: [
+        { children: [], from: 8, kind: 'variable', name: 'baz', to: 11 },
+      ],
+      from: 0,
+      kind: 'function',
+      name: 'foo',
+      to: 3,
+    },
+    { children: [], from: 4, kind: 'symbol', name: 'bar', to: 7 },
+  ]);
+
+  expect(requests).toEqual([
+    {
+      id: 'symbols',
+      jsonrpc: '2.0',
+      method: 'textDocument/documentSymbol',
+      params: { textDocument: { uri: 'file:///foo' } },
     },
   ]);
 });

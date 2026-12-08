@@ -4,6 +4,7 @@ import { Editor, type EditorHandle } from '@/components/editor';
 import { ExamplesMenu } from '@/components/examples-menu';
 import { FileTabs } from '@/components/file-tabs';
 import { Logo } from '@/components/logo';
+import { OutlineView } from '@/components/outline-view';
 import { Pane, PaneAction } from '@/components/pane';
 import { Panes } from '@/components/panes';
 import { Stale } from '@/components/stale';
@@ -31,6 +32,7 @@ import { Link, useLocation } from 'react-router';
 
 const tabs: { label: string; value: Tab }[] = [
   { label: 'Tree', value: 'tree' },
+  { label: 'Outline', value: 'outline' },
   { label: 'Rust', value: 'rust' },
   { label: 'Tree-sitter', value: 'tree-sitter' },
   { label: 'Lark', value: 'lark' },
@@ -185,7 +187,7 @@ export const PlaygroundPage = () => {
 
   const generated = useMemo(
     () =>
-      tab === 'tree' || validGrammar === undefined
+      tab === 'tree' || tab === 'outline' || validGrammar === undefined
         ? undefined
         : Session.generate(validGrammar, tab),
     [tab, validGrammar]
@@ -388,23 +390,32 @@ export const PlaygroundPage = () => {
         )
       }
       action={
-        tab === 'tree' ? undefined : (
+        tab === 'tree' || tab === 'outline' ? undefined : (
           <PaneAction onClick={copyOutput}>Copy</PaneAction>
         )
       }
       label={<Tabs onSelect={setTab} selected={tab} tabs={tabs} />}
     >
       <Stale stale={stale}>
-        {tab === 'tree'
-          ? analysis && (
-              <TreeView
-                input={input}
-                onSelect={setSelected}
-                selected={selected}
-                tree={analysis.tree}
-              />
-            )
-          : generated && <Artifacts artifacts={generated.artifacts} />}
+        {tab === 'tree' ? (
+          analysis && (
+            <TreeView
+              input={input}
+              onSelect={setSelected}
+              selected={selected}
+              tree={analysis.tree}
+            />
+          )
+        ) : tab === 'outline' ? (
+          <OutlineView
+            onSelect={(symbol) =>
+              inputEditor.current?.select(symbol.from, symbol.to)
+            }
+            symbols={documentFor(current.name)?.symbols ?? []}
+          />
+        ) : (
+          generated && <Artifacts artifacts={generated.artifacts} />
+        )}
       </Stale>
     </Pane>
   );
