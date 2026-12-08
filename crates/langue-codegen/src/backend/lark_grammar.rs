@@ -149,6 +149,13 @@ impl<'src> LarkGrammar<'_, 'src> {
     }
   }
 
+  fn regex(contents: &str) -> String {
+    match contents.strip_prefix("(?i)") {
+      Some(contents) => format!("(?i:{contents})"),
+      None => contents.into(),
+    }
+  }
+
   fn rule(name: &str) -> String {
     format!("r_{}", name.to_ascii_lowercase())
   }
@@ -197,9 +204,9 @@ impl Display for LarkGrammar<'_, '_> {
       if keywords.is_empty() {
         writeln!(
           f,
-          "{}: {}",
+          "{}: /{}/",
           Self::terminal(token.name.text),
-          token.regex.text
+          Self::regex(token.regex.contents()),
         )?;
       } else {
         writeln!(
@@ -215,7 +222,7 @@ impl Display for LarkGrammar<'_, '_> {
             })
             .collect::<Vec<String>>()
             .join("|"),
-          token.regex.contents(),
+          Self::regex(token.regex.contents()),
         )?;
       }
     }
@@ -280,6 +287,28 @@ mod tests {
         T_SPACE: /\s+/
         %ignore T_SPACE
       "#},
+    );
+  }
+
+  #[test]
+  fn insensitive() {
+    let grammar =
+      Parser::parse("grammar foo; token bar = /(?i)[a-z]+/; Baz = bar 'qux';")
+        .unwrap();
+
+    let context = Context::new(&grammar);
+
+    assert_eq!(
+      LarkGrammar {
+        context: &context,
+        language: &Language::new(&context).unwrap(),
+      }
+      .to_string(),
+      indoc! {"
+        start: r_baz
+        r_baz: T_BAR /qux(?![A-Za-z])/
+        T_BAR: /(?!qux(?![A-Za-z]))(?:(?i:[a-z]+))/
+      "},
     );
   }
 
