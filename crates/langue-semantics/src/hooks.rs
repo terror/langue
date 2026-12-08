@@ -11,6 +11,15 @@ pub trait Hooks: Send + Sync + 'static {
     _diagnostics: &mut Vec<Diagnostic>,
   ) {
   }
+
+  fn validate_file(
+    &self,
+    _path: &Path,
+    semantics: &Semantics,
+    diagnostics: &mut Vec<Diagnostic>,
+  ) {
+    self.validate(semantics, diagnostics);
+  }
 }
 
 impl Hooks for () {}

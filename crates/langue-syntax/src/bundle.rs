@@ -12,6 +12,7 @@ impl Bundle {
     &mut self,
     path: PathBuf,
     source: String,
+    import: Option<Range<usize>>,
   ) -> Vec<(PathBuf, String, Range<usize>)> {
     let root = self.files.is_empty();
 
@@ -68,6 +69,7 @@ impl Bundle {
     self.text.push_str(&text);
 
     self.files.push(BundleFile {
+      import,
       offset,
       path,
       source,
@@ -96,6 +98,13 @@ impl Bundle {
     &self.diagnostics
   }
 
+  fn file(&self, offset: usize) -> usize {
+    self
+      .files
+      .partition_point(|file| file.offset <= offset)
+      .saturating_sub(1)
+  }
+
   #[must_use]
   pub fn files(
     &self,
@@ -108,10 +117,7 @@ impl Bundle {
       .collect::<Vec<(&Path, &str, Vec<Diagnostic>)>>();
 
     for diagnostic in diagnostics {
-      let index = self
-        .files
-        .partition_point(|file| file.offset <= diagnostic.range.start)
-        .saturating_sub(1);
+      let index = self.file(diagnostic.range.start);
 
       files[index].2.push(self.files[index].localize(diagnostic));
     }
@@ -119,22 +125,38 @@ impl Bundle {
     files
   }
 
+  fn importer(&self, index: usize) -> Option<Range<usize>> {
+    let import = self.files[index].import.clone()?;
+
+    let index = self.file(import.start);
+
+    if index == 0 {
+      return Some(import);
+    }
+
+    self.importer(index)
+  }
+
   pub fn load(path: impl AsRef<Path>) -> io::Result<Self> {
     let path = path.as_ref();
+    Ok(Self::new(path, fs::read_to_string(path)?))
+  }
 
+  #[must_use]
+  pub fn new(path: &Path, source: String) -> Self {
     let mut bundle = Self {
       diagnostics: Vec::new(),
       files: Vec::new(),
       text: String::new(),
     };
 
-    let mut loaded = HashSet::from([path.canonicalize()?]);
+    let mut loaded =
+      HashSet::from([path.canonicalize().unwrap_or_else(|_| path.to_owned())]);
 
-    let mut pending =
-      VecDeque::from([(path.to_owned(), fs::read_to_string(path)?)]);
+    let mut pending = VecDeque::from([(path.to_owned(), source, None)]);
 
-    while let Some((path, source)) = pending.pop_front() {
-      for (import, text, range) in bundle.add(path, source) {
+    while let Some((path, source, import)) = pending.pop_front() {
+      for (import, text, range) in bundle.add(path, source, import) {
         let source = match import.canonicalize() {
           Ok(canonical) => {
             if !loaded.insert(canonical) {
@@ -147,7 +169,7 @@ impl Bundle {
         };
 
         match source {
-          Ok(source) => pending.push_back((import, source)),
+          Ok(source) => pending.push_back((import, source, Some(range))),
           Err(error) => bundle.diagnostics.push(Diagnostic::new(
             format!("failed to read import {text}: {error}"),
             range,
@@ -156,11 +178,40 @@ impl Bundle {
       }
     }
 
-    Ok(bundle)
+    bundle
   }
 
   pub fn paths(&self) -> impl Iterator<Item = &Path> {
     self.files.iter().map(|file| file.path.as_path())
+  }
+
+  #[must_use]
+  pub fn root(&self, diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
+    let root = &self.files[0];
+
+    let directory = root.path.parent().unwrap_or(Path::new(""));
+
+    diagnostics
+      .into_iter()
+      .filter_map(|diagnostic| {
+        let index = self.file(diagnostic.range.start);
+
+        if index == 0 {
+          return Some(root.localize(diagnostic));
+        }
+
+        let path = &self.files[index].path;
+
+        let path = path.strip_prefix(directory).unwrap_or(path);
+
+        Some(root.localize(Diagnostic {
+          fixes: Vec::new(),
+          message: format!("{}: {}", path.display(), diagnostic.message),
+          range: self.importer(index)?,
+          ..diagnostic
+        }))
+      })
+      .collect()
   }
 
   fn shift(diagnostic: Diagnostic, offset: usize) -> Diagnostic {
@@ -317,6 +368,26 @@ mod tests {
               .code("syntax"),
           ],
         ),
+      ],
+    );
+  }
+
+  #[test]
+  fn root() {
+    let (_directory, bundle) = load(&[
+      ("foo.langue", "grammar foo; import 'bar.langue'; Foo = qux;"),
+      ("bar.langue", "grammar bar; import 'baz.langue';"),
+      (
+        "baz.langue",
+        "grammar baz; token qux = /a/; token qux = /b/;",
+      ),
+    ]);
+
+    assert_eq!(
+      bundle.root(check(bundle.text())),
+      [
+        Diagnostic::new("baz.langue: duplicate definition of `qux`", 20..32)
+          .code("duplicate_definition"),
       ],
     );
   }

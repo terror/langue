@@ -904,6 +904,39 @@ fn document_symbol() {
 }
 
 #[test]
+fn checker_imports() {
+  let directory = tempfile::TempDir::new().unwrap();
+
+  fs::write(
+    directory.path().join("bar.langue"),
+    "grammar bar; token baz = /a/; token baz = /b/;",
+  )
+  .unwrap();
+
+  let foo = lsp_types::Url::from_file_path(directory.path().join("foo.langue"))
+    .unwrap();
+
+  Test::hooks(include_str!("../../../examples/langue.langue"), Checker)
+    .initialize()
+    .open_at(foo.clone(), "grammar foo; import 'bar.langue'; Qux = baz;")
+    .diagnostics_at(
+      foo,
+      Some(1),
+      vec![lsp_types::Diagnostic {
+        code: Some(lsp_types::NumberOrString::String(
+          "duplicate_definition".into(),
+        )),
+        message: "bar.langue: duplicate definition of `baz`".into(),
+        range: Test::range(20, 32),
+        severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+        source: Some("langue".into()),
+        ..lsp_types::Diagnostic::default()
+      }],
+    )
+    .run();
+}
+
+#[test]
 fn exports() {
   let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
 

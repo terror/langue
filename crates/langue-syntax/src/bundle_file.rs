@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Debug)]
 pub(crate) struct BundleFile {
+  pub(crate) import: Option<Range<usize>>,
   pub(crate) offset: usize,
   pub(crate) path: PathBuf,
   pub(crate) source: String,
