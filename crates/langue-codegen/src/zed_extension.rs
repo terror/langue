@@ -3,76 +3,11 @@ use super::*;
 pub(crate) struct ZedExtension;
 
 impl ZedExtension {
-  fn config(compilation: &Compilation) -> Value {
-    let name = compilation.name();
-
-    let configuration = LanguageConfiguration::new(compilation);
-
-    let brackets = configuration
-      .brackets()
-      .into_iter()
-      .map(|[start, end]| {
-        json!({ "start": start, "end": end, "close": true, "newline": true })
-      });
-
-    let quotes = configuration.quotes().into_iter().map(|[start, end]| {
-      json!({ "start": start, "end": end, "close": true, "newline": false })
-    });
-
-    let line_comments = configuration
-      .line_comment()
-      .map(|comment| format!("{comment} "))
-      .into_iter()
-      .collect::<Vec<String>>();
-
-    json!({
-      "name": name,
-      "grammar": name,
-      "path_suffixes": [name],
-      "line_comments": line_comments,
-      "tab_size": compilation.language.indent,
-      "brackets": brackets.chain(quotes).collect::<Vec<Value>>(),
-    })
-  }
-
-  fn library(
+  fn bundled_library(
     name: &str,
     messages: bool,
     languages: &[(String, String)],
-    server: Option<&str>,
   ) -> String {
-    if let Some(server) = server {
-      return formatdoc! {r#"
-        use zed_extension_api::{{
-          Command, Extension, LanguageServerId, Result, Worktree, register_extension,
-        }};
-
-        struct Langue;
-
-        impl Extension for Langue {{
-          fn language_server_command(
-            &mut self,
-            _: &LanguageServerId,
-            worktree: &Worktree,
-          ) -> Result<Command> {{
-            let command = worktree.which({server:?}).ok_or({missing:?})?;
-
-            Ok(Command {{
-              command,
-              args: vec!["serve".into()],
-              env: Vec::new(),
-            }})
-          }}
-
-          fn new() -> Self {{
-            Self
-          }}
-        }}
-
-        register_extension!(Langue);
-      "#, missing = format!("`{server}` not found")};
-    }
-
     formatdoc! {r#"
       use {{
         std::{{env, fs}},
@@ -127,6 +62,82 @@ impl ZedExtension {
       ))
       .collect::<Vec<String>>()
       .concat()}
+  }
+
+  fn config(compilation: &Compilation) -> Value {
+    let name = compilation.name();
+
+    let configuration = LanguageConfiguration::new(compilation);
+
+    let brackets = configuration
+      .brackets()
+      .into_iter()
+      .map(|[start, end]| {
+        json!({ "start": start, "end": end, "close": true, "newline": true })
+      });
+
+    let quotes = configuration.quotes().into_iter().map(|[start, end]| {
+      json!({ "start": start, "end": end, "close": true, "newline": false })
+    });
+
+    let line_comments = configuration
+      .line_comment()
+      .map(|comment| format!("{comment} "))
+      .into_iter()
+      .collect::<Vec<String>>();
+
+    json!({
+      "name": name,
+      "grammar": name,
+      "path_suffixes": [name],
+      "line_comments": line_comments,
+      "tab_size": compilation.language.indent,
+      "brackets": brackets.chain(quotes).collect::<Vec<Value>>(),
+    })
+  }
+
+  fn external_library(server: &str) -> String {
+    formatdoc! {r#"
+      use zed_extension_api::{{
+        Command, Extension, LanguageServerId, Result, Worktree, register_extension,
+      }};
+
+      struct Langue;
+
+      impl Extension for Langue {{
+        fn language_server_command(
+          &mut self,
+          _: &LanguageServerId,
+          worktree: &Worktree,
+        ) -> Result<Command> {{
+          let command = worktree.which({server:?}).ok_or({missing:?})?;
+
+          Ok(Command {{
+            command,
+            args: vec!["serve".into()],
+            env: Vec::new(),
+          }})
+        }}
+
+        fn new() -> Self {{
+          Self
+        }}
+      }}
+
+      register_extension!(Langue);
+    "#, missing = format!("`{server}` not found")}
+  }
+
+  fn library(
+    name: &str,
+    messages: bool,
+    languages: &[(String, String)],
+    server: Option<&str>,
+  ) -> String {
+    match server {
+      Some(server) => Self::external_library(server),
+      None => Self::bundled_library(name, messages, languages),
+    }
   }
 
   fn manifest(compilation: &Compilation, root: &str) -> Value {

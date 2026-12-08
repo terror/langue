@@ -27,7 +27,7 @@ impl VscodeExtension {
 
   fn client(name: &str, server: Option<&str>) -> String {
     let (command, args) = match server {
-      Some(server) => (json!(server).to_string(), "['serve']".into()),
+      Some(server) => (quote(server, '\''), "['serve']".into()),
       None => (
         "'langue'".into(),
         format!("['serve', context.asAbsolutePath('{name}.langue')]"),

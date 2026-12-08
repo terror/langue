@@ -796,21 +796,21 @@ fn server() {
   case(
     Editor::Neovim,
     "lsp/langue-foo.lua",
-    indoc! {r#"
+    indoc! {r"
       return {
         cmd = {
-          "bar",
+          'bar',
           'serve',
         },
         filetypes = { 'foo' },
       }
-    "#},
+    "},
   );
 
   case(
     Editor::Vscode,
     "extension.js",
-    indoc! {r#"
+    indoc! {r"
       const { LanguageClient } = require('vscode-languageclient/node');
 
       let client;
@@ -820,7 +820,7 @@ fn server() {
           'foo',
           'foo',
           {
-            command: "bar",
+            command: 'bar',
             args: ['serve'],
           },
           { documentSelector: [{ language: 'foo' }] },
@@ -830,7 +830,7 @@ fn server() {
       };
 
       exports.deactivate = () => client?.stop();
-    "#},
+    "},
   );
 
   case(
@@ -861,7 +861,7 @@ fn server() {
 
           const process = await wasm.createProcess(
             'foo',
-            WebAssembly.compile(await read(\"bar\")),
+            WebAssembly.compile(await read('bar')),
             {
               args: ['serve'],
               mountPoints: [

@@ -12,7 +12,7 @@ impl VscodeWasmExtension {
     server: Option<&str>,
   ) -> String {
     let (module, args) = match server {
-      Some(server) => (json!(server).to_string(), "['serve']".into()),
+      Some(server) => (quote(server, '\''), "['serve']".into()),
       None => (
         "'langue.wasm'".into(),
         format!("['/grammar/{name}.langue']"),

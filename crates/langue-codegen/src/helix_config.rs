@@ -18,7 +18,7 @@ impl HelixConfig {
       ),
     };
 
-    let server = format!("langue-{}", compilation.package_name());
+    let id = format!("langue-{}", compilation.package_name());
 
     let comment_tokens = LanguageConfiguration::new(compilation)
       .line_comment()
@@ -35,10 +35,10 @@ impl HelixConfig {
           "tab-width": compilation.language.indent,
           "unit": " ".repeat(compilation.language.indent),
         },
-        "language-servers": [server],
+        "language-servers": [id],
       }],
       "language-server": {
-        server: {
+        id: {
           "command": command,
           "args": args,
         },

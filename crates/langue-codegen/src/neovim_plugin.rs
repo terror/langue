@@ -12,7 +12,7 @@ impl NeovimPlugin {
     let context = compilation.context;
 
     let cmd = match server {
-      Some(server) => vec![json!(server).to_string(), "'serve'".into()],
+      Some(server) => vec![quote(server, '\''), "'serve'".into()],
       None => vec![
         "'langue'".into(),
         "'serve'".into(),
@@ -23,7 +23,7 @@ impl NeovimPlugin {
     }
     .join(",\n    ");
 
-    let server = format!("langue-{}", compilation.package_name());
+    let id = format!("langue-{}", compilation.package_name());
 
     let grammar = TreeSitterGrammar::artifacts(compilation)?
       .into_iter()
@@ -48,7 +48,7 @@ impl NeovimPlugin {
           ", indent = compilation.language.indent},
         ),
         Artifact::new(
-          &format!("lsp/{server}.lua"),
+          &format!("lsp/{id}.lua"),
           formatdoc! {"
             return {{
               cmd = {{
@@ -61,7 +61,7 @@ impl NeovimPlugin {
         Artifact::new(
           &format!("plugin/{name}.lua"),
           formatdoc! {"
-            vim.lsp.enable('{server}')
+            vim.lsp.enable('{id}')
 
             vim.api.nvim_create_autocmd('FileType', {{
               pattern = '{name}',
