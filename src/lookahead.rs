@@ -186,7 +186,7 @@ impl<'src> Lookahead<'src> {
     let mut stale = vec![true; rules.len()];
 
     while stale.contains(&true) {
-      for (index, rule) in rules.iter().enumerate() {
+      for (index, rule) in rules.iter().enumerate().rev() {
         if !mem::take(&mut stale[index]) {
           continue;
         }
