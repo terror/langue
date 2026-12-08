@@ -11,6 +11,7 @@ static LANGUAGES: LazyLock<Vec<Language>> = LazyLock::new(|| {
     include_str!("../../examples/langue.langue"),
     include_str!("../../examples/lua.langue"),
     include_str!("../../examples/modules.langue"),
+    include_str!("../../examples/nix.langue"),
     include_str!("../../examples/python.langue"),
     include_str!("../../examples/queries.langue"),
     include_str!("../../examples/sql.langue"),

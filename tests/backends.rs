@@ -113,6 +113,12 @@ fn scanner() {
   );
 
   case(
+    &fs::read_to_string("examples/nix.langue").unwrap(),
+    &fs::read_to_string("examples/nix.nix").unwrap(),
+    true,
+  );
+
+  case(
     indoc! {r#"
       grammar foo;
 

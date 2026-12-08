@@ -1,0 +1,130 @@
+---
+source: tests/backends.rs
+---
+{
+  "name": "nix",
+  "patterns": [
+    {
+      "match": "\\.{1,2}(\\/[A-Za-z0-9._+-]+)+",
+      "name": "string.nix"
+    },
+    {
+      "match": "<[A-Za-z0-9._+-]+(\\/[A-Za-z0-9._+-]+)*>",
+      "name": "string.nix"
+    },
+    {
+      "match": "[0-9]+(\\.[0-9]+)?",
+      "name": "constant.numeric.nix"
+    },
+    {
+      "begin": "\\{",
+      "beginCaptures": {},
+      "end": "(\\})",
+      "endCaptures": {},
+      "patterns": [
+        {
+          "include": "$self"
+        }
+      ]
+    },
+    {
+      "begin": "\"",
+      "beginCaptures": {
+        "0": {
+          "name": "string.nix"
+        }
+      },
+      "end": "(\")",
+      "endCaptures": {
+        "1": {
+          "name": "string.nix"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#string"
+        }
+      ]
+    },
+    {
+      "begin": "''",
+      "beginCaptures": {
+        "0": {
+          "name": "string.nix"
+        }
+      },
+      "end": "('')",
+      "endCaptures": {
+        "1": {
+          "name": "string.nix"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#indented"
+        }
+      ]
+    },
+    {
+      "match": "#[^\\n]*|\\/\\*([^*]|\\*+[^*\\/])*\\*+\\/",
+      "name": "comment.nix"
+    },
+    {
+      "match": "\\b(?:inherit|import|with|then|else|rec|let|if|in)\\b",
+      "name": "keyword.other.nix"
+    },
+    {
+      "match": "\\.\\.\\.|\\->|\\|\\||\\&\\&|==|!=|<=|>=|//|\\+\\+|;|<|>|!|\\+|\\-|\\*|/|\\?|\\.|\\[|\\]|\\(|\\)|:|@|,|=",
+      "name": "keyword.operator.nix"
+    }
+  ],
+  "repository": {
+    "string": {
+      "patterns": [
+        {
+          "match": "\"",
+          "name": "string.nix"
+        },
+        {
+          "match": "([^\"\\\\$]|\\\\[\\s\\S]|\\$\\$)+|\\$",
+          "name": "string.nix"
+        },
+        {
+          "begin": "\\$\\{",
+          "beginCaptures": {},
+          "end": "(\\})",
+          "endCaptures": {},
+          "patterns": [
+            {
+              "include": "$self"
+            }
+          ]
+        }
+      ]
+    },
+    "indented": {
+      "patterns": [
+        {
+          "match": "''",
+          "name": "string.nix"
+        },
+        {
+          "match": "([^'$]|'[^'$]|'''|''\\$|''\\\\[\\s\\S]|\\$\\$)+|'|\\$",
+          "name": "string.nix"
+        },
+        {
+          "begin": "\\$\\{",
+          "beginCaptures": {},
+          "end": "(\\})",
+          "endCaptures": {},
+          "patterns": [
+            {
+              "include": "$self"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "scopeName": "source.nix"
+}

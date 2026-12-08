@@ -1,0 +1,117 @@
+=== interpolation
+c: "a ${"b ${c}"} d"
+
+--- tree
+ROOT@0..21
+  File@0..20
+    Function@0..20
+      Lambda@0..20
+        Simple@0..1
+          name@0..1 "c" [def variable]
+        ':'@1..2 ":"
+        whitespace@2..3 " "
+        String@3..20
+          quote@3..4 "\""
+          Text@4..6
+            text@4..6 "a "
+          Interpolation@6..17
+            interpolate@6..8 "${"
+            String@8..16
+              quote@8..9 "\""
+              Text@9..11
+                text@9..11 "b "
+              Interpolation@11..15
+                interpolate@11..13 "${"
+                Name@13..14
+                  name@13..14 "c" [ref variable]
+                rbrace@14..15 "}"
+              unquote@15..16 "\""
+            rbrace@16..17 "}"
+          Text@17..19
+            text@17..19 " d"
+          unquote@19..20 "\""
+  whitespace@20..21 "\n"
+
+=== comments in strings
+{ x = "# not a comment"; y = ''/* not a comment */''; }
+
+--- tree
+ROOT@0..56
+  File@0..55
+    Set@0..55
+      lbrace@0..1 "{"
+      whitespace@1..2 " "
+      Field@2..24
+        name@2..3 "x" [def attribute]
+        whitespace@3..4 " "
+        '='@4..5 "="
+        whitespace@5..6 " "
+        String@6..23
+          quote@6..7 "\""
+          Text@7..22
+            text@7..22 "# not a comment"
+          unquote@22..23 "\""
+        ';'@23..24 ";"
+      whitespace@24..25 " "
+      Field@25..53
+        name@25..26 "y" [def attribute]
+        whitespace@26..27 " "
+        '='@27..28 "="
+        whitespace@28..29 " "
+        Indented@29..52
+          open@29..31 "''"
+          Text@31..50
+            lines@31..50 "/* not a comment */"
+          close@50..52 "''"
+        ';'@52..53 ";"
+      whitespace@53..54 " "
+      rbrace@54..55 "}"
+  whitespace@55..56 "\n"
+
+=== escaped interpolation
+'' ''${x} '''$ ''
+
+--- tree
+ROOT@0..18
+  File@0..17
+    Indented@0..17
+      open@0..2 "''"
+      Text@2..13
+        lines@2..13 " ''${x} '''"
+      Text@13..14
+        lines@13..14 "$"
+      Text@14..15
+        lines@14..15 " "
+      close@15..17 "''"
+  whitespace@17..18 "\n"
+
+=== recursive let
+let
+  a = b;
+# ^ def a
+#     ^ ref b
+  b = 1;
+# ^ def b
+in a
+#  ^ ref a
+
+=== rec set
+rec { a = 1; b = a; }
+#     ^ def a
+#                ^ ref a
+
+=== set
+{ a = 1; b = a; }
+
+--- diagnostics
+1:14: error: undefined variable `a`
+
+=== member
+let x = { y = 1; }; in x.y
+#         ^ def y
+#                        ^ ref y
+
+=== function
+x: args @ { y ? x, ... }: y
+#           ^ def y
+#                         ^ ref y

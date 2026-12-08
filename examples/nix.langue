@@ -1,0 +1,90 @@
+grammar nix;
+
+mode string;
+mode indented;
+
+kind attribute: hoisted @export;
+kind variable: hoisted @export @builtin(
+  abort | builtins | derivation | false | map | null | throw | toString | true
+);
+
+token path = /\.{1,2}(\/[A-Za-z0-9._+-]+)+/ @highlight(string);
+token search = /<[A-Za-z0-9._+-]+(\/[A-Za-z0-9._+-]+)*>/ @highlight(string);
+token number = /[0-9]+(\.[0-9]+)?/ @highlight(number);
+token name = /[A-Za-z_][A-Za-z0-9_'-]*/;
+token lbrace = /\{/ @push(default);
+token rbrace = /\}/ @pop;
+token quote = /"/ @push(string) @highlight(string);
+token unquote = /"/ @mode(string) @pop @highlight(string);
+token text = /([^"\\$]|\\[\s\S]|\$\$)+|\$/ @mode(string) @highlight(string);
+token open = /''/ @push(indented) @highlight(string);
+token close = /''/ @mode(indented) @pop @highlight(string);
+token lines = /([^'$]|'[^'$]|'''|''\$|''\\[\s\S]|\$\$)+|'|\$/ @mode(indented) @highlight(string);
+token interpolate = /\$\{/ @mode(string | indented) @push(default);
+trivia whitespace = /\s+/;
+trivia comment = /#[^\n]*|\/\*([^*]|\*+[^*\/])*\*+\// @highlight(comment);
+
+File = body:Expr;
+
+Expr =
+  | Function: Lambda
+  | Let: LetIn
+  | With: 'with' scope:Expr ';' body:Expr
+  | If: 'if' condition:Expr 'then' then:Expr 'else' else:Expr
+  | Binary: lhs:Expr op:'->' rhs:Expr @prec(1, right)
+  | Binary: lhs:Expr op:'||' rhs:Expr @prec(2, left)
+  | Binary: lhs:Expr op:'&&' rhs:Expr @prec(3, left)
+  | Binary: lhs:Expr op:('==' | '!=') rhs:Expr @prec(4, left)
+  | Binary: lhs:Expr op:('<' | '<=' | '>' | '>=') rhs:Expr @prec(5, left)
+  | Binary: lhs:Expr op:'//' rhs:Expr @prec(6, right)
+  | Not: '!' operand:Expr @prec(7, prefix)
+  | Binary: lhs:Expr op:('+' | '-') rhs:Expr @prec(8, left)
+  | Binary: lhs:Expr op:('*' | '/') rhs:Expr @prec(9, left)
+  | Binary: lhs:Expr op:'++' rhs:Expr @prec(10, right)
+  | Has: target:Expr '?' attribute:name @prec(11, postfix)
+  | Negate: '-' operand:Expr @prec(12, prefix)
+  | Apply: function:Expr argument:Operand @prec(13, postfix)
+  | Select: target:Expr '.' attribute:name @ref(attribute | variable, member) @prec(14, postfix)
+  | Import: 'import' (path @import | search)
+  | Search: search
+  | Name: name @ref(variable)
+  | Number: number
+  | Path: path
+  | String: quote parts:Part* unquote
+  | Indented: open parts:Line* close
+  | List: '[' items:Operand* ']'
+  | Set: lbrace attributes:Attribute* rbrace
+  | Rec: 'rec' lbrace bindings:Binding* rbrace
+  | Paren: '(' inner:Expr ')';
+
+Operand =
+  | Select: target:Operand '.' attribute:name @ref(attribute | variable, member) @prec(1, postfix)
+  | Name: name @ref(variable)
+  | Number: number
+  | Path: path
+  | Search: search
+  | String: quote parts:Part* unquote
+  | Indented: open parts:Line* close
+  | List: '[' items:Operand* ']'
+  | Set: lbrace attributes:Attribute* rbrace
+  | Rec: 'rec' lbrace bindings:Binding* rbrace
+  | Paren: '(' inner:Expr ')';
+
+Lambda @scope = parameter:Parameter ':' body:Expr;
+Parameter =
+  | Simple: name @def(variable)
+  | Pattern: name @def(variable) '@' lbrace (Formal (',' Formal)* (',' '...')?)? rbrace;
+Formal = name @def(variable) ('?' default:Expr)?;
+
+LetIn @scope = 'let' bindings:Bindings 'in' body:Expr;
+Bindings = Binding*;
+
+Binding @scope =
+  | Assign: name:name @def(variable, members) '=' value:Expr ';'
+  | Inherit: 'inherit' (name @ref(variable))* ';';
+Attribute @scope =
+  | Field: name:name @def(attribute, members) '=' value:Expr ';'
+  | Inherit: 'inherit' (name @ref(variable))* ';';
+
+Part = Text: text | Interpolation: interpolate Expr rbrace;
+Line = Text: lines | Interpolation: interpolate Expr rbrace;

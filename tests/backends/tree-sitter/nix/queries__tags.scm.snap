@@ -1,0 +1,10 @@
+---
+source: tests/backends.rs
+---
+(Name (name) @name) @reference.variable
+(Simple (name) @name) @definition.variable
+(Pattern (name) @name) @definition.variable
+(Formal (name) @name) @definition.variable
+(Assign name: (name) @name) @definition.variable
+(Inherit (name) @name) @reference.variable
+(Field name: (name) @name) @definition.attribute
