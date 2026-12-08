@@ -97,27 +97,33 @@ fn new_builds() {
   .unwrap();
 
   let cargo = |arguments: &[&str]| {
-    let output = Command::new(env!("CARGO"))
+    Command::new(env!("CARGO"))
       .args(arguments)
       .current_dir(&root)
       .env("CARGO_TARGET_DIR", tempdir.path().join("target"))
       .output()
-      .unwrap();
-
-    assert!(
-      output.status.success(),
-      "{}",
-      str::from_utf8(&output.stderr).unwrap(),
-    );
-
-    String::from_utf8(output.stdout).unwrap()
+      .unwrap()
   };
 
-  cargo(&["test", "--offline"]);
+  let output = cargo(&["test", "--offline"]);
+
+  assert!(
+    output.status.success(),
+    "{}",
+    str::from_utf8(&output.stderr).unwrap(),
+  );
+
+  let output = cargo(&["run", "--offline", "--quiet", "--", "example.foo"]);
+
+  assert_eq!(str::from_utf8(&output.stdout).unwrap(), "x\ny\n");
+
+  fs::write(root.join("bad.foo"), "let x = y;\n").unwrap();
+
+  let output = cargo(&["run", "--offline", "--quiet", "--", "bad.foo"]);
 
   assert_eq!(
-    cargo(&["run", "--offline", "--quiet", "--", "example.foo"]),
-    "x\ny\n",
+    str::from_utf8(&output.stderr).unwrap(),
+    "bad.foo:1:9: error: undefined variable `y`\n",
   );
 }
 
