@@ -3,6 +3,7 @@ use super::*;
 pub(crate) struct TreeSitterGrammar<'a, 'src> {
   pub(crate) context: &'a Context<'a, 'src>,
   pub(crate) language: &'a Language,
+  pub(crate) scanned: bool,
 }
 
 impl<'src> TreeSitterGrammar<'_, 'src> {
@@ -42,11 +43,31 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
       context, language, ..
     } = compilation;
 
-    let scanner = Self::scanner(context.grammar(), language)?;
+    let tables = Self::tables(context.grammar(), language)?;
+
+    let scanned = tables.is_some();
+
+    let artifact = tables.map(|tables| {
+      Artifact::new(
+        "src/scanner.c",
+        TreeSitterScanner {
+          language,
+          name: context.grammar().name.text,
+          tables,
+        },
+      )
+    });
 
     Ok(
       vec![
-        Artifact::new("grammar.js", TreeSitterGrammar { context, language }),
+        Artifact::new(
+          "grammar.js",
+          TreeSitterGrammar {
+            context,
+            language,
+            scanned,
+          },
+        ),
         Artifact::new(
           "queries/highlights.scm",
           TreeSitterHighlights {
@@ -66,7 +87,7 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
         ),
       ]
       .into_iter()
-      .chain(scanner)
+      .chain(artifact)
       .collect(),
     )
   }
@@ -273,35 +294,100 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
     ))
   }
 
-  fn scanner(
+  fn tables(
     grammar: &Grammar,
     language: &Language,
-  ) -> CompileResult<Option<Artifact>> {
-    let Some(mode) = grammar.modes.first() else {
-      Backend::TreeSitter.check_tokens(&grammar.tokens, |token| {
-        Self::regex(token.regex.contents())
-          .is_none()
-          .then_some(PortableRegex::UNSUPPORTED)
-      })?;
+  ) -> CompileResult<Option<Vec<DfaTable>>> {
+    if let Some(mode) = grammar.modes.first() {
+      return language.tables().map(Some).ok_or_else(|| {
+        vec![Backend::TreeSitter.unsupported(
+          "lexer modes whose tokens do not compile to a DFA",
+          mode.range(),
+        )]
+      });
+    }
 
+    Backend::TreeSitter.check_tokens(&grammar.tokens, |token| {
+      Self::regex(token.regex.contents())
+        .is_none()
+        .then_some(PortableRegex::UNSUPPORTED)
+    })?;
+
+    let Some(tables) = language.tables() else {
       return Ok(None);
     };
 
-    let tables = language.tables().ok_or_else(|| {
-      vec![Backend::TreeSitter.unsupported(
-        "lexer modes whose tokens do not compile to a DFA",
-        mode.range(),
-      )]
-    })?;
+    let words = Self::words(grammar, language);
 
-    Ok(Some(Artifact::new(
-      "src/scanner.c",
-      TreeSitterScanner {
-        language,
-        name: grammar.name.text,
-        tables,
-      },
-    )))
+    let contextual =
+      tables
+        .iter()
+        .flat_map(DfaTable::extensions)
+        .any(|(shorter, longer)| {
+          let skipped = language.trivia(longer);
+
+          let operators = language.literal(shorter) && language.literal(longer);
+
+          let keywords = words.contains(&shorter) && words.contains(&longer);
+
+          !(skipped || operators || keywords)
+        });
+
+    Ok(contextual.then_some(tables))
+  }
+
+  fn words(grammar: &Grammar, language: &Language) -> BTreeSet<SyntaxKind> {
+    let keywords =
+      |token: &TokenDeclaration| {
+        let Some(word) = language.kind(token.name.text) else {
+          return BTreeSet::new();
+        };
+
+        let Some(regex) = language
+          .patterns
+          .iter()
+          .find_map(|(kind, pattern)| (*kind == word).then_some(pattern))
+        else {
+          return BTreeSet::new();
+        };
+
+        let literals = language.patterns.iter().filter_map(
+          |(kind, pattern)| match pattern {
+            Pattern::Literal(text)
+              if Pattern::word(text)
+                && regex.match_length(text) == Some(text.len()) =>
+            {
+              Some(*kind)
+            }
+            _ => None,
+          },
+        );
+
+        literals
+          .chain(language.regex_keywords(token))
+          .collect::<BTreeSet<SyntaxKind>>()
+      };
+
+    let contextual = grammar
+      .tokens
+      .iter()
+      .find(|token| token.annotations.has(AnnotationKind::Contextual));
+
+    let Some((token, mut words)) = contextual
+      .map(|token| (token, keywords(token)))
+      .or_else(|| {
+        grammar.tokens.iter().find_map(|token| {
+          let words = keywords(token);
+          (!words.is_empty()).then_some((token, words))
+        })
+      })
+    else {
+      return BTreeSet::new();
+    };
+
+    words.extend(language.kind(token.name.text));
+
+    words
   }
 
   fn write_conflicts(&self, f: &mut Formatter) -> fmt::Result {
@@ -497,12 +583,10 @@ impl Display for TreeSitterGrammar<'_, '_> {
 
     writeln!(f, "  name: '{}',", grammar.name.text)?;
 
-    let modes = !grammar.modes.is_empty();
-
     self.write_extras(f)?;
     self.write_conflicts(f)?;
 
-    if modes {
+    if self.scanned {
       self.write_externals(f)?;
     } else {
       self.write_word(f)?;
@@ -515,7 +599,7 @@ impl Display for TreeSitterGrammar<'_, '_> {
     self.write_rules(f)?;
     self.write_labels(f)?;
 
-    if !modes {
+    if !self.scanned {
       self.write_tokens(f)?;
     }
 
@@ -560,6 +644,38 @@ mod tests {
     case(
       r"[\W-]",
       Some(r"/[[^\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}]-]/"),
+    );
+  }
+
+  #[test]
+  fn tables() {
+    #[track_caller]
+    fn case(source: &str, expected: bool) {
+      let grammar = Parser::parse(source).unwrap();
+
+      let context = Context::new(&grammar);
+
+      assert_eq!(
+        TreeSitterGrammar::tables(&grammar, &Language::new(&context).unwrap())
+          .unwrap()
+          .is_some(),
+        expected,
+      );
+    }
+
+    case("grammar foo; token bar = /[a-z]+/; Baz = 'qux' bar;", false);
+    case(
+      "grammar foo; token bar = /[a-z]+/ @contextual; Baz = 'qux' bar;",
+      false,
+    );
+    case("grammar foo; Bar = '=' '==';", false);
+    case(
+      "grammar foo; token bar = /#/; trivia baz = /#[a-z]+/; Qux = bar;",
+      false,
+    );
+    case(
+      "grammar foo; token bar = /[0-9]+/; token baz = /[0-9a-z]+/; Qux = bar baz;",
+      true,
     );
   }
 }
