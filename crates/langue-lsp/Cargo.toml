@@ -25,6 +25,5 @@ serde_json.workspace = true
 
 [dev-dependencies]
 hegeltest.workspace = true
-indoc.workspace = true
 pretty_assertions.workspace = true
 tempfile.workspace = true

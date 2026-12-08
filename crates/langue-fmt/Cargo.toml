@@ -16,5 +16,4 @@ langue-syntax.workspace = true
 rowan.workspace = true
 
 [dev-dependencies]
-indoc.workspace = true
 pretty_assertions.workspace = true

@@ -13,10 +13,8 @@ workspace = true
 
 [dependencies]
 langue-syntax.workspace = true
-regex-syntax.workspace = true
 rowan.workspace = true
 rustc-hash.workspace = true
-strum.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true
