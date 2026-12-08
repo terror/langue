@@ -34,3 +34,32 @@ fn rewrite_syntax_error() {
     "})
     .failure();
 }
+
+#[test]
+fn rewrite_capture() {
+  Test::new()
+    .write(
+      "foo.langue",
+      "
+        grammar foo;
+        kind bar: sequential;
+        token name = /[a-z]+/;
+        trivia space = / +/;
+        Items = Item*;
+        Item = Def | Use | Block;
+        Def = 'def' name @def(bar);
+        Use = 'use' name @ref(bar);
+        Block @scope = '{' Item* '}';
+      ",
+    )
+    .write("input", "def a use a")
+    .args([
+      "rewrite",
+      "foo.langue",
+      "use $x",
+      "{ def a use $x }",
+      "input",
+    ])
+    .stdout("def a { def ax use a }")
+    .success();
+}

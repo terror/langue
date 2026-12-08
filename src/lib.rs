@@ -50,17 +50,19 @@ pub use langue_lsp::Server;
 pub use langue_syntax::{
   AstNode, Binding, Bump, Comparison, Diagnostic, DisplayDiagnostic,
   DisplayTree, Edit, Fix, Highlight, Kind, Label, Language, Lexeme, Lint,
-  Match, Parse, Placement, Position, Reducer, RewriteError, RuleSummary,
-  Sampler, Search, Severity, Summary, Syntax, SyntaxElement, SyntaxKind,
-  SyntaxNode, SyntaxToken, Tag, TokenSummary, Visibility, check,
-  check_and_compile,
+  Match, Origin, Parse, Placement, Position, Reducer, Rewrite, RewriteError,
+  RuleSummary, Sampler, Search, Segment, Severity, Summary, Syntax,
+  SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, Tag, TokenSummary,
+  Visibility, check, check_and_compile,
 };
 
 pub use langue_codegen::{Artifact, Backend, Editor, build};
 
 pub use langue_fmt::format;
 
-pub use langue_semantics::{Analysis, CheckContext, Checker, Checks, Hooks};
+pub use langue_semantics::{
+  Analysis, CheckContext, Checker, Checks, Hooks, hygiene,
+};
 
 pub use self::{
   case::Case,

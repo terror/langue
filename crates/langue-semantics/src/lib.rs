@@ -5,17 +5,17 @@ use {
   },
   langue_syntax::{
     AstNode, Binding, Diagnostic, Edit, Highlight, Kind, Language, Parse,
-    Placement, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, Tag,
-    Visibility, check,
+    Placement, Rewrite, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken,
+    Tag, Visibility, check,
   },
   rowan::{NodeOrToken, WalkEvent},
   rustc_hash::{FxHashMap, FxHashSet},
-  std::{collections::HashSet, iter, ops::Range},
+  std::{cmp::Reverse, collections::HashSet, iter, ops::Range},
 };
 
 pub use self::{
   analysis::Analysis, check_context::CheckContext, checker::Checker,
-  checks::Checks, hooks::Hooks,
+  checks::Checks, hooks::Hooks, hygiene::hygiene,
 };
 
 #[doc(hidden)]
@@ -32,6 +32,7 @@ mod checker;
 mod checks;
 mod definition;
 mod hooks;
+mod hygiene;
 mod index;
 mod indexer;
 mod lookup;
