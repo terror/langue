@@ -195,6 +195,70 @@ mod tests {
   }
 
   #[test]
+  fn highlights_injection() {
+    let mut language = r"
+      grammar foo;
+      token bar = /<[^>]*>/ @inject(baz);
+      Qux = bar;
+    "
+    .parse::<Language>()
+    .unwrap();
+
+    language.embed(
+      "baz",
+      r"
+        grammar baz;
+        kind bar: hoisted;
+        token name = /[a-z]+/;
+        Items = '<' name @def(bar) '>';
+      "
+      .parse::<Language>()
+      .unwrap(),
+    );
+
+    let mut session = Session::new(language, ());
+
+    for message in [
+      json!({"id": 0, "method": "initialize", "params": {"capabilities": {}}}),
+      json!({"method": "initialized", "params": {}}),
+      json!({
+        "method": "textDocument/didOpen",
+        "params": {
+          "textDocument": {
+            "languageId": "foo",
+            "text": "<a>",
+            "uri": "file:///foo",
+            "version": 1,
+          },
+        },
+      }),
+    ] {
+      session.handle(&message.to_string());
+    }
+
+    assert_eq!(
+      session.highlights("file:///foo"),
+      Some((
+        "<a>".into(),
+        vec![
+          Highlight {
+            name: "operator".into(),
+            range: 0..1,
+          },
+          Highlight {
+            name: "bar".into(),
+            range: 1..2,
+          },
+          Highlight {
+            name: "operator".into(),
+            range: 2..3,
+          },
+        ],
+      )),
+    );
+  }
+
+  #[test]
   fn handle() {
     let mut session =
       Session::new("grammar foo;".parse::<Language>().unwrap(), ());

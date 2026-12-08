@@ -404,25 +404,23 @@ impl Document {
     uri: &lsp_types::Url,
     exports: Exports,
   ) -> Vec<Highlight> {
-    let names = self.index.kinds(|reference| {
-      exports.resolve(uri, reference).map(|symbol| symbol.kind)
-    });
+    let mut spans = Vec::new();
 
-    self
-      .parse
-      .syntax()
-      .descendants_with_tokens()
-      .filter_map(NodeOrToken::into_token)
-      .filter_map(|token| {
-        let name = match names.get(&usize::from(token.text_range().start())) {
-          Some((kind, _)) => language.kinds[*kind].name.as_str(),
-          None => language.highlights.name(token.kind())?,
-        };
+    Self::spans(
+      language,
+      &self.parse,
+      &self.index,
+      &self.embeddings,
+      &|reference| exports.resolve(uri, reference).map(|symbol| symbol.kind),
+      0,
+      &mut spans,
+    );
 
-        Some(Highlight {
-          name: name.into(),
-          range: token.text_range().into(),
-        })
+    spans
+      .into_iter()
+      .map(|(range, name, _)| Highlight {
+        name: name.into(),
+        range,
       })
       .collect()
   }
