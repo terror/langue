@@ -102,15 +102,15 @@ impl Workspace {
 
     let exports = self.exports();
 
-    let Some(symbol) = entry.document.symbol(position, uri, exports) else {
+    let Some(target) = entry.document.location(position, uri, exports) else {
       return Vec::new();
     };
 
-    iter::once(symbol.location.clone())
-      .chain(entry.document.references(&symbol.location, uri, exports))
+    iter::once(target.clone())
+      .chain(entry.document.references(&target, uri, exports))
       .filter(|location| location.uri == *uri)
       .map(|location| lsp_types::DocumentHighlight {
-        kind: Some(if location == symbol.location {
+        kind: Some(if location == target {
           lsp_types::DocumentHighlightKind::WRITE
         } else {
           lsp_types::DocumentHighlightKind::READ
@@ -221,18 +221,23 @@ impl Workspace {
   ) -> Vec<lsp_types::Location> {
     let uri = &Self::normalize(uri);
 
-    let Some(symbol) = self.symbol(uri, position) else {
+    let exports = self.exports();
+
+    let Some(target) = self
+      .entry(uri)
+      .and_then(|entry| entry.document.location(position, uri, exports))
+    else {
       return Vec::new();
     };
 
-    let exports = self.exports();
-
     include_definition
-      .then(|| symbol.location.clone())
+      .then(|| target.clone())
       .into_iter()
-      .chain(self.documents().flat_map(|(uri, document)| {
-        document.references(&symbol.location, uri, exports)
-      }))
+      .chain(
+        self.documents().flat_map(|(uri, document)| {
+          document.references(&target, uri, exports)
+        }),
+      )
       .collect()
   }
 

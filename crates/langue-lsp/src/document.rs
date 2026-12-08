@@ -268,6 +268,42 @@ impl Document {
       .collect()
   }
 
+  fn embedded_hover(
+    &self,
+    language: &Language,
+    offset: usize,
+  ) -> Option<(Range<usize>, String)> {
+    let path = Embedding::path(&self.embeddings, offset);
+
+    let embedding = path.last()?;
+
+    let language = path.iter().try_fold(language, |language, embedding| {
+      language.embedded(&embedding.language)
+    })?;
+
+    let start = path
+      .iter()
+      .map(|embedding| embedding.range.start)
+      .sum::<usize>();
+
+    let offset = offset - start;
+
+    let (range, kind, name) = if let Some((range, definition)) =
+      embedding.index.occurrence_at(offset)
+    {
+      let definition = &embedding.index.definitions[definition];
+      (range, definition.kind, &definition.name)
+    } else {
+      let reference = embedding.index.reference_at(offset)?;
+      (reference.range.clone(), reference.builtin?, &reference.name)
+    };
+
+    Some((
+      range.start + start..range.end + start,
+      format!("{} {name}", language.kinds[kind].name),
+    ))
+  }
+
   fn extract(
     &self,
     language: &Language,
@@ -408,7 +444,11 @@ impl Document {
   ) -> Option<lsp_types::Hover> {
     let offset = self.rope.lsp_position_to_byte(position);
 
-    let (range, value) = if let Some(hover) = self.hook_hover(hooks, offset) {
+    let (range, value) = if let Some(hover) =
+      self.embedded_hover(language, offset)
+    {
+      hover
+    } else if let Some(hover) = self.hook_hover(hooks, offset) {
       hover
     } else if let Some((range, definition)) = self.index.occurrence_at(offset) {
       let definition = &self.index.definitions[definition];
@@ -610,6 +650,37 @@ impl Document {
     ))
   }
 
+  pub(crate) fn location(
+    &self,
+    position: lsp_types::Position,
+    uri: &lsp_types::Url,
+    exports: Exports,
+  ) -> Option<lsp_types::Location> {
+    let offset = self.rope.lsp_position_to_byte(position);
+
+    let path = Embedding::path(&self.embeddings, offset);
+
+    if let Some(embedding) = path.last() {
+      let start = path
+        .iter()
+        .map(|embedding| embedding.range.start)
+        .sum::<usize>();
+
+      if let Some(definition) = embedding.index.definition_at(offset - start) {
+        let range = &embedding.index.definitions[definition].range;
+
+        return Some(lsp_types::Location::new(
+          uri.clone(),
+          self.lsp_range(range.start + start..range.end + start),
+        ));
+      }
+    }
+
+    self
+      .symbol(position, uri, exports)
+      .map(|symbol| symbol.location)
+  }
+
   pub(crate) fn lsp_diagnostics(
     &self,
     diagnostics: &[Diagnostic],
@@ -761,6 +832,38 @@ impl Document {
           self.lsp_range(reference.range.clone()),
         )
       })
+      .chain(
+        Embedding::flatten(&self.embeddings, 0)
+          .into_iter()
+          .flat_map(|(embedding, start)| {
+            embedding
+              .index
+              .references
+              .iter()
+              .filter_map(move |reference| {
+                let definition =
+                  &embedding.index.definitions[reference.resolved?];
+
+                let location = lsp_types::Location::new(
+                  uri.clone(),
+                  self.lsp_range(
+                    definition.range.start + start
+                      ..definition.range.end + start,
+                  ),
+                );
+
+                (location == *target).then(|| {
+                  lsp_types::Location::new(
+                    uri.clone(),
+                    self.lsp_range(
+                      reference.range.start + start
+                        ..reference.range.end + start,
+                    ),
+                  )
+                })
+              })
+          }),
+      )
       .collect()
   }
 

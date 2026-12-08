@@ -1273,6 +1273,78 @@ fn diagnostics_injection_nested() {
 }
 
 #[test]
+fn injection_navigation() {
+  let mut language = r"
+    grammar foo;
+    token bar = /<[^>]*>/ @inject(baz);
+    Qux = bar;
+  "
+  .parse::<Language>()
+  .unwrap();
+
+  language.embed(
+    "baz",
+    NAMES
+      .replace("hoisted", "hoisted @builtin(b)")
+      .replace("Items = (Def | Use)*", "Items = '<' (Def | Use)* '>'")
+      .parse::<Language>()
+      .unwrap(),
+  );
+
+  let hover = |character, value: &str, start, end| {
+    (
+      lsp_types::HoverParams {
+        text_document_position_params: Test::position(character),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Some(lsp_types::Hover {
+        contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
+          kind: lsp_types::MarkupKind::PlainText,
+          value: value.into(),
+        }),
+        range: Some(Test::range(start, end)),
+      }),
+    )
+  };
+
+  let (a, a_hover) = hover(11, "bar a", 11, 12);
+
+  let (b, b_hover) = hover(17, "bar b", 17, 18);
+
+  Test::language(language, ())
+    .initialize()
+    .open("<def a use a use b>")
+    .diagnostics(Some(1), Vec::new())
+    .request::<request::HoverRequest>(a, a_hover)
+    .request::<request::HoverRequest>(b, b_hover)
+    .request::<request::GotoDefinition>(
+      lsp_types::GotoDefinitionParams {
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        text_document_position_params: Test::position(11),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Some(lsp_types::GotoDefinitionResponse::Scalar(
+        lsp_types::Location::new(Test::uri(), Test::range(5, 6)),
+      )),
+    )
+    .request::<request::References>(
+      lsp_types::ReferenceParams {
+        context: lsp_types::ReferenceContext {
+          include_declaration: true,
+        },
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        text_document_position: Test::position(11),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Some(vec![
+        lsp_types::Location::new(Test::uri(), Test::range(5, 6)),
+        lsp_types::Location::new(Test::uri(), Test::range(11, 12)),
+      ]),
+    )
+    .run();
+}
+
+#[test]
 fn exports() {
   let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
 

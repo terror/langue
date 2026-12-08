@@ -71,6 +71,35 @@ impl Embedding {
       .collect()
   }
 
+  pub(crate) fn flatten(
+    embeddings: &[Self],
+    start: usize,
+  ) -> Vec<(&Self, usize)> {
+    embeddings
+      .iter()
+      .flat_map(|embedding| {
+        let start = start + embedding.range.start;
+        iter::once((embedding, start))
+          .chain(Self::flatten(&embedding.embeddings, start))
+      })
+      .collect()
+  }
+
+  pub(crate) fn path(embeddings: &[Self], offset: usize) -> Vec<&Self> {
+    let Some(embedding) = embeddings.iter().find(|embedding| {
+      embedding.range.start <= offset && offset <= embedding.range.end
+    }) else {
+      return Vec::new();
+    };
+
+    iter::once(embedding)
+      .chain(Self::path(
+        &embedding.embeddings,
+        offset - embedding.range.start,
+      ))
+      .collect()
+  }
+
   fn shift(&self, diagnostic: Diagnostic) -> Diagnostic {
     let shift = |range: Range<usize>| {
       range.start + self.range.start..range.end + self.range.start
