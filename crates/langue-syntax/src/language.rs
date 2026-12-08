@@ -29,6 +29,45 @@ impl Language {
     found == expected || self.contextual(found) == Some(expected)
   }
 
+  fn block_production(&self, kind: SyntaxKind) -> Option<usize> {
+    let mut productions = self
+      .productions
+      .iter()
+      .enumerate()
+      .filter(|(_, production)| production.kind == Some(kind));
+
+    let (index, production) = productions.next()?;
+
+    if productions.next().is_some()
+      || !production.operators.is_empty()
+      || !production.prefix.is_empty()
+      || production
+        .branches
+        .iter()
+        .any(|(branch, _)| *branch != Some(kind))
+      || self
+        .productions
+        .iter()
+        .enumerate()
+        .any(|(other, production)| {
+          other != index
+            && (production
+              .branches
+              .iter()
+              .any(|(branch, _)| *branch == Some(kind))
+              || production
+                .operators
+                .iter()
+                .chain(&production.prefix)
+                .any(|operator| operator.kind == kind))
+        })
+    {
+      return None;
+    }
+
+    Some(index)
+  }
+
   fn bracketed(
     &self,
     text: &str,
@@ -457,8 +496,193 @@ impl Language {
   pub fn reparse(&self, parse: &Parse, edit: &Edit, text: &str) -> Parse {
     let lexemes = self.lex(text);
 
-    parse.relex(edit, &lexemes, text).unwrap_or_else(|| {
-      Interpreter::parse(self, text, lexemes, self.entry, ()).0
+    if let Some(parse) = parse.relex(edit, &lexemes, text) {
+      return parse;
+    }
+
+    if let Some(parse) = self.reparse_block(parse, edit, &lexemes, text) {
+      return parse;
+    }
+
+    Interpreter::parse(self, text, lexemes, self.entry, ()).0
+  }
+
+  fn reparse_block(
+    &self,
+    parse: &Parse,
+    edit: &Edit,
+    lexemes: &[Lexeme],
+    text: &str,
+  ) -> Option<Parse> {
+    let range = TextRange::new(
+      TextSize::try_from(edit.range.start).ok()?,
+      TextSize::try_from(edit.range.end).ok()?,
+    );
+
+    let node = match parse.syntax().covering_element(range) {
+      NodeOrToken::Node(node) => node,
+      NodeOrToken::Token(token) => token.parent()?,
+    };
+
+    node
+      .ancestors()
+      .find_map(|node| self.reparse_node(parse, &node, edit, lexemes, text))
+  }
+
+  fn reparse_node(
+    &self,
+    parse: &Parse,
+    node: &SyntaxNode,
+    edit: &Edit,
+    lexemes: &[Lexeme],
+    text: &str,
+  ) -> Option<Parse> {
+    let production = self.block_production(node.kind())?;
+
+    let mut tokens = node
+      .descendants_with_tokens()
+      .filter_map(NodeOrToken::into_token)
+      .filter(|token| !self.trivia(token.kind()));
+
+    let second = tokens.nth(1)?;
+
+    let last = tokens.last()?;
+
+    if edit.range.start < usize::from(second.text_range().end())
+      || edit.range.end > usize::from(last.text_range().start())
+      || !self.literal(last.kind())
+    {
+      return None;
+    }
+
+    let start = usize::from(node.text_range().start());
+
+    let old_end = usize::from(node.text_range().end());
+
+    let end = old_end + edit.text.len() - edit.range.len();
+
+    if parse
+      .errors
+      .iter()
+      .any(|error| error.range.start <= old_end && start <= error.range.end)
+    {
+      return None;
+    }
+
+    let first = lexemes.partition_point(|lexeme| lexeme.range.start < start);
+
+    let after = lexemes.partition_point(|lexeme| lexeme.range.start < end);
+
+    let content = lexemes[first..after]
+      .iter()
+      .find(|lexeme| !self.trivia(lexeme.kind))?
+      .range
+      .start..old_end;
+
+    let old_first = parse
+      .lexemes
+      .partition_point(|lexeme| lexeme.range.start < start);
+
+    let old_after = parse
+      .lexemes
+      .partition_point(|lexeme| lexeme.range.start < old_end);
+
+    let shifted = |lexeme: &Lexeme| Lexeme {
+      kind: lexeme.kind,
+      range: lexeme.range.start - old_end + end
+        ..lexeme.range.end - old_end + end,
+    };
+
+    if lexemes.get(first)?.range.start != start
+      || lexemes[after.checked_sub(1)?].range.end != end
+      || lexemes[..first] != parse.lexemes[..old_first]
+      || lexemes.len() - after != parse.lexemes.len() - old_after
+      || !lexemes[after..]
+        .iter()
+        .zip(&parse.lexemes[old_after..])
+        .all(|(new, old)| *new == shifted(old))
+    {
+      return None;
+    }
+
+    let block = Interpreter::parse(
+      self,
+      text,
+      lexemes[first..after].to_vec(),
+      Some(production),
+      (),
+    )
+    .0;
+
+    if !block.errors.is_empty() {
+      return None;
+    }
+
+    let mut children = block.syntax().children_with_tokens();
+
+    let child = children.next()?.into_node()?;
+
+    if children.next().is_some()
+      || child.kind() != node.kind()
+      || node.ancestors().count() + height(&child) > MAX_DEPTH / 2
+    {
+      return None;
+    }
+
+    let shift = |offset: usize| offset - old_end + end;
+
+    Some(Parse {
+      bindings: parse
+        .bindings
+        .iter()
+        .filter(|(offset, _)| *offset < start)
+        .cloned()
+        .chain(block.bindings)
+        .chain(
+          parse
+            .bindings
+            .iter()
+            .filter(|(offset, _)| *offset >= old_end)
+            .map(|(offset, binding)| (shift(*offset), binding.clone())),
+        )
+        .collect(),
+      completion_bindings: parse.completion_bindings.clone(),
+      completions: parse.completions.clone(),
+      errors: parse
+        .errors
+        .iter()
+        .map(|error| {
+          if error.range.start < start {
+            error.clone()
+          } else {
+            Diagnostic {
+              range: shift(error.range.start)..shift(error.range.end),
+              ..error.clone()
+            }
+          }
+        })
+        .collect(),
+      green: node.replace_with(child.green().to_owned()),
+      labels: splice(
+        &parse.labels,
+        &block.labels,
+        start,
+        &content,
+        end,
+        |(_, range)| range,
+        |(name, _), range| (name.clone(), range),
+      )?,
+      lexemes: lexemes.to_vec(),
+      site: parse.site,
+      types: splice(
+        &parse.types,
+        &block.types,
+        start,
+        &content,
+        end,
+        |range| range,
+        |_, range| range,
+      )?,
     })
   }
 
@@ -499,6 +723,74 @@ impl Language {
   }
 }
 
+fn height(node: &SyntaxNode) -> usize {
+  let mut depth = 0;
+
+  let mut height = 0;
+
+  for event in node.preorder() {
+    match event {
+      WalkEvent::Enter(_) => {
+        depth += 1;
+        height = height.max(depth);
+      }
+      WalkEvent::Leave(_) => depth -= 1,
+    }
+  }
+
+  height
+}
+
+fn splice<T: Clone>(
+  old: &[T],
+  block: &[T],
+  start: usize,
+  content: &Range<usize>,
+  end: usize,
+  range: fn(&T) -> &Range<usize>,
+  with: fn(&T, Range<usize>) -> T,
+) -> Option<Vec<T>> {
+  if block
+    .iter()
+    .map(range)
+    .any(|range| range.start == content.start && range.end == end)
+  {
+    return None;
+  }
+
+  let old_end = content.end;
+
+  let shift = |offset: usize| {
+    if offset < old_end {
+      offset
+    } else {
+      offset - old_end + end
+    }
+  };
+
+  let inside = |range: &Range<usize>| {
+    start <= range.start && range.end <= old_end && range != content
+  };
+
+  Some(
+    old
+      .iter()
+      .filter(|span| range(span).end <= start)
+      .cloned()
+      .chain(block.iter().cloned())
+      .chain(
+        old
+          .iter()
+          .filter(|span| range(span).end > start && !inside(range(span)))
+          .map(|span| {
+            let range = range(span);
+            with(span, shift(range.start)..shift(range.end))
+          }),
+      )
+      .collect(),
+  )
+}
+
 impl FromStr for Language {
   type Err = Vec<Diagnostic>;
 
@@ -510,6 +802,137 @@ impl FromStr for Language {
 #[cfg(test)]
 mod tests {
   use {super::*, indoc::indoc, pretty_assertions::assert_eq};
+
+  #[test]
+  fn reparse_block() {
+    #[track_caller]
+    fn case(text: &str, range: Range<usize>, replacement: &str, reused: bool) {
+      let language = r"
+        grammar foo;
+        kind bar: hoisted;
+        token name = /[a-z]+/;
+        trivia space = /\s+/;
+        Items = Item*;
+        Item @inline = Block @type | Word;
+        Block = '{' 'do' Item* '}';
+        Word = name @def(bar);
+      "
+      .parse::<Language>()
+      .unwrap();
+
+      let parse = language.parse(text);
+
+      let edit = Edit {
+        range,
+        text: replacement.into(),
+      };
+
+      let mut edited = text.to_owned();
+
+      edit.apply(&mut edited);
+
+      let lexemes = language.lex(&edited);
+
+      assert_eq!(
+        language
+          .reparse_block(&parse, &edit, &lexemes, &edited)
+          .is_some(),
+        reused,
+      );
+
+      assert_eq!(
+        language.reparse(&parse, &edit, &edited),
+        language.parse(&edited),
+      );
+    }
+
+    case("{ do a } { do b }", 6..6, " c", true);
+    case("{ do a } { do b }", 2..4, "to", false);
+    case("{ do a } { do b }", 7..8, "", false);
+    case("{ do a } { do { do b } }", 19..20, "c", true);
+  }
+
+  #[test]
+  fn reparse_examples() {
+    #[track_caller]
+    fn case(grammar: &str, text: &str) {
+      let language = grammar.parse::<Language>().unwrap();
+
+      let parse = language.parse(text);
+
+      let offsets = (0..text.len())
+        .step_by(7)
+        .filter(|offset| text.is_char_boundary(*offset));
+
+      for offset in offsets {
+        let end = text[offset..]
+          .chars()
+          .next()
+          .map_or(offset, |character| offset + character.len_utf8());
+
+        for (range, replacement) in [
+          (offset..offset, " "),
+          (offset..offset, "a"),
+          (offset..offset, "("),
+          (offset..offset, "}"),
+          (offset..offset, "\""),
+          (offset..end, ""),
+        ] {
+          let edit = Edit {
+            range,
+            text: replacement.into(),
+          };
+
+          let mut edited = text.to_owned();
+
+          edit.apply(&mut edited);
+
+          assert_eq!(
+            language.reparse(&parse, &edit, &edited),
+            language.parse(&edited),
+            "{edit:?}",
+          );
+        }
+      }
+    }
+
+    case(
+      include_str!("../../../examples/graphql.langue"),
+      include_str!("../../../examples/graphql.graphql"),
+    );
+    case(
+      include_str!("../../../examples/ini.langue"),
+      include_str!("../../../examples/ini.ini"),
+    );
+    case(
+      include_str!("../../../examples/json.langue"),
+      include_str!("../../../examples/json.json"),
+    );
+    case(
+      include_str!("../../../examples/just.langue"),
+      include_str!("../../../examples/just.just"),
+    );
+    case(
+      include_str!("../../../examples/lua.langue"),
+      include_str!("../../../examples/lua.lua"),
+    );
+    case(
+      include_str!("../../../examples/modules.langue"),
+      include_str!("../../../examples/modules.mod"),
+    );
+    case(
+      include_str!("../../../examples/sql.langue"),
+      include_str!("../../../examples/sql.sql"),
+    );
+    case(
+      include_str!("../../../examples/struk.langue"),
+      include_str!("../../../examples/struk.struk"),
+    );
+    case(
+      include_str!("../../../examples/toml.langue"),
+      include_str!("../../../examples/toml.toml"),
+    );
+  }
 
   #[test]
   fn bindings() {

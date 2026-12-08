@@ -1,11 +1,30 @@
 use {
   criterion::{Criterion, Throughput, criterion_group, criterion_main},
-  langue::{Analysis, Language, format},
+  langue::{Analysis, Edit, Language, format},
   std::hint::black_box,
 };
 
-fn bench(c: &mut Criterion, name: &str, grammar: &str, text: &str) {
+fn bench(
+  c: &mut Criterion,
+  name: &str,
+  grammar: &str,
+  text: &str,
+  (marker, insertion): (&str, &str),
+) {
   let language = grammar.parse::<Language>().unwrap();
+
+  let offset = text.len() / 2 + text[text.len() / 2..].find(marker).unwrap();
+
+  let edit = Edit {
+    range: offset..offset,
+    text: insertion.into(),
+  };
+
+  let mut edited = text.to_owned();
+
+  edit.apply(&mut edited);
+
+  let parse = language.parse(text);
 
   let mut group = c.benchmark_group(name);
 
@@ -15,6 +34,10 @@ fn bench(c: &mut Criterion, name: &str, grammar: &str, text: &str) {
 
   group.bench_function("parse", |b| {
     b.iter(|| language.parse(black_box(text)));
+  });
+
+  group.bench_function("reparse", |b| {
+    b.iter(|| language.reparse(&parse, black_box(&edit), black_box(&edited)));
   });
 
   group.bench_function("analyze", |b| {
@@ -33,11 +56,23 @@ fn benchmarks(c: &mut Criterion) {
 
   let json = format!("[\n{}]\n", vec![json; 2500].join(",\n"));
 
-  bench(c, "json", include_str!("../examples/json.langue"), &json);
+  bench(
+    c,
+    "json",
+    include_str!("../examples/json.langue"),
+    &json,
+    ("-2.5e3", "0, "),
+  );
 
   let lua = include_str!("../examples/lua.lua").repeat(240);
 
-  bench(c, "lua", include_str!("../examples/lua.langue"), &lua);
+  bench(
+    c,
+    "lua",
+    include_str!("../examples/lua.langue"),
+    &lua,
+    ("return self", "self.y = 0 "),
+  );
 
   let modules = (0..715)
     .map(|i| {
@@ -52,6 +87,7 @@ fn benchmarks(c: &mut Criterion) {
     "modules",
     include_str!("../examples/modules.langue"),
     &modules,
+    ("fn square", "let foo = 1; "),
   );
 
   let grammar = include_str!("../examples/lua.langue");
