@@ -431,6 +431,7 @@ impl Document {
     language: &Language,
     uri: &lsp_types::Url,
     exports: &Exports,
+    range: Option<lsp_types::Range>,
   ) -> Vec<lsp_types::SemanticToken> {
     let names = self.index.kinds(|reference| {
       exports.resolve(uri, reference).map(|symbol| symbol.kind)
@@ -468,6 +469,12 @@ impl Document {
         let text = text.trim_end_matches(['\r', '\n']);
 
         if text.is_empty() {
+          continue;
+        }
+
+        if range
+          .is_some_and(|range| position < range.start || position >= range.end)
+        {
           continue;
         }
 

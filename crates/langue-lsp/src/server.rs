@@ -7,6 +7,7 @@ pub struct Server {
   pub(crate) pool: Pool,
   pub(crate) requests: lsp_server::ReqQueue<(), ()>,
   sender: Sender<lsp_server::Message>,
+  tokens: Arc<Tokens>,
   watching: bool,
   pub(crate) workspace: Arc<Workspace>,
 }
@@ -53,7 +54,9 @@ impl Server {
       semantic_tokens_provider: Some(
         lsp_types::SemanticTokensServerCapabilities::SemanticTokensOptions(
           lsp_types::SemanticTokensOptions {
-            full: Some(lsp_types::SemanticTokensFullOptions::Bool(true)),
+            full: Some(lsp_types::SemanticTokensFullOptions::Delta {
+              delta: Some(true),
+            }),
             legend: lsp_types::SemanticTokensLegend {
               token_modifiers: vec![
                 lsp_types::SemanticTokenModifier::DECLARATION,
@@ -66,6 +69,7 @@ impl Server {
                 .map(lsp_types::SemanticTokenType::from)
                 .collect(),
             },
+            range: Some(true),
             ..lsp_types::SemanticTokensOptions::default()
           },
         ),
@@ -140,6 +144,8 @@ impl Server {
 
   fn did_close(&mut self, params: lsp_types::DidCloseTextDocumentParams) {
     let uri = params.text_document.uri;
+
+    self.tokens.remove(&Workspace::normalize(&uri));
 
     self.update(|workspace, language, hooks| {
       workspace.close(language, hooks, &uri)
@@ -223,6 +229,18 @@ impl Server {
         self.read::<request::SemanticTokensFullRequest, _>(
           request,
           Snapshot::semantic_tokens_full,
+        );
+      }
+      request::SemanticTokensFullDeltaRequest::METHOD => {
+        self.read::<request::SemanticTokensFullDeltaRequest, _>(
+          request,
+          Snapshot::semantic_tokens_full_delta,
+        );
+      }
+      request::SemanticTokensRangeRequest::METHOD => {
+        self.read::<request::SemanticTokensRangeRequest, _>(
+          request,
+          Snapshot::semantic_tokens_range,
         );
       }
       request::WorkspaceSymbolRequest::METHOD => {
@@ -561,6 +579,7 @@ impl Server {
     Snapshot {
       hooks: self.hooks.clone(),
       language: self.language.clone(),
+      tokens: self.tokens.clone(),
       workspace: self.workspace.clone(),
     }
   }
@@ -627,6 +646,7 @@ impl Server {
       pool,
       requests: lsp_server::ReqQueue::default(),
       sender,
+      tokens: Arc::default(),
       watching: false,
       workspace: Arc::new(workspace),
     }

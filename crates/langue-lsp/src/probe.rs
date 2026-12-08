@@ -49,6 +49,7 @@ impl Probe {
       language,
       &self.uri,
       self.workspace.exports(),
+      None,
     );
 
     let mut line = 0;

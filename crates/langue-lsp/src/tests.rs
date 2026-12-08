@@ -290,6 +290,15 @@ const NAMES: &str = r"
   Use = 'use' name @ref(bar);
 ";
 
+const TOKENS: &str = r"
+  grammar foo;
+  token bar = /[a-z]+/;
+  token baz = /[0-9]+/ @highlight(number);
+  trivia space = /\s+/;
+  trivia comment = /#[^\n]*/;
+  Qux = 'let' bar '=' baz;
+";
+
 #[test]
 fn cancel() {
   let (sender, client) = crossbeam_channel::unbounded();
@@ -362,13 +371,16 @@ fn capabilities() {
       semantic_tokens_provider: Some(
         lsp_types::SemanticTokensServerCapabilities::SemanticTokensOptions(
           lsp_types::SemanticTokensOptions {
-            full: Some(lsp_types::SemanticTokensFullOptions::Bool(true)),
+            full: Some(lsp_types::SemanticTokensFullOptions::Delta {
+              delta: Some(true),
+            }),
             legend: lsp_types::SemanticTokensLegend {
               token_modifiers: vec![
                 lsp_types::SemanticTokenModifier::DECLARATION,
               ],
               token_types: vec!["bar".into(), "keyword".into()],
             },
+            range: Some(true),
             ..lsp_types::SemanticTokensOptions::default()
           },
         ),
@@ -1150,7 +1162,7 @@ fn exports_navigation() {
               token_type: 0,
             },
           ],
-          result_id: None,
+          result_id: Some("1".into()),
         },
       )),
     )
@@ -2053,10 +2065,13 @@ fn model(tc: hegel::TestCase) {
       );
 
       assert_eq!(
-        entry
-          .document
-          .semantic_tokens(&language, uri, workspace.exports()),
-        document.semantic_tokens(&language, uri, &exports),
+        entry.document.semantic_tokens(
+          &language,
+          uri,
+          workspace.exports(),
+          None
+        ),
+        document.semantic_tokens(&language, uri, &exports, None),
       );
     }
 
@@ -2209,38 +2224,118 @@ fn semantic_tokens() {
       token_type,
     };
 
-  Test::new(
-    r"
-    grammar foo;
-    token bar = /[a-z]+/;
-    token baz = /[0-9]+/ @highlight(number);
-    trivia space = /\s+/;
-    trivia comment = /#[^\n]*/;
-    Qux = 'let' bar '=' baz;
-  ",
-  )
-  .initialize()
-  .open("let a =\n1 # b")
-  .diagnostics(Some(1), Vec::new())
-  .request::<request::SemanticTokensFullRequest>(
-    lsp_types::SemanticTokensParams {
+  Test::new(TOKENS)
+    .initialize()
+    .open("let a =\n1 # b")
+    .diagnostics(Some(1), Vec::new())
+    .request::<request::SemanticTokensFullRequest>(
+      lsp_types::SemanticTokensParams {
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        text_document: lsp_types::TextDocumentIdentifier::new(Test::uri()),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Some(lsp_types::SemanticTokensResult::Tokens(
+        lsp_types::SemanticTokens {
+          data: vec![
+            token(0, 0, 3, 1),
+            token(0, 6, 1, 3),
+            token(1, 0, 1, 2),
+            token(0, 2, 3, 0),
+          ],
+          result_id: Some("1".into()),
+        },
+      )),
+    )
+    .run();
+}
+
+#[test]
+fn semantic_tokens_delta() {
+  fn params(previous: &str) -> lsp_types::SemanticTokensDeltaParams {
+    lsp_types::SemanticTokensDeltaParams {
       partial_result_params: lsp_types::PartialResultParams::default(),
+      previous_result_id: previous.into(),
       text_document: lsp_types::TextDocumentIdentifier::new(Test::uri()),
       work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
-    },
-    Some(lsp_types::SemanticTokensResult::Tokens(
-      lsp_types::SemanticTokens {
-        data: vec![
-          token(0, 0, 3, 1),
-          token(0, 6, 1, 3),
-          token(1, 0, 1, 2),
-          token(0, 2, 3, 0),
-        ],
-        result_id: None,
+    }
+  }
+
+  let token =
+    |delta_line, delta_start, length, token_type| lsp_types::SemanticToken {
+      delta_line,
+      delta_start,
+      length,
+      token_modifiers_bitset: 0,
+      token_type,
+    };
+
+  Test::new(TOKENS)
+    .initialize()
+    .open("let a =\n1 # b")
+    .diagnostics(Some(1), Vec::new())
+    .request::<request::SemanticTokensFullRequest>(
+      lsp_types::SemanticTokensParams {
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        text_document: lsp_types::TextDocumentIdentifier::new(Test::uri()),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
       },
-    )),
-  )
-  .run();
+      Some(lsp_types::SemanticTokensResult::Tokens(
+        lsp_types::SemanticTokens {
+          data: vec![
+            token(0, 0, 3, 1),
+            token(0, 6, 1, 3),
+            token(1, 0, 1, 2),
+            token(0, 2, 3, 0),
+          ],
+          result_id: Some("1".into()),
+        },
+      )),
+    )
+    .notification::<notification::DidChangeTextDocument>(
+      lsp_types::DidChangeTextDocumentParams {
+        content_changes: vec![lsp_types::TextDocumentContentChangeEvent {
+          range: Some(lsp_types::Range::new(
+            lsp_types::Position::new(1, 0),
+            lsp_types::Position::new(1, 1),
+          )),
+          range_length: None,
+          text: "22".into(),
+        }],
+        text_document: lsp_types::VersionedTextDocumentIdentifier::new(
+          Test::uri(),
+          2,
+        ),
+      },
+    )
+    .diagnostics(Some(2), Vec::new())
+    .request::<request::SemanticTokensFullDeltaRequest>(
+      params("1"),
+      Some(lsp_types::SemanticTokensFullDeltaResult::TokensDelta(
+        lsp_types::SemanticTokensDelta {
+          edits: vec![lsp_types::SemanticTokensEdit {
+            data: Some(vec![token(1, 0, 2, 2), token(0, 3, 3, 0)]),
+            delete_count: 10,
+            start: 10,
+          }],
+          result_id: Some("2".into()),
+        },
+      )),
+    )
+    .request::<request::SemanticTokensFullDeltaRequest>(
+      params("1"),
+      Some(lsp_types::SemanticTokensFullDeltaResult::Tokens(
+        lsp_types::SemanticTokens {
+          data: vec![
+            token(0, 0, 3, 1),
+            token(0, 6, 1, 3),
+            token(1, 0, 2, 2),
+            token(0, 3, 3, 0),
+          ],
+          result_id: Some("3".into()),
+        },
+      )),
+    )
+    .run();
 }
 
 #[test]
@@ -2286,11 +2381,43 @@ fn semantic_tokens_multiline() {
             token_type: 0,
           },
         ],
-        result_id: None,
+        result_id: Some("1".into()),
       },
     )),
   )
   .run();
+}
+
+#[test]
+fn semantic_tokens_range() {
+  Test::new(TOKENS)
+    .initialize()
+    .open("let a =\n1 # b")
+    .diagnostics(Some(1), Vec::new())
+    .request::<request::SemanticTokensRangeRequest>(
+      lsp_types::SemanticTokensRangeParams {
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        range: lsp_types::Range::new(
+          lsp_types::Position::new(1, 0),
+          lsp_types::Position::new(1, 1),
+        ),
+        text_document: lsp_types::TextDocumentIdentifier::new(Test::uri()),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Some(lsp_types::SemanticTokensRangeResult::Tokens(
+        lsp_types::SemanticTokens {
+          data: vec![lsp_types::SemanticToken {
+            delta_line: 1,
+            delta_start: 0,
+            length: 1,
+            token_modifiers_bitset: 0,
+            token_type: 2,
+          }],
+          result_id: None,
+        },
+      )),
+    )
+    .run();
 }
 
 #[test]
@@ -2334,7 +2461,7 @@ fn semantic_tokens_names() {
             token(4, 1, 0, 0),
             token(2, 3, 0, 1),
           ],
-          result_id: None,
+          result_id: Some("1".into()),
         },
       )),
     )
