@@ -60,21 +60,11 @@ impl<'src> TreeSitterFolds<'_, 'src> {
       }
     }
   }
-}
 
-impl Display for TreeSitterFolds<'_, '_> {
-  fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-    let grammar = self.context.grammar();
-
-    let scopes = self.context.scope_nodes();
-
-    for scope in &scopes {
-      writeln!(f, "({scope}) @fold")?;
-    }
-
+  fn nodes(&self) -> Vec<(&'src str, Vec<Option<String>>)> {
     let mut nodes = Vec::<(&str, Vec<Option<String>>)>::new();
 
-    for rule in &grammar.rules {
+    for rule in &self.context.grammar().rules {
       for alternative in &rule.alternatives {
         if rule.inline() && alternative.label.is_none() {
           continue;
@@ -91,36 +81,55 @@ impl Display for TreeSitterFolds<'_, '_> {
       }
     }
 
-    for (node, firsts) in nodes {
-      if scopes.contains(&node) {
-        continue;
+    nodes
+  }
+
+  fn write_node(
+    f: &mut Formatter,
+    node: &str,
+    firsts: &[Option<String>],
+  ) -> fmt::Result {
+    let mut brackets = Vec::new();
+
+    for first in firsts.iter().flatten() {
+      if BRACKETS.contains(&first.as_str()) && !brackets.contains(&first) {
+        brackets.push(first);
       }
+    }
 
-      let mut brackets = Vec::new();
+    if brackets.is_empty() {
+      return Ok(());
+    }
 
-      for first in firsts.iter().flatten() {
-        if BRACKETS.contains(&first.as_str()) && !brackets.contains(&first) {
-          brackets.push(first);
-        }
-      }
+    let bracketed = firsts.iter().all(|first| {
+      first
+        .as_deref()
+        .is_some_and(|first| BRACKETS.contains(&first))
+    });
 
-      if brackets.is_empty() {
-        continue;
-      }
+    if bracketed {
+      return writeln!(f, "({node}) @fold");
+    }
 
-      let bracketed = firsts.iter().all(|first| {
-        first
-          .as_deref()
-          .is_some_and(|first| BRACKETS.contains(&first))
-      });
+    for bracket in brackets {
+      writeln!(f, "({node} . \"{bracket}\") @fold")?;
+    }
 
-      if bracketed {
-        writeln!(f, "({node}) @fold")?;
-        continue;
-      }
+    Ok(())
+  }
+}
 
-      for bracket in brackets {
-        writeln!(f, "({node} . \"{bracket}\") @fold")?;
+impl Display for TreeSitterFolds<'_, '_> {
+  fn fmt(&self, f: &mut Formatter) -> fmt::Result {
+    let scopes = self.context.scope_nodes();
+
+    for scope in &scopes {
+      writeln!(f, "({scope}) @fold")?;
+    }
+
+    for (node, firsts) in self.nodes() {
+      if !scopes.contains(&node) {
+        Self::write_node(f, node, &firsts)?;
       }
     }
 

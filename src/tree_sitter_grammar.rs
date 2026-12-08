@@ -219,7 +219,83 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
     Some(format!("/{}/{flags}", regex.contents))
   }
 
-  fn rule(f: &mut Formatter, name: &str, choices: Vec<String>) -> fmt::Result {
+  fn write_conflicts(&self, f: &mut Formatter) -> fmt::Result {
+    let conflicts = self.conflicts();
+
+    if conflicts.is_empty() {
+      return Ok(());
+    }
+
+    writeln!(f)?;
+    writeln!(f, "  conflicts: $ => [")?;
+
+    for conflict in conflicts {
+      writeln!(f, "    [$.{conflict}],")?;
+    }
+
+    writeln!(f, "  ],")
+  }
+
+  fn write_entry(&self, f: &mut Formatter) -> fmt::Result {
+    let Some(entry) = self.context.grammar().entry() else {
+      return Ok(());
+    };
+
+    let reference = self.reference(entry.name.text);
+
+    if self.context.nullable().contains(entry.name.text) {
+      writeln!(f, "    source_file: $ => optional($.{reference}),")
+    } else {
+      writeln!(f, "    source_file: $ => $.{reference},")
+    }
+  }
+
+  fn write_extras(&self, f: &mut Formatter) -> fmt::Result {
+    writeln!(f)?;
+    writeln!(f, "  extras: $ => [")?;
+
+    for token in &self.context.grammar().tokens {
+      if token.trivia {
+        writeln!(f, "    $.{},", token.name.text)?;
+      }
+    }
+
+    writeln!(f, "  ],")
+  }
+
+  fn write_labels(&self, f: &mut Formatter) -> fmt::Result {
+    let grammar = self.context.grammar();
+
+    let mut labels = Vec::new();
+
+    for label in grammar.rules.iter().flat_map(Rule::labels) {
+      if !labels.contains(&label) {
+        labels.push(label);
+      }
+    }
+
+    for label in labels {
+      let choices = grammar
+        .rules
+        .iter()
+        .flat_map(|rule| &rule.alternatives)
+        .filter(|alternative| {
+          alternative.label.is_some_and(|other| other.text == label)
+        })
+        .filter_map(|alternative| self.alternative(alternative))
+        .collect();
+
+      Self::write_rule(f, label, choices)?;
+    }
+
+    Ok(())
+  }
+
+  fn write_rule(
+    f: &mut Formatter,
+    name: &str,
+    choices: Vec<String>,
+  ) -> fmt::Result {
     let body = Self::call("choice", choices);
 
     writeln!(f)?;
@@ -229,6 +305,78 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
     } else {
       writeln!(f, "    {name}: $ => {body},")
     }
+  }
+
+  fn write_rules(&self, f: &mut Formatter) -> fmt::Result {
+    for rule in &self.context.grammar().rules {
+      let mut choices = Vec::new();
+
+      for alternative in &rule.alternatives {
+        match alternative.label {
+          Some(label) => {
+            let choice = format!("$.{}", label.text);
+
+            if !choices.contains(&choice) {
+              choices.push(choice);
+            }
+          }
+          None => choices.extend(self.alternative(alternative)),
+        }
+      }
+
+      Self::write_rule(f, &self.reference(rule.name.text), choices)?;
+    }
+
+    Ok(())
+  }
+
+  fn write_tokens(&self, f: &mut Formatter) -> fmt::Result {
+    for token in &self.context.grammar().tokens {
+      let regex = Self::regex(token.regex.contents()).ok_or(fmt::Error)?;
+
+      writeln!(f)?;
+      writeln!(f, "    {}: $ => {regex},", token.name.text)?;
+    }
+
+    Ok(())
+  }
+
+  fn write_word(&self, f: &mut Formatter) -> fmt::Result {
+    let grammar = self.context.grammar();
+
+    if let Some(word) = grammar
+      .tokens
+      .iter()
+      .find(|token| token.annotations.has(AnnotationKind::Contextual))
+    {
+      writeln!(f)?;
+      return writeln!(f, "  word: $ => $.{},", word.name.text);
+    }
+
+    let Some((word, keywords)) = grammar.tokens.iter().find_map(|token| {
+      let keywords = self
+        .language
+        .keywords(token)
+        .into_iter()
+        .filter(|keyword| Pattern::word(keyword))
+        .collect::<Vec<&str>>();
+      (!keywords.is_empty()).then_some((token, keywords))
+    }) else {
+      return Ok(());
+    };
+
+    writeln!(f)?;
+    writeln!(f, "  word: $ => $.{},", word.name.text)?;
+    writeln!(f)?;
+    writeln!(f, "  reserved: {{")?;
+    writeln!(f, "    global: $ => [")?;
+
+    for keyword in keywords {
+      writeln!(f, "      {},", quote(keyword, '\''))?;
+    }
+
+    writeln!(f, "    ],")?;
+    writeln!(f, "  }},")
   }
 }
 
@@ -287,123 +435,17 @@ impl Display for TreeSitterGrammar<'_, '_> {
       writeln!(f, "  name: '{}',", name.text)?;
     }
 
-    writeln!(f)?;
-    writeln!(f, "  extras: $ => [")?;
-
-    for token in grammar.tokens.iter().filter(|token| token.trivia) {
-      writeln!(f, "    $.{},", token.name.text)?;
-    }
-
-    writeln!(f, "  ],")?;
-
-    let conflicts = self.conflicts();
-
-    if !conflicts.is_empty() {
-      writeln!(f)?;
-      writeln!(f, "  conflicts: $ => [")?;
-
-      for conflict in conflicts {
-        writeln!(f, "    [$.{conflict}],")?;
-      }
-
-      writeln!(f, "  ],")?;
-    }
-
-    if let Some(word) = grammar
-      .tokens
-      .iter()
-      .find(|token| token.annotations.has(AnnotationKind::Contextual))
-    {
-      writeln!(f)?;
-      writeln!(f, "  word: $ => $.{},", word.name.text)?;
-    } else if let Some((word, keywords)) =
-      grammar.tokens.iter().find_map(|token| {
-        let keywords = self
-          .language
-          .keywords(token)
-          .into_iter()
-          .filter(|keyword| Pattern::word(keyword))
-          .collect::<Vec<&str>>();
-        (!keywords.is_empty()).then_some((token, keywords))
-      })
-    {
-      writeln!(f)?;
-      writeln!(f, "  word: $ => $.{},", word.name.text)?;
-      writeln!(f)?;
-      writeln!(f, "  reserved: {{")?;
-      writeln!(f, "    global: $ => [")?;
-
-      for keyword in keywords {
-        writeln!(f, "      {},", quote(keyword, '\''))?;
-      }
-
-      writeln!(f, "    ],")?;
-      writeln!(f, "  }},")?;
-    }
+    self.write_extras(f)?;
+    self.write_conflicts(f)?;
+    self.write_word(f)?;
 
     writeln!(f)?;
     writeln!(f, "  rules: {{")?;
 
-    if let Some(entry) = grammar.entry() {
-      writeln!(
-        f,
-        "    source_file: $ => {},",
-        if self.context.nullable().contains(entry.name.text) {
-          format!("optional($.{})", self.reference(entry.name.text))
-        } else {
-          format!("$.{}", self.reference(entry.name.text))
-        }
-      )?;
-    }
-
-    let mut labels = Vec::new();
-
-    for rule in &grammar.rules {
-      let mut choices = Vec::new();
-
-      for alternative in &rule.alternatives {
-        match alternative.label {
-          Some(label) => {
-            let choice = format!("$.{}", label.text);
-
-            if !choices.contains(&choice) {
-              choices.push(choice);
-            }
-
-            if !labels.contains(&label.text) {
-              labels.push(label.text);
-            }
-          }
-          None => choices.extend(self.alternative(alternative)),
-        }
-      }
-
-      Self::rule(f, &self.reference(rule.name.text), choices)?;
-    }
-
-    for label in labels {
-      let choices = grammar
-        .rules
-        .iter()
-        .flat_map(|rule| &rule.alternatives)
-        .filter(|alternative| {
-          alternative.label.is_some_and(|other| other.text == label)
-        })
-        .filter_map(|alternative| self.alternative(alternative))
-        .collect();
-
-      Self::rule(f, label, choices)?;
-    }
-
-    for token in &grammar.tokens {
-      writeln!(f)?;
-      writeln!(
-        f,
-        "    {}: $ => {},",
-        token.name.text,
-        Self::regex(token.regex.contents()).ok_or(fmt::Error)?
-      )?;
-    }
+    self.write_entry(f)?;
+    self.write_rules(f)?;
+    self.write_labels(f)?;
+    self.write_tokens(f)?;
 
     writeln!(f, "  }},")?;
     writeln!(f, "}});")
