@@ -99,6 +99,13 @@ pub(crate) fn grammar<T>(
   path: &Path,
   f: impl FnOnce(&str) -> Result<T, Vec<Diagnostic>>,
 ) -> Result<T> {
+  grammar_with_warnings(path, |source| Ok((f(source)?, Vec::new())))
+}
+
+pub(crate) fn grammar_with_warnings<T>(
+  path: &Path,
+  f: impl FnOnce(&str) -> Result<(T, Vec<Diagnostic>), Vec<Diagnostic>>,
+) -> Result<T> {
   let bundle = Bundle::load(path).context(error::Read { path })?;
 
   let result = if bundle.diagnostics().is_empty() {
@@ -108,7 +115,13 @@ pub(crate) fn grammar<T>(
   };
 
   match result {
-    Ok(value) => Ok(value),
+    Ok((value, warnings)) => {
+      for (path, source, warnings) in bundle.files(warnings) {
+        report(path, source, &warnings)?;
+      }
+
+      Ok(value)
+    }
     Err(diagnostics) => {
       for (path, source, diagnostics) in bundle.files(diagnostics) {
         report(path, source, &diagnostics)?;

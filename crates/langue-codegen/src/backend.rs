@@ -72,17 +72,30 @@ pub enum Backend {
 }
 
 impl Backend {
-  pub(crate) fn check_annotation(
-    self,
-    grammar: &Grammar,
-    kind: AnnotationKind,
-    feature: &str,
-  ) -> CompileResult<()> {
-    let Some(annotation) = grammar.annotation(kind) else {
-      return Ok(());
+  #[must_use]
+  pub fn approximations(self, source: &str) -> Vec<Diagnostic> {
+    if !matches!(self, Self::Gbnf | Self::Lark) {
+      return Vec::new();
+    }
+
+    let Ok(grammar) = Parser::parse(source) else {
+      return Vec::new();
     };
 
-    Err(vec![self.unsupported(feature, annotation.name.range())])
+    grammar
+      .annotation(AnnotationKind::Immediate)
+      .map(|annotation| {
+        Diagnostic::warning(
+          format!(
+            "exporting immediate tokens to {} as tokens that may follow trivia",
+            self.display_name()
+          ),
+          annotation.name.range(),
+        )
+        .code("export")
+      })
+      .into_iter()
+      .collect()
   }
 
   pub(crate) fn check_layouts(self, grammar: &Grammar) -> CompileResult<()> {
@@ -166,6 +179,34 @@ mod tests {
   };
 
   #[test]
+  fn approximations() {
+    #[track_caller]
+    fn case(backend: Backend, source: &str, expected: &[Diagnostic]) {
+      assert_eq!(backend.approximations(source), expected);
+    }
+
+    let source = "grammar foo; Bar = 'baz' 'qux' @immediate;";
+
+    for backend in [Backend::Gbnf, Backend::Lark] {
+      case(
+        backend,
+        source,
+        &[Diagnostic::warning(
+          format!(
+            "exporting immediate tokens to {} as tokens that may follow trivia",
+            backend.display_name(),
+          ),
+          32..41,
+        )
+        .code("export")],
+      );
+    }
+
+    case(Backend::TreeSitter, source, &[]);
+    case(Backend::Lark, "grammar foo; Bar = 'baz';", &[]);
+  }
+
+  #[test]
   fn depth() {
     let grammar = format!(
       "grammar foo; Bar = {}'quux'{};",
@@ -221,13 +262,6 @@ mod tests {
       "grammar foo; layout bar: newline; Baz = bar;",
       "cannot export layout tokens to Lark",
       20..23,
-    );
-
-    case(
-      Backend::Lark,
-      "grammar foo; Bar = 'baz' 'qux' @immediate;",
-      "cannot export immediate tokens to Lark",
-      32..41,
     );
 
     case(
