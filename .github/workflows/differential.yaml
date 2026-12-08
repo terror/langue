@@ -40,3 +40,14 @@ jobs:
 
     - name: Differential
       run: cargo test --test integration differential -- --ignored --nocapture
+
+  incremental:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: Swatinem/rust-cache@v2
+
+    - name: Incremental
+      run: cargo test --test integration incremental -- --ignored --nocapture
