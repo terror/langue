@@ -231,6 +231,10 @@ const theme = EditorView.theme({
     outline: 'none',
     padding: '2px 6px',
   },
+  '.cm-lsp-link:hover': {
+    textDecoration: 'underline',
+    textDecorationColor: 'var(--text-3)',
+  },
   '.cm-lsp-occurrence': {
     backgroundColor: 'color-mix(in srgb, var(--accent) 16%, transparent)',
     borderRadius: '2px',

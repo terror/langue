@@ -6,6 +6,7 @@ import {
   expansion,
   fixes,
   folds,
+  links,
   occurrences,
   published,
   symbols,
@@ -269,4 +270,25 @@ test('expansion', () => {
   expect(expansion(doc, chain, 4, 5)).toEqual({ from: 4, to: 7 });
   expect(expansion(doc, chain, 4, 7)).toEqual({ from: 0, to: 7 });
   expect(expansion(doc, chain, 0, 7)).toBeUndefined();
+});
+
+test('links', () => {
+  const doc = Text.of(['foo "bar"']);
+
+  const range = (start: number, end: number) => ({
+    end: { character: end, line: 0 },
+    start: { character: start, line: 0 },
+  });
+
+  const result: [number, number, unknown][] = [];
+
+  links(doc, [
+    { range: range(4, 9), target: 'file:///bar' },
+    { range: range(0, 3) },
+  ]).between(0, doc.length, (from, to, decoration) => {
+    result.push([from, to, decoration.spec.attributes]);
+  });
+
+  expect(result).toEqual([[4, 9, { 'data-target': 'file:///bar' }]]);
+  expect(links(doc, null).size).toBe(0);
 });

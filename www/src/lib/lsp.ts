@@ -640,6 +640,94 @@ const occurrencePlugin = requester(
   }
 );
 
+type DocumentLink = { range: Range; target?: string };
+
+const link = (target: string) =>
+  Decoration.mark({
+    attributes: { 'data-target': target },
+    class: 'cm-lsp-link',
+  });
+
+export const links = (
+  doc: Text,
+  documentLinks: DocumentLink[] | null
+): DecorationSet =>
+  Decoration.set(
+    (documentLinks ?? []).flatMap(({ range, target }) =>
+      target
+        ? [link(target).range(offset(doc, range.start), offset(doc, range.end))]
+        : []
+    ),
+    true
+  );
+
+const setLinks = StateEffect.define<DecorationSet>();
+
+const linkField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  provide: (field) => EditorView.decorations.from(field),
+  update: (decorations, transaction) => {
+    for (const effect of transaction.effects) {
+      if (effect.is(setLinks)) {
+        return effect.value;
+      }
+    }
+
+    return decorations.map(transaction.changes);
+  },
+});
+
+const linkPlugin = requester(
+  (update) => update.docChanged,
+  (view, plugin) => {
+    const doc = view.state.doc;
+
+    plugin.client.sync();
+
+    plugin.client
+      .request<unknown, DocumentLink[] | null>('textDocument/documentLink', {
+        textDocument: { uri: plugin.uri },
+      })
+      .then(
+        (documentLinks) => {
+          if (view.state.doc === doc) {
+            view.dispatch({ effects: setLinks.of(links(doc, documentLinks)) });
+          }
+        },
+        () => {}
+      );
+  }
+);
+
+const linking: Extension = [
+  linkField,
+  linkPlugin,
+  EditorView.domEventHandlers({
+    mousedown: (event, view) => {
+      if (
+        !(event.metaKey || event.ctrlKey) ||
+        !(event.target instanceof Element)
+      ) {
+        return false;
+      }
+
+      const target = event.target
+        .closest('[data-target]')
+        ?.getAttribute('data-target');
+
+      if (!target) {
+        return false;
+      }
+
+      event.preventDefault();
+
+      void LSPPlugin.get(view)?.client.workspace.displayFile(target);
+
+      return true;
+    },
+  }),
+];
+
 type Fold = { from: number; to: number };
 
 type FoldingRange = { endLine: number; kind?: string; startLine: number };
@@ -810,6 +898,7 @@ export const connect = (
       occurrenceField,
       occurrencePlugin,
       folding,
+      linking,
       Prec.high(
         keymap.of([{ key: 'Mod-i', preventDefault: true, run: expand }])
       ),
