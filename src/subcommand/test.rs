@@ -46,7 +46,7 @@ impl Test {
     let default = match &markdown.grammar {
       Some(grammar) => {
         let grammar = path.parent().unwrap_or(Path::new("")).join(grammar);
-        Self::source(&grammar)?
+        Self::source(&grammar)?.0
       }
       None => default.to_owned(),
     };
@@ -82,9 +82,7 @@ impl Test {
   }
 
   pub(crate) fn run(self) -> Result {
-    let source = Self::source(&self.grammar)?;
-
-    let language = source.parse::<Language>().unwrap();
+    let (source, language) = Self::source(&self.grammar)?;
 
     let mut cases = 0_usize;
 
@@ -118,9 +116,11 @@ impl Test {
     Ok(())
   }
 
-  fn source(path: &Path) -> Result<String> {
+  fn source(path: &Path) -> Result<(String, Language)> {
     grammar(path, |source| {
-      source.parse::<Language>().map(|_| source.to_owned())
+      source
+        .parse::<Language>()
+        .map(|language| (source.to_owned(), language))
     })
   }
 
