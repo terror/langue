@@ -7,8 +7,12 @@ pub(crate) struct Parser<'src> {
   depth: usize,
   diagnostics: Vec<Diagnostic>,
   end: usize,
-  grammar: Grammar<'src>,
+  kinds: Vec<KindDeclaration<'src>>,
+  modes: Vec<Token<'src>>,
+  name: Option<Token<'src>>,
   position: usize,
+  rules: Vec<Rule<'src>>,
+  token_declarations: Vec<TokenDeclaration<'src>>,
   tokens: Vec<Token<'src>>,
 }
 
@@ -266,7 +270,7 @@ impl<'src> Parser<'src> {
 
   fn header(&mut self) -> Option<()> {
     self.expect_with("`grammar`", |token| token.ident() == Some("grammar"))?;
-    self.grammar.name = Some(self.expect(TokenKind::Ident)?);
+    self.name = Some(self.expect(TokenKind::Ident)?);
     self.expect(TokenKind::Semicolon)?;
     Some(())
   }
@@ -321,7 +325,7 @@ impl<'src> Parser<'src> {
 
     self.expect(TokenKind::Semicolon)?;
 
-    self.grammar.kinds.push(KindDeclaration {
+    self.kinds.push(KindDeclaration {
       annotations,
       name,
       visibility,
@@ -336,7 +340,7 @@ impl<'src> Parser<'src> {
     let name = self.expect(TokenKind::Ident)?;
     self.expect(TokenKind::Semicolon)?;
 
-    self.grammar.modes.push(name);
+    self.modes.push(name);
 
     Some(())
   }
@@ -355,8 +359,12 @@ impl<'src> Parser<'src> {
         .filter_map(Token::diagnostic)
         .collect(),
       end: source.len(),
-      grammar: Grammar::default(),
+      kinds: Vec::new(),
+      modes: Vec::new(),
+      name: None,
       position: 0,
+      rules: Vec::new(),
+      token_declarations: Vec::new(),
       tokens: tokens
         .into_iter()
         .filter(|token| {
@@ -370,10 +378,15 @@ impl<'src> Parser<'src> {
 
     parser.file();
 
-    if parser.diagnostics.is_empty() {
-      Ok(parser.grammar)
-    } else {
-      Err(parser.diagnostics)
+    match parser.name {
+      Some(name) if parser.diagnostics.is_empty() => Ok(Grammar {
+        kinds: parser.kinds,
+        modes: parser.modes,
+        name,
+        rules: parser.rules,
+        tokens: parser.token_declarations,
+      }),
+      _ => Err(parser.diagnostics),
     }
   }
 
@@ -405,7 +418,7 @@ impl<'src> Parser<'src> {
     let alternatives = self.alternatives()?;
     self.expect(TokenKind::Semicolon)?;
 
-    self.grammar.rules.push(Rule {
+    self.rules.push(Rule {
       alternatives,
       annotations,
       name,
@@ -464,7 +477,7 @@ impl<'src> Parser<'src> {
 
     self.expect(TokenKind::Semicolon)?;
 
-    self.grammar.tokens.push(TokenDeclaration {
+    self.token_declarations.push(TokenDeclaration {
       annotations,
       name,
       regex,

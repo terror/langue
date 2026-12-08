@@ -12,7 +12,7 @@ struct Description {
   grammar: String,
   kinds: Vec<String>,
   literals: Vec<String>,
-  name: Option<String>,
+  name: String,
   rules: Vec<RuleDescription>,
   tokens: Vec<TokenDescription>,
 }
@@ -252,7 +252,7 @@ impl McpServer {
       grammar: source.to_string(),
       kinds,
       literals,
-      name: grammar.name.map(|name| name.text.to_string()),
+      name: grammar.name.text.to_string(),
       rules,
       tokens,
     }

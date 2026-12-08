@@ -421,9 +421,7 @@ impl Display for TreeSitterGrammar<'_, '_> {
 
     writeln!(f, "module.exports = grammar({{")?;
 
-    if let Some(name) = grammar.name {
-      writeln!(f, "  name: '{}',", name.text)?;
-    }
+    writeln!(f, "  name: '{}',", grammar.name.text)?;
 
     self.write_extras(f)?;
     self.write_conflicts(f)?;
