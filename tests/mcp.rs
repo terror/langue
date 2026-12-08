@@ -79,6 +79,11 @@ fn mcp() {
       "diff",
       &json!({ "new": "let  b use b", "old": "let a use a" }),
     ),
+    call(
+      15,
+      "merge",
+      &json!({ "base": "let a\n", "ours": "let b\n", "theirs": "let a\nuse a\n" }),
+    ),
   ];
 
   let mut child = Command::new(env!("CARGO_BIN_EXE_langue"))

@@ -279,6 +279,21 @@ impl Matches {
 }
 
 #[derive(Serialize, JsonSchema)]
+pub struct Merged {
+  conflicts: usize,
+  text: String,
+}
+
+impl From<Merge> for Merged {
+  fn from(merge: Merge) -> Self {
+    Self {
+      conflicts: merge.conflicts,
+      text: merge.text,
+    }
+  }
+}
+
+#[derive(Serialize, JsonSchema)]
 struct Node {
   #[serde(skip_serializing_if = "Option::is_none")]
   children: Option<Vec<Node>>,

@@ -45,6 +45,31 @@ impl<'a> Merger<'a> {
     (tokens == assembly.tokens).then_some(assembly)
   }
 
+  fn interleave<'b>(
+    base: &[Piece],
+    changed: &'b [Piece],
+    inserted: &'b [Piece],
+  ) -> Option<Vec<&'b Piece>> {
+    if base.len() != changed.len() || inserted.len() < base.len() {
+      return None;
+    }
+
+    let mut pieces = Vec::new();
+
+    let mut next = 0;
+
+    for piece in inserted {
+      if base.get(next).is_some_and(|base| base.key == piece.key) {
+        pieces.push(&changed[next]);
+        next += 1;
+      } else {
+        pieces.push(piece);
+      }
+    }
+
+    (next == base.len()).then_some(pieces)
+  }
+
   fn keys(pieces: &[Piece]) -> Vec<u64> {
     pieces.iter().map(|piece| piece.key).collect()
   }
@@ -257,6 +282,10 @@ impl<'a> Merger<'a> {
       self.take(ours.iter(), assembly);
     } else if base.is_empty() {
       self.take(ours.iter().chain(theirs), assembly);
+    } else if let Some(pieces) = Self::interleave(base, ours, theirs)
+      .or_else(|| Self::interleave(base, theirs, ours))
+    {
+      self.take(pieces.into_iter(), assembly);
     } else if start {
       assembly.conflict(ours, theirs);
     } else {
@@ -360,6 +389,13 @@ mod tests {
       "let  a =\n  b;",
       "let a = c;",
       "let  a =\n  c;",
+      0,
+    );
+    case(
+      "let a = b;\n",
+      "let a = c;\n",
+      "let a = b;\nlet d = e;\n",
+      "let a = c;\nlet d = e;\n",
       0,
     );
     case(
