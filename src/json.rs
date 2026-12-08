@@ -31,6 +31,56 @@ impl Coverage {
 }
 
 #[derive(Serialize, JsonSchema)]
+pub struct Decoding {
+  allowed: Vec<String>,
+  complete: bool,
+  expected: Vec<String>,
+  prefix: usize,
+  viable: bool,
+}
+
+impl Decoding {
+  #[must_use]
+  pub fn new(
+    language: &Language,
+    text: &str,
+    tokens: &[String],
+  ) -> Option<Self> {
+    let vocabulary = Vocabulary::new(tokens);
+
+    let mut decoder = Decoder::new(language, &vocabulary)?;
+
+    let prefix = if decoder.push(text.as_bytes()) {
+      text.len()
+    } else {
+      text
+        .char_indices()
+        .find(|(_, character)| {
+          !decoder.push(character.encode_utf8(&mut [0; 4]).as_bytes())
+        })
+        .map_or(text.len(), |(index, _)| index)
+    };
+
+    Some(Self {
+      allowed: tokens
+        .iter()
+        .zip(decoder.mask())
+        .filter(|(_, allowed)| *allowed)
+        .map(|(token, _)| token.clone())
+        .collect(),
+      complete: decoder.complete(),
+      expected: decoder
+        .expected()
+        .into_iter()
+        .map(|kind| language.name(kind).to_owned())
+        .collect(),
+      prefix,
+      viable: prefix == text.len(),
+    })
+  }
+}
+
+#[derive(Serialize, JsonSchema)]
 pub struct Diagnostics {
   diagnostics: Vec<Problem>,
   #[serde(skip_serializing_if = "Option::is_none")]

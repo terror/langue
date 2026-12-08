@@ -38,7 +38,7 @@ use {
 
 #[cfg(feature = "mcp")]
 use {
-  self::json::{Diagnostics, Formatted, Matches, Span, SyntaxTree},
+  self::json::{Decoding, Diagnostics, Formatted, Matches, Span, SyntaxTree},
   rmcp::{
     Json, ServerHandler, ServiceExt,
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},

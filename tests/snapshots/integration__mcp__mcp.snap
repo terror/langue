@@ -387,5 +387,30 @@ expression: "serde_json::to_string_pretty(&responses).unwrap()"
       },
       "isError": false
     }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 13,
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"allowed\":[\"se\",\"se b\"],\"complete\":false,\"expected\":[\"'use'\"],\"prefix\":7,\"viable\":true}"
+        }
+      ],
+      "structuredContent": {
+        "allowed": [
+          "se",
+          "se b"
+        ],
+        "complete": false,
+        "expected": [
+          "'use'"
+        ],
+        "prefix": 7,
+        "viable": true
+      },
+      "isError": false
+    }
   }
 ]

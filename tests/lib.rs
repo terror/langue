@@ -41,6 +41,7 @@ mod accessors;
 mod backends;
 mod bless;
 mod check;
+mod decode;
 mod differential;
 mod docs;
 mod errors;

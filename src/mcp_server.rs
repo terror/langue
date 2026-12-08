@@ -6,6 +6,13 @@ struct Completions {
   tokens: Vec<String>,
 }
 
+#[derive(Deserialize, JsonSchema)]
+struct Continuation {
+  text: String,
+  #[schemars(description = "Candidate continuations to check")]
+  tokens: Option<Vec<String>>,
+}
+
 #[derive(Clone, Serialize, JsonSchema)]
 struct Description {
   entry: Option<String>,
@@ -156,6 +163,18 @@ impl McpServer {
       .collect::<Vec<String>>();
 
     Ok(Json(Completions { names, tokens }))
+  }
+
+  #[tool(
+    description = "Check whether text can be extended to a valid program, and list the tokens and candidate continuations that may follow it"
+  )]
+  fn decode(
+    &self,
+    Parameters(Continuation { text, tokens }): Parameters<Continuation>,
+  ) -> Result<Json<Decoding>, String> {
+    Decoding::new(&self.language, &text, &tokens.unwrap_or_default())
+      .map(Json)
+      .ok_or_else(|| "lexer is too large to decode".into())
   }
 
   fn describe(
