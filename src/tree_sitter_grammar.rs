@@ -42,22 +42,11 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
       context, language, ..
     } = compilation;
 
-    let diagnostics = context
-      .grammar()
-      .tokens
-      .iter()
-      .filter(|token| Self::regex(token.regex.contents()).is_none())
-      .map(|token| {
-        Diagnostic::new(
-          "cannot export inline regex flags or `(?P<name>...)` groups to Tree-sitter",
-          token.regex.range(),
-        )
-      })
-      .collect::<Vec<Diagnostic>>();
-
-    if !diagnostics.is_empty() {
-      return Err(diagnostics);
-    }
+    Backend::TreeSitter.check_tokens(&context.grammar().tokens, |token| {
+      Self::regex(token.regex.contents())
+        .is_none()
+        .then_some(PortableRegex::UNSUPPORTED)
+    })?;
 
     Ok(vec![
       Artifact::new("grammar.js", TreeSitterGrammar { context, language }),
