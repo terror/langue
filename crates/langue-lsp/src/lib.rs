@@ -13,6 +13,7 @@ use {
     snapshot::Snapshot,
     source::Source,
     symbol::Symbol,
+    tokens::Tokens,
     url_ext::UrlExt,
     workspace::Workspace,
   },
@@ -39,7 +40,10 @@ use {
     ops::Range,
     panic::{self, AssertUnwindSafe},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+      Arc, Mutex, MutexGuard, PoisonError,
+      atomic::{self, AtomicU64},
+    },
     thread,
   },
 };
@@ -67,6 +71,7 @@ mod session;
 mod snapshot;
 mod source;
 mod symbol;
+mod tokens;
 mod url_ext;
 mod workspace;
 

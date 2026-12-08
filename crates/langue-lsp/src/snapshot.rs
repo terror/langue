@@ -3,6 +3,7 @@ use super::*;
 pub(crate) struct Snapshot {
   pub(crate) hooks: Arc<dyn Hooks>,
   pub(crate) language: Arc<Language>,
+  pub(crate) tokens: Arc<Tokens>,
   pub(crate) workspace: Arc<Workspace>,
 }
 
@@ -215,10 +216,48 @@ impl Snapshot {
     self.document_with_exports(
       &params.text_document.uri,
       |document, exports, uri| {
-        lsp_types::SemanticTokensResult::Tokens(lsp_types::SemanticTokens {
-          data: document.semantic_tokens(&self.language, uri, exports),
-          result_id: None,
-        })
+        lsp_types::SemanticTokensResult::Tokens(self.tokens.full(
+          uri,
+          document.semantic_tokens(&self.language, uri, exports, None),
+        ))
+      },
+    )
+  }
+
+  pub(crate) fn semantic_tokens_full_delta(
+    &self,
+    params: &lsp_types::SemanticTokensDeltaParams,
+  ) -> Option<lsp_types::SemanticTokensFullDeltaResult> {
+    self.document_with_exports(
+      &params.text_document.uri,
+      |document, exports, uri| {
+        self.tokens.delta(
+          uri,
+          &params.previous_result_id,
+          document.semantic_tokens(&self.language, uri, exports, None),
+        )
+      },
+    )
+  }
+
+  pub(crate) fn semantic_tokens_range(
+    &self,
+    params: &lsp_types::SemanticTokensRangeParams,
+  ) -> Option<lsp_types::SemanticTokensRangeResult> {
+    self.document_with_exports(
+      &params.text_document.uri,
+      |document, exports, uri| {
+        lsp_types::SemanticTokensRangeResult::Tokens(
+          lsp_types::SemanticTokens {
+            data: document.semantic_tokens(
+              &self.language,
+              uri,
+              exports,
+              Some(params.range),
+            ),
+            result_id: None,
+          },
+        )
       },
     )
   }
