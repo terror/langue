@@ -48,6 +48,7 @@ mod tests {
     AnalyzerTest::new("grammar foo; Qux = Qux; Bar = baz;")
       .error("rule `Qux` can never match", 13..16)
       .error("rule `Qux` is left-recursive", 13..16)
+      .help("use repetition, such as `Item (',' Item)*`, or for an operator, label the alternative and add `@prec`, such as `Add: lhs:Qux '+' rhs:Qux @prec(1, left)`")
       .warning("unused rule `Bar`", 24..27)
       .error("undefined rule or token `baz`", 30..33)
       .run();

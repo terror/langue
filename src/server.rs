@@ -943,9 +943,7 @@ mod tests {
           code: Some(lsp_types::NumberOrString::String(
             "ambiguous_alternatives".into(),
           )),
-          message:
-            "ambiguous alternatives: both can begin with `'baz' end of file`"
-              .into(),
+          message: "ambiguous alternatives: both can begin with `'baz' end of file`\n\nhelp: merge the shared beginning into one alternative, such as `a (b | c)` instead of `a b | a c`, or remove one of them".into(),
           range: Test::range(27, 32),
           related_information: Some(vec![
             lsp_types::DiagnosticRelatedInformation {

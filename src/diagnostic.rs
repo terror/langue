@@ -4,6 +4,7 @@ use super::*;
 pub struct Diagnostic {
   pub code: Option<&'static str>,
   pub fixes: Vec<Fix>,
+  pub help: Option<String>,
   pub labels: Vec<Label>,
   pub message: String,
   pub range: Range<usize>,
@@ -44,6 +45,12 @@ impl Diagnostic {
   }
 
   #[must_use]
+  pub fn help(mut self, help: impl Into<String>) -> Self {
+    self.help = Some(help.into());
+    self
+  }
+
+  #[must_use]
   pub fn is_error(&self) -> bool {
     self.severity == Severity::Error
   }
@@ -68,11 +75,16 @@ impl Diagnostic {
     rope: &Rope,
     uri: &lsp_types::Url,
   ) -> lsp_types::Diagnostic {
+    let message = match &self.help {
+      Some(help) => format!("{}\n\nhelp: {help}", self.message),
+      None => self.message.clone(),
+    };
+
     lsp_types::Diagnostic {
       code: self
         .code
         .map(|code| lsp_types::NumberOrString::String(code.into())),
-      message: self.message.clone(),
+      message,
       range: rope.lsp_range(self.range.clone()),
       related_information: (!self.labels.is_empty()).then(|| {
         self
@@ -100,6 +112,7 @@ impl Diagnostic {
     Self {
       code: None,
       fixes: Vec::new(),
+      help: None,
       labels: Vec::new(),
       message: message.into(),
       range,

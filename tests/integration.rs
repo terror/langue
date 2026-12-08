@@ -229,6 +229,8 @@ fn check_ambiguous_grammar() {
          │             ╰────────────────────── conflicting alternative
          │                            │
          │                            ╰─────── ambiguous alternatives: both can begin with `'qux' 'quux'`
+         │
+         │ Help: merge the shared beginning into one alternative, such as `a (b | c)` instead of `a b | a c`, or remove one of them
       ───╯
       error: invalid grammar `foo.langue`
     "})

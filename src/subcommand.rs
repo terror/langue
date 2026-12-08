@@ -117,21 +117,26 @@ pub(crate) fn report(
       None => kind.into(),
     };
 
+    let mut builder =
+      Report::build(ReportKind::Custom(&kind, color), span.clone())
+        .with_config(Config::new().with_index_type(IndexType::Byte))
+        .with_message(&diagnostic.message)
+        .with_label(
+          Label::new(span)
+            .with_color(color)
+            .with_message(&diagnostic.message),
+        )
+        .with_labels(diagnostic.labels.iter().map(|label| {
+          Label::new((path.as_str(), label.range.clone()))
+            .with_color(Color::Blue)
+            .with_message(&label.message)
+        }));
+
+    builder.with_helps(&diagnostic.help);
+
     let mut report = Vec::new();
 
-    Report::build(ReportKind::Custom(&kind, color), span.clone())
-      .with_config(Config::new().with_index_type(IndexType::Byte))
-      .with_message(&diagnostic.message)
-      .with_label(
-        Label::new(span)
-          .with_color(color)
-          .with_message(&diagnostic.message),
-      )
-      .with_labels(diagnostic.labels.iter().map(|label| {
-        Label::new((path.as_str(), label.range.clone()))
-          .with_color(Color::Blue)
-          .with_message(&label.message)
-      }))
+    builder
       .finish()
       .write((path.as_str(), Source::from(source)), &mut report)
       .context(error::Print)?;
