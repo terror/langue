@@ -39,6 +39,7 @@ mod invalid_literal;
 mod invalid_precedence;
 mod lazy_repetition;
 mod left_recursion;
+mod nested_field;
 mod nullable_repetition;
 mod outer_without_scope;
 mod reserved_name;
