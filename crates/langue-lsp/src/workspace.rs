@@ -454,7 +454,10 @@ mod tests {
       Index::new(language, &language.parse(text))
         .references
         .iter()
-        .map(|reference| (reference.resolved, reference.builtin))
+        .map(|reference| match reference.resolved {
+          Some(definition) => (Some(definition), None),
+          None => (None, reference.builtin),
+        })
         .collect()
     }
 
