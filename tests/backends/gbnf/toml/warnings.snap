@@ -1,0 +1,4 @@
+---
+source: tests/backends.rs
+---
+18:23: warning: exporting immediate tokens to GBNF as tokens that may follow trivia

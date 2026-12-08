@@ -10,6 +10,16 @@ fn generate() {
 }
 
 #[test]
+fn generate_approximation() {
+  Test::new()
+    .write("foo.langue", "grammar foo; Bar = 'baz' 'qux' @immediate;")
+    .args(["generate", "lark", "foo.langue"])
+    .stdout_snapshot()
+    .stderr_snapshot()
+    .success();
+}
+
+#[test]
 fn generate_invalid_grammar() {
   Test::new()
     .write("foo.langue", "grammar foo; Bar = Baz: 'baz' | 'qux';")

@@ -31,12 +31,19 @@ fn backends() {
   for example in EXAMPLES {
     for backend in Backend::iter().filter(|backend| *backend != Backend::Rust) {
       let snapshots = match backend.generate(example.grammar(), None) {
-        Ok(artifacts) => artifacts
-          .into_iter()
-          .map(|artifact| {
-            (artifact.path.display().to_string(), artifact.contents)
-          })
-          .collect::<Vec<(String, String)>>(),
+        Ok(artifacts) => {
+          let warnings = backend.approximations(example.grammar());
+
+          artifacts
+            .into_iter()
+            .map(|artifact| {
+              (artifact.path.display().to_string(), artifact.contents)
+            })
+            .chain((!warnings.is_empty()).then(|| {
+              ("warnings".into(), render(example.grammar(), &warnings))
+            }))
+            .collect::<Vec<(String, String)>>()
+        }
         Err(diagnostics) => {
           vec![("errors".into(), render(example.grammar(), &diagnostics))]
         }

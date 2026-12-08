@@ -1,0 +1,5 @@
+---
+source: tests/test.rs
+---
+start: r_bar
+r_bar: "baz" "qux"

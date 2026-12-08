@@ -19,12 +19,6 @@ impl<'src> LarkGrammar<'_, 'src> {
 
     Backend::Lark.check_layouts(grammar)?;
 
-    Backend::Lark.check_annotation(
-      grammar,
-      AnnotationKind::Immediate,
-      "immediate tokens",
-    )?;
-
     Backend::Lark.check_tokens(&grammar.tokens, |token| {
       TokenRegex::first_match_shorter(token.regex.contents())
         .then_some(TokenRegex::FIRST_MATCH_SHORTER)
