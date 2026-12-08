@@ -118,6 +118,7 @@ impl VscodeWasmExtension {
           "src/extension.js",
           Self::client(compilation.name(), server),
         ),
+        VscodeExtension::workflow(),
       ]
       .into_iter()
       .chain(VscodeExtension::assets(compilation)?)

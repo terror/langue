@@ -1,5 +1,51 @@
 use {super::*, pretty_assertions::assert_eq};
 
+const WORKFLOW: &str = indoc! {"
+  name: Publish
+
+  on:
+    push:
+      tags:
+      - '*'
+
+  jobs:
+    publish:
+      runs-on: ubuntu-latest
+
+      env:
+        OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        VSCE_PAT: ${{ secrets.VSCE_PAT }}
+
+      steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Package
+        run: npx @vscode/vsce package --allow-missing-repository --skip-license --out extension.vsix
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: extension
+          path: extension.vsix
+
+      - name: Publish to Visual Studio Marketplace
+        if: env.VSCE_PAT != ''
+        run: npx @vscode/vsce publish --packagePath extension.vsix
+
+      - name: Publish to Open VSX
+        if: env.OVSX_PAT != ''
+        run: npx ovsx publish extension.vsix
+"};
+
 #[test]
 fn package() {
   Test::new()
@@ -29,6 +75,7 @@ fn package() {
         exports.deactivate = () => client?.stop();
       "},
     )
+    .expect_file("vscode-foo/.github/workflows/publish.yaml", WORKFLOW)
     .expect_file("vscode-foo/foo.langue", "grammar foo; Bar = 'baz';")
     .expect_file(
       "vscode-foo/language-configuration.json",
@@ -112,6 +159,7 @@ fn package_vscode_wasm() {
   Test::new()
     .write("foo.langue", "grammar foo; Bar = 'baz';")
     .args(["package", "vscode-wasm", "foo.langue"])
+    .expect_file("vscode-wasm-foo/.github/workflows/publish.yaml", WORKFLOW)
     .expect_file("vscode-wasm-foo/.vscodeignore", "node_modules\nsrc\n")
     .expect_file("vscode-wasm-foo/foo.langue", "grammar foo; Bar = 'baz';")
     .expect_file(
