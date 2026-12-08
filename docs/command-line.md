@@ -76,6 +76,16 @@ For example, to find a smaller file on which a compiler still crashes:
 langue reduce calc.langue crash.calc -- sh -c '! calc /dev/stdin'
 ```
 
+## rewrite
+
+```sh
+langue rewrite <grammar> <pattern> <replacement> [input]
+```
+
+Replaces each match of a pattern, written as for `grep`, with a replacement, and prints the result. Metavariables in the replacement are replaced with the text they matched, so in a Lua grammar `langue rewrite lua.langue 'assert($x)' 'check($x)'` renames calls. Every metavariable in the replacement must appear in the pattern.
+
+If the input parses without errors and the result doesn't, the errors are reported and nothing is printed.
+
 ## sample
 
 ```sh

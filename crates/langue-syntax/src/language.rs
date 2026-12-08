@@ -29,7 +29,7 @@ impl Language {
     self.contextual.get(kind)
   }
 
-  fn holes(&self, text: &str) -> Vec<Lexeme> {
+  pub(crate) fn holes(&self, text: &str) -> Vec<Lexeme> {
     let mut lexemes = Vec::<Lexeme>::new();
 
     for lexeme in self.lex(text) {
