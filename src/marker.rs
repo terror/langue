@@ -15,6 +15,7 @@ pub(crate) enum Assertion<'a> {
   Hover(&'a str),
   Label(&'a str),
   Reference(Option<&'a str>),
+  Unresolved,
 }
 
 impl<'a> Assertion<'a> {
@@ -87,9 +88,13 @@ impl<'a> Assertion<'a> {
       "hover" => Ok(Self::Hover(Self::message(word, rest)?)),
       "label" => Ok(Self::Label(Self::message(word, rest)?)),
       "ref" => Self::name(rest, Self::Reference),
+      "unresolved" => match rest.split_whitespace().next() {
+        Some(extra) => Err(format!("unexpected `{extra}` after `unresolved`")),
+        None => Ok(Self::Unresolved),
+      },
       "warning" => Self::diagnostic(Severity::Warning, rest),
       _ => Err(format!(
-        "expected `def`, `ref`, `error`, `warning`, `label`, `help`, `hover`, `definition`, `completion` or `highlight`, found `{word}`"
+        "expected `def`, `ref`, `error`, `warning`, `label`, `help`, `hover`, `definition`, `completion`, `highlight` or `unresolved`, found `{word}`"
       )),
     }
   }
@@ -242,7 +247,7 @@ mod tests {
     case(
       "# ^ deff",
       Some(Err(
-        "malformed marker at 2:4: expected `def`, `ref`, `error`, `warning`, `label`, `help`, `hover`, `definition`, `completion` or `highlight`, found `deff`",
+        "malformed marker at 2:4: expected `def`, `ref`, `error`, `warning`, `label`, `help`, `hover`, `definition`, `completion`, `highlight` or `unresolved`, found `deff`",
       )),
     );
     case(
@@ -300,6 +305,20 @@ mod tests {
       })),
     );
     case("# hover: foo", None);
+    case(
+      "# ^ unresolved",
+      Some(Ok(Marker {
+        assertion: Assertion::Unresolved,
+        carets: 1,
+        column: 3,
+      })),
+    );
+    case(
+      "# ^ unresolved foo",
+      Some(Err(
+        "malformed marker at 2:4: unexpected `foo` after `unresolved`",
+      )),
+    );
     case(
       "# ^ definition",
       Some(Err(

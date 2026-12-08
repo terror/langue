@@ -289,7 +289,9 @@ impl Case {
             _ => {}
           }
         }
-        Assertion::Definition(label) | Assertion::Reference(label) => {
+        Assertion::Definition(_)
+        | Assertion::Reference(_)
+        | Assertion::Unresolved => {
           let Some(range) =
             span.and_then(|span| Self::token(language, &root, &span))
           else {
@@ -300,10 +302,14 @@ impl Case {
 
           let at = Position::new(&self.source, range.start);
 
-          if let Assertion::Definition(_) = marker.assertion {
-            assertions.definition(&index, &range, at, label);
-          } else {
-            assertions.reference(&index, &range, at, label);
+          match marker.assertion {
+            Assertion::Definition(label) => {
+              assertions.definition(&index, &range, at, label);
+            }
+            Assertion::Reference(label) => {
+              assertions.reference(&index, &range, at, label);
+            }
+            _ => assertions.unresolved(&index, &range, at),
           }
         }
         Assertion::Diagnostic {
@@ -665,6 +671,7 @@ mod tests {
         let d;
         use d;
         #   ^ ref c
+        #   ^ unresolved
         let e;
         #   ^^ def
         #   ^ deff
@@ -674,8 +681,9 @@ mod tests {
         "marker at 3:4 does not point at a token",
         "expected definition at 4:5",
         "duplicate label `c`",
-        "marker at 14:5 does not point at a token",
-        "malformed marker at 15:5: expected `def`, `ref`, `error`, `warning`, `label`, `help`, `hover`, `definition`, `completion` or `highlight`, found `deff`",
+        "expected reference at 11:5 to be unresolved",
+        "marker at 15:5 does not point at a token",
+        "malformed marker at 16:5: expected `def`, `ref`, `error`, `warning`, `label`, `help`, `hover`, `definition`, `completion`, `highlight` or `unresolved`, found `deff`",
         "undefined label `b`",
         "expected reference at 11:5 to resolve to `c`",
       ],

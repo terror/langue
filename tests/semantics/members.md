@@ -66,7 +66,7 @@ mod a { let b; } import a::b;
 mod a { let b; } use a().b;
 #   ^ def bar
 #                    ^ ref bar
-#                        ^ ref
+#                        ^ unresolved
 ```
 
 ## Missing member
@@ -86,7 +86,7 @@ mod a { use a.b; let b; }
 let a; use a.b;
 #   ^ def bar
 #          ^ ref bar
-#            ^ ref
+#            ^ unresolved
 ```
 
 ## Undefined
