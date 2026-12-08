@@ -1046,7 +1046,19 @@ fn document_link() {
   )
   .initialize()
   .open("import bar")
-  .diagnostics(Some(1), Vec::new())
+  .diagnostics(
+    Some(1),
+    vec![lsp_types::Diagnostic {
+      code: Some(lsp_types::NumberOrString::String(
+        "unresolved_import".into(),
+      )),
+      message: "unresolved import bar".into(),
+      range: Test::range(7, 10),
+      severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+      source: Some("langue".into()),
+      ..lsp_types::Diagnostic::default()
+    }],
+  )
   .request::<request::DocumentLinkRequest>(
     lsp_types::DocumentLinkParams {
       partial_result_params: lsp_types::PartialResultParams::default(),
@@ -1059,6 +1071,32 @@ fn document_link() {
       target: Some("file:///bar".parse().unwrap()),
       tooltip: None,
     }]),
+  )
+  .run();
+}
+
+#[test]
+fn imports_outside_folders() {
+  let dir = tempfile::tempdir().unwrap();
+
+  fs::write(dir.path().join("foo.baz"), "def a").unwrap();
+
+  Test::new(
+    &NAMES
+      .replace("hoisted", "hoisted @export")
+      .replace("(Def | Use)*", "(Import | Def | Use)*")
+      .replace("Use =", "Import = 'import' path @import; Use =")
+      .replace("trivia", "token path = /\"[^\"]*\"/; trivia"),
+  )
+  .initialize()
+  .open_at(
+    lsp_types::Url::from_file_path(dir.path().join("bar.baz")).unwrap(),
+    "import \"foo.baz\" use a",
+  )
+  .diagnostics_at(
+    lsp_types::Url::from_file_path(dir.path().join("bar.baz")).unwrap(),
+    Some(1),
+    Vec::new(),
   )
   .run();
 }

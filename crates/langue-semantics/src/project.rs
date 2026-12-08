@@ -59,6 +59,32 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
     });
   }
 
+  fn candidates<'a>(
+    &'a self,
+    file: FileId,
+    reference: &'a Reference,
+  ) -> impl Iterator<Item = (FileId, usize)> + 'a {
+    let source = self.file(file);
+
+    self
+      .exports
+      .get(&reference.name)
+      .into_iter()
+      .flatten()
+      .copied()
+      .filter(move |(other, definition)| {
+        let (Some(source), Some(target)) = (source, self.file(*other)) else {
+          return false;
+        };
+
+        *other != file
+          && reference
+            .kinds
+            .contains(&target.unit.as_ref().definitions[*definition].kind)
+          && (self.importers.is_none() || source.imports.contains(&target.path))
+      })
+  }
+
   fn dependents(&self, path: &P, changed: bool) -> BTreeSet<FileId> {
     if !changed {
       return BTreeSet::new();
@@ -102,6 +128,89 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
     Some(detached)
   }
 
+  #[must_use]
+  pub fn diagnostics(
+    &self,
+    language: &Language,
+    file: FileId,
+    parse: &Parse,
+  ) -> Vec<Diagnostic> {
+    let Some(source) = self.file(file) else {
+      return Vec::new();
+    };
+
+    if self.importers.is_none() {
+      return Vec::new();
+    }
+
+    let index = source.unit.as_ref();
+
+    let candidates = index
+      .references
+      .iter()
+      .filter(|reference| {
+        reference.lookup == Lookup::Lexical
+          && reference.resolved.is_none()
+          && reference.builtin.is_none()
+      })
+      .map(|reference| {
+        let mut candidates = self
+          .candidates(file, reference)
+          .collect::<Vec<(FileId, usize)>>();
+
+        candidates.dedup_by_key(|(other, _)| *other);
+
+        (reference, candidates)
+      })
+      .collect::<Vec<(&Reference, Vec<(FileId, usize)>)>>();
+
+    let imports = index.imports.iter().map(|import| {
+      let Some(target) =
+        (self.join)(&source.path, &import.path).and_then(|path| self.id(&path))
+      else {
+        return Some(import.unresolved(parse));
+      };
+
+      let used = candidates.iter().any(|(_, candidates)| {
+        candidates.iter().any(|(other, _)| *other == target)
+      });
+
+      (!used).then(|| import.unused(language, parse))
+    });
+
+    let ambiguous = candidates.iter().map(|(reference, candidates)| {
+      let [(file, definition), _, ..] = candidates.as_slice() else {
+        return None;
+      };
+
+      let kind = &language.kinds
+        [self.get(*file)?.as_ref().definitions[*definition].kind]
+        .name;
+
+      Some(
+        Diagnostic::warning(
+          format!("ambiguous {kind} `{}`", reference.name),
+          reference.range.clone(),
+        )
+        .code("ambiguous_name")
+        .help(format!(
+          "`{}` is exported by {} imported files",
+          reference.name,
+          candidates.len(),
+        )),
+      )
+    });
+
+    let mut diagnostics = imports
+      .chain(ambiguous)
+      .flatten()
+      .collect::<Vec<Diagnostic>>();
+
+    diagnostics.sort_by_key(|diagnostic| diagnostic.range.start);
+
+    diagnostics
+  }
+
   fn file(&self, file: FileId) -> Option<&File<P, T>> {
     self.files.get(file.index())?.as_ref()
   }
@@ -116,6 +225,10 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
     self.ids.get(path).copied()
   }
 
+  pub fn imports(&self, file: FileId) -> impl Iterator<Item = &P> {
+    self.file(file).into_iter().flat_map(|file| &file.imports)
+  }
+
   pub fn insert(
     &mut self,
     language: &Language,
@@ -123,20 +236,15 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
     unit: T,
   ) -> (FileId, BTreeSet<FileId>) {
     let (file, before) = if let Some(file) = self.id(&path) {
-      (
-        file,
-        self
-          .detach(file)
-          .map_or_else(BTreeSet::new, |file| file.exports),
-      )
+      (file, self.detach(file).map(|file| file.exports))
     } else {
       self.files.push(None);
-      (FileId::new(self.files.len() - 1), BTreeSet::new())
+      (FileId::new(self.files.len() - 1), None)
     };
 
     self.attach(language, file, path, unit);
 
-    (file, self.settle(file, &before))
+    (file, self.settle(file, before.as_ref()))
   }
 
   pub fn iter(&self) -> impl Iterator<Item = (FileId, &P, &T)> {
@@ -167,7 +275,10 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
 
     self.ids.remove(&removed.path);
 
-    let dirty = self.dependents(&removed.path, !removed.exports.is_empty());
+    let dirty = self.dependents(
+      &removed.path,
+      self.importers.is_some() || !removed.exports.is_empty(),
+    );
 
     Some((removed.unit, dirty))
   }
@@ -182,34 +293,24 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
       return None;
     }
 
-    let source = self.file(file)?;
-
-    self.exports.get(&reference.name)?.iter().copied().find(
-      |(other, definition)| {
-        let Some(target) = self.file(*other) else {
-          return false;
-        };
-
-        *other != file
-          && reference
-            .kinds
-            .contains(&target.unit.as_ref().definitions[*definition].kind)
-          && (self.importers.is_none() || source.imports.contains(&target.path))
-      },
-    )
+    self.candidates(file, reference).next()
   }
 
   fn settle(
     &self,
     file: FileId,
-    before: &BTreeSet<(String, usize)>,
+    before: Option<&BTreeSet<(String, usize)>>,
   ) -> BTreeSet<FileId> {
     let Some(attached) = self.file(file) else {
       return BTreeSet::new();
     };
 
-    let mut dirty =
-      self.dependents(&attached.path, attached.exports != *before);
+    let changed = match before {
+      Some(before) => attached.exports != *before,
+      None => self.importers.is_some() || !attached.exports.is_empty(),
+    };
+
+    let mut dirty = self.dependents(&attached.path, changed);
 
     dirty.insert(file);
 
@@ -236,7 +337,7 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
 
     self.attach(language, file, path, unit);
 
-    self.settle(file, &exports)
+    self.settle(file, Some(&exports))
   }
 }
 
@@ -326,6 +427,67 @@ mod tests {
     case(EXPORTS, "def bar", &["a", "b", "c"]);
     case(IMPORTS, "def foo use foo", &["a"]);
     case(IMPORTS, "def bar", &["a", "b"]);
+  }
+
+  #[test]
+  fn diagnostics() {
+    #[track_caller]
+    fn case(grammar: &str, text: &str, expected: &[Diagnostic]) {
+      let (language, project) =
+        project(grammar, &[("a", "def foo"), ("b", "def foo"), ("c", text)]);
+
+      let c = project.id(&"c".into()).unwrap();
+
+      assert_eq!(
+        project.diagnostics(&language, c, &language.parse(text)),
+        expected,
+      );
+    }
+
+    case(EXPORTS, "use foo", &[]);
+    case(IMPORTS, "import a use foo", &[]);
+    case(
+      IMPORTS,
+      "import d",
+      &[Diagnostic::new("unresolved import d", 7..8).code("unresolved_import")],
+    );
+    case(
+      IMPORTS,
+      "import a",
+      &[Diagnostic::warning("unused import `a`", 7..8)
+        .code("unused_import")
+        .tag(Tag::Unnecessary)
+        .fix(
+          "Remove unused import `a`",
+          vec![Edit {
+            range: 0..8,
+            text: String::new(),
+          }],
+        )],
+    );
+    case(
+      IMPORTS,
+      "import a import b use foo",
+      &[Diagnostic::warning("ambiguous bar `foo`", 22..25)
+        .code("ambiguous_name")
+        .help("`foo` is exported by 2 imported files")],
+    );
+  }
+
+  #[test]
+  fn insert() {
+    #[track_caller]
+    fn case(grammar: &str, expected: &[&str]) {
+      let (language, mut project) = project(grammar, &[("a", "import b")]);
+
+      let (_, dirty) =
+        project.insert(&language, "b".into(), unit(&language, ""));
+
+      assert_eq!(paths(&project, &dirty), expected);
+    }
+
+    case(EXPORTS, &["b"]);
+    case(IMPORTS, &["a", "b"]);
   }
 
   #[test]

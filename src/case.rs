@@ -341,6 +341,7 @@ impl Case {
         .chain(unit.index.diagnostics(language, &unit.parse, |reference| {
           project.resolve(*id, reference).is_some()
         }))
+        .chain(project.diagnostics(language, *id, &unit.parse))
         .collect::<Vec<Diagnostic>>();
 
       hooks.validate(

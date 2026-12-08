@@ -6,6 +6,18 @@ pub(crate) struct Exports<'a> {
 }
 
 impl<'a> Exports<'a> {
+  pub(crate) fn diagnostics(
+    self,
+    language: &Language,
+    uri: &lsp_types::Url,
+    parse: &Parse,
+  ) -> Vec<Diagnostic> {
+    self
+      .project
+      .id(uri)
+      .map_or_default(|file| self.project.diagnostics(language, file, parse))
+  }
+
   pub(crate) fn new(project: &'a Project<lsp_types::Url, Document>) -> Self {
     Self { project }
   }
