@@ -100,10 +100,25 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
       return BTreeSet::new();
     }
 
-    match &self.importers {
-      Some(importers) => importers.get(path).cloned().unwrap_or_default(),
-      None => self.ids.values().copied().collect(),
+    let Some(importers) = &self.importers else {
+      return self.ids.values().copied().collect();
+    };
+
+    let mut dirty = BTreeSet::new();
+
+    let mut pending = vec![path.clone()];
+
+    while let Some(path) = pending.pop() {
+      for file in importers.get(&path).into_iter().flatten() {
+        if dirty.insert(*file)
+          && let Some(file) = self.file(*file)
+        {
+          pending.push(file.path.clone());
+        }
+      }
     }
+
+    dirty
   }
 
   fn detach(&mut self, file: FileId) -> Option<File<P, T>> {
@@ -493,6 +508,7 @@ mod tests {
           ("a", "def foo"),
           ("b", "import a use foo"),
           ("c", "use foo"),
+          ("d", "import b"),
         ],
       );
 
@@ -504,9 +520,9 @@ mod tests {
     }
 
     case(EXPORTS, "def foo use foo", &["a"]);
-    case(EXPORTS, "def bar", &["a", "b", "c"]);
+    case(EXPORTS, "def bar", &["a", "b", "c", "d"]);
     case(IMPORTS, "def foo use foo", &["a"]);
-    case(IMPORTS, "def bar", &["a", "b"]);
+    case(IMPORTS, "def bar", &["a", "b", "d"]);
   }
 
   #[test]
