@@ -42,6 +42,7 @@ use {
     operator::Operator,
     parser::Parser,
     pattern::Pattern,
+    portable_regex::PortableRegex,
     position::Position,
     prefixes::Prefixes,
     printer::Printer,
@@ -56,6 +57,7 @@ use {
     target::Target,
     term::Term,
     terminal::Terminal,
+    textmate_grammar::TextmateGrammar,
     token::Token,
     token_declaration::TokenDeclaration,
     token_kind::TokenKind,
@@ -70,6 +72,7 @@ use {
     GreenNode, GreenNodeBuilder, GreenToken, NodeOrToken, TextRange, TextSize,
     WalkEvent,
   },
+  serde_json::{Map, Value, json},
   std::{
     cmp::{Ordering, Reverse},
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -193,6 +196,7 @@ mod outline;
 mod parse;
 mod parser;
 mod pattern;
+mod portable_regex;
 mod position;
 mod prefixes;
 mod printer;
@@ -218,6 +222,7 @@ mod syntax_kind;
 mod target;
 mod term;
 mod terminal;
+mod textmate_grammar;
 mod token;
 mod token_declaration;
 mod token_kind;

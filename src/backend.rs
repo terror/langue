@@ -6,6 +6,7 @@ use super::*;
 pub enum Backend {
   Lark,
   Rust,
+  Textmate,
   TreeSitter,
 }
 
@@ -23,6 +24,7 @@ impl Backend {
     match self {
       Self::Lark => LarkGrammar::emit(&context, &language),
       Self::Rust => Generator::emit(&context, &language),
+      Self::Textmate => TextmateGrammar::emit(&context, &language),
       Self::TreeSitter => TreeSitterGrammar::emit(&context, &language),
     }
   }
@@ -52,6 +54,13 @@ mod tests {
       "grammar foo; mode bar; token baz = /qux/; Quux = baz;",
       "cannot export grammars with lexer modes to Lark",
       18..21,
+    );
+
+    case(
+      Backend::Textmate,
+      "grammar foo; token bar = /(?s)baz/ @highlight(string); Qux = bar;",
+      "cannot export inline regex flags or `(?P<name>...)` groups to TextMate",
+      25..34,
     );
 
     case(

@@ -216,37 +216,11 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
   }
 
   fn regex(contents: &str) -> Option<String> {
-    let (contents, flags) = match contents.strip_prefix("(?i)") {
-      Some(contents) => (contents, "i"),
-      None => (contents, ""),
-    };
+    let regex = PortableRegex::new(contents)?;
 
-    let mut characters = contents.chars();
+    let flags = if regex.insensitive { "i" } else { "" };
 
-    let mut class = false;
-
-    while let Some(character) = characters.next() {
-      let rest = characters.as_str();
-
-      match character {
-        '\\' => {
-          characters.next();
-        }
-        '[' => class = true,
-        ']' => class = false,
-        '('
-          if !class
-            && rest.starts_with('?')
-            && !rest.starts_with("?:")
-            && !rest.starts_with("?<") =>
-        {
-          return None;
-        }
-        _ => {}
-      }
-    }
-
-    Some(format!("/{contents}/{flags}"))
+    Some(format!("/{}/{flags}", regex.contents))
   }
 
   fn rule(f: &mut Formatter, name: &str, choices: Vec<String>) -> fmt::Result {
