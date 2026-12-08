@@ -6,7 +6,11 @@ fn semver() {
     .write("foo.langue", "grammar foo; Bar = ('a' | 'b')*;")
     .write("bar.langue", "grammar foo; Bar = ('a' | 'c')*;")
     .args(["semver", "foo.langue", "bar.langue"])
-    .stdout("removed: b\nadded: c\nmajor\n")
+    .stdout(indoc! {"
+      removed: b
+      added: c
+      major
+    "})
     .success();
 }
 
@@ -16,7 +20,10 @@ fn semver_fail_on() {
     .write("foo.langue", "grammar foo; Bar = 'a'*;")
     .write("bar.langue", "grammar foo; Bar = ('a' | 'b')*;")
     .args(["semver", "--fail-on", "minor", "foo.langue", "bar.langue"])
-    .stdout("added: b\nminor\n")
+    .stdout(indoc! {"
+      added: b
+      minor
+    "})
     .stderr("error: `bar.langue` needs a minor version bump\n")
     .failure();
 }

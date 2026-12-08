@@ -667,13 +667,26 @@ mod tests {
     }
 
     assert_eq!(
-      "```foo\na\n```\n"
-        .parse::<Markdown>()
-        .unwrap()
-        .bless_with(Some(GRAMMAR), &Foo),
-      "```foo\na\n```\n\n```diagnostics\n1:1: warning: bar\n```\n",
+      indoc! {"
+        ```foo
+        a
+        ```
+      "}
+      .parse::<Markdown>()
+      .unwrap()
+      .bless_with(Some(GRAMMAR), &Foo),
+      indoc! {"
+        ```foo
+        a
+        ```
+
+        ```diagnostics
+        1:1: warning: bar
+        ```
+      "},
     );
   }
+
   #[test]
   fn errors() {
     #[track_caller]
@@ -1003,12 +1016,28 @@ mod tests {
       }
     }
 
-    let markdown = "```foo\na\n```\n\n```diagnostics\n1:1: warning: bar\n```\n"
-      .parse::<Markdown>()
-      .unwrap();
+    let markdown = indoc! {"
+      ```foo
+      a
+      ```
 
-    assert_eq!(markdown.run_with(Some(GRAMMAR), &Foo)[0].1, Vec::new(),);
+      ```diagnostics
+      1:1: warning: bar
+      ```
+    "}
+    .parse::<Markdown>()
+    .unwrap();
+
+    assert_eq!(
+      markdown
+        .run_with(Some(GRAMMAR), &Foo)
+        .into_iter()
+        .map(|(case, failures)| (case.name.as_str(), failures))
+        .collect::<Vec<(&str, Vec<Failure>)>>(),
+      vec![("line 1", Vec::new())],
+    );
   }
+
   #[test]
   fn snapshots() {
     let markdown = indoc! {"
