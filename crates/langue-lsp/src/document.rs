@@ -153,30 +153,23 @@ impl Document {
 
     let mut run = None::<(u32, u32)>;
 
-    for token in self
-      .parse
-      .syntax()
-      .descendants_with_tokens()
-      .filter_map(NodeOrToken::into_token)
-    {
-      if !language.trivia(token.kind()) {
+    for (kind, text, start) in self.parse.tokens() {
+      if !language.trivia(kind) {
         runs.extend(run.take());
         continue;
       }
 
-      if comment.is_none() || language.highlights.get(token.kind()) != comment {
+      if comment.is_none() || language.highlights.get(kind) != comment {
         continue;
       }
 
-      let range = self.rope.lsp_range(token.text_range().into());
+      let (first, last) = self.lines(start..start + text.len());
 
       run = match run {
-        Some((start, end)) if range.start.line <= end + 1 => {
-          Some((start, range.end.line))
-        }
+        Some((start, end)) if first <= end + 1 => Some((start, last)),
         _ => {
           runs.extend(run);
-          Some((range.start.line, range.end.line))
+          Some((first, last))
         }
       };
     }
@@ -600,9 +593,8 @@ impl Document {
             .and_then(NodeOrToken::into_token)
             .is_some_and(|token| matches!(token.text(), "(" | "[" | "{"))
       })
-      .map(|node| self.rope.lsp_range(node.text_range().into()))
-      .filter(|range| range.start.line < range.end.line)
-      .map(|range| (range.start.line, range.end.line))
+      .map(|node| self.lines(node.text_range().into()))
+      .filter(|(start, end)| start < end)
       .collect::<BTreeSet<(u32, u32)>>()
       .into_iter()
       .map(|(start_line, end_line)| lsp_types::FoldingRange {
@@ -896,6 +888,13 @@ impl Document {
         ..lsp_types::CodeAction::default()
       },
     ))
+  }
+
+  fn lines(&self, range: Range<usize>) -> (u32, u32) {
+    let line =
+      |byte| u32::try_from(self.rope.byte_to_line(byte)).unwrap_or(u32::MAX);
+
+    (line(range.start), line(range.end))
   }
 
   pub(crate) fn location(
