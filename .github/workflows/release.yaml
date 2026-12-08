@@ -165,12 +165,39 @@ jobs:
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  wasi:
+    runs-on: ubuntu-latest
+
+    needs: prerelease
+
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        ref: refs/tags/${{ env.RELEASE_TAG }}
+
+    - name: Build
+      run: |
+        rustup target add wasm32-wasip1
+        cargo build --package langue-wasi --target wasm32-wasip1 --release --locked
+        cp target/wasm32-wasip1/release/langue-wasi.wasm "langue-$RELEASE_TAG-wasm32-wasip1.wasm"
+
+    - name: Publish Server
+      uses: softprops/action-gh-release@v3.0.3
+      with:
+        draft: false
+        files: langue-${{ env.RELEASE_TAG }}-wasm32-wasip1.wasm
+        prerelease: ${{ needs.prerelease.outputs.value }}
+        tag_name: ${{ env.RELEASE_TAG }}
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   checksum:
     runs-on: ubuntu-latest
 
     needs:
     - package
     - prerelease
+    - wasi
 
     steps:
     - name: Download Release Archives
@@ -181,6 +208,7 @@ jobs:
         --repo terror/langue
         --pattern '*.tar.gz'
         --pattern '*.zip'
+        --pattern '*.wasm'
         --dir release
         "$RELEASE_TAG"
 

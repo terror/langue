@@ -99,6 +99,22 @@ jobs:
     - name: Check /bin scripts
       run: shellcheck bin/*
 
+  wasi:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: Swatinem/rust-cache@v2
+
+    - name: Install Targets
+      run: rustup target add wasm32-wasip1 wasm32-wasip2
+
+    - name: Build
+      run: |
+        cargo build --package langue-wasi --target wasm32-wasip1
+        cargo build --package langue-wasi --target wasm32-wasip2
+
   spec:
     runs-on: ubuntu-latest
 

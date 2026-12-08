@@ -1,0 +1,11 @@
+[package]
+name = "langue-wasi"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+langue = { version = "0.0.0", path = "../..", default-features = false, features = ["server"] }

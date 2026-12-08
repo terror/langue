@@ -21,6 +21,10 @@ build:
   cargo build
 
 [group: 'dev']
+build-wasi:
+  cargo build --package langue-wasi --target wasm32-wasip1 --release
+
+[group: 'dev']
 build-wasm:
   ./bin/build-wasm
 
