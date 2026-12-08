@@ -23,14 +23,24 @@ use {
   tempfile::TempDir,
 };
 
+mod accessors;
+mod check;
 mod docs;
 mod evals;
 mod examples;
+mod format;
 mod gbnf;
 mod generate;
-mod integration;
+mod lints;
+mod mcp;
+mod new;
+mod package;
+mod parse;
 mod properties;
+mod sample;
+mod serve;
 mod skills;
+mod subcommand_test;
 mod test;
 mod textmate;
 mod tree_sitter;

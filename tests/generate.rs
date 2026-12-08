@@ -1,145 +1,130 @@
-use {super::*, pretty_assertions::assert_eq};
+use super::*;
 
-#[allow(dead_code, unreachable_pub)]
-mod graphql {
-  include!("generated/graphql.rs");
-}
+#[test]
+fn generate() {
+  Test::new()
+    .write("foo.langue", "grammar foo; token bar = /b/; Baz = bar;")
+    .args(["generate", "rust", "foo.langue"])
+    .stdout(indoc! {"
+      pub mod token {
+        pub const BAR: ::langue::SyntaxKind = ::langue::SyntaxKind(3);
+      }
 
-#[allow(dead_code, unreachable_pub)]
-mod ini {
-  include!("generated/ini.rs");
-}
+      #[derive(Clone, Debug, Eq, Hash, PartialEq)]
+      pub struct Baz(::langue::SyntaxNode);
 
-#[allow(dead_code, unreachable_pub)]
-mod json {
-  include!("generated/json.rs");
-}
+      impl Baz {
+        pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(4);
 
-#[allow(dead_code, unreachable_pub)]
-mod just {
-  include!("generated/just.rs");
-}
+        #[must_use]
+        pub fn bar(&self) -> Option<::langue::SyntaxToken> {
+          self
+            .0
+            .children_with_tokens()
+            .filter_map(::langue::SyntaxElement::into_token)
+            .find(|token| matches!(token.kind(), ::langue::SyntaxKind(3)))
+        }
 
-#[allow(dead_code, unreachable_pub)]
-mod grammar {
-  include!("generated/langue.rs");
-}
+        #[must_use]
+        pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+          (node.kind() == Self::KIND).then_some(Self(node))
+        }
 
-#[allow(dead_code, unreachable_pub)]
-mod lua {
-  include!("generated/lua.rs");
-}
+        #[must_use]
+        pub fn syntax(&self) -> &::langue::SyntaxNode {
+          &self.0
+        }
+      }
 
-#[allow(dead_code, unreachable_pub)]
-mod modules {
-  include!("generated/modules.rs");
-}
+      impl ::langue::AstNode for Baz {
+        fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+          Self::cast(node)
+        }
 
-#[allow(dead_code, unreachable_pub)]
-mod sql {
-  include!("generated/sql.rs");
-}
-
-#[allow(dead_code, unreachable_pub)]
-mod toml {
-  include!("generated/toml.rs");
+        fn syntax(&self) -> &::langue::SyntaxNode {
+          self.syntax()
+        }
+      }
+    "})
+    .success();
 }
 
 #[test]
-fn accessors() {
-  let language = include_str!("../examples/lua.langue")
-    .parse::<Language>()
-    .unwrap();
-
-  let binary = language
-    .parse("x = 1 + 2")
-    .syntax()
-    .descendants()
-    .find_map(lua::Binary::cast)
-    .unwrap();
-
-  assert_eq!(binary.op().unwrap().text(), "+");
-  assert_eq!(binary.rhs().unwrap().syntax().to_string(), "2");
-
-  let names = language
-    .parse("local foo, bar")
-    .syntax()
-    .descendants()
-    .find_map(lua::NameList::cast)
-    .unwrap()
-    .names()
-    .map(|name| name.text().to_string())
-    .collect::<Vec<String>>();
-
-  assert_eq!(names, ["foo", "bar"]);
+fn generate_invalid_grammar() {
+  Test::new()
+    .write("foo.langue", "grammar foo; Bar = Baz: 'baz' | 'qux';")
+    .args(["generate", "rust", "foo.langue"])
+    .stderr(indoc! {"
+      error[export]: cannot generate `Bar`: rule mixes labeled and unlabeled alternatives
+         ╭─[ foo.langue:1:14 ]
+         │
+       1 │ grammar foo; Bar = Baz: 'baz' | 'qux';
+         │              ─┬─
+         │               ╰─── cannot generate `Bar`: rule mixes labeled and unlabeled alternatives
+      ───╯
+      error: invalid grammar `foo.langue`
+    "})
+    .failure();
 }
 
 #[test]
-fn cast() {
-  let language = include_str!("../examples/json.langue")
-    .parse::<Language>()
-    .unwrap();
-
-  let node = language.parse("[]").syntax().first_child().unwrap();
-
-  assert_eq!(
-    json::Value::cast(node.clone()),
-    Some(json::Value::Array(json::Array::cast(node).unwrap())),
-  );
+fn generate_multiple() {
+  Test::new()
+    .write("foo.langue", "grammar foo; Bar = 'baz';")
+    .args(["generate", "tree-sitter", "foo.langue"])
+    .stderr("error: `tree-sitter` generates multiple files, pass `--output`\n")
+    .failure();
 }
 
 #[test]
-fn checks() {
-  let language = include_str!("../examples/json.langue")
-    .parse::<Language>()
-    .unwrap();
+fn generate_output() {
+  Test::new()
+    .write("foo.langue", "grammar foo; Bar = 'baz';")
+    .args(["generate", "tree-sitter", "foo.langue", "--output", "qux"])
+    .expect_file(
+      "qux/grammar.js",
+      indoc! {"
+        module.exports = grammar({
+          name: 'foo',
 
-  let mut diagnostics = Vec::new();
+          extras: $ => [
+          ],
 
-  Checks::new()
-    .on::<json::Array>(|array, context| {
-      context.push(Diagnostic::new("foo", array.syntax().text_range().into()));
-    })
-    .on::<json::Value>(|value, context| {
-      context.push(Diagnostic::new("bar", value.syntax().text_range().into()));
-    })
-    .validate(&language.parse("[1]").syntax(), &mut diagnostics);
+          rules: {
+            source_file: $ => $.Bar,
 
-  assert_eq!(
-    diagnostics,
-    vec![
-      Diagnostic::new("foo", 0..3),
-      Diagnostic::new("bar", 0..3),
-      Diagnostic::new("bar", 1..2),
-    ],
-  );
-}
-
-#[test]
-fn generated() {
-  #[track_caller]
-  fn case(name: &str) {
-    assert_eq!(
-      Backend::Rust
-        .generate(
-          &fs::read_to_string(format!("examples/{name}.langue")).unwrap()
-        )
-        .unwrap(),
-      vec![Artifact {
-        contents: fs::read_to_string(format!("tests/generated/{name}.rs"))
-          .unwrap(),
-        path: "syntax.rs".into(),
-      }],
-    );
-  }
-
-  case("graphql");
-  case("ini");
-  case("json");
-  case("just");
-  case("langue");
-  case("lua");
-  case("modules");
-  case("sql");
-  case("toml");
+            Bar: $ => prec(0, 'baz'),
+          },
+        });
+      "},
+    )
+    .expect_file("qux/queries/folds.scm", "")
+    .expect_file("qux/queries/highlights.scm", "\"baz\" @keyword\n")
+    .expect_file("qux/queries/locals.scm", "")
+    .expect_file("qux/queries/tags.scm", "")
+    .expect_file(
+      "qux/tree-sitter.json",
+      indoc! {r#"
+        {
+          "$schema": "https://tree-sitter.github.io/tree-sitter/assets/schemas/config.schema.json",
+          "grammars": [
+            {
+              "name": "foo",
+              "scope": "source.foo",
+              "file-types": [
+                "foo"
+              ],
+              "injection-regex": "^foo$",
+              "highlights": "queries/highlights.scm",
+              "locals": "queries/locals.scm",
+              "tags": "queries/tags.scm"
+            }
+          ],
+          "metadata": {
+            "version": "0.1.0"
+          }
+        }
+      "#},
+    )
+    .success();
 }
