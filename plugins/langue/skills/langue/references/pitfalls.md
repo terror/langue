@@ -58,7 +58,7 @@ Statement = name Tail ';';
 Tail = Call: '(' ')' | Assign: '=' Expr;
 ```
 
-Inside a group, `Name:` names a field rather than a node, so labels only work on the alternatives of a rule.
+Inside a group, `Name:` names a field rather than a node, so labels only work on the alternatives of a rule. `langue check` warns about this with `capitalized_field`.
 
 Alternatives that differ only after a long shared prefix, or that can match the same text, must be merged or removed.
 
