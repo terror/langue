@@ -2,6 +2,7 @@ import { Artifacts } from '@/components/artifacts';
 import { Spans } from '@/components/code';
 import { Diagnostics } from '@/components/diagnostics';
 import { Editor, type EditorHandle } from '@/components/editor';
+import { ExamplesMenu } from '@/components/examples-menu';
 import { Pane } from '@/components/pane';
 import { Panes } from '@/components/panes';
 import { Stale } from '@/components/stale';
@@ -16,10 +17,6 @@ import { useGrammar } from '@/lib/use-grammar';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { use, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-
-const names = ['json', 'toml', 'ini', 'modules'];
-
-const choices = examples.filter((example) => names.includes(example.name));
 
 export const Demo = () => {
   const meta = use(highlighter);
@@ -37,9 +34,9 @@ export const Demo = () => {
     grammar,
     stale,
     valid,
-  } = useGrammar(session, choices[0].grammar);
+  } = useGrammar(session, examples[0].grammar);
 
-  const [input, setInput] = useState(choices[0].input);
+  const [input, setInput] = useState(examples[0].input);
   const [output, setOutput] = useState<Output>('tree');
   const [selected, setSelected] = useState<string>();
 
@@ -83,7 +80,7 @@ export const Demo = () => {
       ? find(analysis.tree, input, selected)
       : undefined;
 
-  const current = choices.find((example) => example.grammar === grammar)?.name;
+  const current = examples.find((example) => example.grammar === grammar)?.name;
 
   const loadExample = (example: Example) => {
     loadGrammar(example.grammar);
@@ -139,27 +136,12 @@ export const Demo = () => {
   return (
     <div className='border-border flex h-full flex-col overflow-hidden rounded-xl border text-[13px]'>
       <div className='flex h-12 shrink-0 items-center gap-3 pr-4 pl-3'>
-        <div
-          aria-label='Examples'
-          className='flex min-w-0 flex-1 [scrollbar-width:none] gap-1 overflow-x-auto'
-          role='group'
-        >
-          {choices.map((example) => (
-            <button
-              aria-pressed={current === example.name}
-              className={`h-7 shrink-0 rounded-md px-2.5 ${
-                current === example.name
-                  ? 'bg-surface text-text'
-                  : 'text-text-2 hover:bg-surface hover:text-text'
-              }`}
-              key={example.name}
-              onClick={() => loadExample(example)}
-              type='button'
-            >
-              {example.name}
-            </button>
-          ))}
-        </div>
+        <ExamplesMenu
+          current={current}
+          examples={examples}
+          onSelect={loadExample}
+        />
+        <div className='flex-1' />
         <button
           className='text-text-2 hover:text-text shrink-0 font-medium'
           onClick={openPlayground}
