@@ -21,10 +21,11 @@ The command line is built to be driven by tools as well as people:
 
 - `langue check --format json` prints diagnostics as JSON, each with a stable `code` and often a `help` that suggests a fix.
 - `langue parse` exits with status 1 when the input has syntax errors. `langue parse --format json` and `langue format --format json` print their results and diagnostics as JSON.
-- `langue test` checks fixtures and prints nothing when they pass. See [Testing](/docs/testing).
+- `langue test` checks fixtures and prints nothing when they pass, and `langue test --bless` fills in their expected output. See [Testing](/docs/testing).
+- `langue sample` prints random programs that parse, which shows what a grammar accepts.
 - Parse errors name the kind of token they found, which shows how the lexer split the input.
 
-See [Command line](/docs/command-line) for details.
+See [Command line](/docs/command-line) for details, and [Agent tooling](/docs/agent-tooling) for helping agents write programs in a finished language with `langue mcp`, `langue sample` and GBNF.
 
 ## Evaluating the skill
 
