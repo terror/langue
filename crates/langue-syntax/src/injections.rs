@@ -7,6 +7,10 @@ pub(crate) struct Injections {
 }
 
 impl Injections {
+  pub(crate) fn is_empty(&self) -> bool {
+    self.modes.is_empty() && self.tokens.is_empty()
+  }
+
   pub(crate) fn mode(&self, mode: usize) -> Option<&str> {
     self.modes.get(&mode).map(String::as_str)
   }
