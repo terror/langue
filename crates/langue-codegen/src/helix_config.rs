@@ -1,0 +1,74 @@
+use super::*;
+
+pub(crate) struct HelixConfig;
+
+impl HelixConfig {
+  fn languages(compilation: &Compilation, root: &str) -> Value {
+    let name = compilation.name();
+
+    let server = format!("langue-{}", compilation.package_name());
+
+    let comment_tokens = LanguageConfiguration::new(compilation)
+      .line_comment()
+      .into_iter()
+      .collect::<Vec<String>>();
+
+    json!({
+      "language": [{
+        "name": name,
+        "scope": format!("source.{name}"),
+        "file-types": [name],
+        "comment-tokens": comment_tokens,
+        "language-servers": [server],
+      }],
+      "language-server": {
+        server: {
+          "command": "langue",
+          "args": ["serve", format!("{root}/{name}.langue")],
+        },
+      },
+      "grammar": [{
+        "name": name,
+        "source": { "path": format!("{root}/grammar") },
+      }],
+    })
+  }
+
+  pub(crate) fn package(
+    compilation: &Compilation,
+    root: &str,
+  ) -> CompileResult<Vec<Artifact>> {
+    let name = compilation.name();
+
+    let context = compilation.context;
+
+    let grammar = TreeSitterGrammar::artifacts(compilation)?
+      .into_iter()
+      .map(|artifact| artifact.nest("grammar"));
+
+    let queries = format!("runtime/queries/{name}");
+
+    Ok(
+      [
+        Artifact::new(&format!("{name}.langue"), compilation.source),
+        Artifact::toml("languages.toml", &Self::languages(compilation, root)),
+      ]
+      .into_iter()
+      .chain(grammar)
+      .chain([
+        Artifact::new(
+          &format!("{queries}/highlights.scm"),
+          TreeSitterHighlights {
+            grammar: context.grammar(),
+            language: compilation.language,
+          },
+        ),
+        Artifact::new(
+          &format!("{queries}/locals.scm"),
+          TreeSitterLocals { context },
+        ),
+      ])
+      .collect(),
+    )
+  }
+}

@@ -129,6 +129,53 @@ fn assert_package(editor: Editor, source: &str, expected: &[(&str, &str)]) {
 }
 
 #[test]
+fn helix() {
+  let source = indoc! {r"
+    grammar foo;
+    token bar = /[a-z]+/;
+    trivia baz = /#[^\n]*/ @highlight(comment);
+    Qux = 'let' bar;
+  "};
+
+  assert_package(
+    Editor::Helix,
+    source,
+    &[
+      ("foo.langue", source),
+      (
+        "languages.toml",
+        indoc! {r##"
+          [[language]]
+          name = "foo"
+          scope = "source.foo"
+          file-types = ["foo"]
+          comment-tokens = ["#"]
+          language-servers = ["langue-foo"]
+
+          [language-server.langue-foo]
+          command = "langue"
+          args = ["serve", "/foo/foo.langue"]
+
+          [[grammar]]
+          name = "foo"
+
+          [grammar.source]
+          path = "/foo/grammar"
+        "##},
+      ),
+      (
+        "runtime/queries/foo/highlights.scm",
+        indoc! {r#"
+          "let" @keyword
+          (baz) @comment
+        "#},
+      ),
+      ("runtime/queries/foo/locals.scm", ""),
+    ],
+  );
+}
+
+#[test]
 fn zed() {
   let source = indoc! {r#"
     grammar foo;

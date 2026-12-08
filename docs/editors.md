@@ -8,6 +8,10 @@
 
 `langue package zed` generates an extension that registers the language, highlights it with a Tree-sitter grammar, and starts the server with a copy of the grammar. See [Packaging](/docs/packaging).
 
+## Helix
+
+`langue package helix` generates a `languages.toml` that registers the language, highlights it with a Tree-sitter grammar, and starts the server with a copy of the grammar. See [Packaging](/docs/packaging).
+
 ## Neovim
 
 ```lua
