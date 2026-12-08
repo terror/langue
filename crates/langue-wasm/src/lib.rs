@@ -1,5 +1,6 @@
 use {
-  langue::{Backend, Language, SyntaxElement, SyntaxNode},
+  langue::{Backend, Language, SyntaxNode},
+  rowan::WalkEvent,
   serde::Serialize,
   std::ops::Range,
   typeshare_annotation::typeshare,
@@ -11,7 +12,7 @@ use {
 pub struct Analysis {
   pub diagnostics: Vec<Diagnostic>,
   pub highlights: Vec<Highlight>,
-  pub tree: Node,
+  pub tree: Vec<Element>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -32,6 +33,16 @@ pub struct Diagnostic {
 
 #[derive(Debug, PartialEq, Serialize)]
 #[typeshare]
+pub struct Element {
+  pub from: u32,
+  pub kind: String,
+  pub parent: Option<u32>,
+  pub to: u32,
+  pub token: bool,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[typeshare]
 pub struct Generated {
   pub artifacts: Vec<Artifact>,
   pub diagnostics: Vec<Diagnostic>,
@@ -43,16 +54,6 @@ pub struct Highlight {
   pub from: u32,
   pub name: String,
   pub to: u32,
-}
-
-#[derive(Debug, PartialEq, Serialize)]
-#[typeshare]
-pub struct Node {
-  pub children: Vec<Node>,
-  pub from: u32,
-  pub kind: String,
-  pub to: u32,
-  pub token: bool,
 }
 
 #[wasm_bindgen]
@@ -85,6 +86,47 @@ impl Diagnostic {
   }
 }
 
+impl Element {
+  fn tree(
+    language: &Language,
+    root: &SyntaxNode,
+    offsets: &Offsets,
+  ) -> Vec<Self> {
+    let mut elements = Vec::new();
+
+    let mut parents = Vec::new();
+
+    for event in root.preorder_with_tokens() {
+      match event {
+        WalkEvent::Enter(element) => {
+          let (from, to) = offsets.range(element.text_range().into());
+
+          let index = u32::try_from(elements.len()).unwrap_or(u32::MAX);
+
+          elements.push(Self {
+            from,
+            kind: language.name(element.kind()).into(),
+            parent: parents.last().copied(),
+            to,
+            token: element.as_token().is_some(),
+          });
+
+          if element.as_node().is_some() {
+            parents.push(index);
+          }
+        }
+        WalkEvent::Leave(element) => {
+          if element.as_node().is_some() {
+            parents.pop();
+          }
+        }
+      }
+    }
+
+    elements
+  }
+}
+
 impl Offsets {
   fn get(&self, byte: usize) -> u32 {
     self.0[byte]
@@ -107,38 +149,6 @@ impl Offsets {
 
   fn range(&self, range: Range<usize>) -> (u32, u32) {
     (self.get(range.start), self.get(range.end))
-  }
-}
-
-impl Node {
-  fn new(language: &Language, node: &SyntaxNode, offsets: &Offsets) -> Self {
-    let (from, to) = offsets.range(node.text_range().into());
-
-    let children = node
-      .children_with_tokens()
-      .map(|child| match child {
-        SyntaxElement::Node(node) => Self::new(language, &node, offsets),
-        SyntaxElement::Token(token) => {
-          let (from, to) = offsets.range(token.text_range().into());
-
-          Self {
-            children: Vec::new(),
-            from,
-            kind: language.name(token.kind()).into(),
-            to,
-            token: true,
-          }
-        }
-      })
-      .collect();
-
-    Self {
-      children,
-      from,
-      kind: language.name(node.kind()).into(),
-      to,
-      token: false,
-    }
   }
 }
 
@@ -170,7 +180,7 @@ impl Playground {
           }
         })
         .collect(),
-      tree: Node::new(language, &analysis.parse.syntax(), &offsets),
+      tree: Element::tree(language, &analysis.parse.syntax(), &offsets),
     })
   }
 
@@ -298,41 +308,43 @@ mod tests {
             to: 3,
           },
         ],
-        tree: Node {
-          children: vec![Node {
-            children: vec![
-              Node {
-                children: Vec::new(),
-                from: 0,
-                kind: "bar".into(),
-                to: 1,
-                token: true,
-              },
-              Node {
-                children: Vec::new(),
-                from: 1,
-                kind: "space".into(),
-                to: 2,
-                token: true,
-              },
-              Node {
-                children: Vec::new(),
-                from: 2,
-                kind: "bar".into(),
-                to: 3,
-                token: true,
-              },
-            ],
+        tree: vec![
+          Element {
             from: 0,
-            kind: "Qux".into(),
+            kind: "ROOT".into(),
+            parent: None,
             to: 3,
             token: false,
-          }],
-          from: 0,
-          kind: "ROOT".into(),
-          to: 3,
-          token: false,
-        },
+          },
+          Element {
+            from: 0,
+            kind: "Qux".into(),
+            parent: Some(0),
+            to: 3,
+            token: false,
+          },
+          Element {
+            from: 0,
+            kind: "bar".into(),
+            parent: Some(1),
+            to: 1,
+            token: true,
+          },
+          Element {
+            from: 1,
+            kind: "space".into(),
+            parent: Some(1),
+            to: 2,
+            token: true,
+          },
+          Element {
+            from: 2,
+            kind: "bar".into(),
+            parent: Some(1),
+            to: 3,
+            token: true,
+          },
+        ],
       }),
     );
   }

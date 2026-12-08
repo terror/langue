@@ -20,10 +20,10 @@ export interface Highlight {
 	to: number;
 }
 
-export interface Node {
-	children: Node[];
+export interface Element {
 	from: number;
 	kind: string;
+	parent?: number;
 	to: number;
 	token: boolean;
 }
@@ -31,7 +31,7 @@ export interface Node {
 export interface Analysis {
 	diagnostics: Diagnostic[];
 	highlights: Highlight[];
-	tree: Node;
+	tree: Element[];
 }
 
 export interface Artifact {

@@ -1,5 +1,4 @@
-import { type Row, rows } from '@/lib/tree';
-import type { Node } from '@/lib/types';
+import { type Node, type Row, rows } from '@/lib/tree';
 import { ChevronRight } from 'lucide-react';
 import { type KeyboardEvent, useMemo, useState } from 'react';
 
