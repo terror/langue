@@ -176,7 +176,8 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
           "cannot generate `{name}`: rule mixes labeled and unlabeled alternatives",
         ),
         rule.name.range(),
-      )))
+      )
+      .code("export")))
     }
   }
 

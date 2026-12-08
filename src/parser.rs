@@ -386,7 +386,13 @@ impl<'src> Parser<'src> {
         rules: parser.rules,
         tokens: parser.token_declarations,
       }),
-      _ => Err(parser.diagnostics),
+      _ => Err(
+        parser
+          .diagnostics
+          .into_iter()
+          .map(|diagnostic| diagnostic.code("syntax"))
+          .collect(),
+      ),
     }
   }
 
@@ -554,7 +560,7 @@ mod tests {
     } => {
       #[test]
       fn $name() {
-        error($text, &[$(Diagnostic::new($message, $range)),*]);
+        error($text, &[$(Diagnostic::new($message, $range).code("syntax")),*]);
       }
     };
   }
@@ -668,7 +674,8 @@ mod tests {
 
     error(
       &grammar(MAX_DEPTH + 1),
-      &[Diagnostic::new("maximum nesting depth exceeded", 723..724)],
+      &[Diagnostic::new("maximum nesting depth exceeded", 723..724)
+        .code("syntax")],
     );
   }
 

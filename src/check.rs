@@ -43,10 +43,10 @@ mod tests {
 
     case(
       "grammar",
-      &[Diagnostic::new(
-        "expected identifier, found end of file",
-        7..7,
-      )],
+      &[
+        Diagnostic::new("expected identifier, found end of file", 7..7)
+          .code("syntax"),
+      ],
       false,
     );
     case(
