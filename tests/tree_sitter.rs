@@ -46,6 +46,13 @@ fn examples() {
           .unwrap(),
           path: "queries/tags.scm".into(),
         },
+        Artifact {
+          contents: fs::read_to_string(format!(
+            "tests/tree-sitter/{name}.json"
+          ))
+          .unwrap(),
+          path: "tree-sitter.json".into(),
+        },
       ],
     );
   }
