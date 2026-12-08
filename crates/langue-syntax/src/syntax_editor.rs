@@ -2,41 +2,139 @@ use super::*;
 
 #[derive(Debug)]
 pub struct SyntaxEditor {
+  deletions: Vec<SyntaxElement>,
   edits: Vec<Edit>,
   root: SyntaxNode,
 }
 
 impl SyntaxEditor {
+  fn adjacent(
+    language: &Language,
+    end: &SyntaxToken,
+    start: &SyntaxToken,
+  ) -> bool {
+    if start.text_range().start() <= end.text_range().end() {
+      return true;
+    }
+
+    iter::successors(end.next_token(), SyntaxToken::next_token)
+      .take_while(|token| token != start)
+      .all(|token| Self::whitespace(language, &token))
+  }
+
   pub fn delete(&mut self, element: impl Into<SyntaxElement>) {
-    self.replace(element, "");
+    self.deletions.push(element.into());
+  }
+
+  fn deletion(
+    language: &Language,
+    first: &SyntaxToken,
+    last: &SyntaxToken,
+  ) -> Range<usize> {
+    let previous = first
+      .prev_token()
+      .filter(|token| Self::whitespace(language, token));
+
+    let next = last
+      .next_token()
+      .filter(|token| Self::whitespace(language, token));
+
+    let start = usize::from(first.text_range().start());
+
+    let end = usize::from(last.text_range().end());
+
+    let newline = next.as_ref().and_then(|next| {
+      ["\r\n", "\n"]
+        .into_iter()
+        .find(|newline| next.text().starts_with(newline))
+    });
+
+    let Some(previous) = previous else {
+      let end = match (&next, newline) {
+        (Some(next), None) => usize::from(next.text_range().end()),
+        _ => end + newline.map_or(0, str::len),
+      };
+
+      return start..end;
+    };
+
+    let indentation = previous.text().rfind('\n').map_or(0, |index| index + 1);
+
+    usize::from(previous.text_range().start()) + indentation
+      ..end + newline.map_or(0, str::len)
+  }
+
+  fn deletions(&self, language: &Language) -> Vec<Edit> {
+    let mut elements = self.deletions.clone();
+
+    elements.sort_by_key(|element| element.text_range().start());
+
+    let mut edits = Vec::new();
+
+    let mut groups = Vec::<(SyntaxToken, SyntaxToken)>::new();
+
+    for element in elements {
+      let (Some(first), Some(last)) = (match &element {
+        NodeOrToken::Node(node) => (node.first_token(), node.last_token()),
+        NodeOrToken::Token(token) => (Some(token.clone()), Some(token.clone())),
+      }) else {
+        edits.push(Edit {
+          range: Self::range(&element),
+          text: String::new(),
+        });
+        continue;
+      };
+
+      match groups.last_mut() {
+        Some((_, end)) if Self::adjacent(language, end, &first) => {
+          if last.text_range().end() > end.text_range().end() {
+            *end = last;
+          }
+        }
+        _ => groups.push((first, last)),
+      }
+    }
+
+    edits.extend(groups.iter().map(|(first, last)| Edit {
+      range: Self::deletion(language, first, last),
+      text: String::new(),
+    }));
+
+    edits
   }
 
   #[must_use]
   pub fn finish(mut self, language: &Language) -> Option<Vec<Edit>> {
+    let deletions = self.deletions(language);
+
+    self.edits.extend(deletions);
+
     self
       .edits
       .sort_by_key(|edit| (edit.range.start, edit.range.end));
 
-    let overlapping = self
-      .edits
-      .windows(2)
-      .any(|pair| pair[0].range.end > pair[1].range.start);
+    let mut edits = Vec::<Edit>::new();
 
-    if overlapping {
-      return None;
+    for edit in self.edits {
+      match edits.last_mut() {
+        Some(last) if last.range.end > edit.range.start => {
+          if !last.text.is_empty() || !edit.text.is_empty() {
+            return None;
+          }
+
+          last.range.end = last.range.end.max(edit.range.end);
+        }
+        _ => edits.push(edit),
+      }
     }
 
     let mut text = self.root.to_string();
 
-    for edit in self.edits.iter().rev() {
+    for edit in edits.iter().rev() {
       edit.apply(&mut text);
     }
 
-    language
-      .parse(&text)
-      .errors
-      .is_empty()
-      .then_some(self.edits)
+    language.parse(&text).errors.is_empty().then_some(edits)
   }
 
   pub fn insert_after(
@@ -62,6 +160,7 @@ impl SyntaxEditor {
   #[must_use]
   pub fn new(root: SyntaxNode) -> Self {
     Self {
+      deletions: Vec::new(),
       edits: Vec::new(),
       root,
     }
@@ -87,6 +186,11 @@ impl SyntaxEditor {
 
     self.push(range, text);
   }
+
+  fn whitespace(language: &Language, token: &SyntaxToken) -> bool {
+    language.trivia(token.kind())
+      && token.text().chars().all(char::is_whitespace)
+  }
 }
 
 #[cfg(test)]
@@ -97,6 +201,7 @@ mod tests {
   fn finish() {
     #[track_caller]
     fn case(
+      text: &str,
       edit: impl FnOnce(&mut SyntaxEditor, &[SyntaxToken]),
       expected: Option<&str>,
     ) {
@@ -105,7 +210,7 @@ mod tests {
           .parse::<Language>()
           .unwrap();
 
-      let root = language.parse("a b").syntax();
+      let root = language.parse(text).syntax();
 
       let tokens = root
         .descendants_with_tokens()
@@ -131,35 +236,65 @@ mod tests {
     }
 
     case(
-      |editor, tokens| editor.replace(tokens[0].clone(), "c"),
-      Some("c b"),
+      "a b c",
+      |editor, tokens| editor.replace(tokens[0].clone(), "d"),
+      Some("d b c"),
     );
     case(
-      |editor, tokens| editor.delete(tokens[1].clone()),
-      Some("a "),
+      "a b c",
+      |editor, tokens| editor.insert_after(tokens[0].clone(), " d"),
+      Some("a d b c"),
     );
     case(
-      |editor, tokens| editor.insert_after(tokens[0].clone(), " c"),
-      Some("a c b"),
-    );
-    case(
+      "a b c",
       |editor, tokens| {
-        editor.replace(tokens[1].clone(), "d");
-        editor.insert_before(tokens[1].clone(), "c ");
+        editor.replace(tokens[1].clone(), "e");
+        editor.insert_before(tokens[1].clone(), "d ");
       },
-      Some("a c d"),
+      Some("a d e c"),
     );
     case(
+      "a b c",
+      |editor, tokens| editor.delete(tokens[0].clone()),
+      Some("b c"),
+    );
+    case(
+      "a b c",
+      |editor, tokens| editor.delete(tokens[1].clone()),
+      Some("a c"),
+    );
+    case(
+      "a b c",
+      |editor, tokens| editor.delete(tokens[2].clone()),
+      Some("a b"),
+    );
+    case(
+      "a\n  b\nc",
+      |editor, tokens| editor.delete(tokens[1].clone()),
+      Some("a\nc"),
+    );
+    case(
+      "a b c",
       |editor, tokens| {
         editor.delete(tokens[0].clone());
         editor.delete(tokens[1].clone());
       },
+      Some("c"),
+    );
+    case(
+      "a b c",
+      |editor, tokens| {
+        for token in tokens {
+          editor.delete(token.clone());
+        }
+      },
       None,
     );
     case(
+      "a b c",
       |editor, tokens| {
-        editor.delete(tokens[0].parent().unwrap());
-        editor.replace(tokens[1].clone(), "c");
+        editor.delete(tokens[1].clone());
+        editor.replace(tokens[1].clone(), "d");
       },
       None,
     );
