@@ -76,5 +76,6 @@ mod tests {
     case(include_str!("../examples/just.langue"));
     case(include_str!("../examples/langue.langue"));
     case(include_str!("../examples/lua.langue"));
+    case(include_str!("../examples/modules.langue"));
   }
 }
