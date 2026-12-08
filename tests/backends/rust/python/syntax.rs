@@ -15,7 +15,7 @@ pub fn language() -> &'static ::langue::Language {
     ::std::sync::OnceLock::new();
 
   LANGUAGE.get_or_init(|| {
-    "grammar python;\n\nkind function: hoisted;\n\nlayout indent: indent;\nlayout dedent: dedent;\nlayout newline: newline;\n\ntoken name = /[A-Za-z_][A-Za-z0-9_]*/;\ntoken number = /[0-9]+(\\.[0-9]+)?/ @highlight(number);\ntoken string = /\"([^\"\\\\\\n]|\\\\.)*\"|'([^'\\\\\\n]|\\\\.)*'/ @highlight(string);\ntrivia whitespace = /\\s+/;\ntrivia comment = /#[^\\n]*/;\n\nFile = Statement*;\n\nStatement @inline =\n  | Def\n  | If\n  | While\n  | For\n  | Return\n  | Pass\n  | Assign\n  | ExprStatement;\n\nDef =\n  'def' name:name @def(function) '(' parameters:Parameters? ')' ':'\n  body:Block;\nParameters = name (',' name)* ','?;\nIf = 'if' condition:Expr ':' body:Block Elif* Else?;\nElif = 'elif' condition:Expr ':' body:Block;\nElse = 'else' ':' body:Block;\nWhile = 'while' condition:Expr ':' body:Block;\nFor = 'for' target:name 'in' iterable:Expr ':' body:Block;\nReturn = 'return' value:Expr? newline;\nPass = 'pass' newline;\nAssign = target:name '=' value:Expr newline;\nExprStatement = Expr newline;\n\nBlock = newline indent Statement+ dedent;\n\nExpr =\n  | Binary: lhs:Expr op:'or' rhs:Expr @prec(1, left)\n  | Binary: lhs:Expr op:'and' rhs:Expr @prec(2, left)\n  | Not: 'not' operand:Expr @prec(3, prefix)\n  | Binary: lhs:Expr op:('==' | '!=' | '<' | '<=' | '>' | '>=') rhs:Expr @prec(4, left)\n  | Binary: lhs:Expr op:('+' | '-') rhs:Expr @prec(5, left)\n  | Binary: lhs:Expr op:('*' | '/' | '%') rhs:Expr @prec(6, left)\n  | Negate: '-' operand:Expr @prec(7, prefix)\n  | Call: callee:Expr '(' arguments:Arguments? ')' @prec(8, postfix)\n  | Index: target:Expr '[' index:Expr ']' @prec(8, postfix)\n  | Name: name\n  | Number: number\n  | String: string\n  | Constant: ('True' | 'False' | 'None')\n  | List: '[' (Expr (',' Expr)* ','?)? ']'\n  | Paren: '(' inner:Expr ')';\n\nArguments = Expr (',' Expr)* ','?;\n"
+    "grammar python;\n\nkind function: hoisted @builtin(print | len | range | str);\nkind parameter: sequential;\nkind variable: sequential;\nkind binding: hoisted;\n\nindent 4;\n\nlayout indent: indent;\nlayout dedent: dedent;\nlayout newline: newline;\n\ntoken name = /[A-Za-z_][A-Za-z0-9_]*/;\ntoken number = /[0-9]+(\\.[0-9]+)?/ @highlight(number);\ntoken string = /\"([^\"\\\\\\n]|\\\\.)*\"|'([^'\\\\\\n]|\\\\.)*'/ @highlight(string);\ntrivia whitespace = /\\s+/;\ntrivia comment = /#[^\\n]*/;\n\nFile = Statement*;\n\nStatement @inline =\n  | Def\n  | If\n  | While\n  | For\n  | Return\n  | Pass\n  | Assign\n  | ExprStatement;\n\nDef @scope =\n  'def' name:name @def(function, outer) '(' parameters:Parameters? ')' ':'\n  body:Block;\nParameters = name @def(parameter) (',' name @def(parameter))* ','?;\nIf = 'if' condition:Expr ':' body:Block Elif* Else?;\nElif = 'elif' condition:Expr ':' body:Block;\nElse = 'else' ':' body:Block;\nWhile = 'while' condition:Expr ':' body:Block;\nFor = 'for' target:name @def(variable, scope: body) 'in' iterable:Expr ':' body:Block;\nReturn = 'return' value:Expr? newline;\nPass = 'pass' newline;\nAssign = target:name @def(variable, rebind) '=' value:Expr newline;\nExprStatement = Expr newline;\n\nBlock = newline indent Statement+ dedent;\n\nExpr =\n  | Binary: lhs:Expr op:'or' rhs:Expr @prec(1, left)\n  | Binary: lhs:Expr op:'and' rhs:Expr @prec(2, left)\n  | Not: 'not' operand:Expr @prec(3, prefix)\n  | Binary: lhs:Expr op:('==' | '!=' | '<' | '<=' | '>' | '>=') rhs:Expr @prec(4, left)\n  | Binary: lhs:Expr op:('+' | '-') rhs:Expr @prec(5, left)\n  | Binary: lhs:Expr op:('*' | '/' | '%') rhs:Expr @prec(6, left)\n  | Negate: '-' operand:Expr @prec(7, prefix)\n  | Call: callee:Expr '(' arguments:Arguments? ')' @prec(8, postfix)\n  | Index: target:Expr '[' index:Expr ']' @prec(8, postfix)\n  | Name: name @ref(variable | parameter | function | binding)\n  | Number: number\n  | String: string\n  | Constant: ('True' | 'False' | 'None')\n  | List: '[' items:Items? ']'\n  | Paren: '(' inner:Expr ')';\n\nItems @scope = Expr (Comprehension | (',' Expr)* ','?);\nComprehension = 'for' target:name @def(binding) 'in' iterable:Expr;\n\nArguments = Expr (',' Expr)* ','?;\n"
       .parse::<::langue::Language>()
       .expect("grammar is valid")
   })
@@ -2379,12 +2379,20 @@ impl List {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(68);
 
   #[must_use]
+  pub fn build() -> ListBuilder {
+    ListBuilder {
+      items: None,
+    }
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
   }
 
-  pub fn exprs(&self) -> impl Iterator<Item = Expr> {
-    self.0.children().filter_map(Expr::cast)
+  #[must_use]
+  pub fn items(&self) -> Option<Items> {
+    self.0.children().find_map(Items::cast)
   }
 
   #[must_use]
@@ -2418,6 +2426,41 @@ impl ::langue::AstNode for List {
 impl From<List> for ::langue::SyntaxElement {
   fn from(node: List) -> Self {
     node.syntax().clone().into()
+  }
+}
+
+#[derive(Clone, Debug)]
+pub struct ListBuilder {
+  items: Option<::std::string::String>,
+}
+
+impl ListBuilder {
+  #[must_use]
+  pub fn finish(self) -> Option<List> {
+    let mut words = Vec::<::std::string::String>::new();
+
+    let mut splices =
+      Vec::<(::std::string::String, ::std::string::String)>::new();
+
+    words.push("[".into());
+    if let Some(value) = self.items {
+      words.push("$items".into());
+      splices.push(("items".into(), value));
+    }
+    words.push("]".into());
+
+    let splices = splices
+      .iter()
+      .map(|(name, value)| (name.as_str(), value.clone()))
+      .collect::<Vec<(&str, ::std::string::String)>>();
+
+    List::quote(&::langue::spaced(&words), &splices)
+  }
+
+  #[must_use]
+  pub fn items(mut self, items: impl Into<Items>) -> Self {
+    self.items = Some(::langue::Splice::splice(&Into::<Items>::into(items)));
+    self
   }
 }
 
@@ -2518,10 +2561,171 @@ macro_rules! paren {
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Items(::langue::SyntaxNode);
+
+impl Items {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(70);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn comprehension(&self) -> Option<Comprehension> {
+    self.0.children().find_map(Comprehension::cast)
+  }
+
+  pub fn exprs(&self) -> impl Iterator<Item = Expr> {
+    self.0.children().filter_map(Expr::cast)
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    let node = language().quote(template, splices, Self::cast)?;
+
+    let text = ::langue::format_node(language(), node.syntax()).ok()?;
+
+    language().quote(&text, &[], Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Items {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl From<Items> for ::langue::SyntaxElement {
+  fn from(node: Items) -> Self {
+    node.syntax().clone().into()
+  }
+}
+
+impl ::langue::Splice for Items {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! items {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Items::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Items`"))
+  };
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Comprehension(::langue::SyntaxNode);
+
+impl Comprehension {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(71);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn iterable(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+
+  #[must_use]
+  pub fn new(
+    target: impl ::langue::Splice,
+    iterable: impl Into<Expr>,
+  ) -> Option<Self> {
+    Self::quote(
+      "for $target in $iterable",
+      &[
+        ("target", ::langue::Splice::splice(&target)),
+        ("iterable", ::langue::Splice::splice(&Into::<Expr>::into(iterable))),
+      ],
+    )
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    let node = language().quote(template, splices, Self::cast)?;
+
+    let text = ::langue::format_node(language(), node.syntax()).ok()?;
+
+    language().quote(&text, &[], Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+
+  #[must_use]
+  pub fn target(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(36)))
+  }
+}
+
+impl ::langue::AstNode for Comprehension {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl From<Comprehension> for ::langue::SyntaxElement {
+  fn from(node: Comprehension) -> Self {
+    node.syntax().clone().into()
+  }
+}
+
+impl ::langue::Splice for Comprehension {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! comprehension {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Comprehension::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Comprehension`"))
+  };
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct Arguments(::langue::SyntaxNode);
 
 impl Arguments {
-  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(70);
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(72);
 
   #[must_use]
   pub fn build() -> ArgumentsBuilder {
