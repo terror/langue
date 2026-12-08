@@ -10,10 +10,6 @@ pub struct Comparison {
 }
 
 impl Comparison {
-  fn accepts(language: &Language, text: &str) -> bool {
-    language.parse(text).errors.is_empty()
-  }
-
   #[must_use]
   pub fn bump(&self) -> Bump {
     if self.removed.is_some() || self.changed.is_some() {
@@ -26,8 +22,8 @@ impl Comparison {
   }
 
   fn changed(old: &Language, new: &Language, text: &str) -> bool {
-    Self::accepts(old, text)
-      && Self::accepts(new, text)
+    old.valid(text)
+      && new.valid(text)
       && Self::shape(old, text) != Self::shape(new, text)
   }
 
@@ -36,10 +32,10 @@ impl Comparison {
     to: &Language,
     samples: &[String],
   ) -> Option<String> {
-    let sample = samples.iter().find(|sample| !Self::accepts(to, sample))?;
+    let sample = samples.iter().find(|sample| !to.valid(sample))?;
 
     Some(Reducer::new(from).reduce(sample, |candidate| {
-      Self::accepts(from, candidate) && !Self::accepts(to, candidate)
+      from.valid(candidate) && !to.valid(candidate)
     }))
   }
 

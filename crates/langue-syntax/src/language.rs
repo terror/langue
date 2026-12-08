@@ -105,6 +105,13 @@ impl Language {
       .is_empty()
       .then_some(text)
   }
+  pub(crate) fn children(&self, node: &SyntaxNode) -> Vec<SyntaxElement> {
+    node
+      .children_with_tokens()
+      .filter(|child| !self.trivia(child.kind()))
+      .collect()
+  }
+
   #[must_use]
   pub fn contextual(&self, kind: SyntaxKind) -> Option<SyntaxKind> {
     self.contextual.get(kind)
@@ -1063,6 +1070,11 @@ impl Language {
   #[must_use]
   pub fn trivia(&self, kind: SyntaxKind) -> bool {
     kind == SyntaxKind::BOM || self.trivia.contains(kind)
+  }
+
+  #[must_use]
+  pub fn valid(&self, text: &str) -> bool {
+    self.parse(text).errors.is_empty()
   }
 
   fn word(&self, token: &TokenDeclaration) -> Option<(SyntaxKind, &Pattern)> {

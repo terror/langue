@@ -68,10 +68,7 @@ impl<'a> Reducer<'a> {
         continue;
       };
 
-      let children = node
-        .children_with_tokens()
-        .filter(|child| !self.language.trivia(child.kind()))
-        .collect::<Vec<SyntaxElement>>();
+      let children = self.language.children(&node);
 
       for pair in children.windows(2) {
         edits.push(Edit {
@@ -141,8 +138,7 @@ impl<'a> Reducer<'a> {
           format!("{}{sample}{}", &text[..range.start], &text[range.end..])
         })
         .filter(|candidate| {
-          candidate != text
-            && (!valid || self.language.parse(candidate).errors.is_empty())
+          candidate != text && (!valid || self.language.valid(candidate))
         })
         .collect::<Vec<String>>();
 
@@ -236,8 +232,7 @@ impl<'a> Reducer<'a> {
       })
       .filter(|candidate| candidate.len() < text.len())
       .find(|candidate| {
-        (!valid || self.language.parse(candidate).errors.is_empty())
-          && interesting(candidate)
+        (!valid || self.language.valid(candidate)) && interesting(candidate)
       })
   }
 

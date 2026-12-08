@@ -50,18 +50,15 @@ impl<'a> Differ<'a> {
     }
   }
 
-  fn children(&self, node: &SyntaxNode) -> Vec<SyntaxElement> {
-    node
-      .children_with_tokens()
-      .filter(|element| !self.language.trivia(element.kind()))
-      .collect()
-  }
-
   #[must_use]
   pub fn diff(&self, old: &SyntaxNode, new: &SyntaxNode) -> Vec<Change> {
     let mut changes = Vec::new();
 
-    self.elements(&self.children(old), &self.children(new), &mut changes);
+    self.elements(
+      &self.language.children(old),
+      &self.language.children(new),
+      &mut changes,
+    );
 
     changes
   }
@@ -73,7 +70,11 @@ impl<'a> Differ<'a> {
     changes: &mut Vec<Change>,
   ) {
     if let (NodeOrToken::Node(old), NodeOrToken::Node(new)) = (old, new) {
-      self.elements(&self.children(old), &self.children(new), changes);
+      self.elements(
+        &self.language.children(old),
+        &self.language.children(new),
+        changes,
+      );
       return;
     }
 

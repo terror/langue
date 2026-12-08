@@ -182,7 +182,7 @@ impl<'a> Sampler<'a> {
         continue;
       };
 
-      if !language.parse(&sample).errors.is_empty() {
+      if !language.valid(&sample) {
         continue;
       }
 
@@ -535,7 +535,7 @@ impl<'a> Sampler<'a> {
     iter::repeat_with(|| self.sample_rule(entry))
       .take(ATTEMPTS)
       .flatten()
-      .find(|sample| language.parse(sample).errors.is_empty())
+      .find(|sample| language.valid(sample))
   }
 
   pub(crate) fn sample_rule(&mut self, rule: usize) -> Option<String> {
