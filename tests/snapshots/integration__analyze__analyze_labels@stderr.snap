@@ -1,0 +1,22 @@
+---
+source: tests/test.rs
+---
+warning[ambiguous_name]: ambiguous bar `a`
+   ╭─[ qux.foo:1:39 ]
+   │
+ 1 │ import "bar.foo" import "baz.foo" use a
+   │                                       ┬
+   │                                       ╰── ambiguous bar `a`
+   │
+   ├─[ bar.foo:1:5 ]
+   │
+ 1 │ def a
+   │     ┬
+   │     ╰── exported here
+   │
+   ├─[ baz.foo:1:5 ]
+   │
+ 1 │ def a
+   │     ┬
+   │     ╰── exported here
+───╯

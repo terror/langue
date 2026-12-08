@@ -89,7 +89,7 @@ impl Check {
         }
       }
       OutputFormat::Json => {
-        let json = Diagnostics::files(&files);
+        let json = Diagnostics::files(&files, &[]);
 
         let json = match &messages {
           Some((_, text, diagnostics)) => json.messages(text, diagnostics),

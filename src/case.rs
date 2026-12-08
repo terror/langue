@@ -303,12 +303,8 @@ impl Case {
     let ids = cases
       .iter()
       .map(|(name, case)| {
-        let parse = language.parse(&case.source);
-
-        let index = Index::new(language, &parse);
-
         project
-          .insert(language, (*name).into(), Unit { index, parse })
+          .insert(language, (*name).into(), Unit::new(language, &case.source))
           .0
       })
       .collect::<Vec<FileId>>();
@@ -334,21 +330,7 @@ impl Case {
         })
       };
 
-      let mut diagnostics = unit
-        .parse
-        .errors
-        .iter()
-        .cloned()
-        .chain(unit.index.diagnostics(language, &unit.parse, |reference| {
-          project.resolve(*id, reference).is_some()
-        }))
-        .chain(project.diagnostics(language, *id, &unit.parse))
-        .collect::<Vec<Diagnostic>>();
-
-      hooks.validate(
-        &Semantics::from_index(language, &unit.parse, &unit.index),
-        &mut diagnostics,
-      );
+      let diagnostics = unit.diagnostics(language, hooks, &project, *id);
 
       let context = Context {
         external: &external,

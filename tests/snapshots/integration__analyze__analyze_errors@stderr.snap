@@ -1,0 +1,18 @@
+---
+source: tests/test.rs
+---
+error[unresolved_import]: unresolved import "baz.foo"
+   ╭─[ bar.foo:1:8 ]
+   │
+ 1 │ import "baz.foo" use a
+   │        ────┬────
+   │            ╰────── unresolved import "baz.foo"
+───╯
+error[undefined_name]: undefined bar `a`
+   ╭─[ bar.foo:1:22 ]
+   │
+ 1 │ import "baz.foo" use a
+   │                      ┬
+   │                      ╰── undefined bar `a`
+───╯
+error: analysis found errors
