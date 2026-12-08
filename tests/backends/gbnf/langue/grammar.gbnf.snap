@@ -3,18 +3,43 @@ source: tests/backends.rs
 ---
 root ::= ws r-File
 r-File ::= r-Header (r-Item)*
-r-Header ::= "grammar" ws t-name ws ";" ws
+r-Header ::= "grammar" sep t-name ws ";" ws
 r-Item ::= r-Indent | r-Kind | r-Mode | r-Token | r-Rule
-r-Indent ::= "indent" ws t-number ws ";" ws
-r-Kind ::= "kind" ws t-name ws ":" ws ("hoisted" ws | "sequential" ws) (r-Annotation)* ";" ws
-r-Mode ::= "mode" ws t-name ws ";" ws
-r-Token ::= ("token" ws | "trivia" ws) t-name ws "=" ws t-regex ws (r-Annotation)* ";" ws
-r-Rule ::= t-name ws (r-Annotation)* "=" ws ("|" ws)? r-Alternative ("|" ws r-Alternative)* ";" ws
-r-Alternative ::= (r-Element)+
-r-Element ::= (t-name ws ":" ws)* r-Primary (("*" ws | "+" ws | "?" ws))? (r-Annotation)*
-r-Primary ::= t-name ws | t-literal ws | "(" ws ("|" ws)? r-Alternative ("|" ws r-Alternative)* ")" ws
-r-Annotation ::= t-annotation ws | t-annotation-call ws r-Argument ("," ws r-Argument)* ")" ws
-r-Argument ::= (t-name ws ":" ws)? (t-name ws | t-number ws) ("|" ws (t-name ws | t-number ws))*
+r-Indent ::= "indent" sep t-number ws ";" ws
+r-Kind ::= "kind" sep t-name ws ":" ws ("hoisted" ws | "sequential" ws) ((r-Annotation)+ ";" ws | ";" ws)
+r-Mode ::= "mode" sep t-name ws ";" ws
+r-Token ::= ("token" sep | "trivia" sep) t-name ws "=" ws t-regex ws ((r-Annotation)+ ";" ws | ";" ws)
+r-Rule ::= t-name ws ((r-Annotation)+ "=" ws ("|" ws r-Alternative (("|" ws r-Alternative)+ ";" ws | ";" ws) | r-Alternative (("|" ws r-Alternative)+ ";" ws | ";" ws)) | "=" ws ("|" ws r-Alternative (("|" ws r-Alternative)+ ";" ws | ";" ws) | r-Alternative (("|" ws r-Alternative)+ ";" ws | ";" ws)))
+r-Alternative ::= (r-Element (s10-1-13)? | r0-4-Element s4-1-13 | r0-2-Element s2-1-13)
+r2-1-Element ::= ((t-name ws ":" ws)+ r-Primary ((("*" ws | "+" ws | "?" ws) (r-Annotation)* | (r-Annotation)+))? | r2-1-Primary ((("*" ws | "+" ws | "?" ws) (r-Annotation)* | (r-Annotation)+))?)
+r2-2-Element ::= ((t-name ws ":" ws)+ (r-Primary (("*" ws | "+" ws | "?" ws) (s0-2-14)? | s0-2-14) | r0-2-Primary) | (r2-1-Primary (("*" ws | "+" ws | "?" ws) (s0-2-14)? | s0-2-14) | r2-2-Primary))
+r2-4-Element ::= ((t-name ws ":" ws)+ r-Primary ((("*" ws | "+" ws | "?" ws) (s0-4-14)? | s0-4-14))? | r2-1-Primary ((("*" ws | "+" ws | "?" ws) (s0-4-14)? | s0-4-14))?)
+r4-1-Element ::= r4-1-Primary ((("*" ws | "+" ws | "?" ws) (r-Annotation)* | (r-Annotation)+))?
+r4-2-Element ::= (r4-1-Primary (("*" ws | "+" ws | "?" ws) (s0-2-14)? | s0-2-14) | r4-2-Primary)
+r4-4-Element ::= r4-1-Primary ((("*" ws | "+" ws | "?" ws) (s0-4-14)? | s0-4-14))?
+r10-1-Element ::= r10-1-Primary ((("*" ws | "+" ws | "?" ws) (r-Annotation)* | (r-Annotation)+))?
+r10-2-Element ::= (r10-1-Primary (("*" ws | "+" ws | "?" ws) (s0-2-14)? | s0-2-14) | r10-2-Primary)
+r10-4-Element ::= r10-1-Primary ((("*" ws | "+" ws | "?" ws) (s0-4-14)? | s0-4-14))?
+r-Element ::= ((t-name ws ":" ws)+ r-Primary ((("*" ws | "+" ws | "?" ws) (r-Annotation)* | (r-Annotation)+))? | r-Primary ((("*" ws | "+" ws | "?" ws) (r-Annotation)* | (r-Annotation)+))?)
+r0-2-Element ::= ((t-name ws ":" ws)+ (r-Primary (("*" ws | "+" ws | "?" ws) (s0-2-14)? | s0-2-14) | r0-2-Primary) | (r-Primary (("*" ws | "+" ws | "?" ws) (s0-2-14)? | s0-2-14) | r0-2-Primary))
+r0-4-Element ::= ((t-name ws ":" ws)+ r-Primary ((("*" ws | "+" ws | "?" ws) (s0-4-14)? | s0-4-14))? | r-Primary ((("*" ws | "+" ws | "?" ws) (s0-4-14)? | s0-4-14))?)
+r2-1-Primary ::= t-name ws
+r2-2-Primary ::= t-name sep
+r4-1-Primary ::= "(" ws ("|" ws r-Alternative (("|" ws r-Alternative)+ ")" ws | ")" ws) | r-Alternative (("|" ws r-Alternative)+ ")" ws | ")" ws))
+r4-2-Primary ::= "(" ws ("|" ws r-Alternative (("|" ws r-Alternative)+ ")" ws | ")" ws) | r-Alternative (("|" ws r-Alternative)+ ")" ws | ")" ws))
+r10-1-Primary ::= t-literal ws
+r10-2-Primary ::= t-literal ws
+r-Primary ::= t-name ws | t-literal ws | "(" ws ("|" ws r-Alternative (("|" ws r-Alternative)+ ")" ws | ")" ws) | r-Alternative (("|" ws r-Alternative)+ ")" ws | ")" ws))
+r0-2-Primary ::= t-name sep | t-literal ws | "(" ws ("|" ws r-Alternative (("|" ws r-Alternative)+ ")" ws | ")" ws) | r-Alternative (("|" ws r-Alternative)+ ")" ws | ")" ws))
+r-Annotation ::= t-annotation ws | t-annotation-call ws r-Argument (("," ws r-Argument)+ ")" ws | ")" ws)
+r0-2-Annotation ::= t-annotation sep | t-annotation-call ws r-Argument (("," ws r-Argument)+ ")" ws | ")" ws)
+r0-4-Annotation ::= t-annotation sep | t-annotation-call ws r-Argument (("," ws r-Argument)+ ")" ws | ")" ws)
+r-Argument ::= (t-name ws ":" ws (t-name ws | t-number ws) ("|" ws (t-name ws | t-number ws))* | (t-name ws | t-number ws) ("|" ws (t-name ws | t-number ws))*)
+s2-1-13 ::= (r2-1-Element (s10-1-13)? | r2-4-Element s4-1-13 | r2-2-Element s2-1-13)
+s4-1-13 ::= (r4-1-Element (s10-1-13)? | r4-4-Element s4-1-13 | r4-2-Element s2-1-13)
+s10-1-13 ::= (r10-1-Element (s10-1-13)? | r10-4-Element s4-1-13 | r10-2-Element s2-1-13)
+s0-2-14 ::= (r-Annotation s0-2-14 | r0-2-Annotation)
+s0-4-14 ::= (r-Annotation s0-4-14 | r0-4-Annotation)
 t-name ::= [A-Z_a-z] [0-9A-Z_a-z]*
 t-annotation ::= "@" [A-Z_a-z] [0-9A-Z_a-z]*
 t-annotation-call ::= "@" [A-Z_a-z] [0-9A-Z_a-z]* "("
@@ -24,3 +49,4 @@ t-number ::= [0-9]+
 t-whitespace ::= [\t-\r \x85\xA0\u1680\u2000-\u200A\u2028-\u2029\u202F\u205F\u3000]+
 t-comment ::= "//" [^\n]*
 ws ::= (t-whitespace | t-comment)*
+sep ::= (t-whitespace | t-comment)+

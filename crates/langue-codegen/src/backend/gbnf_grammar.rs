@@ -1,13 +1,11 @@
 use super::*;
 
-pub(crate) struct GbnfGrammar<'a, 'src> {
-  pub(crate) context: &'a Context<'a, 'src>,
-  pub(crate) patterns: Vec<String>,
-  pub(crate) trivia: Vec<String>,
+pub(crate) struct GbnfGrammar {
+  rules: Vec<(String, String)>,
 }
 
-impl<'src> GbnfGrammar<'_, 'src> {
-  fn alternatives(expressions: Vec<LarkExpression>) -> String {
+impl GbnfGrammar {
+  pub(crate) fn alternatives(expressions: Vec<LarkExpression>) -> String {
     expressions
       .into_iter()
       .filter_map(|expression| match expression {
@@ -22,40 +20,44 @@ impl<'src> GbnfGrammar<'_, 'src> {
   pub(crate) fn artifacts(
     compilation: &Compilation,
   ) -> CompileResult<Vec<Artifact>> {
-    let context = compilation.context;
-
-    let grammar = context.grammar();
+    let grammar = compilation.context.grammar();
 
     Backend::Gbnf.check_modes(grammar)?;
 
     let pattern = |token: &TokenDeclaration| {
-      Self::pattern(token, &compilation.language.keywords(token))
+      Self::pattern(token, &Self::keywords(compilation, token))
     };
 
     Backend::Gbnf
       .check_tokens(&grammar.tokens, |token| pattern(token).err())?;
-
-    let patterns = grammar
-      .tokens
-      .iter()
-      .filter_map(|token| pattern(token).ok())
-      .collect();
 
     let trivia = grammar
       .tokens
       .iter()
       .filter(|token| token.trivia)
       .map(|token| Self::name("t", token.name.text))
-      .collect();
+      .collect::<Vec<String>>()
+      .join(" | ");
 
-    Ok(vec![Artifact::new(
-      "grammar.gbnf",
-      GbnfGrammar {
-        context,
-        patterns,
-        trivia,
-      },
-    )])
+    let mut compiler = GbnfCompiler::new(compilation);
+
+    let mut rules = compiler.rules();
+
+    rules.extend(grammar.tokens.iter().filter_map(|token| {
+      Some((Self::name("t", token.name.text), pattern(token).ok()?))
+    }));
+
+    rules.extend(compiler.restricted);
+
+    if !trivia.is_empty() {
+      rules.push(("ws".into(), format!("({trivia})*")));
+    }
+
+    if compiler.separated {
+      rules.push(("sep".into(), format!("({trivia})+")));
+    }
+
+    Ok(vec![Artifact::new("grammar.gbnf", GbnfGrammar { rules })])
   }
 
   fn character(character: char) -> String {
@@ -70,7 +72,23 @@ impl<'src> GbnfGrammar<'_, 'src> {
     }
   }
 
-  fn class(class: &hir::ClassUnicode) -> String {
+  fn characters(class: &hir::ClassUnicode) -> Option<Vec<String>> {
+    let mut characters = Vec::new();
+
+    for range in class.ranges() {
+      for character in range.start()..=range.end() {
+        if characters.len() == 1024 {
+          return None;
+        }
+
+        characters.push(character.to_string());
+      }
+    }
+
+    Some(characters)
+  }
+
+  pub(crate) fn class(class: &hir::ClassUnicode) -> String {
     let mut negated = class.clone();
 
     negated.negate();
@@ -99,49 +117,6 @@ impl<'src> GbnfGrammar<'_, 'src> {
     format!("[{negation}{items}]")
   }
 
-  fn expression(
-    &self,
-    expression: &Expression<'src>,
-    end: bool,
-  ) -> LarkExpression {
-    match expression {
-      Expression::Annotated { expression, .. }
-      | Expression::Field { expression, .. } => {
-        self.expression(expression, end)
-      }
-      Expression::Choice(expressions) => LarkExpression::choice(
-        &expressions
-          .iter()
-          .map(|expression| self.expression(expression, end))
-          .collect::<Vec<LarkExpression>>(),
-      ),
-      Expression::Eof(_) if end => LarkExpression::Empty,
-      Expression::Eof(_) => LarkExpression::Never,
-      Expression::Literal(token) => {
-        LarkExpression::Text(self.terminal(quote(&token.unescape(), '"')))
-      }
-      Expression::Name(token) if self.context.rule(token.text).is_some() => {
-        LarkExpression::Text(Self::name("r", token.text))
-      }
-      Expression::Name(token) => {
-        LarkExpression::Text(self.terminal(Self::name("t", token.text)))
-      }
-      Expression::Repetition {
-        expression,
-        operator,
-      } => self.expression(expression, false).repeat(operator.text),
-      Expression::Sequence(expressions) => LarkExpression::sequence(
-        expressions
-          .iter()
-          .enumerate()
-          .map(|(i, expression)| {
-            self.expression(expression, end && i + 1 == expressions.len())
-          })
-          .collect(),
-      ),
-    }
-  }
-
   fn hex(character: char) -> String {
     let code = u32::from(character);
 
@@ -154,43 +129,49 @@ impl<'src> GbnfGrammar<'_, 'src> {
     }
   }
 
-  fn name(prefix: &str, name: &str) -> String {
-    format!("{prefix}-{}", name.replace('_', "-"))
+  pub(crate) fn keywords(
+    compilation: &Compilation,
+    token: &TokenDeclaration,
+  ) -> Vec<String> {
+    let mut keywords = compilation
+      .language
+      .keywords(token)
+      .into_iter()
+      .map(str::to_string)
+      .collect::<Vec<String>>();
+
+    let Some(dfa) = GbnfDfa::new(&[token.regex.contents().to_string()]) else {
+      return keywords;
+    };
+
+    let earlier = compilation
+      .context
+      .grammar()
+      .tokens
+      .iter()
+      .take_while(|other| other.name.text != token.name.text);
+
+    for other in earlier {
+      let Some(strings) = regex_syntax::parse(other.regex.contents())
+        .ok()
+        .and_then(|hir| Self::strings(&hir))
+      else {
+        continue;
+      };
+
+      keywords.extend(strings.into_iter().filter(|text| dfa.matches(text)));
+    }
+
+    keywords
   }
 
-  fn operators(
-    &self,
-    rule: &Rule<'src>,
-    fixities: &[Fixity],
-  ) -> LarkExpression {
-    let operators = rule
-      .alternatives
-      .iter()
-      .filter_map(|alternative| {
-        let (fixity, _) = alternative.precedence()?;
-
-        if !fixities.contains(&fixity) {
-          return None;
-        }
-
-        let elements =
-          fixity.operator(alternative.expression.elements(), rule.name.text)?;
-
-        Some(LarkExpression::sequence(
-          elements
-            .iter()
-            .map(|element| self.expression(element, false))
-            .collect(),
-        ))
-      })
-      .collect::<Vec<LarkExpression>>();
-
-    LarkExpression::choice(&operators)
+  pub(crate) fn name(prefix: &str, name: &str) -> String {
+    format!("{prefix}-{}", name.replace('_', "-"))
   }
 
   fn pattern(
     token: &TokenDeclaration,
-    keywords: &[&str],
+    keywords: &[String],
   ) -> Result<String, &'static str> {
     let hir = regex_syntax::parse(token.regex.contents())
       .map_err(|_| "invalid regexes")?;
@@ -201,7 +182,9 @@ impl<'src> GbnfGrammar<'_, 'src> {
       return Ok(pattern);
     }
 
-    Self::subtract(&hir, keywords)?.ok_or("tokens that only match keywords")
+    let keywords = keywords.iter().map(String::as_str).collect::<Vec<&str>>();
+
+    Self::subtract(&hir, &keywords)?.ok_or("tokens that only match keywords")
   }
 
   fn regex(hir: &hir::Hir) -> Result<String, &'static str> {
@@ -275,7 +258,74 @@ impl<'src> GbnfGrammar<'_, 'src> {
     }
   }
 
-  fn subtract(
+  pub(crate) fn strings(hir: &hir::Hir) -> Option<Vec<String>> {
+    const LIMIT: usize = 1024;
+
+    let strings = match hir.kind() {
+      hir::HirKind::Alternation(alternatives) => {
+        let mut strings = Vec::new();
+
+        for alternative in alternatives {
+          strings.extend(Self::strings(alternative)?);
+        }
+
+        strings
+      }
+      hir::HirKind::Capture(capture) => Self::strings(&capture.sub)?,
+      hir::HirKind::Class(hir::Class::Bytes(class)) => {
+        Self::characters(&class.to_unicode_class()?)?
+      }
+      hir::HirKind::Class(hir::Class::Unicode(class)) => {
+        Self::characters(class)?
+      }
+      hir::HirKind::Concat(elements) => {
+        let mut strings = vec![String::new()];
+
+        for element in elements {
+          let suffixes = Self::strings(element)?;
+
+          if strings.len() * suffixes.len() > LIMIT {
+            return None;
+          }
+
+          strings = strings
+            .iter()
+            .flat_map(|prefix| {
+              suffixes
+                .iter()
+                .map(move |suffix| format!("{prefix}{suffix}"))
+            })
+            .collect();
+        }
+
+        strings
+      }
+      hir::HirKind::Empty => vec![String::new()],
+      hir::HirKind::Literal(hir::Literal(bytes)) => {
+        vec![str::from_utf8(bytes).ok()?.to_string()]
+      }
+      hir::HirKind::Look(_) => return None,
+      hir::HirKind::Repetition(repetition) => {
+        let max = repetition.max?;
+
+        let mut strings = Vec::new();
+
+        for count in repetition.min..=max {
+          let elements = (0..count)
+            .map(|_| (*repetition.sub).clone())
+            .collect::<Vec<hir::Hir>>();
+
+          strings.extend(Self::strings(&hir::Hir::concat(elements))?);
+        }
+
+        strings
+      }
+    };
+
+    (strings.len() <= LIMIT).then_some(strings)
+  }
+
+  pub(crate) fn subtract(
     hir: &hir::Hir,
     keywords: &[&str],
   ) -> Result<Option<String>, &'static str> {
@@ -294,6 +344,8 @@ impl<'src> GbnfGrammar<'_, 'src> {
       .filter_map(|keyword| keyword.chars().next())
       .collect::<BTreeSet<char>>();
 
+    let mut groups = Vec::<(Vec<char>, hir::Hir, Vec<&str>)>::new();
+
     for &first in &firsts {
       let derivative = hir.derivative(first);
 
@@ -304,11 +356,35 @@ impl<'src> GbnfGrammar<'_, 'src> {
       let rest = keywords
         .iter()
         .filter_map(|keyword| keyword.strip_prefix(first))
+        .collect::<BTreeSet<&str>>()
+        .into_iter()
         .collect::<Vec<&str>>();
 
-      if let Some(tail) = Self::subtract(&derivative, &rest)? {
-        alternatives.push(format!("{} {tail}", quote(&first.to_string(), '"')));
+      let group = groups
+        .iter_mut()
+        .find(|(_, other, keywords)| *other == derivative && *keywords == rest);
+
+      match group {
+        Some((characters, _, _)) => characters.push(first),
+        None => groups.push((vec![first], derivative, rest)),
       }
+    }
+
+    for (characters, derivative, rest) in groups {
+      let Some(tail) = Self::subtract(&derivative, &rest)? else {
+        continue;
+      };
+
+      let head =
+        if let [character] = characters.as_slice() {
+          quote(&character.to_string(), '"')
+        } else {
+          Self::class(&hir::ClassUnicode::new(characters.into_iter().map(
+            |character| hir::ClassUnicodeRange::new(character, character),
+          )))
+        };
+
+      alternatives.push(format!("{head} {tail}"));
     }
 
     let firsts = hir::ClassUnicode::new(
@@ -338,83 +414,12 @@ impl<'src> GbnfGrammar<'_, 'src> {
       Ok(Some(format!("({})", alternatives.join(" | "))))
     }
   }
-
-  fn terminal(&self, text: String) -> String {
-    if self.trivia.is_empty() {
-      text
-    } else {
-      format!("{text} ws")
-    }
-  }
 }
 
-impl Display for GbnfGrammar<'_, '_> {
+impl Display for GbnfGrammar {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-    let grammar = self.context.grammar();
-
-    let entry = grammar.entry().map_or(LarkExpression::Empty, |entry| {
-      LarkExpression::Text(Self::name("r", entry.name.text))
-    });
-
-    let root = if self.trivia.is_empty() {
-      entry
-    } else {
-      LarkExpression::sequence(vec![LarkExpression::Text("ws".into()), entry])
-    };
-
-    writeln!(f, "root ::= {}", Self::alternatives(vec![root]))?;
-
-    for rule in &grammar.rules {
-      let end = grammar
-        .entry()
-        .is_some_and(|entry| entry.name.text == rule.name.text);
-
-      let operands = rule
-        .alternatives
-        .iter()
-        .filter(|alternative| !alternative.operator())
-        .map(|alternative| self.expression(&alternative.expression, end))
-        .collect::<Vec<LarkExpression>>();
-
-      let name = Self::name("r", rule.name.text);
-
-      if !rule.alternatives.iter().any(Alternative::operator) {
-        writeln!(f, "{name} ::= {}", Self::alternatives(operands))?;
-        continue;
-      }
-
-      let operand = Self::name("o", rule.name.text);
-
-      writeln!(
-        f,
-        "{name} ::= {}",
-        Self::alternatives(vec![LarkExpression::sequence(vec![
-          LarkExpression::Text(operand.clone()),
-          LarkExpression::sequence(vec![
-            self.operators(rule, &[Fixity::Left, Fixity::Right]),
-            LarkExpression::Text(operand.clone()),
-          ])
-          .repeat("*"),
-        ])])
-      )?;
-
-      writeln!(
-        f,
-        "{operand} ::= {}",
-        Self::alternatives(vec![LarkExpression::sequence(vec![
-          self.operators(rule, &[Fixity::Prefix]).repeat("*"),
-          LarkExpression::choice(&operands),
-          self.operators(rule, &[Fixity::Postfix]).repeat("*"),
-        ])])
-      )?;
-    }
-
-    for (token, pattern) in grammar.tokens.iter().zip(&self.patterns) {
-      writeln!(f, "{} ::= {pattern}", Self::name("t", token.name.text))?;
-    }
-
-    if !self.trivia.is_empty() {
-      writeln!(f, "ws ::= ({})*", self.trivia.join(" | "))?;
+    for (name, body) in &self.rules {
+      writeln!(f, "{name} ::= {body}")?;
     }
 
     Ok(())
@@ -447,11 +452,40 @@ mod tests {
         indoc! {r#"
           root ::= ws r-Qux
           r-Qux ::= r-Quux
-          r-Quux ::= o-Quux (("+" ws) o-Quux)*
-          o-Quux ::= (("-" ws))* (t-bar ws) (("!" ws))*
+          r-Quux ::= o-Quux ("+" ws o-Quux)*
+          o-Quux ::= (("-" ws)+ t-bar ws ("!" ws)* | t-bar ws ("!" ws)*)
           t-bar ::= [a-z]+
           t-baz ::= [\n ]+
           ws ::= (t-baz)*
+        "#},
+      )]),
+    );
+  }
+
+  #[test]
+  fn boundaries() {
+    assert_eq!(
+      Backend::Gbnf.generate(
+        r"
+        grammar foo;
+        token bar = /(?i)bar/;
+        token baz = /[a-z]+/;
+        trivia qux = / +/;
+        Quux = 'if' baz bar;
+      ",
+        None,
+      ),
+      Ok(vec![Artifact::new(
+        "grammar.gbnf",
+        indoc! {r#"
+          root ::= ws r-Quux
+          r-Quux ::= "if" sep t-baz (sep t-bar ws | t8-bar ws)
+          t-bar ::= [Bb] [Aa] [Rr]
+          t-baz ::= ("b" ("" | "a" ("" | "r" ([a-z] [a-z]*) | [a-qs-z] [a-z]*) | [b-z] [a-z]*) | "i" ("" | "f" ([a-z] [a-z]*) | [a-eg-z] [a-z]*) | [ac-hj-z] [a-z]*)
+          t-qux ::= " "+
+          t8-bar ::= "B" [Aa] [Rr]
+          ws ::= (t-qux)*
+          sep ::= (t-qux)+
         "#},
       )]),
     );

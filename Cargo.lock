@@ -996,6 +996,7 @@ dependencies = [
  "langue-syntax",
  "pretty_assertions",
  "regex",
+ "regex-automata",
  "regex-syntax",
  "serde_json",
  "strum",

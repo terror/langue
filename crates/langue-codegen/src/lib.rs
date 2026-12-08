@@ -21,6 +21,11 @@ use {
       TokenKind, TokenRegex, quote,
     },
   },
+  regex_automata::{
+    Anchored, MatchKind,
+    dfa::{Automaton, StartKind, dense},
+    util::start,
+  },
   regex_syntax::{
     hir,
     hir::literal::{ExtractKind, Extractor, Literal},
@@ -28,13 +33,13 @@ use {
   serde_json::{Map, Value, json},
   std::{
     cmp::Reverse,
-    collections::{BTreeMap, BTreeSet, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     env,
     fmt::{self, Display, Formatter},
     fs, io, iter,
     ops::Range,
     path::{Path, PathBuf},
-    ptr,
+    ptr, slice,
   },
   strum::{Display, EnumIter, EnumString},
 };
