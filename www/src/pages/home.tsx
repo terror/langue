@@ -5,7 +5,7 @@ import { examples } from '@/lib/examples';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
-const install = 'cargo install --git https://github.com/terror/langue langue';
+const install = 'cargo install langue';
 
 const input = '{"a": [1, true]}';
 
