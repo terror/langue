@@ -169,6 +169,10 @@ impl Language {
 
   #[must_use]
   pub fn injections(&self, parse: &Parse) -> Vec<Injection> {
+    if self.injections.is_empty() {
+      return Vec::new();
+    }
+
     let mut injections = Vec::<Injection>::new();
 
     let mut modes = vec![0];

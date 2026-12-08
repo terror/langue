@@ -645,9 +645,13 @@ impl Document {
       exports.resolve(uri, reference).map(|symbol| symbol.kind)
     });
 
-    let legend = language.legend();
+    let legend = language
+      .legend()
+      .into_iter()
+      .zip(0..)
+      .collect::<HashMap<&str, u32>>();
 
-    let text = self.parse.syntax().to_string();
+    let text = self.rope.to_string();
 
     let mut spans = Vec::new();
 
@@ -682,11 +686,7 @@ impl Document {
 
       consumed = span.end;
 
-      let Some(highlight) = legend
-        .iter()
-        .position(|legend| *legend == name)
-        .and_then(|index| u32::try_from(index).ok())
-      else {
+      let Some(&highlight) = legend.get(name) else {
         cursor.lines(&text[span]);
         continue;
       };
