@@ -39,10 +39,9 @@ impl Import {
     Some(first.text_range().start().into()..last.text_range().end().into())
   }
 
-  fn removal(&self, language: &Language, parse: &Parse) -> Option<Edit> {
-    let root = parse.syntax();
-
-    let node = root
+  pub(crate) fn node(&self, parse: &Parse) -> Option<SyntaxNode> {
+    let node = parse
+      .syntax()
       .covering_element(Indexer::text_range(&self.range)?)
       .parent()?;
 
@@ -54,13 +53,13 @@ impl Import {
       .filter(|(offset, _)| range.contains(offset))
       .count();
 
-    if bindings > 1 {
-      return None;
-    }
+    (bindings <= 1).then_some(node)
+  }
 
-    let mut editor = SyntaxEditor::new(root);
+  fn removal(&self, language: &Language, parse: &Parse) -> Option<Edit> {
+    let mut editor = SyntaxEditor::new(parse.syntax());
 
-    editor.delete(NodeOrToken::Node(node));
+    editor.delete(NodeOrToken::Node(self.node(parse)?));
 
     editor.finish(language)?.pop()
   }

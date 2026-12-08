@@ -490,7 +490,7 @@ impl<'a> Semantics<'a> {
       .last()
   }
 
-  fn shift(edits: &[Edit], offset: usize) -> Option<usize> {
+  pub(crate) fn shift(edits: &[Edit], offset: usize) -> Option<usize> {
     let mut added = 0;
 
     let mut removed = 0;
