@@ -16,6 +16,20 @@ impl Workspace {
     self.folders.extend(folders);
   }
 
+  fn call_item(
+    &self,
+    language: &Language,
+    location: &lsp_types::Location,
+  ) -> Option<lsp_types::CallHierarchyItem> {
+    let document = self.document(&location.uri)?;
+
+    Some(document.call_item(
+      language,
+      document.definition_of(location.range)?,
+      &location.uri,
+    ))
+  }
+
   pub(crate) fn change(
     &mut self,
     language: &Language,
@@ -126,6 +140,26 @@ impl Workspace {
       .keys()
       .filter_map(|open| self.project.id(open))
       .any(|file| self.project.imports(file).any(|import| import == uri))
+  }
+
+  pub(crate) fn incoming_calls(
+    &self,
+    language: &Language,
+    item: &lsp_types::CallHierarchyItem,
+  ) -> Vec<lsp_types::CallHierarchyIncomingCall> {
+    let target = lsp_types::Location::new(
+      Self::normalize(&item.uri),
+      item.selection_range,
+    );
+
+    let exports = self.exports();
+
+    self
+      .documents()
+      .flat_map(|(uri, document)| {
+        document.incoming_calls(language, &target, uri, exports)
+      })
+      .collect()
   }
 
   fn load(
@@ -271,6 +305,54 @@ impl Workspace {
     };
 
     self.settle(language, hooks, uri, &dirty)
+  }
+
+  pub(crate) fn outgoing_calls(
+    &self,
+    language: &Language,
+    item: &lsp_types::CallHierarchyItem,
+  ) -> Vec<lsp_types::CallHierarchyOutgoingCall> {
+    let uri = Self::normalize(&item.uri);
+
+    let Some(document) = self.document(&uri) else {
+      return Vec::new();
+    };
+
+    let Some(definition) = document.definition_of(item.selection_range) else {
+      return Vec::new();
+    };
+
+    let mut calls = Vec::<(lsp_types::Location, Vec<lsp_types::Range>)>::new();
+
+    for (target, range) in
+      document.outgoing_calls(definition, &uri, self.exports())
+    {
+      match calls.iter_mut().find(|(location, _)| *location == target) {
+        Some((_, ranges)) => ranges.push(range),
+        None => calls.push((target, vec![range])),
+      }
+    }
+
+    calls
+      .into_iter()
+      .filter_map(|(target, from_ranges)| {
+        Some(lsp_types::CallHierarchyOutgoingCall {
+          from_ranges,
+          to: self.call_item(language, &target)?,
+        })
+      })
+      .collect()
+  }
+
+  pub(crate) fn prepare_call_hierarchy(
+    &self,
+    language: &Language,
+    uri: &lsp_types::Url,
+    position: lsp_types::Position,
+  ) -> Option<Vec<lsp_types::CallHierarchyItem>> {
+    let symbol = self.symbol(&Self::normalize(uri), position)?;
+
+    Some(vec![self.call_item(language, &symbol.location)?])
   }
 
   fn read(language: &Language, path: &Path) -> Option<Document> {

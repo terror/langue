@@ -29,6 +29,9 @@ impl Server {
     language: &Language,
   ) -> lsp_types::ServerCapabilities {
     lsp_types::ServerCapabilities {
+      call_hierarchy_provider: Some(
+        lsp_types::CallHierarchyServerCapability::Simple(true),
+      ),
       code_action_provider: Some(
         lsp_types::CodeActionProviderCapability::Simple(true),
       ),
@@ -193,6 +196,24 @@ impl Server {
 
   fn dispatch(&mut self, request: lsp_server::Request) {
     match request.method.as_str() {
+      request::CallHierarchyIncomingCalls::METHOD => {
+        self.read::<request::CallHierarchyIncomingCalls, _>(
+          request,
+          Snapshot::call_hierarchy_incoming_calls,
+        );
+      }
+      request::CallHierarchyOutgoingCalls::METHOD => {
+        self.read::<request::CallHierarchyOutgoingCalls, _>(
+          request,
+          Snapshot::call_hierarchy_outgoing_calls,
+        );
+      }
+      request::CallHierarchyPrepare::METHOD => {
+        self.read::<request::CallHierarchyPrepare, _>(
+          request,
+          Snapshot::call_hierarchy_prepare,
+        );
+      }
       request::CodeActionRequest::METHOD => {
         self.read::<request::CodeActionRequest, _>(
           request,

@@ -37,6 +37,39 @@ impl Document {
       .collect()
   }
 
+  pub(crate) fn call_item(
+    &self,
+    language: &Language,
+    definition: usize,
+    uri: &lsp_types::Url,
+  ) -> lsp_types::CallHierarchyItem {
+    let definition = &self.index.definitions[definition];
+
+    lsp_types::CallHierarchyItem {
+      data: None,
+      detail: None,
+      kind: symbol_kind(definition.kind(language)),
+      name: definition.name.clone(),
+      range: self.lsp_range(definition.node.clone()),
+      selection_range: self.lsp_range(definition.range.clone()),
+      tags: None,
+      uri: uri.clone(),
+    }
+  }
+
+  fn caller(&self, range: &Range<usize>) -> Option<usize> {
+    self
+      .index
+      .definitions
+      .iter()
+      .enumerate()
+      .filter(|(_, definition)| {
+        definition.range != *range && within(range, &definition.node)
+      })
+      .min_by_key(|(_, definition)| definition.node.len())
+      .map(|(caller, _)| caller)
+  }
+
   pub(crate) fn change(
     &mut self,
     language: &Language,
@@ -272,6 +305,14 @@ impl Document {
       &|| exports.visible(uri),
       &|qualifier| exports.members(uri, qualifier),
     )
+  }
+
+  pub(crate) fn definition_of(&self, range: lsp_types::Range) -> Option<usize> {
+    self
+      .index
+      .definitions
+      .iter()
+      .position(|definition| self.lsp_range(definition.range.clone()) == range)
   }
 
   pub(crate) fn diagnostics(
@@ -785,6 +826,41 @@ impl Document {
       .template(language, &self.parse, &self.text())
   }
 
+  pub(crate) fn incoming_calls(
+    &self,
+    language: &Language,
+    target: &lsp_types::Location,
+    uri: &lsp_types::Url,
+    exports: Exports,
+  ) -> Vec<lsp_types::CallHierarchyIncomingCall> {
+    let mut calls = BTreeMap::<usize, Vec<lsp_types::Range>>::new();
+
+    for reference in &self.index.references {
+      if !self.refers(reference, target, uri, exports) {
+        continue;
+      }
+
+      let Some(caller) = self.caller(&reference.range) else {
+        continue;
+      };
+
+      calls
+        .entry(caller)
+        .or_default()
+        .push(self.lsp_range(reference.range.clone()));
+    }
+
+    calls
+      .into_iter()
+      .map(
+        |(caller, from_ranges)| lsp_types::CallHierarchyIncomingCall {
+          from: self.call_item(language, caller, uri),
+          from_ranges,
+        },
+      )
+      .collect()
+  }
+
   pub(crate) fn index(&self) -> &Index {
     &self.index
   }
@@ -946,6 +1022,34 @@ impl Document {
       parse,
       rope: Rope::from_str(text),
     }
+  }
+
+  pub(crate) fn outgoing_calls(
+    &self,
+    definition: usize,
+    uri: &lsp_types::Url,
+    exports: Exports,
+  ) -> Vec<(lsp_types::Location, lsp_types::Range)> {
+    let node = &self.index.definitions[definition].node;
+
+    self
+      .index
+      .references
+      .iter()
+      .filter(|reference| within(&reference.range, node))
+      .filter(|reference| {
+        reference.resolved.is_none_or(|target| {
+          target == definition
+            || !within(&self.index.definitions[target].range, node)
+        })
+      })
+      .filter_map(|reference| {
+        Some((
+          self.resolve(reference, uri, exports)?.location,
+          self.lsp_range(reference.range.clone()),
+        ))
+      })
+      .collect()
   }
 
   pub(crate) fn prepare_rename(
@@ -1454,6 +1558,10 @@ fn whitespace_end(text: &str, start: usize) -> usize {
   text[start..]
     .find(|character: char| !character.is_whitespace())
     .map_or(text.len(), |offset| start + offset)
+}
+
+fn within(inner: &Range<usize>, outer: &Range<usize>) -> bool {
+  outer.start <= inner.start && inner.end <= outer.end
 }
 
 #[cfg(test)]

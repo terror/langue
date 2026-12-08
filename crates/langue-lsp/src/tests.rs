@@ -358,6 +358,9 @@ fn capabilities() {
   assert_eq!(
     Server::capabilities(&NAMES.parse::<Language>().unwrap()),
     lsp_types::ServerCapabilities {
+      call_hierarchy_provider: Some(
+        lsp_types::CallHierarchyServerCapability::Simple(true),
+      ),
       code_action_provider: Some(
         lsp_types::CodeActionProviderCapability::Simple(true),
       ),
@@ -441,6 +444,88 @@ fn checker() {
       }],
     )
     .run();
+}
+
+#[test]
+fn call_hierarchy() {
+  let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
+
+  let item = |uri: &lsp_types::Url, name: &str, node: (u32, u32), at: u32| {
+    lsp_types::CallHierarchyItem {
+      data: None,
+      detail: None,
+      kind: lsp_types::SymbolKind::VARIABLE,
+      name: name.into(),
+      range: Test::range(node.0, node.1),
+      selection_range: Test::range(at, at + 1),
+      tags: None,
+      uri: uri.clone(),
+    }
+  };
+
+  let a = item(&Test::uri(), "a", (0, 15), 4);
+  let b = item(&Test::uri(), "b", (16, 37), 20);
+  let c = item(&bar, "c", (0, 15), 4);
+
+  Test::new(
+    r"
+      grammar foo;
+      kind bar: hoisted @export;
+      token name = /[a-z]+/;
+      trivia space = /\s+/;
+      Items = Def*;
+      Def @scope = 'def' name @def(bar, outer) '{' Use* '}';
+      Use = 'use' name @ref(bar);
+    ",
+  )
+  .initialize()
+  .open("def a { use b } def b { use b use a }")
+  .diagnostics(Some(1), Vec::new())
+  .open_at(bar.clone(), "def c { use a }")
+  .diagnostics_at(bar, Some(1), Vec::new())
+  .diagnostics(Some(1), Vec::new())
+  .request::<request::CallHierarchyPrepare>(
+    lsp_types::CallHierarchyPrepareParams {
+      text_document_position_params: Test::position(34),
+      work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+    },
+    Some(vec![a.clone()]),
+  )
+  .request::<request::CallHierarchyIncomingCalls>(
+    lsp_types::CallHierarchyIncomingCallsParams {
+      item: a,
+      partial_result_params: lsp_types::PartialResultParams::default(),
+      work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+    },
+    Some(vec![
+      lsp_types::CallHierarchyIncomingCall {
+        from: c,
+        from_ranges: vec![Test::range(12, 13)],
+      },
+      lsp_types::CallHierarchyIncomingCall {
+        from: b.clone(),
+        from_ranges: vec![Test::range(34, 35)],
+      },
+    ]),
+  )
+  .request::<request::CallHierarchyOutgoingCalls>(
+    lsp_types::CallHierarchyOutgoingCallsParams {
+      item: b.clone(),
+      partial_result_params: lsp_types::PartialResultParams::default(),
+      work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+    },
+    Some(vec![
+      lsp_types::CallHierarchyOutgoingCall {
+        from_ranges: vec![Test::range(28, 29)],
+        to: b,
+      },
+      lsp_types::CallHierarchyOutgoingCall {
+        from_ranges: vec![Test::range(34, 35)],
+        to: item(&Test::uri(), "a", (0, 15), 4),
+      },
+    ]),
+  )
+  .run();
 }
 
 #[test]
