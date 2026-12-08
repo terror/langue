@@ -133,7 +133,7 @@ impl Index {
 
   #[must_use]
   pub fn new(language: &Language, parse: &Parse) -> Self {
-    Indexer::index(language, parse)
+    Indexer::index(language, parse, |_| {})
   }
 
   #[must_use]

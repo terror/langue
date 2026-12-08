@@ -10,23 +10,17 @@ pub struct Analysis {
 impl Analysis {
   fn highlights(
     language: &Language,
-    parse: &Parse,
+    tokens: Vec<(Range<usize>, SyntaxKind)>,
     index: &Index,
   ) -> Vec<Highlight> {
     let kinds = index.kinds(|_| None);
 
     let mut highlights = Vec::new();
 
-    for token in parse
-      .syntax()
-      .descendants_with_tokens()
-      .filter_map(NodeOrToken::into_token)
-    {
-      let range = Range::<usize>::from(token.text_range());
-
+    for (range, kind) in tokens {
       let name = match kinds.get(&range.start) {
         Some((kind, _)) => Some(language.kinds[*kind].name.as_str()),
-        None => language.highlights.name(token.kind()),
+        None => language.highlights.name(kind),
       };
 
       if let Some(name) = name {
@@ -44,7 +38,11 @@ impl Analysis {
   pub fn new(language: &Language, text: &str) -> Self {
     let parse = language.parse(text);
 
-    let index = Index::new(language, &parse);
+    let mut tokens = Vec::new();
+
+    let index = Indexer::index(language, &parse, |token| {
+      tokens.push((Range::<usize>::from(token.text_range()), token.kind()));
+    });
 
     let diagnostics = parse
       .errors
@@ -53,7 +51,7 @@ impl Analysis {
       .chain(index.diagnostics(language, &parse, |_| false))
       .collect();
 
-    let highlights = Self::highlights(language, &parse, &index);
+    let highlights = Self::highlights(language, tokens, &index);
 
     Self {
       diagnostics,
