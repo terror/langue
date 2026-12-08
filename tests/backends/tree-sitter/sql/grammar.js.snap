@@ -9,6 +9,34 @@ module.exports = grammar({
     $.comment,
   ],
 
+  word: $ => $.name,
+
+  reserved: {
+    global: $ => [
+      $.select,
+      $.distinct,
+      $.from,
+      $.where,
+      $.join,
+      $.inner,
+      $.left,
+      $.on,
+      $.group,
+      $.order,
+      $.by,
+      $.having,
+      $.asc,
+      $.desc,
+      $.limit,
+      $.as,
+      $.and,
+      $.or,
+      $.not,
+      $.is,
+      $.null,
+    ],
+  },
+
   rules: {
     source_file: $ => optional($.Statements),
 

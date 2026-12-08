@@ -115,19 +115,7 @@ impl Language {
 
   #[must_use]
   pub fn keywords(&self, token: &TokenDeclaration) -> Vec<&str> {
-    if token.annotations.has(AnnotationKind::Contextual) {
-      return Vec::new();
-    }
-
-    let Some(regex @ Pattern::Regex(_)) =
-      self.kind(token.name.text).and_then(|kind| {
-        self
-          .patterns
-          .iter()
-          .find(|(other, _)| *other == kind)
-          .map(|(_, pattern)| pattern)
-      })
-    else {
+    let Some((_, regex)) = self.word(token) else {
       return Vec::new();
     };
 
@@ -400,6 +388,34 @@ impl Language {
   }
 
   #[must_use]
+  pub fn regex_keywords(&self, token: &TokenDeclaration) -> Vec<SyntaxKind> {
+    let Some((word, regex)) = self.word(token) else {
+      return Vec::new();
+    };
+
+    let matches = |text: &str| regex.match_length(text) == Some(text.len());
+
+    self
+      .patterns
+      .iter()
+      .filter(|(kind, pattern)| {
+        let Some((keyword, insensitive)) = pattern.regex_keyword() else {
+          return false;
+        };
+
+        let cased = !insensitive
+          || matches(&keyword.to_lowercase()) && matches(&keyword.to_uppercase());
+
+        *kind != word
+          && matches(keyword)
+          && cased
+          && matches!(self.lex(keyword).as_slice(), [lexeme] if lexeme.kind == *kind)
+      })
+      .map(|(kind, _)| *kind)
+      .collect()
+  }
+
+  #[must_use]
   pub fn reparse(&self, parse: &Parse, edit: &Edit, text: &str) -> Parse {
     let lexemes = self.lex(text);
 
@@ -429,6 +445,19 @@ impl Language {
   #[must_use]
   pub fn trivia(&self, kind: SyntaxKind) -> bool {
     kind == SyntaxKind::BOM || self.trivia.contains(kind)
+  }
+
+  fn word(&self, token: &TokenDeclaration) -> Option<(SyntaxKind, &Pattern)> {
+    if token.annotations.has(AnnotationKind::Contextual) {
+      return None;
+    }
+
+    let kind = self.kind(token.name.text)?;
+
+    self.patterns.iter().find_map(|(other, pattern)| {
+      (*other == kind && matches!(pattern, Pattern::Regex(_)))
+        .then_some((kind, pattern))
+    })
   }
 }
 
@@ -1025,6 +1054,34 @@ mod tests {
               '!'@2..3 "!"
       "#},
     );
+  }
+
+  #[test]
+  fn regex_keywords() {
+    #[track_caller]
+    fn case(language: &Language, token: &TokenDeclaration, expected: &[&str]) {
+      assert_eq!(
+        language
+          .regex_keywords(token)
+          .into_iter()
+          .map(|kind| language.name(kind))
+          .collect::<Vec<&str>>(),
+        expected,
+      );
+    }
+
+    let grammar = Parser::parse(
+      "grammar foo; token bar = /(?i)bar/; token baz = /[a-z]+/; token qux = /[A-Za-z]+/; token quux = /quux/; Corge = bar baz qux quux;",
+    )
+    .unwrap();
+
+    let context = Context::new(&grammar);
+
+    let language = Language::new(&context).unwrap();
+
+    case(&language, &grammar.tokens[0], &[]);
+    case(&language, &grammar.tokens[1], &[]);
+    case(&language, &grammar.tokens[2], &["bar"]);
   }
 
   #[test]

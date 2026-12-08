@@ -496,7 +496,15 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
         .keywords(token)
         .into_iter()
         .filter(|keyword| Pattern::word(keyword))
-        .collect::<Vec<&str>>();
+        .map(|keyword| quote(keyword, '\''))
+        .chain(
+          self
+            .language
+            .regex_keywords(token)
+            .into_iter()
+            .map(|kind| format!("$.{}", self.language.name(kind))),
+        )
+        .collect::<Vec<String>>();
       (!keywords.is_empty()).then_some((token, keywords))
     }) else {
       return Ok(());
@@ -509,7 +517,7 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
     writeln!(f, "    global: $ => [")?;
 
     for keyword in keywords {
-      writeln!(f, "      {},", quote(keyword, '\''))?;
+      writeln!(f, "      {keyword},")?;
     }
 
     writeln!(f, "    ],")?;
