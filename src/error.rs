@@ -59,6 +59,11 @@ pub(crate) enum Error {
     path: PathBuf,
     source: io::Error,
   },
+  #[snafu(display("failed to generate a valid sample from `{}`", path.display()))]
+  Sample {
+    backtrace: Option<Backtrace>,
+    path: PathBuf,
+  },
   #[snafu(display("failed to run language server"))]
   Serve {
     backtrace: Option<Backtrace>,

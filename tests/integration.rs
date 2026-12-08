@@ -446,6 +446,30 @@ fn parse_stdin() {
 }
 
 #[test]
+fn sample() {
+  Test::new()
+    .file("foo.langue", "grammar foo; Bar = 'baz';")
+    .arguments(&["sample", "foo.langue", "--count", "2", "--seed", "0"])
+    .expected_stdout("baz\nbaz\n")
+    .run();
+}
+
+#[test]
+fn sample_unsatisfiable() {
+  Test::new()
+    .file(
+      "foo.langue",
+      "grammar foo; token bar = /a+/; Baz = bar bar;",
+    )
+    .arguments(&["sample", "foo.langue"])
+    .expected_status(1)
+    .expected_stderr(
+      "error: failed to generate a valid sample from `foo.langue`\n",
+    )
+    .run();
+}
+
+#[test]
 fn serve_invalid_grammar() {
   Test::new()
     .file(

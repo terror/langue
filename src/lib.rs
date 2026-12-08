@@ -153,6 +153,7 @@ pub use self::{
   language::Language,
   lexeme::Lexeme,
   parse::Parse,
+  sampler::Sampler,
   severity::Severity,
   syntax::{Syntax, SyntaxElement, SyntaxNode, SyntaxToken},
   syntax_kind::SyntaxKind,
@@ -256,6 +257,7 @@ mod reference;
 #[cfg(feature = "server")]
 mod rope_ext;
 mod rule;
+mod sampler;
 mod scanner;
 mod scope;
 mod section;
