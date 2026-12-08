@@ -12,9 +12,11 @@ pub(crate) struct Interpreter<'a, T: Trace> {
   labels: Vec<(String, Range<usize>)>,
   language: &'a Language,
   lexemes: Vec<Lexeme>,
+  missing_indents: usize,
   position: usize,
   recovery: Vec<&'a Prefixes>,
   site: Option<usize>,
+  stray_indents: usize,
   tasks: Vec<Task<'a>>,
   text: &'a str,
   trace: T,
@@ -115,7 +117,12 @@ impl<'a, T: Trace> Interpreter<'a, T> {
     })
   }
 
-  fn error(&mut self, expected: &str, site: Option<usize>) {
+  fn error(
+    &mut self,
+    expected: &str,
+    kind: Option<SyntaxKind>,
+    site: Option<usize>,
+  ) {
     if !self.reportable() {
       return;
     }
@@ -124,6 +131,8 @@ impl<'a, T: Trace> Interpreter<'a, T> {
 
     let message = if let Some(message) = custom {
       message.clone()
+    } else if let Some(message) = self.layout_error(kind) {
+      message.into()
     } else {
       let found = match self.peek() {
         Some(lexeme) => self.describe(lexeme),
@@ -230,6 +239,30 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       .clone()
       .position(|prefixes| begins(prefixes) && continues(prefixes))
       .or_else(|| options.clone().position(begins))
+  }
+
+  fn layout_error(&self, expected: Option<SyntaxKind>) -> Option<&'static str> {
+    let found = self.peek();
+
+    if found.is_some_and(|lexeme| {
+      lexeme.kind == SyntaxKind::ERROR_TOKEN && lexeme.range.is_empty()
+    }) {
+      return Some("unindent does not match any outer indentation level");
+    }
+
+    if expected.and_then(|kind| self.language.layout(kind))
+      == Some(Layout::Indent)
+    {
+      return Some("expected an indented block");
+    }
+
+    if found.and_then(|lexeme| self.language.layout(lexeme.kind))
+      == Some(Layout::Indent)
+    {
+      return Some("unexpected indent");
+    }
+
+    None
   }
 
   fn leading_bindings(&mut self, term: &'a Term, rules: &mut HashSet<usize>) {
@@ -343,9 +376,11 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       labels: Vec::new(),
       language,
       lexemes,
+      missing_indents: 0,
       position: 0,
       recovery: Vec::new(),
       site: None,
+      stray_indents: 0,
       tasks: Vec::new(),
       text,
       trace,
@@ -365,7 +400,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
     interpreter.trivia();
 
     if interpreter.peek().is_some() {
-      interpreter.error("end of file", None);
+      interpreter.error("end of file", None, None);
       interpreter.rest();
     }
 
@@ -477,12 +512,27 @@ impl<'a, T: Trace> Interpreter<'a, T> {
     options: impl Iterator<Item = &'b Prefixes>,
     site: usize,
   ) {
+    let layout = self.nth(0).and_then(|kind| self.language.layout(kind));
+
+    if layout == Some(Layout::Dedent) && self.stray_indents > 0 {
+      self.stray_indents -= 1;
+      self.trivia();
+      self.builder.start_node(SyntaxKind::ERROR);
+      self.advance(None);
+      self.builder.finish_node();
+      return;
+    }
+
     if self.reportable() {
       let expected = self.expected(options);
-      self.error(&expected, Some(site));
+      self.error(&expected, None, Some(site));
     }
 
     if !self.recovering() {
+      if layout == Some(Layout::Indent) {
+        self.stray_indents += 1;
+      }
+
       self.trivia();
       self.builder.start_node(SyntaxKind::ERROR);
       self.advance(None);
@@ -712,7 +762,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       }
       Term::Eof { site } => {
         if self.nth(0).is_some() {
-          self.error("end of file", Some(*site));
+          self.error("end of file", None, Some(*site));
         }
       }
       Term::Repetition(repetition) => {
@@ -764,8 +814,20 @@ impl<'a, T: Trace> Interpreter<'a, T> {
           self.advance(Some(base));
         } else if self.nth(0) == Some(SyntaxKind::HOLE) {
           self.advance(None);
+        } else if self.language.layout(*kind) == Some(Layout::Dedent)
+          && self.missing_indents > 0
+        {
+          self.missing_indents -= 1;
         } else {
-          self.error(&format!("`{}`", self.language.name(*kind)), Some(*site));
+          if self.language.layout(*kind) == Some(Layout::Indent) {
+            self.missing_indents += 1;
+          }
+
+          self.error(
+            &format!("`{}`", self.language.name(*kind)),
+            Some(*kind),
+            Some(*site),
+          );
         }
       }
     }
