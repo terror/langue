@@ -1,0 +1,47 @@
+=== scalar
+scalar Foo
+
+--- tree
+ROOT@0..11
+  Document@0..10
+    Scalar@0..10
+      'scalar'@0..6 "scalar"
+      whitespace@6..7 " "
+      name@7..10 "Foo" [def type]
+  whitespace@10..11 "\n"
+
+=== types
+type Foo implements Bar {
+#    ^^^ def foo
+#                   ^^^ ref bar
+  bar: Bar!
+#      ^^^ ref bar
+  baz(qux: Int = 1): [Foo]
+#          ^^^ ref
+#                     ^^^ ref foo
+}
+
+interface Bar {
+#         ^^^ def bar
+  bar: Bar
+}
+
+=== formatting
+type Foo {
+bar:    String
+    baz: Int
+}
+
+--- format
+type Foo {
+  bar: String
+  baz: Int
+}
+
+=== undefined type
+type Foo {
+  bar: Baz
+}
+
+--- diagnostics
+2:8: error: undefined type `Baz`

@@ -1,0 +1,37 @@
+=== recipe
+foo:
+  echo bar
+
+--- tree
+ROOT@0..16
+  Justfile@0..16
+    Recipe@0..16
+      name@0..3 "foo" [def recipe]
+      ':'@3..4 ":"
+      Body@4..16
+        indent@4..7 "\n  "
+        Line@7..15
+          text@7..15 "echo bar"
+        dedent@15..16 "\n"
+
+=== names
+alias b := build
+#     ^ def
+#            ^ ref build
+
+version := "1.0"
+# ^ def version
+
+build target: test
+# ^ def build
+#     ^^^^^^ def target
+#             ^^^^ ref test
+
+test:
+# ^ def test
+
+=== undefined recipe
+foo: bar
+
+--- diagnostics
+1:6: error: undefined recipe `bar`

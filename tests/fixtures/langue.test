@@ -1,0 +1,44 @@
+=== header
+grammar foo;
+
+--- tree
+ROOT@0..13
+  File@0..12
+    Header@0..12
+      'grammar'@0..7 "grammar"
+      whitespace@7..8 " "
+      name@8..11 "foo"
+      ';'@11..12 ";"
+  whitespace@12..13 "\n"
+
+=== rules
+grammar foo;
+
+token bar = /bar/;
+//    ^^^ def bar
+
+Baz = bar Qux eof;
+//^ def
+//    ^^^ ref bar
+//        ^^^ ref qux
+//            ^^^ ref
+
+Qux = 'qux';
+//^ def qux
+
+=== formatting
+grammar foo;
+Bar =   'baz'
+  | 'qux';
+
+--- format
+grammar foo;
+Bar = 'baz'
+  | 'qux';
+
+=== undefined name
+grammar foo;
+Bar = baz;
+
+--- diagnostics
+2:7: error: undefined type or variable `baz`

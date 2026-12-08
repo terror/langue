@@ -1,5 +1,5 @@
 use {
-  langue::{Diagnostic, Language},
+  langue::{Diagnostic, Failure, Fixture, Language},
   pretty_assertions::assert_eq,
   std::fs,
 };
@@ -44,4 +44,30 @@ fn examples() {
   case("examples/langue.langue", "examples/langue.langue");
   case("examples/langue.langue", "examples/lua.langue");
   case("examples/lua.langue", "examples/lua.lua");
+}
+
+#[test]
+fn fixtures() {
+  #[track_caller]
+  fn case(grammar: &str, fixture: &str) {
+    let language = fs::read_to_string(grammar)
+      .unwrap()
+      .parse::<Language>()
+      .unwrap();
+
+    let fixture = fs::read_to_string(fixture)
+      .unwrap()
+      .parse::<Fixture>()
+      .unwrap();
+
+    for case in fixture.cases {
+      assert_eq!(case.run(&language), Vec::<Failure>::new(), "{}", case.name);
+    }
+  }
+
+  case("examples/graphql.langue", "tests/fixtures/graphql.test");
+  case("examples/json.langue", "tests/fixtures/json.test");
+  case("examples/just.langue", "tests/fixtures/just.test");
+  case("examples/langue.langue", "tests/fixtures/langue.test");
+  case("examples/lua.langue", "tests/fixtures/lua.test");
 }
