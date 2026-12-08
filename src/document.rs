@@ -341,15 +341,17 @@ impl Document {
 
     let mut previous = lsp_types::Position::new(0, 0);
 
+    let mut cursor = Cursor::default();
+
     for token in self
       .parse
       .syntax()
       .descendants_with_tokens()
       .filter_map(NodeOrToken::into_token)
     {
-      let start = usize::from(token.text_range().start());
+      let lines = cursor.lines(token.text());
 
-      let end = usize::from(token.text_range().end());
+      let start = usize::from(token.text_range().start());
 
       let (highlight, modifiers) = match names.get(&start) {
         Some((kind, declaration)) => (
@@ -363,18 +365,12 @@ impl Document {
         continue;
       };
 
-      for line in self.rope.byte_to_line(start)..=self.rope.byte_to_line(end) {
-        let segment = start.max(self.rope.line_to_byte(line))
-          ..end.min(self.rope.line_to_byte(line + 1));
-
-        let text = token.text()[segment.start - start..segment.end - start]
-          .trim_end_matches(['\r', '\n']);
+      for (position, text) in lines {
+        let text = text.trim_end_matches(['\r', '\n']);
 
         if text.is_empty() {
           continue;
         }
-
-        let position = self.rope.byte_to_lsp_position(segment.start);
 
         tokens.push(lsp_types::SemanticToken {
           delta_line: position.line - previous.line,
