@@ -1,0 +1,24 @@
+grammar prec;
+
+token number = /[0-9]+/;
+token name = /[a-z_][a-z0-9_]*/;
+trivia whitespace = /\s+/;
+trivia comment = /#[^\n]*/;
+
+Program = (Expr ';')*;
+
+Expr =
+  | Number: number
+  | Name: name
+  | Paren: '(' inner:Expr ')'
+  | Call: callee:Expr '(' arguments:Arguments? ')' @prec(8, postfix)
+  | Index: target:Expr '[' index:Expr ']' @prec(8, postfix)
+  | Binary: lhs:Expr op:'^' rhs:Expr @prec(7, right)
+  | Unary: op:('-' | '!') operand:Expr @prec(6, prefix)
+  | Binary: lhs:Expr op:('*' | '/' | '%') rhs:Expr @prec(5, left)
+  | Binary: lhs:Expr op:('+' | '-') rhs:Expr @prec(4, left)
+  | Binary: lhs:Expr op:('==' | '!=' | '<' | '<=' | '>' | '>=') rhs:Expr @prec(3, left)
+  | Binary: lhs:Expr op:'&&' rhs:Expr @prec(2, left)
+  | Binary: lhs:Expr op:'||' rhs:Expr @prec(1, left);
+
+Arguments = Expr (',' Expr)*;

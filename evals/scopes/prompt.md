@@ -1,0 +1,21 @@
+Write a langue grammar named `scopes` for a small language with nested scopes, in `grammar.langue` in the current directory. Resolve names with langue's name resolution.
+
+- A program is a list of statements:
+  - `let x = expr;`
+  - `fn name(a, b) { statements }`, with zero or more parameters separated by commas
+  - `return expr;`
+  - `print expr;`
+  - a block `{ statements }`
+- Expressions are:
+  - integers such as `42`
+  - names
+  - calls such as `f(1, x)`, with zero or more arguments
+  - parentheses
+  - `+`, `-`, `*` and `/`, with the usual precedence and left associativity
+- Names are lowercase letters, digits and underscores, starting with a letter or underscore.
+- `#` starts a comment that runs to the end of the line.
+- A variable defined by `let` is visible from the statement after it to the end of the enclosing block or function body. Using it earlier is an error.
+- A function is visible throughout the block that contains it, including before its definition and inside its own body.
+- Parameters are visible only inside the function's body.
+- Blocks and function bodies are scopes: a name defined inside one shadows the same name outside, and isn't visible after the scope ends.
+- Using a name that isn't visible is an error.

@@ -2,6 +2,8 @@
 
 set -euo pipefail
 
+shopt -s nullglob
+
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 root=$(pwd)

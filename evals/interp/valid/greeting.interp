@@ -1,0 +1,2 @@
+let name = "world";
+say "Hello, ${name}!";

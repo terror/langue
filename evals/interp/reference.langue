@@ -1,0 +1,33 @@
+grammar interp;
+
+mode string;
+
+token quote = /"/ @push(string);
+token end = /"/ @mode(string) @pop;
+token text = /([^"\\$]|\$[^{"\\])+|\$/ @mode(string);
+token escape = /\\["\\$n]/ @mode(string);
+token open = /\$\{/ @mode(string) @push(default);
+token close = /\}/ @pop;
+token number = /[0-9]+/;
+token name = /[a-z_][a-z0-9_]*/;
+trivia whitespace = /\s+/;
+trivia comment = /#[^\n]*/;
+
+Program = Statement*;
+
+Statement @inline = Let | Say;
+
+Let = 'let' name:name '=' value:Expr ';';
+
+Say = 'say' value:Expr ';';
+
+Expr =
+  | Number: number
+  | Name: name
+  | String: quote parts:Part* end
+  | Paren: '(' inner:Expr ')'
+  | Binary: lhs:Expr op:'+' rhs:Expr @prec(1, left);
+
+Part @inline = text | escape | Interpolation;
+
+Interpolation = open value:Expr close;
