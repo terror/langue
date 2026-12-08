@@ -488,6 +488,52 @@ fn code_action() {
 }
 
 #[test]
+fn code_action_inline() {
+  Test::new(
+    r"
+      grammar foo;
+      kind bar: sequential;
+      token int = /[0-9]+/;
+      token name = /[a-z]+/;
+      trivia space = /\s+/;
+      Items = (Let | Use)*;
+      Let = 'let' name @def(bar) '=' Value;
+      Use = 'use' Value;
+      Value = Int | Name;
+      Int = int;
+      Name = name @ref(bar);
+    ",
+  )
+  .initialize()
+  .open("let a = 1 use a")
+  .diagnostics(Some(1), Vec::new())
+  .request::<request::CodeActionRequest>(
+    lsp_types::CodeActionParams {
+      context: lsp_types::CodeActionContext::default(),
+      partial_result_params: lsp_types::PartialResultParams::default(),
+      range: Test::range(4, 4),
+      text_document: lsp_types::TextDocumentIdentifier::new(Test::uri()),
+      work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+    },
+    Some(vec![lsp_types::CodeActionOrCommand::CodeAction(
+      lsp_types::CodeAction {
+        edit: Some(lsp_types::WorkspaceEdit::new(HashMap::from([(
+          Test::uri(),
+          vec![
+            lsp_types::TextEdit::new(Test::range(0, 10), String::new()),
+            lsp_types::TextEdit::new(Test::range(14, 15), "1".into()),
+          ],
+        )]))),
+        kind: Some(lsp_types::CodeActionKind::REFACTOR_INLINE),
+        title: "Inline `a`".into(),
+        ..lsp_types::CodeAction::default()
+      },
+    )]),
+  )
+  .run();
+}
+
+#[test]
 fn coalesce() {
   fn change(
     version: i32,

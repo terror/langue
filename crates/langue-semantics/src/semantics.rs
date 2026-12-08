@@ -13,15 +13,7 @@ pub struct Semantics<'a> {
 impl<'a> Semantics<'a> {
   #[must_use]
   pub fn conflicts(&self, edits: &[Edit]) -> Vec<Diagnostic> {
-    let mut text = self.root.to_string();
-
-    for edit in edits.iter().rev() {
-      edit.apply(&mut text);
-    }
-
-    let parse = self.language.parse(&text);
-
-    let after = Index::new(self.language, &parse);
+    let after = self.reindex(edits);
 
     let duplicates = self
       .index
@@ -79,6 +71,67 @@ impl<'a> Semantics<'a> {
     diagnostics.sort_by_key(|diagnostic| diagnostic.range.start);
 
     diagnostics
+  }
+
+  fn copied(&self, edits: &[Edit], value: Range<usize>) -> bool {
+    let after = self.reindex(edits);
+
+    let originals = self
+      .index
+      .references
+      .iter()
+      .filter(|reference| value.contains(&reference.range.start))
+      .collect::<Vec<&Reference>>();
+
+    let mut delta = 0;
+
+    for edit in edits {
+      let start = edit.range.start.saturating_add_signed(delta);
+
+      delta += edit.text.len().cast_signed() - edit.range.len().cast_signed();
+
+      if edit.text.is_empty() {
+        continue;
+      }
+
+      let output = start..start + edit.text.len();
+
+      let copies = after
+        .references
+        .iter()
+        .filter(|reference| output.contains(&reference.range.start))
+        .collect::<Vec<&Reference>>();
+
+      if copies.len() != originals.len() {
+        return false;
+      }
+
+      for (original, copy) in originals.iter().zip(copies) {
+        let expected = match original.resolved {
+          Some(definition) => {
+            let Some(start) = Self::shift(
+              edits,
+              self.index.definitions[definition].range.start,
+            ) else {
+              return false;
+            };
+
+            Some(start)
+          }
+          None => None,
+        };
+
+        let actual = copy
+          .resolved
+          .map(|definition| after.definitions[definition].range.start);
+
+        if expected != actual {
+          return false;
+        }
+      }
+    }
+
+    true
   }
 
   #[must_use]
@@ -154,8 +207,65 @@ impl<'a> Semantics<'a> {
   }
 
   #[must_use]
+  pub fn inline(&self, token: &SyntaxToken) -> Option<Vec<Edit>> {
+    let definition = match self.resolve(token) {
+      Some(Resolution::Definition(definition)) => definition,
+      _ => self.definition(token)?,
+    };
+
+    if definition.data().exported(self.language) {
+      return None;
+    }
+
+    let node = definition.node();
+
+    let end = definition.token().text_range().end();
+
+    let value = node
+      .children()
+      .filter(|child| child.text_range().start() >= end)
+      .last()?;
+
+    let mut editor = SyntaxEditor::new(self.root.clone());
+
+    editor.delete(node.clone());
+
+    for reference in definition.references() {
+      let parent = reference.parent()?;
+
+      if parent.text_range() != reference.text_range()
+        || node.text_range().contains_range(reference.text_range())
+      {
+        return None;
+      }
+
+      editor.replace(parent, &value);
+    }
+
+    let edits = editor.finish(self.language)?;
+
+    if !self.conflicts(&edits).is_empty() {
+      return None;
+    }
+
+    self
+      .copied(&edits, value.text_range().into())
+      .then_some(edits)
+  }
+
+  #[must_use]
   pub fn new(language: &'a Language, parse: &'a Parse) -> Self {
     Self::index(language, parse, |_| {})
+  }
+
+  fn reindex(&self, edits: &[Edit]) -> Index {
+    let mut text = self.root.to_string();
+
+    for edit in edits.iter().rev() {
+      edit.apply(&mut text);
+    }
+
+    Index::new(self.language, &self.language.parse(&text))
   }
 
   #[must_use]
@@ -195,6 +305,10 @@ impl<'a> Semantics<'a> {
 
     for edit in edits {
       if edit.range.start == offset && !edit.range.is_empty() {
+        if edit.text.is_empty() {
+          return None;
+        }
+
         break;
       }
 
@@ -312,6 +426,53 @@ mod tests {
         29..30,
       )],
     );
+  }
+
+  #[test]
+  fn inline() {
+    #[track_caller]
+    fn case(text: &str, offset: u32, expected: Option<&str>) {
+      let language = r"
+        grammar foo;
+        kind bar: sequential;
+        token name = /[a-z]+/;
+        trivia space = /\s+/;
+        Items = Item*;
+        Item @inline = Let | Use;
+        Let = 'let' name @def(bar) '=' Expr ';';
+        Use = 'use' Expr ';';
+        Expr =
+          | Add: Expr '+' Expr @prec(1, left)
+          | Mul: Expr '*' Expr @prec(2, left)
+          | Group: '(' Expr ')'
+          | Name: name @ref(bar);
+      "
+      .parse::<Language>()
+      .unwrap();
+
+      let parse = language.parse(text);
+
+      let semantics = Semantics::new(&language, &parse);
+
+      let actual = semantics.inline(&token(&semantics, offset)).map(|edits| {
+        let mut text = text.to_owned();
+
+        for edit in edits.iter().rev() {
+          edit.apply(&mut text);
+        }
+
+        text
+      });
+
+      assert_eq!(actual.as_deref(), expected);
+    }
+
+    case(
+      "let a = b + c; use a * a;",
+      19,
+      Some("use (b + c) * (b + c);"),
+    );
+    case("let a = b; let b = c; use a;", 4, None);
   }
 
   #[test]

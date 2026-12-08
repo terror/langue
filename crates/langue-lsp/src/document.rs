@@ -63,6 +63,7 @@ impl Document {
 
   pub(crate) fn code_actions(
     &self,
+    language: &Language,
     diagnostics: &[Diagnostic],
     range: lsp_types::Range,
     uri: &lsp_types::Url,
@@ -77,6 +78,7 @@ impl Document {
         diagnostic.range.start <= end && start <= diagnostic.range.end
       })
       .flat_map(|diagnostic| diagnostic.code_actions(&self.rope, uri))
+      .chain(self.inline(language, start, uri))
       .collect()
   }
 
@@ -351,6 +353,39 @@ impl Document {
 
   pub(crate) fn index(&self) -> &Index {
     &self.index
+  }
+
+  fn inline(
+    &self,
+    language: &Language,
+    offset: usize,
+    uri: &lsp_types::Url,
+  ) -> Option<lsp_types::CodeActionOrCommand> {
+    let token = self
+      .parse
+      .syntax()
+      .token_at_offset(TextSize::try_from(offset).ok()?)
+      .right_biased()?;
+
+    let edits = Semantics::from_index(language, &self.parse, &self.index)
+      .inline(&token)?
+      .into_iter()
+      .map(|edit| {
+        lsp_types::TextEdit::new(self.rope.lsp_range(edit.range), edit.text)
+      })
+      .collect();
+
+    Some(lsp_types::CodeActionOrCommand::CodeAction(
+      lsp_types::CodeAction {
+        edit: Some(lsp_types::WorkspaceEdit::new(HashMap::from([(
+          uri.clone(),
+          edits,
+        )]))),
+        kind: Some(lsp_types::CodeActionKind::REFACTOR_INLINE),
+        title: format!("Inline `{}`", token.text()),
+        ..lsp_types::CodeAction::default()
+      },
+    ))
   }
 
   pub(crate) fn lsp_diagnostics(

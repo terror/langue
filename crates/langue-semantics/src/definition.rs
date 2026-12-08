@@ -28,7 +28,7 @@ impl<'a> Definition<'a> {
     self.node().ancestors().find_map(N::cast)
   }
 
-  fn data(self) -> &'a DefinitionData {
+  pub(crate) fn data(self) -> &'a DefinitionData {
     &self.semantics.index.definitions[self.id]
   }
 
