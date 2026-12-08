@@ -1054,6 +1054,9 @@ impl<'a, T: Trace> Interpreter<'a, T> {
         if exact {
           self.advance(Some(base));
         } else if spaced {
+          self.erred = true;
+          self.premature = true;
+
           if self.reportable() {
             self.errors.push(Diagnostic::new(
               format!(

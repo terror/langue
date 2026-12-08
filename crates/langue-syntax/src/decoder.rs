@@ -81,7 +81,7 @@ impl<'a> Decoder<'a> {
     let mut kinds = Vec::new();
 
     let mut collect = |lexeme: Lexeme| {
-      if !self.language.trivia(lexeme.kind) {
+      if self.kept(lexeme.kind) {
         kinds.push(lexeme.kind);
       }
     };
@@ -118,7 +118,7 @@ impl<'a> Decoder<'a> {
 
     let closed =
       cursor.close(language, &self.dfas, &self.bytes, &mut |lexeme| {
-        if !language.trivia(lexeme.kind) {
+        if self.kept(lexeme.kind) {
           kinds.push(lexeme.kind);
         }
       });
@@ -166,6 +166,10 @@ impl<'a> Decoder<'a> {
         self.language.entry,
       ),
     }
+  }
+
+  fn kept(&self, kind: SyntaxKind) -> bool {
+    !self.language.trivia(kind) || !self.language.immediates.is_empty()
   }
 
   fn live(&self, cursor: &Cursor, stream: &[u8], kinds: &[SyntaxKind]) -> bool {
@@ -245,7 +249,7 @@ impl<'a> Decoder<'a> {
 
     let kinds = lexemes
       .iter()
-      .filter(|lexeme| !language.trivia(lexeme.kind))
+      .filter(|lexeme| self.kept(lexeme.kind))
       .map(|lexeme| lexeme.kind)
       .collect::<Vec<SyntaxKind>>();
 
@@ -322,7 +326,7 @@ impl<'a> Decoder<'a> {
 
     let cursor =
       cursor.split(self.language, &self.dfas, stream, &mut |lexeme| {
-        if !self.language.trivia(lexeme.kind) {
+        if self.kept(lexeme.kind) {
           split.push(lexeme.kind);
         }
       });
@@ -363,7 +367,7 @@ impl<'a> Decoder<'a> {
 
     let fed =
       cursor.feed(self.language, &self.dfas, &walk.stream, &mut |lexeme| {
-        if !self.language.trivia(lexeme.kind) {
+        if self.kept(lexeme.kind) {
           emitted.push(lexeme.kind);
         }
       });
@@ -512,6 +516,38 @@ mod tests {
     case("let a", &["'='", "bar"]);
     case("let a = \"b", &["baz"]);
     case("do { let a = b; ", &["'let'", "'do'", "'}'"]);
+  }
+
+  #[test]
+  fn immediate() {
+    #[track_caller]
+    fn case(chunks: &[&str], expected: &[bool]) {
+      let language = r"
+        grammar foo;
+        token bar = /[a-z]+/;
+        trivia space = /\s+/;
+        Baz = '[' '[' @immediate bar ']' ']' @immediate;
+      "
+      .parse::<Language>()
+      .unwrap();
+
+      let vocabulary = Vocabulary::new::<&str>([]);
+
+      let mut decoder = Decoder::new(&language, &vocabulary).unwrap();
+
+      assert_eq!(
+        chunks
+          .iter()
+          .map(|chunk| decoder.push(chunk.as_bytes()))
+          .collect::<Vec<bool>>(),
+        expected,
+      );
+    }
+
+    case(&["[[a]]"], &[true]);
+    case(&["[ ["], &[false]);
+    case(&["[", " ", "["], &[true, true, false]);
+    case(&["[[a] ]"], &[false]);
   }
 
   #[test]
