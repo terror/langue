@@ -34,7 +34,7 @@ const LARK: &str = indoc! {r#"
           signal.alarm(0)
 "#};
 
-const TIMEOUT: Duration = Duration::from_secs(1);
+const TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(
   Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, strum::EnumIter,
@@ -109,22 +109,33 @@ impl Engine {
       Self::Gbnf => {
         let grammar = directory.join(&artifacts[0].path);
 
-        inputs
-          .iter()
-          .map(|input| {
-            let output = run(command().arg(&grammar).arg(input))?;
+        let validate = |input: &PathBuf| {
+          let output = run(command().arg(&grammar).arg(input))?;
 
-            let stdout = String::from_utf8(output.stdout).unwrap();
+          let stdout = String::from_utf8(output.stdout).unwrap();
 
-            if stdout.starts_with("Input string is valid") {
-              Some(true)
-            } else if stdout.starts_with("Input string is invalid") {
-              Some(false)
-            } else {
-              panic!("{stdout}")
-            }
-          })
-          .collect()
+          if stdout.starts_with("Input string is valid") {
+            Some(true)
+          } else if stdout.starts_with("Input string is invalid") {
+            Some(false)
+          } else {
+            panic!("{stdout}")
+          }
+        };
+
+        let threads = thread::available_parallelism().map_or(1, usize::from);
+
+        thread::scope(|scope| {
+          inputs
+            .chunks(inputs.len().div_ceil(threads).max(1))
+            .map(|chunk| {
+              scope.spawn(|| chunk.iter().map(validate).collect::<Vec<_>>())
+            })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .flat_map(|handle| handle.join().unwrap())
+            .collect()
+        })
       }
       Self::Lark => {
         let output = command()

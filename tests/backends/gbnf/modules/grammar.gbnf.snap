@@ -1,7 +1,7 @@
 ---
 source: tests/backends.rs
 ---
-root ::= ws (r-File)?
+root ::= ws (r-File)? (t-comment)?
 r-File ::= (r-Item)+
 r-Item ::= r-Import | r-Module | r-Function | r-Let
 r-Import ::= "import" ws t-path ws ";" ws
@@ -17,5 +17,6 @@ t-number ::= [0-9]+
 t-path ::= "\"" [^"]* "\""
 t-whitespace ::= [\t-\r \x85\xA0\u1680\u2000-\u200A\u2028-\u2029\u202F\u205F\u3000]+
 t-comment ::= "#" [^\n]*
-ws ::= (t-whitespace | t-comment)*
-sep ::= (t-whitespace | t-comment)+
+f-comment ::= "\n" [\t-\r \x85\xA0\u1680\u2000-\u200A\u2028-\u2029\u202F\u205F\u3000]*
+ws ::= (t-whitespace | t-comment f-comment)*
+sep ::= (t-whitespace | t-comment f-comment)+

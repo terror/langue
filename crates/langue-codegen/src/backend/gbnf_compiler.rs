@@ -2,6 +2,7 @@ use super::*;
 
 pub(crate) struct GbnfCompiler {
   atoms: Vec<hir::ClassUnicode>,
+  closing: Vec<String>,
   dfa: Option<GbnfDfa>,
   entry: Option<usize>,
   recursions: Vec<(GbnfNode, usize)>,
@@ -11,7 +12,7 @@ pub(crate) struct GbnfCompiler {
   pub(crate) separated: bool,
   summaries: Vec<GbnfSummary>,
   terminals: Vec<GbnfTerminal>,
-  trivia: bool,
+  pub(crate) trivia: Vec<String>,
 }
 
 impl GbnfCompiler {
@@ -101,6 +102,25 @@ impl GbnfCompiler {
     iter::once(hir::ClassUnicode::empty())
       .chain(atoms)
       .collect()
+  }
+
+  fn begin(hir: &hir::Hir, class: &hir::ClassUnicode) -> hir::Hir {
+    let blocks = hir
+      .blocks()
+      .into_iter()
+      .filter_map(|mut block| {
+        block.intersect(class);
+
+        let start = block.ranges().first()?.start();
+
+        Some(hir::Hir::concat(vec![
+          hir::Hir::class(hir::Class::Unicode(block)),
+          hir.derivative(start),
+        ]))
+      })
+      .collect::<Vec<hir::Hir>>();
+
+    hir::Hir::alternation(blocks)
   }
 
   fn boundary(
@@ -283,6 +303,51 @@ impl GbnfCompiler {
     conflicts
   }
 
+  fn delimit(
+    &mut self,
+    index: usize,
+    trivial: &[usize],
+    conflicts: &hir::ClassUnicode,
+    leading: &hir::ClassUnicode,
+  ) {
+    let text = self.terminals[index].text.clone();
+
+    let mut allowed = conflicts.clone();
+
+    allowed.negate();
+
+    let mut adjacent = allowed.clone();
+
+    adjacent.intersect(leading);
+
+    if conflicts.ranges().is_empty() || !adjacent.ranges().is_empty() {
+      self.trivia.push(text);
+      return;
+    }
+
+    self.closing.push(text.clone());
+
+    let followers = trivial
+      .iter()
+      .filter_map(|&other| {
+        let hir = self.terminals[other].hir.as_ref()?;
+        Some(Self::begin(hir, &allowed)).filter(|hir| !hir.fails())
+      })
+      .collect::<Vec<hir::Hir>>();
+
+    let Ok(Some(follower)) =
+      GbnfGrammar::subtract(&hir::Hir::alternation(followers), &[])
+    else {
+      return;
+    };
+
+    let name = format!("f{}", &text[1..]);
+
+    self.restricted.insert(name.clone(), follower);
+
+    self.trivia.push(format!("{text} {name}"));
+  }
+
   fn leads(bytes: &[u8]) -> hir::ClassUnicode {
     hir::ClassUnicode::new(bytes.iter().filter_map(|&byte| {
       let (start, end) = match byte {
@@ -399,6 +464,7 @@ impl GbnfCompiler {
 
     let mut compiler = Self {
       atoms: Vec::new(),
+      closing: Vec::new(),
       dfa: None,
       entry: None,
       recursions: Vec::new(),
@@ -408,7 +474,7 @@ impl GbnfCompiler {
       separated: false,
       summaries: Vec::new(),
       terminals: Vec::new(),
-      trivia: grammar.tokens.iter().any(|token| token.trivia),
+      trivia: Vec::new(),
     };
 
     let mut firsts = Vec::new();
@@ -534,12 +600,46 @@ impl GbnfCompiler {
 
     let dfa = GbnfDfa::new(&patterns);
 
-    let groups = match &dfa {
-      Some(dfa) => {
-        Self::conflicts(dfa, &patterns, &compiler.successors(), &excluded)
+    let trivial = grammar
+      .tokens
+      .iter()
+      .enumerate()
+      .filter(|(_, token)| token.trivia)
+      .map(|(index, _)| index)
+      .collect::<Vec<usize>>();
+
+    let mut successors = compiler.successors();
+
+    for (index, successors) in successors.iter_mut().enumerate() {
+      if trivial.contains(&index) {
+        successors.extend(0..patterns.len());
+      } else {
+        successors.extend(trivial.iter().copied());
       }
+    }
+
+    let groups = match &dfa {
+      Some(dfa) => Self::conflicts(dfa, &patterns, &successors, &excluded),
       None => vec![Vec::new(); patterns.len()],
     };
+
+    let mut leading = hir::ClassUnicode::empty();
+
+    for (index, first) in firsts.iter().enumerate() {
+      if !trivial.contains(&index) {
+        leading.union(first);
+      }
+    }
+
+    for &index in &trivial {
+      let mut conflicts = hir::ClassUnicode::empty();
+
+      for (class, _) in &groups[index] {
+        conflicts.union(class);
+      }
+
+      compiler.delimit(index, &trivial, &conflicts, &leading);
+    }
 
     let classes = groups
       .iter()
@@ -741,6 +841,57 @@ impl GbnfCompiler {
     )
   }
 
+  fn representatives(
+    versions: &[(usize, String, String)],
+  ) -> HashMap<String, String> {
+    let mut classes = versions
+      .iter()
+      .map(|(rule, name, _)| (name.clone(), rule.to_string()))
+      .collect::<HashMap<String, String>>();
+
+    let mut count = 0;
+
+    loop {
+      let mut signatures = HashMap::<(usize, String), String>::new();
+
+      let mut next = HashMap::new();
+
+      for (rule, name, body) in versions {
+        let signature = (*rule, GbnfGrammar::rename(body, &classes));
+
+        let representative =
+          signatures.entry(signature).or_insert_with(|| name.clone());
+
+        next.insert(name.clone(), representative.clone());
+      }
+
+      if signatures.len() == count {
+        break;
+      }
+
+      count = signatures.len();
+
+      classes = next;
+    }
+
+    let mut representatives = HashMap::<String, String>::new();
+
+    for (_, name, _) in versions {
+      let class = &classes[name];
+
+      let shortest = versions
+        .iter()
+        .map(|(_, other, _)| other)
+        .filter(|other| classes[*other] == *class)
+        .min_by_key(|other| (other.len(), other.as_str()))
+        .unwrap_or(name);
+
+      representatives.insert(name.clone(), shortest.clone());
+    }
+
+    representatives
+  }
+
   fn restrict(&mut self, terminal: usize, first: u64) -> LarkExpression {
     let GbnfTerminal {
       first: leading,
@@ -762,26 +913,11 @@ impl GbnfCompiler {
       return LarkExpression::Never;
     };
 
-    let class = self.class(first);
-
-    let blocks = hir
-      .blocks()
-      .into_iter()
-      .filter_map(|mut block| {
-        block.intersect(&class);
-
-        let start = block.ranges().first()?.start();
-
-        Some(hir::Hir::concat(vec![
-          hir::Hir::class(hir::Class::Unicode(block)),
-          hir.derivative(start),
-        ]))
-      })
-      .collect::<Vec<hir::Hir>>();
+    let begun = Self::begin(hir, &self.class(first));
 
     let keywords = keywords.iter().map(String::as_str).collect::<Vec<&str>>();
 
-    match GbnfGrammar::subtract(&hir::Hir::alternation(blocks), &keywords) {
+    match GbnfGrammar::subtract(&begun, &keywords) {
       Ok(Some(pattern)) => {
         let name = format!("t{first:x}{}", &text[1..]);
         self.restricted.insert(name.clone(), pattern);
@@ -802,11 +938,19 @@ impl GbnfCompiler {
       None => LarkExpression::Empty,
     };
 
+    let closing = self
+      .closing
+      .iter()
+      .map(|text| LarkExpression::Text(text.clone()))
+      .chain(iter::once(LarkExpression::Empty))
+      .collect::<Vec<LarkExpression>>();
+
     let mut rules = vec![(
       "root".to_string(),
       GbnfGrammar::alternatives(vec![LarkExpression::sequence(vec![
         self.ws(),
         root,
+        LarkExpression::choice(&closing),
       ])]),
     )];
 
@@ -827,22 +971,36 @@ impl GbnfCompiler {
       emitted.insert(key, alternatives);
     }
 
-    for ((rule, first, right), alternatives) in emitted {
-      rules.push((
-        self.version(rule, first, right),
-        GbnfGrammar::alternatives(alternatives),
-      ));
+    let versions = emitted
+      .into_iter()
+      .map(|((rule, first, right), alternatives)| {
+        (
+          rule,
+          self.version(rule, first, right),
+          GbnfGrammar::alternatives(alternatives),
+        )
+      })
+      .collect::<Vec<(usize, String, String)>>();
+
+    let representatives = Self::representatives(&versions);
+
+    for (_, name, body) in &versions {
+      if representatives[name] == *name {
+        rules.push((name.clone(), GbnfGrammar::rename(body, &representatives)));
+      }
     }
+
+    rules[0].1 = GbnfGrammar::rename(&rules[0].1, &representatives);
 
     rules
   }
 
   fn separator(&mut self) -> LarkExpression {
-    if self.trivia {
+    if self.trivia.is_empty() {
+      LarkExpression::Never
+    } else {
       self.separated = true;
       LarkExpression::Text("sep".into())
-    } else {
-      LarkExpression::Never
     }
   }
 
@@ -1287,10 +1445,10 @@ impl GbnfCompiler {
   }
 
   fn ws(&self) -> LarkExpression {
-    if self.trivia {
-      LarkExpression::Text("ws".into())
-    } else {
+    if self.trivia.is_empty() {
       LarkExpression::Empty
+    } else {
+      LarkExpression::Text("ws".into())
     }
   }
 }
