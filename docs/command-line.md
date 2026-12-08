@@ -16,6 +16,8 @@ langue check <grammar>
 
 Checks a grammar for errors.
 
+With `--format json`, diagnostics are printed to standard output as JSON for other tools to read. Each diagnostic has a `code` naming the check that found it, a `severity`, a `message`, an optional `help`, a `range` with the line, column and byte offset of its start and end, related `labels`, and `fixes` made of text edits. Lines and columns count from 1.
+
 ## parse
 
 ```sh

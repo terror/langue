@@ -1,11 +1,14 @@
 use {
-  self::{arguments::Arguments, subcommand::Subcommand},
+  self::{
+    arguments::Arguments, output_format::OutputFormat, subcommand::Subcommand,
+  },
   ariadne::{Color, Config, IndexType, Label, Report, ReportKind, Source},
-  clap::{Parser, builder::styling},
+  clap::{Parser, ValueEnum, builder::styling},
   langue::{
     Artifact, Backend, Checker, Diagnostic, Editor, Fixture, Language,
     McpServer, Sampler, Server, Severity,
   },
+  serde_json::{Value, json},
   snafu::{ErrorCompat, IntoError, ResultExt, Snafu, ensure},
   std::{
     backtrace::{Backtrace, BacktraceStatus},
@@ -13,6 +16,7 @@ use {
     fmt::Display,
     fs,
     io::{self, Write},
+    ops::Range,
     path::{Path, PathBuf},
     process::ExitCode,
   },
@@ -20,6 +24,7 @@ use {
 
 mod arguments;
 mod error;
+mod output_format;
 mod subcommand;
 
 type Result<T = (), E = error::Error> = std::result::Result<T, E>;
