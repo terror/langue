@@ -193,7 +193,7 @@ impl Index {
 
   #[must_use]
   pub fn new(language: &Language, parse: &Parse) -> Self {
-    Indexer::index(language, parse, |_| {})
+    Indexer::build(language, parse)
   }
 
   #[must_use]
@@ -470,6 +470,57 @@ mod tests {
     Let = 'let' name @def(variable) ';';
     Use = 'use' name @ref(function | variable) ';';
   ";
+
+  #[test]
+  fn build() {
+    #[track_caller]
+    fn case(grammar: &str, text: &str) {
+      let language = grammar.parse::<Language>().unwrap();
+
+      let ends = (0..=text.len())
+        .step_by(7)
+        .filter(|end| text.is_char_boundary(*end));
+
+      for end in ends {
+        let parse = language.parse(&text[..end]);
+
+        assert_eq!(
+          format!("{:?}", Indexer::build(&language, &parse)),
+          format!("{:?}", Indexer::index(&language, &parse, |_| {})),
+          "{end}",
+        );
+      }
+    }
+
+    case(
+      include_str!("../../../examples/graphql.langue"),
+      include_str!("../../../examples/graphql.graphql"),
+    );
+    case(
+      include_str!("../../../examples/just.langue"),
+      include_str!("../../../examples/just.just"),
+    );
+    case(
+      include_str!("../../../examples/lua.langue"),
+      include_str!("../../../examples/lua.lua"),
+    );
+    case(
+      include_str!("../../../examples/modules.langue"),
+      include_str!("../../../examples/modules.mod"),
+    );
+    case(
+      include_str!("../../../examples/python.langue"),
+      include_str!("../../../examples/python.py"),
+    );
+    case(
+      include_str!("../../../examples/sql.langue"),
+      include_str!("../../../examples/sql.sql"),
+    );
+    case(
+      include_str!("../../../examples/struk.langue"),
+      include_str!("../../../examples/struk.struk"),
+    );
+  }
 
   #[test]
   fn codes() {
