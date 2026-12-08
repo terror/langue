@@ -127,6 +127,8 @@ impl Test {
 
     paths.sort();
 
+    paths.dedup();
+
     assert_eq!(files(tempdir.path(), tempdir.path()), paths);
 
     for (path, expected) in self.expected_files {
@@ -954,6 +956,19 @@ fn test() {
     )
     .file("qux.test", "=== qux\nquux\n")
     .arguments(&["test", "foo.langue", "qux.test"])
+    .run();
+}
+
+#[test]
+fn test_bless() {
+  Test::new()
+    .file(
+      "foo.langue",
+      r"grammar foo; token bar = /[a-z]+/; trivia baz = /\s+/; Qux = bar;",
+    )
+    .file("qux.test", "=== qux\nquux\n\n--- format\ncorge\n")
+    .arguments(&["test", "--bless", "foo.langue", "qux.test"])
+    .expected_files(&[("qux.test", "=== qux\nquux\n\n--- format\nquux\n")])
     .run();
 }
 

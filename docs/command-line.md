@@ -51,18 +51,10 @@ Packages an editor extension for a grammar. The editor is `vscode`. Without `--o
 ## test
 
 ```sh
-langue test <grammar> <fixtures>...
+langue test [--bless] <grammar> <fixtures>...
 ```
 
-Runs test fixtures against a grammar. See [Testing](/docs/testing).
-
-## test
-
-```sh
-langue test <grammar> <fixtures>...
-```
-
-Runs test fixtures against a grammar. See [Testing](/docs/testing).
+Runs test fixtures against a grammar. With `--bless`, rewrites the fixtures' expected sections with actual output. See [Testing](/docs/testing).
 
 ## serve
 
