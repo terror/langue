@@ -1,0 +1,49 @@
+---
+source: tests/backends.rs
+---
+root ::= ws r-Statements
+r-Statements ::= (r-Select ";" ws)*
+r-Select ::= t-select ws (t-distinct ws)? r-Columns t-from ws r-Tables (r-Where)? (r-Group)? (r-Order)? (r-Limit)?
+r-Columns ::= "*" ws | r-Column ("," ws r-Column)*
+r-Column ::= r-Expr (r-Alias)?
+r-Alias ::= (t-as ws)? r-Identifier
+r-Tables ::= r-Table ("," ws r-Table)* (r-Join)*
+r-Table ::= r-Identifier (r-Alias)?
+r-Join ::= ((t-inner ws | t-left ws))? t-join ws r-Table t-on ws r-Expr
+r-Where ::= t-where ws r-Expr
+r-Group ::= t-group ws t-by ws r-Expr ("," ws r-Expr)* (r-Having)?
+r-Having ::= t-having ws r-Expr
+r-Order ::= t-order ws t-by ws r-Ordering ("," ws r-Ordering)*
+r-Ordering ::= r-Expr ((t-asc ws | t-desc ws))?
+r-Limit ::= t-limit ws t-number ws
+r-Identifier ::= t-name ws | t-quoted ws
+r-Expr ::= o-Expr ((t-or ws | t-and ws | ("=" ws | "<>" ws | "!=" ws | "<" ws | ">" ws | "<=" ws | ">=" ws) | ("+" ws | "-" ws) | ("*" ws | "/" ws | "%" ws)) o-Expr)*
+o-Expr ::= ((t-not ws | "-" ws))* (r-Identifier ("." ws r-Identifier)? | t-number ws | t-string ws | t-null ws | t-name ws "(" ws ((r-Expr ("," ws r-Expr)* | "*" ws))? ")" ws | "(" ws r-Expr ")" ws) ((t-is ws (t-not ws)? t-null ws))*
+t-select ::= [Ss\u017F] [Ee] [Ll] [Ee] [Cc] [Tt]
+t-distinct ::= [Dd] [Ii] [Ss\u017F] [Tt] [Ii] [Nn] [Cc] [Tt]
+t-from ::= [Ff] [Rr] [Oo] [Mm]
+t-where ::= [Ww] [Hh] [Ee] [Rr] [Ee]
+t-join ::= [Jj] [Oo] [Ii] [Nn]
+t-inner ::= [Ii] [Nn] [Nn] [Ee] [Rr]
+t-left ::= [Ll] [Ee] [Ff] [Tt]
+t-on ::= [Oo] [Nn]
+t-group ::= [Gg] [Rr] [Oo] [Uu] [Pp]
+t-order ::= [Oo] [Rr] [Dd] [Ee] [Rr]
+t-by ::= [Bb] [Yy]
+t-having ::= [Hh] [Aa] [Vv] [Ii] [Nn] [Gg]
+t-asc ::= [Aa] [Ss\u017F] [Cc]
+t-desc ::= [Dd] [Ee] [Ss\u017F] [Cc]
+t-limit ::= [Ll] [Ii] [Mm] [Ii] [Tt]
+t-as ::= [Aa] [Ss\u017F]
+t-and ::= [Aa] [Nn] [Dd]
+t-or ::= [Oo] [Rr]
+t-not ::= [Nn] [Oo] [Tt]
+t-is ::= [Ii] [Ss\u017F]
+t-null ::= [Nn] [Uu] [Ll] [Ll]
+t-name ::= [A-Z_a-z] [0-9A-Z_a-z]*
+t-quoted ::= "\"" ([^"] | "\"\"")* "\""
+t-number ::= [0-9]+ ("." [0-9]+)?
+t-string ::= "'" ([^'] | "''")* "'"
+t-whitespace ::= [\t-\r \x85\xA0\u1680\u2000-\u200A\u2028-\u2029\u202F\u205F\u3000]+
+t-comment ::= "--" [^\n]*
+ws ::= (t-whitespace | t-comment)*

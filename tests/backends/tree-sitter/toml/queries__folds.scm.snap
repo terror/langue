@@ -1,0 +1,7 @@
+---
+source: tests/backends.rs
+---
+(Table) @fold
+(ArrayTable) @fold
+(Array) @fold
+(InlineTable) @fold

@@ -1,0 +1,38 @@
+---
+source: tests/backends.rs
+---
+{
+  "autoClosingPairs": [
+    [
+      "(",
+      ")"
+    ],
+    [
+      "{",
+      "}"
+    ]
+  ],
+  "brackets": [
+    [
+      "(",
+      ")"
+    ],
+    [
+      "{",
+      "}"
+    ]
+  ],
+  "comments": {
+    "lineComment": "#"
+  },
+  "surroundingPairs": [
+    [
+      "(",
+      ")"
+    ],
+    [
+      "{",
+      "}"
+    ]
+  ]
+}

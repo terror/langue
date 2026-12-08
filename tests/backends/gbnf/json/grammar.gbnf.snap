@@ -1,0 +1,12 @@
+---
+source: tests/backends.rs
+---
+root ::= ws r-Value
+r-Value ::= "{" ws (r-MemberList)? "}" ws | "[" ws (r-ElementList)? "]" ws | t-string ws | t-number ws | "true" ws | "false" ws | "null" ws
+r-MemberList ::= r-Member ("," ws r-Member)*
+r-Member ::= t-string ws ":" ws r-Value
+r-ElementList ::= r-Value ("," ws r-Value)*
+t-string ::= "\"" ([^"\x5C] | "\\" [^\n])* "\""
+t-number ::= "-"? ("0" | [1-9] [0-9]*) ("." [0-9]+)? ([Ee] [+\x2D]? [0-9]+)?
+t-whitespace ::= [\t-\r \x85\xA0\u1680\u2000-\u200A\u2028-\u2029\u202F\u205F\u3000]+
+ws ::= (t-whitespace)*

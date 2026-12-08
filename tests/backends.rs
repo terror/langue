@@ -29,21 +29,31 @@ fn render(text: &str, diagnostics: &[Diagnostic]) -> String {
 #[test]
 fn backends() {
   for example in EXAMPLES {
-    for backend in Backend::iter() {
-      let directory = format!("tests/backends/{backend}/{}", example.name);
-
-      let errors = format!("{directory}.errors");
-
-      match backend.generate(example.grammar()) {
-        Ok(artifacts) => {
-          assert_absent(&errors);
-          assert_directory(&directory, &artifacts);
-        }
+    for backend in Backend::iter().filter(|backend| *backend != Backend::Rust) {
+      let snapshots = match backend.generate(example.grammar()) {
+        Ok(artifacts) => artifacts
+          .into_iter()
+          .map(|artifact| {
+            (artifact.path.display().to_string(), artifact.contents)
+          })
+          .collect::<Vec<(String, String)>>(),
         Err(diagnostics) => {
-          assert_absent(&directory);
-          assert_file(&errors, &render(example.grammar(), &diagnostics));
+          vec![("errors".into(), render(example.grammar(), &diagnostics))]
         }
-      }
+      };
+
+      insta::with_settings!(
+        {
+          omit_expression => true,
+          prepend_module_to_snapshot => false,
+          snapshot_path => format!("backends/{backend}/{}", example.name),
+        },
+        {
+          for (name, contents) in snapshots {
+            assert_snapshot!(name, contents);
+          }
+        }
+      );
     }
   }
 }

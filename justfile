@@ -13,7 +13,8 @@ all: build test clippy fmt-check
 
 [group: 'test']
 bless:
-  LANGUE_BLESS=1 cargo test --test integration backends
+  LANGUE_BLESS=1 cargo test --test integration accessors::current
+  cargo insta test --workspace --all-targets --accept --unreferenced delete
 
 [group: 'dev']
 build:

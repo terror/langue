@@ -1,0 +1,8 @@
+---
+source: tests/backends.rs
+---
+(Recipe) @fold
+(Attribute) @fold
+(Dependency . "(") @fold
+(Argument . "(") @fold
+(Group) @fold

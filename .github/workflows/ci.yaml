@@ -13,6 +13,7 @@ defaults:
     shell: bash
 
 env:
+  INSTA_UPDATE: no
   RUSTFLAGS: --deny warnings
 
 jobs:
@@ -123,5 +124,9 @@ jobs:
 
     - uses: Swatinem/rust-cache@v2
 
+    - uses: taiki-e/install-action@v2
+      with:
+        tool: cargo-insta
+
     - name: Test
-      run: cargo test --all --all-targets --no-fail-fast
+      run: cargo insta test --workspace --all-targets --check --unreferenced reject

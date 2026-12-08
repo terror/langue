@@ -1,0 +1,110 @@
+---
+source: tests/backends.rs
+---
+{
+  "name": "sql",
+  "patterns": [
+    {
+      "match": "(?i:select)",
+      "name": "keyword.other.sql"
+    },
+    {
+      "match": "(?i:distinct)",
+      "name": "keyword.other.sql"
+    },
+    {
+      "match": "(?i:from)",
+      "name": "keyword.other.sql"
+    },
+    {
+      "match": "(?i:where)",
+      "name": "keyword.other.sql"
+    },
+    {
+      "match": "(?i:join)",
+      "name": "keyword.other.sql"
+    },
+    {
+      "match": "(?i:inner)",
+      "name": "keyword.other.sql"
+    },
+    {
+      "match": "(?i:left)",
+      "name": "keyword.other.sql"
+    },
+    {
+      "match": "(?i:on)",
+      "name": "keyword.other.sql"
+    },
+    {
+      "match": "(?i:group)",
+      "name": "keyword.other.sql"
+    },
+    {
+      "match": "(?i:order)",
+      "name": "keyword.other.sql"
+    },
+    {
+      "match": "(?i:by)",
+      "name": "keyword.other.sql"
+    },
+    {
+      "match": "(?i:having)",
+      "name": "keyword.other.sql"
+    },
+    {
+      "match": "(?i:asc)",
+      "name": "keyword.other.sql"
+    },
+    {
+      "match": "(?i:desc)",
+      "name": "keyword.other.sql"
+    },
+    {
+      "match": "(?i:limit)",
+      "name": "keyword.other.sql"
+    },
+    {
+      "match": "(?i:as)",
+      "name": "keyword.other.sql"
+    },
+    {
+      "match": "(?i:and)",
+      "name": "keyword.other.sql"
+    },
+    {
+      "match": "(?i:or)",
+      "name": "keyword.other.sql"
+    },
+    {
+      "match": "(?i:not)",
+      "name": "keyword.other.sql"
+    },
+    {
+      "match": "(?i:is)",
+      "name": "keyword.other.sql"
+    },
+    {
+      "match": "(?i:null)",
+      "name": "keyword.other.sql"
+    },
+    {
+      "match": "[0-9]+(\\.[0-9]+)?",
+      "name": "constant.numeric.sql"
+    },
+    {
+      "match": "'([^']|'')*'",
+      "name": "string.sql"
+    },
+    {
+      "match": "--[^\\n]*",
+      "name": "comment.sql"
+    },
+    {
+      "match": "<>|!=|<=|>=|;|\\*|,|\\.|\\(|\\)|=|<|>|\\+|\\-|/|%",
+      "name": "keyword.operator.sql"
+    }
+  ],
+  "repository": {},
+  "scopeName": "source.sql"
+}

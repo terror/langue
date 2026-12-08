@@ -1,0 +1,6 @@
+---
+source: tests/backends.rs
+---
+(Module) @fold
+(Function) @fold
+(Paren) @fold

@@ -1,0 +1,21 @@
+---
+source: tests/backends.rs
+---
+"[" @operator
+"]" @operator
+"=" @operator
+"." @operator
+"true" @keyword
+"false" @keyword
+"," @operator
+"{" @operator
+"}" @operator
+(datetime) @number
+(time) @number
+(integer) @number
+(float) @number
+(multiline) @string
+(string) @string
+(multiline_literal) @string
+(literal) @string
+(comment) @comment
