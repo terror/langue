@@ -1369,15 +1369,15 @@ fn hooks() {
     )
     .request::<request::HoverRequest>(
       lsp_types::HoverParams {
-        text_document_position_params: Test::position(1),
+        text_document_position_params: Test::position(4),
         work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
       },
       Some(lsp_types::Hover {
         contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
           kind: lsp_types::MarkupKind::PlainText,
-          value: "def".into(),
+          value: "a".into(),
         }),
-        range: Some(Test::range(0, 3)),
+        range: Some(Test::range(4, 5)),
       }),
     )
     .run();

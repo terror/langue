@@ -176,37 +176,38 @@ impl Document {
   ) -> Option<lsp_types::Hover> {
     let offset = self.rope.lsp_position_to_byte(position);
 
+    let token = TextSize::try_from(offset).ok().and_then(|offset| {
+      self.parse.syntax().token_at_offset(offset).right_biased()
+    });
+
+    let hook = token.and_then(|token| {
+      Some((
+        Range::<usize>::from(token.text_range()),
+        hooks.hover(&token)?,
+      ))
+    });
+
     let external = self.index.reference_at(offset).and_then(|reference| {
       Some((reference, exports.resolve(uri, reference)?))
     });
 
-    let (range, value) =
-      if let Some((range, definition)) = self.index.occurrence_at(offset) {
-        let definition = &self.index.definitions[definition];
+    let (range, value) = if let Some(hook) = hook {
+      hook
+    } else if let Some((range, definition)) = self.index.occurrence_at(offset) {
+      let definition = &self.index.definitions[definition];
 
-        (
-          range,
-          format!("{} {}", definition.kind(language).name, definition.name),
-        )
-      } else if let Some((reference, export)) = external {
-        (
-          reference.range.clone(),
-          format!("{} {}", language.kinds[export.kind].name, reference.name),
-        )
-      } else {
-        let token = self
-          .parse
-          .syntax()
-          .token_at_offset(TextSize::try_from(offset).ok()?)
-          .right_biased()?;
+      (
+        range,
+        format!("{} {}", definition.kind(language).name, definition.name),
+      )
+    } else {
+      let (reference, export) = external?;
 
-        let range = token.text_range();
-
-        (
-          usize::from(range.start())..usize::from(range.end()),
-          hooks.hover(&token)?,
-        )
-      };
+      (
+        reference.range.clone(),
+        format!("{} {}", language.kinds[export.kind].name, reference.name),
+      )
+    };
 
     Some(lsp_types::Hover {
       contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
