@@ -49,8 +49,8 @@ impl Case {
 
     let annotated = markers
       .iter()
-      .filter(|(_, trailing, _)| !trailing)
-      .map(|(line, _, _)| *line)
+      .filter(|comment| !comment.trailing)
+      .map(|comment| comment.line)
       .collect::<HashSet<usize>>();
 
     let inspector =
@@ -58,7 +58,12 @@ impl Case {
 
     let mut assertions = Assertions::new(context.file);
 
-    for (line, trailing, marker) in &markers {
+    for MarkerComment {
+      line,
+      marker,
+      trailing,
+    } in &markers
+    {
       let marker = match marker {
         Ok(marker) => marker,
         Err(message) => {
@@ -88,69 +93,26 @@ impl Case {
       }
 
       match marker.assertion {
-        Assertion::Completion(_)
-        | Assertion::Goto(_)
-        | Assertion::Highlight(_)
-        | Assertion::Hover(_) => {
-          let Some(span) = span else {
-            continue;
-          };
-
-          let inspector = match &*inspector {
-            Ok(inspector) => inspector,
-            Err(message) => {
-              assertions.fail(message.clone());
-              continue;
-            }
-          };
-
-          let offset = span.start;
-
-          let at = Position::new(&self.source, offset);
-
-          match marker.assertion {
-            Assertion::Completion(expected) => assertions.completion(
+        Assertion::Completion(expected) => {
+          if let Some((inspector, offset, at)) =
+            self.inspection(&mut assertions, &inspector, span.as_ref())
+          {
+            assertions.completion(
               expected,
               &inspector.completion(language, offset),
               at,
-            ),
-            Assertion::Goto(label) => {
-              assertions.goto(label, inspector.definition(offset), at);
-            }
-            Assertion::Highlight(expected) => assertions.highlight(
-              expected,
-              inspector.highlight(language, offset).as_deref(),
-              at,
-            ),
-            Assertion::Hover(expected) => assertions.hover(
-              expected,
-              inspector.hover(language, offset).as_deref(),
-              at,
-            ),
-            _ => {}
+            );
           }
         }
-        Assertion::Definition(_)
-        | Assertion::Reference(_)
-        | Assertion::Unresolved => {
-          let Some(range) =
-            span.and_then(|span| Self::token(language, &root, &span))
-          else {
-            assertions
-              .fail(format!("marker at {position} does not point at a token"));
-            continue;
-          };
-
-          let at = Position::new(&self.source, range.start);
-
-          match marker.assertion {
-            Assertion::Definition(label) => {
-              assertions.definition(index, &range, at, label);
-            }
-            Assertion::Reference(label) => {
-              assertions.reference(index, &range, at, label, context.external);
-            }
-            _ => assertions.unresolved(index, &range, at, context.external),
+        Assertion::Definition(label) => {
+          if let Some((range, at)) = self.located(
+            &mut assertions,
+            language,
+            &root,
+            span.as_ref(),
+            &position,
+          ) {
+            assertions.definition(index, &range, at, label);
           }
         }
         Assertion::Diagnostic {
@@ -173,7 +135,36 @@ impl Case {
             position,
           );
         }
+        Assertion::Goto(label) => {
+          if let Some((inspector, offset, at)) =
+            self.inspection(&mut assertions, &inspector, span.as_ref())
+          {
+            assertions.goto(label, inspector.definition(offset), at);
+          }
+        }
         Assertion::Help(help) => assertions.help(help, &position),
+        Assertion::Highlight(expected) => {
+          if let Some((inspector, offset, at)) =
+            self.inspection(&mut assertions, &inspector, span.as_ref())
+          {
+            assertions.highlight(
+              expected,
+              inspector.highlight(language, offset).as_deref(),
+              at,
+            );
+          }
+        }
+        Assertion::Hover(expected) => {
+          if let Some((inspector, offset, at)) =
+            self.inspection(&mut assertions, &inspector, span.as_ref())
+          {
+            assertions.hover(
+              expected,
+              inspector.hover(language, offset).as_deref(),
+              at,
+            );
+          }
+        }
         Assertion::Label(message) => assertions.label(
           Label {
             file: None,
@@ -182,6 +173,28 @@ impl Case {
           },
           position,
         ),
+        Assertion::Reference(label) => {
+          if let Some((range, at)) = self.located(
+            &mut assertions,
+            language,
+            &root,
+            span.as_ref(),
+            &position,
+          ) {
+            assertions.reference(index, &range, at, label, context.external);
+          }
+        }
+        Assertion::Unresolved => {
+          if let Some((range, at)) = self.located(
+            &mut assertions,
+            language,
+            &root,
+            span.as_ref(),
+            &position,
+          ) {
+            assertions.unresolved(index, &range, at, context.external);
+          }
+        }
       }
     }
 
@@ -411,7 +424,7 @@ impl Case {
     language: &Language,
     root: &SyntaxNode,
     lines: &[Range<usize>],
-  ) -> Vec<(usize, bool, Result<Marker<'_>, String>)> {
+  ) -> Vec<MarkerComment<'_>> {
     root
       .descendants_with_tokens()
       .filter_map(NodeOrToken::into_token)
@@ -440,7 +453,11 @@ impl Case {
           return None;
         }
 
-        Some((line, trailing, marker))
+        Some(MarkerComment {
+          line,
+          marker,
+          trailing,
+        })
       })
       .collect()
   }
@@ -485,6 +502,48 @@ impl Case {
       actual,
       expected: formatted.into(),
     })
+  }
+
+  fn inspection<'i>(
+    &self,
+    assertions: &mut Assertions<'_>,
+    inspector: &'i LazyCell<
+      Result<Inspector, String>,
+      impl FnOnce() -> Result<Inspector, String>,
+    >,
+    span: Option<&Range<usize>>,
+  ) -> Option<(&'i Inspector, usize, Position)> {
+    let offset = span?.start;
+
+    match &**inspector {
+      Ok(inspector) => {
+        Some((inspector, offset, Position::new(&self.source, offset)))
+      }
+      Err(message) => {
+        assertions.fail(message.clone());
+        None
+      }
+    }
+  }
+
+  fn located(
+    &self,
+    assertions: &mut Assertions<'_>,
+    language: &Language,
+    root: &SyntaxNode,
+    span: Option<&Range<usize>>,
+    position: &str,
+  ) -> Option<(Range<usize>, Position)> {
+    let Some(range) = span.and_then(|span| Self::token(language, root, span))
+    else {
+      assertions
+        .fail(format!("marker at {position} does not point at a token"));
+      return None;
+    };
+
+    let at = Position::new(&self.source, range.start);
+
+    Some((range, at))
   }
 
   fn lossless(&self, parse: &Parse) -> Option<Failure> {

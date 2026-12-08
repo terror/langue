@@ -5,6 +5,7 @@ use {
     header::Header,
     inspector::Inspector,
     marker::{Assertion, Marker},
+    marker_comment::MarkerComment,
     outcome::Outcome,
     section::Section,
     target::Target,
@@ -99,6 +100,7 @@ mod inspector;
 pub mod json;
 mod markdown;
 mod marker;
+mod marker_comment;
 #[cfg(feature = "mcp")]
 mod mcp_server;
 mod outcome;
