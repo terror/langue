@@ -350,7 +350,7 @@ export const PlaygroundPage = () => {
           className='flex items-center gap-1.5 text-[15px] font-semibold tracking-[-0.01em]'
           to='/'
         >
-          <Logo className='size-3' />
+          <Logo className='h-3 w-auto' />
           langue
         </Link>
         <ExamplesMenu
