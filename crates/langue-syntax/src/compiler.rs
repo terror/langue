@@ -44,6 +44,22 @@ impl<'a, 'src> Compiler<'a, 'src> {
     }
   }
 
+  fn choice(
+    &self,
+    expressions: &[Expression<'src>],
+    continuation: &Sequences,
+  ) -> Term {
+    let branches = expressions
+      .iter()
+      .map(|expression| self.branch(expression, continuation))
+      .collect::<Vec<Branch>>();
+
+    Term::Choice {
+      dispatch: branches.iter().map(|branch| &branch.prefixes).collect(),
+      branches,
+    }
+  }
+
   pub(crate) fn compile(
     context: &'a Context<'_, 'src>,
   ) -> Result<Language, Vec<Diagnostic>> {
@@ -380,6 +396,29 @@ impl<'a, 'src> Compiler<'a, 'src> {
     }
   }
 
+  fn repetition(
+    &self,
+    expression: &Expression<'src>,
+    inner: &Expression<'src>,
+    operator: &Token<'src>,
+    continuation: &Sequences,
+  ) -> Term {
+    let repeat = self.lookahead.repeat(expression, continuation);
+
+    let enter =
+      self.prefixes(&Lookahead::concat(&self.lookahead.first(inner), &repeat));
+
+    let exit = self.prefixes(continuation);
+
+    Term::Repetition(Repetition {
+      dispatch: [&enter, &exit].into_iter().collect(),
+      enter,
+      exit,
+      operator: operator.kind,
+      term: Box::new(self.term(inner, &repeat)),
+    })
+  }
+
   fn scopes(&self) -> KindMap<()> {
     self
       .grammar
@@ -443,36 +482,11 @@ impl<'a, 'src> Compiler<'a, 'src> {
         Some(&index) => Term::Rule(index),
         None => Term::Token(self.kinds[token.text]),
       },
-      Expression::Choice(expressions) => {
-        let branches = expressions
-          .iter()
-          .map(|expression| self.branch(expression, continuation))
-          .collect::<Vec<Branch>>();
-
-        Term::Choice {
-          dispatch: branches.iter().map(|branch| &branch.prefixes).collect(),
-          branches,
-        }
-      }
+      Expression::Choice(expressions) => self.choice(expressions, continuation),
       Expression::Repetition {
         expression: inner,
         operator,
-      } => {
-        let repeat = self.lookahead.repeat(expression, continuation);
-
-        let enter = self
-          .prefixes(&Lookahead::concat(&self.lookahead.first(inner), &repeat));
-
-        let exit = self.prefixes(continuation);
-
-        Term::Repetition(Repetition {
-          dispatch: [&enter, &exit].into_iter().collect(),
-          enter,
-          exit,
-          operator: operator.kind,
-          term: Box::new(self.term(inner, &repeat)),
-        })
-      }
+      } => self.repetition(expression, inner, operator, continuation),
       Expression::Sequence(expressions) => {
         self.sequence(expressions, continuation).term
       }
