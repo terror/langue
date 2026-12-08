@@ -170,9 +170,7 @@ impl<'a> Interpreter<'a> {
     &self,
     options: &(impl Iterator<Item = &'b Prefixes> + Clone),
   ) -> Option<usize> {
-    if self.peek().map(|lexeme| lexeme.kind) != Some(SyntaxKind::HOLE)
-      || self.ellipsis()
-    {
+    if self.nth(0) != Some(SyntaxKind::HOLE) || self.ellipsis() {
       return None;
     }
 
