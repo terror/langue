@@ -1,2 +1,0 @@
-(Rule) @fold
-(Group) @fold

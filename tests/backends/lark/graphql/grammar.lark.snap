@@ -1,0 +1,22 @@
+---
+source: tests/backends.rs
+---
+start: r_document
+r_document: (r_definition)*
+r_definition: /schema(?![0-9A-Z\_a-z])/ "{" (r_operationtype)* "}" | /scalar(?![0-9A-Z\_a-z])/ T_NAME | /type(?![0-9A-Z\_a-z])/ T_NAME (r_implements)? "{" (r_fielddefinition)* "}" | /interface(?![0-9A-Z\_a-z])/ T_NAME (r_implements)? "{" (r_fielddefinition)* "}" | /union(?![0-9A-Z\_a-z])/ T_NAME "=" ("|")? r_unionmembers | /enum(?![0-9A-Z\_a-z])/ T_NAME "{" (T_NAME)* "}" | /input(?![0-9A-Z\_a-z])/ T_NAME "{" (r_inputvalue)* "}"
+r_operationtype: T_NAME ":" T_NAME
+r_implements: /implements(?![0-9A-Z\_a-z])/ ("&")? T_NAME ("&" T_NAME)*
+r_unionmembers: T_NAME ("|" T_NAME)*
+r_fielddefinition: T_NAME (r_arguments)? ":" r_type
+r_arguments: "(" (r_inputvalue)* ")"
+r_inputvalue: T_NAME ":" r_type ("=" r_value)?
+r_type: "[" r_type "]" ("!")? | T_NAME ("!")?
+r_value: T_STRING | T_NUMBER | /true(?![0-9A-Z\_a-z])/ | /false(?![0-9A-Z\_a-z])/ | /null(?![0-9A-Z\_a-z])/ | T_NAME | "[" (r_value)* "]" | "{" (r_objectfield)* "}"
+r_objectfield: T_NAME ":" r_value
+T_NAME: /[_A-Za-z][_0-9A-Za-z]*/
+T_STRING: /"([^"\\]|\\.)*"/
+T_NUMBER: /-?[0-9]+(\.[0-9]+)?/
+T_WHITESPACE: /[\s,]+/
+T_COMMENT: /#[^\n]*/
+%ignore T_WHITESPACE
+%ignore T_COMMENT

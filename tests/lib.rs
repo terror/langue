@@ -1,14 +1,15 @@
 use {
   self::{
-    bless::{assert_absent, assert_directory, assert_file},
+    bless::assert_file,
     example::{EXAMPLES, Example},
     test::Test,
   },
   hegel::{TestCase, generators},
   indoc::indoc,
+  insta::assert_snapshot,
   langue::{
-    Analysis, Artifact, Backend, Checks, Diagnostic, Edit, Failure, Fixture,
-    Hooks, Language, Sampler, Severity, SyntaxNode,
+    Analysis, Backend, Checks, Diagnostic, Edit, Failure, Fixture, Hooks,
+    Language, Sampler, Severity, SyntaxNode,
   },
   pretty_assertions::{Comparison, StrComparison},
   regex::Regex,

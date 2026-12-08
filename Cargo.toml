@@ -50,6 +50,7 @@ fastrand = "2.5.0"
 hegeltest = "0.54.3"
 ignore = "0.4.35"
 indoc = "2.0.8"
+insta = "1.49.0"
 langue-codegen = { version = "0.0.0", path = "crates/langue-codegen" }
 langue-fmt = { version = "0.0.0", path = "crates/langue-fmt" }
 langue-lsp = { version = "0.0.0", path = "crates/langue-lsp" }
@@ -132,6 +133,7 @@ server = ["dep:langue-lsp"]
 [dev-dependencies]
 criterion.workspace = true
 hegeltest.workspace = true
+insta.workspace = true
 pretty_assertions.workspace = true
 tempfile.workspace = true
 

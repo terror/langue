@@ -1,0 +1,22 @@
+---
+source: tests/backends.rs
+---
+{
+  "$schema": "https://tree-sitter.github.io/tree-sitter/assets/schemas/config.schema.json",
+  "grammars": [
+    {
+      "name": "ini",
+      "scope": "source.ini",
+      "file-types": [
+        "ini"
+      ],
+      "injection-regex": "^ini$",
+      "highlights": "queries/highlights.scm",
+      "locals": "queries/locals.scm",
+      "tags": "queries/tags.scm"
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0"
+  }
+}

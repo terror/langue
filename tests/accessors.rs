@@ -75,6 +75,22 @@ fn accessors() {
 }
 
 #[test]
+fn current() {
+  for example in EXAMPLES {
+    for artifact in Backend::Rust.generate(example.grammar()).unwrap() {
+      assert_file(
+        &format!(
+          "tests/backends/rust/{}/{}",
+          example.name,
+          artifact.path.display(),
+        ),
+        &artifact.contents,
+      );
+    }
+  }
+}
+
+#[test]
 fn cast() {
   let language = include_str!("../examples/json.langue")
     .parse::<Language>()

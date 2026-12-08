@@ -1,0 +1,13 @@
+---
+source: tests/backends.rs
+---
+(Scalar name: (name) @local.definition)
+(Object name: (name) @local.definition)
+(Interface name: (name) @local.definition)
+(Union name: (name) @local.definition)
+(Enum name: (name) @local.definition)
+(Input name: (name) @local.definition)
+(OperationType type: (name) @local.reference)
+(Implements (name) @local.reference)
+(UnionMembers (name) @local.reference)
+(NamedType (name) @local.reference)

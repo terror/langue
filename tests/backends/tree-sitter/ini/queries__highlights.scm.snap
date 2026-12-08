@@ -1,0 +1,7 @@
+---
+source: tests/backends.rs
+---
+"[" @operator
+"]" @operator
+(text) @string
+(comment) @comment
