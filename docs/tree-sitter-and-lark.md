@@ -34,4 +34,4 @@ Tree-sitter's queries can't express everything langue's name resolution can:
 langue generate lark calc.langue
 ```
 
-This prints a Lark grammar.
+This prints a Lark grammar. Grammars with lexer modes, and tokens whose regexes Lark would match differently, can't be exported. See [Lexing](/docs/grammars#lexing).
