@@ -81,7 +81,11 @@ impl<'a> Indexer<'a> {
     self.index.imports.push(Self::unquote(token.text()).into());
   }
 
-  pub(crate) fn index(language: &'a Language, parse: &Parse) -> Index {
+  pub(crate) fn index(
+    language: &'a Language,
+    parse: &Parse,
+    mut visit: impl FnMut(&SyntaxToken),
+  ) -> Index {
     let mut indexer = Self {
       index: Index::default(),
       language,
@@ -94,6 +98,8 @@ impl<'a> Indexer<'a> {
       match event {
         WalkEvent::Enter(NodeOrToken::Node(node)) => indexer.enter(&node),
         WalkEvent::Enter(NodeOrToken::Token(token)) => {
+          visit(&token);
+
           let start = usize::from(token.text_range().start());
 
           if let Some((_, binding)) =
