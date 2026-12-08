@@ -15,7 +15,12 @@ impl Probe {
   ) -> Vec<String> {
     self
       .document(file)
-      .completions(language, self.position(file, offset))
+      .completions(
+        language,
+        self.position(file, offset),
+        &self.files[file].0,
+        self.workspace.exports(),
+      )
       .into_iter()
       .map(|item| item.label)
       .collect()

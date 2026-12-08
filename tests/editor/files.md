@@ -38,6 +38,7 @@ def baz
 ```foo b.foo
 use baz
 #   ^ unresolved
+#   ^ completion
 #   ^^^ error[undefined_name]
 ```
 
@@ -114,4 +115,19 @@ mod baz { }
 import "a.foo"
 use baz.qux
 #       ^^^ error[undefined_member]: `baz` has no bar `qux`
+```
+
+## Completion
+
+```foo a.foo
+def baz
+mod qux { def quux }
+```
+
+```foo b.foo
+import "a.foo"
+use baz
+#   ^ completion: baz, qux
+use qux.quux
+#       ^ completion: quux
 ```

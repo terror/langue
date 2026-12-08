@@ -154,6 +154,8 @@ impl Document {
     &self,
     language: &Language,
     position: lsp_types::Position,
+    uri: &lsp_types::Url,
+    exports: Exports,
   ) -> Vec<lsp_types::CompletionItem> {
     let offset = self.rope.lsp_position_to_byte(position);
 
@@ -164,13 +166,17 @@ impl Document {
 
     let parse = language.parse(prefix);
 
-    let names = self.names(language, &parse, prefix.len()).into_iter().map(
-      |definition| lsp_types::CompletionItem {
+    let mut seen = HashSet::new();
+
+    let names = self
+      .names(language, &parse, prefix.len(), uri, exports)
+      .into_iter()
+      .filter(|definition| seen.insert(definition.name.as_str()))
+      .map(|definition| lsp_types::CompletionItem {
         detail: Some(definition.kind(language).name.clone()),
         label: definition.name.clone(),
         ..lsp_types::CompletionItem::default()
-      },
-    );
+      });
 
     let builtins = Self::builtins(language, &parse);
 
@@ -427,12 +433,14 @@ impl Document {
       .any(|binding| matches!(binding, Binding::Reference { member: true, .. }))
   }
 
-  fn names(
-    &self,
+  fn names<'a>(
+    &'a self,
     language: &Language,
     parse: &Parse,
     offset: usize,
-  ) -> Vec<&DefinitionData> {
+    uri: &lsp_types::Url,
+    exports: Exports<'a>,
+  ) -> Vec<&'a DefinitionData> {
     let field =
       parse
         .completion_bindings
@@ -445,7 +453,9 @@ impl Document {
         });
 
     if field.is_none() && !Self::member(parse) {
-      return self.index.visible(language, offset);
+      let mut names = self.index.visible(language, offset);
+      names.extend(exports.visible(uri));
+      return names;
     }
 
     let Some(last) =
@@ -471,7 +481,13 @@ impl Document {
       return Vec::new();
     };
 
-    self.index.visible_members(language, qualifier, offset)
+    let members = self.index.visible_members(language, qualifier, offset);
+
+    if members.is_empty() {
+      return exports.members(uri, qualifier);
+    }
+
+    members
   }
 
   pub(crate) fn new(language: &Language, text: &str) -> Self {

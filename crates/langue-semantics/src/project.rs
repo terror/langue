@@ -420,6 +420,53 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
 
     self.settle(file, Some(&shapes))
   }
+
+  #[must_use]
+  pub fn visible(&self, file: FileId) -> Vec<(FileId, usize)> {
+    let Some(source) = self.file(file) else {
+      return Vec::new();
+    };
+
+    let mut names = self.exports.keys().collect::<Vec<&String>>();
+
+    names.sort();
+
+    names
+      .into_iter()
+      .flat_map(|name| &self.exports[name])
+      .copied()
+      .filter(|(other, _)| {
+        *other != file
+          && self.file(*other).is_some_and(|target| {
+            self.importers.is_none() || source.imports.contains(&target.path)
+          })
+      })
+      .collect()
+  }
+
+  #[must_use]
+  pub fn visible_members(
+    &self,
+    file: FileId,
+    qualifier: usize,
+  ) -> Vec<(FileId, usize)> {
+    let Some((target, scope)) = self.members(file, qualifier) else {
+      return Vec::new();
+    };
+
+    let Some(unit) = self.get(target) else {
+      return Vec::new();
+    };
+
+    unit
+      .as_ref()
+      .definitions
+      .iter()
+      .enumerate()
+      .filter(|(_, definition)| definition.scope == scope)
+      .map(|(definition, _)| (target, definition))
+      .collect()
+  }
 }
 
 #[cfg(test)]
