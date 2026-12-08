@@ -15,23 +15,47 @@ import sqlGrammar from '../../../examples/sql.langue?raw';
 import sqlInput from '../../../examples/sql.sql?raw';
 import tomlGrammar from '../../../examples/toml.langue?raw';
 import tomlInput from '../../../examples/toml.toml?raw';
+import modulesGeometry from '../examples/modules/geometry.mod?raw';
+import modulesMain from '../examples/modules/main.mod?raw';
+import type { File } from './files';
 
 export type Example = {
+  files: File[];
   grammar: string;
   input: string;
   name: string;
 };
 
+const example = (
+  name: string,
+  grammar: string,
+  path: string,
+  input: string
+): Example => ({
+  files: [{ name: path, text: input }],
+  grammar,
+  input,
+  name,
+});
+
 export const examples: Example[] = [
-  { grammar: jsonGrammar, input: jsonInput, name: 'json' },
-  { grammar: luaGrammar, input: luaInput, name: 'lua' },
-  { grammar: graphqlGrammar, input: graphqlInput, name: 'graphql' },
-  { grammar: justGrammar, input: justInput, name: 'just' },
-  { grammar: langueGrammar, input: jsonGrammar, name: 'langue' },
-  { grammar: modulesGrammar, input: modulesInput, name: 'modules' },
-  { grammar: tomlGrammar, input: tomlInput, name: 'toml' },
-  { grammar: iniGrammar, input: iniInput, name: 'ini' },
-  { grammar: sqlGrammar, input: sqlInput, name: 'sql' },
+  example('json', jsonGrammar, 'json.json', jsonInput),
+  example('lua', luaGrammar, 'lua.lua', luaInput),
+  example('graphql', graphqlGrammar, 'graphql.graphql', graphqlInput),
+  example('just', justGrammar, 'just.just', justInput),
+  example('langue', langueGrammar, 'json.langue', jsonGrammar),
+  {
+    files: [
+      { name: 'main.mod', text: modulesMain },
+      { name: 'geometry.mod', text: modulesGeometry },
+    ],
+    grammar: modulesGrammar,
+    input: modulesInput,
+    name: 'modules',
+  },
+  example('toml', tomlGrammar, 'toml.toml', tomlInput),
+  example('ini', iniGrammar, 'ini.ini', iniInput),
+  example('sql', sqlGrammar, 'sql.sql', sqlInput),
 ];
 
 export const langue = langueGrammar;

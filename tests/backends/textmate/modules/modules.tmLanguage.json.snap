@@ -9,15 +9,19 @@ source: tests/backends.rs
       "name": "constant.numeric.modules"
     },
     {
+      "match": "\"[^\"]*\"",
+      "name": "string.modules"
+    },
+    {
       "match": "#[^\\n]*",
       "name": "comment.modules"
     },
     {
-      "match": "\\b(?:module|let|fn)\\b",
+      "match": "\\b(?:import|module|let|fn)\\b",
       "name": "keyword.other.modules"
     },
     {
-      "match": "\\{|\\}|\\(|\\)|=|;|,|\\+|\\-|\\*|/|\\.",
+      "match": ";|\\{|\\}|\\(|\\)|=|,|\\+|\\-|\\*|/|\\.",
       "name": "keyword.operator.modules"
     }
   ],

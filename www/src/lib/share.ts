@@ -1,21 +1,47 @@
+import type { File } from './files';
+
 export const tabs = ['tree', 'rust', 'tree-sitter', 'lark', 'gbnf'] as const;
 
 export type Tab = (typeof tabs)[number];
 
 export type State = {
+  files: File[];
   grammar: string;
-  input: string;
   tab: Tab;
 };
 
 type Encoded = {
+  f?: unknown;
   g: string;
-  i: string;
+  i?: string;
   tab: Tab;
 };
 
 const isTab = (value: unknown): value is Tab =>
   tabs.some((tab) => tab === value);
+
+const isFiles = (value: unknown): value is [string, string][] =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.every(
+    (file) =>
+      Array.isArray(file) &&
+      file.length === 2 &&
+      typeof file[0] === 'string' &&
+      typeof file[1] === 'string'
+  );
+
+const files = ({ f, i }: Partial<Encoded>): File[] | undefined => {
+  if (isFiles(f)) {
+    return f.map(([name, text]) => ({ name, text }));
+  }
+
+  if (typeof i === 'string') {
+    return [{ name: 'input', text: i }];
+  }
+
+  return undefined;
+};
 
 const base64url = (bytes: Uint8Array) => {
   let binary = '';
@@ -47,20 +73,28 @@ const transform = async (
   );
 
 export const serialize = (state: State) => {
-  const encoded: Encoded = { g: state.grammar, i: state.input, tab: state.tab };
+  const encoded: Encoded = {
+    f: state.files.map((file) => [file.name, file.text]),
+    g: state.grammar,
+    tab: state.tab,
+  };
 
   return JSON.stringify(encoded);
 };
 
 export const deserialize = (json: string): State | undefined => {
   try {
-    const { g, i, tab } = JSON.parse(json) as Partial<Encoded>;
+    const encoded = JSON.parse(json) as Partial<Encoded>;
 
-    if (typeof g !== 'string' || typeof i !== 'string' || !isTab(tab)) {
+    const { g, tab } = encoded;
+
+    const decoded = files(encoded);
+
+    if (typeof g !== 'string' || decoded === undefined || !isTab(tab)) {
       return undefined;
     }
 
-    return { grammar: g, input: i, tab };
+    return { files: decoded, grammar: g, tab };
   } catch {
     return undefined;
   }

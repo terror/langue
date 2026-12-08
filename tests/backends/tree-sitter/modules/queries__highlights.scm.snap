@@ -4,6 +4,8 @@ source: tests/backends.rs
 (Module name: (name) @module)
 (Function name: (name) @function)
 (Let name: (name) @variable)
+"import" @keyword
+";" @operator
 "module" @keyword
 "{" @operator
 "}" @operator
@@ -11,7 +13,6 @@ source: tests/backends.rs
 "(" @operator
 ")" @operator
 "=" @operator
-";" @operator
 "," @operator
 "let" @keyword
 "+" @operator
@@ -20,4 +21,5 @@ source: tests/backends.rs
 "/" @operator
 "." @operator
 (number) @number
+(path) @string
 (comment) @comment

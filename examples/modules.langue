@@ -1,17 +1,19 @@
 grammar modules;
 
-kind function: hoisted;
-kind module: hoisted;
+kind function: hoisted @export;
+kind module: hoisted @export;
 kind variable: sequential;
 
 token name = /[A-Za-z_][A-Za-z0-9_]*/;
 token number = /[0-9]+/ @highlight(number);
+token path = /"[^"]*"/ @highlight(string);
 trivia whitespace = /\s+/;
 trivia comment = /#[^\n]*/ @highlight(comment);
 
 File = Item*;
-Item @inline = Module | Function | Let;
+Item @inline = Import | Module | Function | Let;
 
+Import = 'import' path @import ';';
 Module @scope = 'module' name:name @def(module, members) '{' items:Item* '}';
 Function @scope =
   'fn' name:name @def(function, outer) '(' params:Params? ')' '=' body:Expr ';';
