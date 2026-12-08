@@ -13,6 +13,7 @@ use {
     branch::Branch,
     builder::Builder,
     checkpoint::Checkpoint,
+    compilation::{Compilation, CompileResult},
     compiler::Compiler,
     context::Context,
     definition::Definition,
@@ -216,6 +217,7 @@ mod check_context;
 mod checker;
 mod checkpoint;
 mod checks;
+mod compilation;
 mod compiler;
 mod context;
 #[cfg(feature = "server")]

@@ -9,14 +9,8 @@ pub enum Editor {
 
 impl Editor {
   pub fn package(self, source: &str) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
-    let grammar = Parser::parse(source)?;
-
-    let context = Context::new(&grammar);
-
-    let language = Language::new(&context)?;
-
-    match self {
-      Self::Vscode => VscodeExtension::package(source, &context, &language),
-    }
+    Compilation::run(source, |compilation| match self {
+      Self::Vscode => VscodeExtension::package(compilation),
+    })
   }
 }

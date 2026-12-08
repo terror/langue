@@ -17,22 +17,22 @@ impl Backend {
     self,
     source: &str,
   ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
-    let grammar = Parser::parse(source)?;
+    Compilation::run(source, |compilation| {
+      let Compilation {
+        context, language, ..
+      } = compilation;
 
-    let context = Context::new(&grammar);
-
-    let language = Language::new(&context)?;
-
-    match self {
-      Self::Gbnf => GbnfGrammar::emit(&context, &language),
-      Self::LanguageConfiguration => {
-        LanguageConfiguration::emit(&context, &language)
+      match self {
+        Self::Gbnf => GbnfGrammar::emit(context, language),
+        Self::LanguageConfiguration => {
+          LanguageConfiguration::emit(context, language)
+        }
+        Self::Lark => LarkGrammar::emit(context, language),
+        Self::Rust => RustSyntax::emit(context, language),
+        Self::Textmate => TextmateGrammar::emit(context, language),
+        Self::TreeSitter => TreeSitterGrammar::emit(context, language),
       }
-      Self::Lark => LarkGrammar::emit(&context, &language),
-      Self::Rust => RustSyntax::emit(&context, &language),
-      Self::Textmate => TextmateGrammar::emit(&context, &language),
-      Self::TreeSitter => TreeSitterGrammar::emit(&context, &language),
-    }
+    })
   }
 }
 
