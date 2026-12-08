@@ -397,10 +397,25 @@ impl Workspace {
   ) -> Vec<lsp_types::Url> {
     let loaded = self.load_imports(language, uri);
 
+    let file = self.project.id(uri);
+
+    let labelled = self
+      .open
+      .iter()
+      .filter(|(_, open)| {
+        open
+          .diagnostics
+          .iter()
+          .flat_map(|diagnostic| &diagnostic.labels)
+          .any(|label| file.is_some() && label.file == file)
+      })
+      .map(|(other, _)| other);
+
     let others = dirty
       .iter()
       .chain(&loaded)
       .filter_map(|file| self.project.path(*file))
+      .chain(labelled)
       .filter(|other| *other != uri && self.open.contains_key(*other))
       .cloned()
       .collect::<BTreeSet<lsp_types::Url>>();

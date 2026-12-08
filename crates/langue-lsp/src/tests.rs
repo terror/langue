@@ -1229,15 +1229,29 @@ fn document_link() {
 
 #[test]
 fn ambiguous_related_information() {
-  let a = "file:///a".parse::<lsp_types::Url>().unwrap();
+  let a = Test::uri();
   let b = "file:///b".parse::<lsp_types::Url>().unwrap();
   let c = "file:///c".parse::<lsp_types::Url>().unwrap();
 
-  let related =
-    |uri: &lsp_types::Url| lsp_types::DiagnosticRelatedInformation {
-      location: lsp_types::Location::new(uri.clone(), Test::range(4, 5)),
+  let related = |uri: &lsp_types::Url, start: u32| {
+    lsp_types::DiagnosticRelatedInformation {
+      location: lsp_types::Location::new(
+        uri.clone(),
+        Test::range(start, start + 1),
+      ),
       message: "exported here".into(),
-    };
+    }
+  };
+
+  let ambiguous = |start: u32| lsp_types::Diagnostic {
+    code: Some(lsp_types::NumberOrString::String("ambiguous_name".into())),
+    message: "ambiguous bar `a`".into(),
+    range: Test::range(24, 25),
+    related_information: Some(vec![related(&b, 4), related(&a, start)]),
+    severity: Some(lsp_types::DiagnosticSeverity::WARNING),
+    source: Some("langue".into()),
+    ..lsp_types::Diagnostic::default()
+  };
 
   Test::new(
     &NAMES
@@ -1250,20 +1264,11 @@ fn ambiguous_related_information() {
   .diagnostics_at(a.clone(), Some(1), Vec::new())
   .open_at(b.clone(), "def a")
   .diagnostics_at(b.clone(), Some(1), Vec::new())
-  .open_at(c.clone(), "import a import b use a")
-  .diagnostics_at(
-    c,
-    Some(1),
-    vec![lsp_types::Diagnostic {
-      code: Some(lsp_types::NumberOrString::String("ambiguous_name".into())),
-      message: "ambiguous bar `a`".into(),
-      range: Test::range(22, 23),
-      related_information: Some(vec![related(&a), related(&b)]),
-      severity: Some(lsp_types::DiagnosticSeverity::WARNING),
-      source: Some("langue".into()),
-      ..lsp_types::Diagnostic::default()
-    }],
-  )
+  .open_at(c.clone(), "import foo import b use a")
+  .diagnostics_at(c.clone(), Some(1), vec![ambiguous(4)])
+  .change(2, Test::range(0, 0), " ")
+  .diagnostics_at(a.clone(), Some(2), Vec::new())
+  .diagnostics_at(c, Some(1), vec![ambiguous(5)])
   .run();
 }
 
