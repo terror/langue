@@ -469,6 +469,7 @@ fn code_action() {
             Test::uri(),
             vec![lsp_types::TextEdit::new(Test::range(4, 5), "qux".into())],
           )]))),
+          is_preferred: Some(true),
           kind: Some(lsp_types::CodeActionKind::QUICKFIX),
           title: "baz".into(),
           ..lsp_types::CodeAction::default()
@@ -1474,6 +1475,28 @@ fn folding_range() {
     }]),
   )
   .run();
+}
+
+#[test]
+fn folding_range_comments() {
+  Test::new(TOKENS)
+    .initialize()
+    .open("# a\n# b\n\n# c\nlet a = 1")
+    .diagnostics(Some(1), Vec::new())
+    .request::<request::FoldingRangeRequest>(
+      lsp_types::FoldingRangeParams {
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        text_document: lsp_types::TextDocumentIdentifier::new(Test::uri()),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Some(vec![lsp_types::FoldingRange {
+        end_line: 1,
+        kind: Some(lsp_types::FoldingRangeKind::Comment),
+        start_line: 0,
+        ..lsp_types::FoldingRange::default()
+      }]),
+    )
+    .run();
 }
 
 #[test]
