@@ -1,5 +1,7 @@
 use super::*;
 
+const WORD: &str = r"\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}";
+
 pub(crate) struct TreeSitterGrammar<'a, 'src> {
   pub(crate) context: &'a Context<'a, 'src>,
   pub(crate) eof: bool,
@@ -403,19 +405,19 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
     }
   }
 
-  fn perl_class(class: bool, character: char) -> Option<String> {
-    let class = match (class, character) {
-      (_, 'd') => r"\p{Nd}",
-      (_, 'D') => r"\P{Nd}",
-      (_, 's') => r"\p{White_Space}",
-      (_, 'S') => r"\P{White_Space}",
-      (false, 'w') => r"[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}]",
-      (true, 'w') => r"\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}",
-      (_, 'W') => r"[^\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}]",
+  fn perl_class(in_class: bool, character: char) -> Option<String> {
+    let class = match character {
+      'd' => r"\p{Nd}".into(),
+      'D' => r"\P{Nd}".into(),
+      's' => r"\p{White_Space}".into(),
+      'S' => r"\P{White_Space}".into(),
+      'w' if in_class => WORD.into(),
+      'w' => format!("[{WORD}]"),
+      'W' => format!("[^{WORD}]"),
       _ => return None,
     };
 
-    Some(class.into())
+    Some(class)
   }
 
   fn reference(&self, name: &str) -> String {
