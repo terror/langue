@@ -1,3 +1,4 @@
+import type { Fix } from '@/lib/lsp';
 import { segments } from '@/lib/message';
 import type { Diagnostic, Highlight } from '@/lib/types';
 import {
@@ -35,7 +36,7 @@ type Range = {
 };
 
 type Props = {
-  diagnostics?: Diagnostic[];
+  diagnostics?: (Diagnostic & { fixes?: Fix[] })[];
   highlights?: Highlight[];
   label: string;
   lsp?: Extension;
@@ -129,6 +130,20 @@ const theme = EditorView.theme({
     color: 'var(--text-3)',
     cursor: 'pointer',
   },
+  '.cm-diagnosticAction': {
+    backgroundColor: 'var(--surface)',
+    border: '1px solid var(--border)',
+    borderRadius: '4px',
+    color: 'var(--text)',
+    cursor: 'pointer',
+    display: 'block',
+    fontFamily: 'var(--sans)',
+    fontSize: '12px',
+    marginLeft: '0',
+    marginTop: '8px',
+    padding: '2px 8px',
+  },
+  '.cm-diagnosticAction:hover': { borderColor: 'var(--text-3)' },
   '.cm-diagnosticLocation': {
     color: 'var(--text-3)',
     fontFamily: 'var(--mono)',
@@ -358,6 +373,14 @@ export const Editor = ({
         diagnostics
           .filter((diagnostic) => inBounds(diagnostic, length))
           .map((diagnostic) => ({
+            actions: (diagnostic.fixes ?? []).map((fix) => ({
+              apply: (view: EditorView) => {
+                if (view.state.doc.eq(fix.doc)) {
+                  view.dispatch({ changes: fix.changes, userEvent: 'input' });
+                }
+              },
+              name: fix.title,
+            })),
             from: diagnostic.from,
             message: diagnostic.message,
             renderMessage: (view: EditorView) => message(diagnostic, view),
