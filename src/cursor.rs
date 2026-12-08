@@ -1,5 +1,3 @@
-use super::*;
-
 #[derive(Default)]
 pub(crate) struct Cursor {
   character: usize,

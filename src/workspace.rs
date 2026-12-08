@@ -274,7 +274,7 @@ impl Workspace {
     uri: &lsp_types::Url,
     position: lsp_types::Position,
     name: &str,
-  ) -> jsonrpc::Result<Option<lsp_types::WorkspaceEdit>> {
+  ) -> Result<Option<lsp_types::WorkspaceEdit>, String> {
     let uri = &Self::normalize(uri);
 
     let Some(symbol) = self.symbol(uri, position) else {
@@ -282,10 +282,10 @@ impl Workspace {
     };
 
     if !language.lexes_as(name, symbol.token) {
-      return Err(jsonrpc::Error::invalid_params(format!(
+      return Err(format!(
         "`{name}` is not a valid `{}`",
         language.name(symbol.token),
-      )));
+      ));
     }
 
     let mut changes =

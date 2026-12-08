@@ -426,14 +426,16 @@ impl LanguageServer for Server {
       text_document,
     } = params.text_document_position;
 
-    self.workspace(|workspace| {
-      workspace.rename(
-        &self.language,
-        &text_document.uri,
-        position,
-        &params.new_name,
-      )
-    })
+    self
+      .workspace(|workspace| {
+        workspace.rename(
+          &self.language,
+          &text_document.uri,
+          position,
+          &params.new_name,
+        )
+      })
+      .map_err(jsonrpc::Error::invalid_params)
   }
 
   async fn selection_range(

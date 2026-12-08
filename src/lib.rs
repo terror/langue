@@ -112,7 +112,7 @@ use {
     RwLock,
     atomic::{self, AtomicBool},
   },
-  tower_lsp::{Client, LanguageServer, LspService, jsonrpc, lsp_types},
+  tower_lsp::{Client, LanguageServer, LspService, jsonrpc},
 };
 
 #[cfg(test)]
