@@ -32,6 +32,7 @@ use {
     hir_ext::HirExt,
     index::Index,
     indexer::Indexer,
+    inlined::Inlined,
     interpreter::Interpreter,
     keyword::Keyword,
     kind::Kind,
@@ -250,6 +251,7 @@ mod hir_ext;
 mod hooks;
 mod index;
 mod indexer;
+mod inlined;
 mod interpreter;
 mod keyword;
 mod kind;

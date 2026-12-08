@@ -10,7 +10,7 @@ impl<'src> TreeSitterFolds<'_, 'src> {
   fn firsts(
     &self,
     expression: &Expression<'src>,
-    inlined: &[&'src str],
+    inlined: &Inlined<'src>,
   ) -> Vec<Option<String>> {
     match expression {
       Expression::Annotated { expression, .. }
@@ -29,11 +29,9 @@ impl<'src> TreeSitterFolds<'_, 'src> {
           return vec![None];
         };
 
-        if !rule.inline() || inlined.contains(&rule.name.text) {
+        let Some(inlined) = inlined.enter(rule) else {
           return vec![None];
-        }
-
-        let inlined = [inlined, &[rule.name.text]].concat();
+        };
 
         let mut firsts = Vec::new();
 
@@ -84,7 +82,7 @@ impl Display for TreeSitterFolds<'_, '_> {
 
         let node = alternative.node(rule).text;
 
-        let firsts = self.firsts(&alternative.expression, &[]);
+        let firsts = self.firsts(&alternative.expression, &Inlined::default());
 
         match nodes.iter_mut().find(|(other, _)| *other == node) {
           Some((_, existing)) => existing.extend(firsts),
