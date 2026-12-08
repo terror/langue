@@ -348,14 +348,14 @@ impl<'a, 'src> Compiler<'a, 'src> {
     }
   }
 
-  fn scopes(&self) -> HashSet<SyntaxKind> {
+  fn scopes(&self) -> KindMap<()> {
     self
       .grammar
       .rules
       .iter()
       .filter(|rule| rule.annotations.has(AnnotationKind::Scope))
       .flat_map(Rule::nodes)
-      .map(|name| self.kinds[name.text])
+      .map(|name| (self.kinds[name.text], ()))
       .collect()
   }
 
