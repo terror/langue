@@ -3,6 +3,7 @@ use super::*;
 #[derive(Clone)]
 pub(crate) struct Cursor {
   accept: Option<(SyntaxKind, usize)>,
+  indenter: Option<Rc<Indenter>>,
   modes: Rc<Vec<usize>>,
   pub(crate) position: usize,
   pub(crate) start: usize,
@@ -20,6 +21,7 @@ impl Cursor {
       accept: accept
         .map(|(kind, offset)| (kind, self.position + offset))
         .or(self.accept),
+      indenter: self.indenter.clone(),
       modes: self.modes.clone(),
       position: self.position + length,
       start: self.start,
@@ -42,7 +44,7 @@ impl Cursor {
         .filter(|_| self.position > self.start);
 
       if let Some(kind) = kind {
-        self.emit(language, dfas, kind, self.position, emit);
+        self.emit(language, dfas, kind, self.position, stream, emit);
         continue;
       }
 
@@ -50,7 +52,7 @@ impl Cursor {
         return Err(Stop::Dead);
       };
 
-      self.emit(language, dfas, kind, end, emit);
+      self.emit(language, dfas, kind, end, stream, emit);
 
       self.feed(language, dfas, stream, emit)?;
     }
@@ -64,12 +66,20 @@ impl Cursor {
     dfas: &[&ModeDfa],
     kind: SyntaxKind,
     end: usize,
+    stream: &[u8],
     emit: &mut impl FnMut(Lexeme),
   ) {
-    emit(Lexeme {
+    let lexeme = Lexeme {
       kind,
       range: self.start..end,
-    });
+    };
+
+    match &mut self.indenter {
+      Some(indenter) => {
+        Rc::make_mut(indenter).push(language, stream, lexeme, emit);
+      }
+      None => emit(lexeme),
+    }
 
     language.transition(Rc::make_mut(&mut self.modes), kind);
 
@@ -111,19 +121,61 @@ impl Cursor {
         return Err(Stop::Dead);
       };
 
-      self.emit(language, dfas, kind, end, emit);
+      self.emit(language, dfas, kind, end, stream, emit);
     }
 
     Ok(())
+  }
+
+  pub(crate) fn finish(
+    &mut self,
+    language: &Language,
+    stream: &[u8],
+    emit: &mut impl FnMut(Lexeme),
+  ) {
+    if let Some(indenter) = &mut self.indenter {
+      Rc::make_mut(indenter).finish(language, stream.len(), emit);
+    }
+  }
+
+  pub(crate) fn layout(
+    &self,
+    language: &Language,
+    stream: &[u8],
+    kind: SyntaxKind,
+  ) -> Vec<SyntaxKind> {
+    let lexeme = Lexeme {
+      kind,
+      range: self.start..self.start,
+    };
+
+    let mut kinds = Vec::new();
+
+    let mut collect = |lexeme: Lexeme| {
+      if !language.trivia(lexeme.kind) {
+        kinds.push(lexeme.kind);
+      }
+    };
+
+    match &self.indenter {
+      Some(indenter) => {
+        Indenter::clone(indenter).push(language, stream, lexeme, &mut collect);
+      }
+      None => collect(lexeme),
+    }
+
+    kinds
   }
 
   pub(crate) fn mode(&self) -> usize {
     self.modes.last().copied().unwrap_or_default()
   }
 
-  pub(crate) fn new(dfas: &[&ModeDfa]) -> Self {
+  pub(crate) fn new(language: &Language, dfas: &[&ModeDfa]) -> Self {
     Self {
       accept: None,
+      indenter: (!language.layouts.is_empty())
+        .then(|| Rc::new(Indenter::new())),
       modes: Rc::new(vec![0]),
       position: 0,
       start: 0,
@@ -152,7 +204,7 @@ impl Cursor {
 
     let mut cursor = self.clone();
 
-    cursor.emit(language, dfas, kind, end, emit);
+    cursor.emit(language, dfas, kind, end, stream, emit);
 
     Some(
       cursor

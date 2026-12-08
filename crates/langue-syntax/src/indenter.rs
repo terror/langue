@@ -1,45 +1,36 @@
 use super::*;
 
-const CLOSERS: [char; 3] = [')', ']', '}'];
+const CLOSERS: &[u8] = b")]}";
 
-const OPENERS: [char; 3] = ['(', '[', '{'];
+const OPENERS: &[u8] = b"([{";
 
 const TAB: usize = 8;
 
-pub(crate) struct Indenter<'a> {
+#[derive(Clone)]
+pub(crate) struct Indenter {
   brackets: usize,
   indents: Vec<(usize, usize)>,
-  language: &'a Language,
-  lexemes: Vec<Lexeme>,
   line: Line,
   mismatch: bool,
   modes: usize,
-  text: &'a str,
+  pending: Option<(usize, Vec<Lexeme>)>,
 }
 
-impl<'a> Indenter<'a> {
-  fn column(&self, lexemes: &[Lexeme]) -> (usize, usize) {
-    let Some(lexeme) = lexemes
+impl Indenter {
+  fn column(text: &[u8], start: usize) -> (usize, usize) {
+    let line = text[..start]
       .iter()
-      .find(|lexeme| !self.language.trivia(lexeme.kind))
-    else {
-      return (0, 0);
-    };
-
-    let start = lexeme.range.start;
-
-    let line = self.text[..start]
-      .rfind('\n')
+      .rposition(|byte| *byte == b'\n')
       .map_or(0, |newline| newline + 1);
 
-    self.text[line..start].chars().fold(
-      (0, 0),
-      |(column, alternate), character| match character {
-        '\t' => (column / TAB * TAB + TAB, alternate + 1),
-        '\x0c' => (0, 0),
+    text[line..start]
+      .iter()
+      .filter(|byte| **byte & 0xC0 != 0x80)
+      .fold((0, 0), |(column, alternate), byte| match byte {
+        b'\t' => (column / TAB * TAB + TAB, alternate + 1),
+        b'\x0c' => (0, 0),
         _ => (column + 1, alternate + 1),
-      },
-    )
+      })
   }
 
   fn consistent(&self, (column, alternate): (usize, usize)) -> bool {
@@ -60,12 +51,17 @@ impl<'a> Indenter<'a> {
     self.indents.last().copied().unwrap_or_default()
   }
 
-  fn dedent(&mut self, column: (usize, usize), position: usize) {
+  fn dedent(
+    &mut self,
+    language: &Language,
+    column: (usize, usize),
+    position: usize,
+    emit: &mut impl FnMut(Lexeme),
+  ) {
     while column.0 < self.current().0 {
       let outer = self.indents[self.indents.len() - 2].0;
 
-      if outer < column.0 && self.language.layouts.contains_key(&Layout::Dedent)
-      {
+      if outer < column.0 && language.layouts.contains_key(&Layout::Dedent) {
         if let Some(current) = self.indents.last_mut() {
           *current = column;
         }
@@ -76,123 +72,177 @@ impl<'a> Indenter<'a> {
       }
 
       self.indents.pop();
-      self.emit(Layout::Dedent, position);
+      Self::emit(language, Layout::Dedent, position, emit);
     }
   }
 
-  fn emit(&mut self, layout: Layout, position: usize) {
-    if let Some(kind) = self.language.layouts.get(&layout) {
-      self.lexemes.push(Lexeme {
+  fn emit(
+    language: &Language,
+    layout: Layout,
+    position: usize,
+    emit: &mut impl FnMut(Lexeme),
+  ) {
+    if let Some(kind) = language.layouts.get(&layout) {
+      emit(Lexeme {
         kind: *kind,
         range: position..position,
       });
     }
   }
 
-  fn ends_line(&self, lexeme: &Lexeme) -> bool {
-    let text = &self.text[lexeme.range.clone()];
-
+  fn ends_line(
+    &self,
+    language: &Language,
+    text: &[u8],
+    lexeme: &Lexeme,
+  ) -> bool {
     self.line == Line::Content
       && self.brackets == 0
       && self.modes == 0
-      && self.language.trivia(lexeme.kind)
-      && text.contains('\n')
-      && text.chars().all(char::is_whitespace)
+      && language.trivia(lexeme.kind)
+      && str::from_utf8(&text[lexeme.range.clone()]).is_ok_and(|text| {
+        text.contains('\n') && text.chars().all(char::is_whitespace)
+      })
   }
 
-  fn finish(mut self) -> Vec<Lexeme> {
-    let end = self.text.len();
+  pub(crate) fn finish(
+    &mut self,
+    language: &Language,
+    end: usize,
+    emit: &mut impl FnMut(Lexeme),
+  ) {
+    self.resolve(language, (0, 0), emit);
 
     if self.line == Line::Content {
-      self.emit(Layout::Newline, end);
+      Self::emit(language, Layout::Newline, end, emit);
     }
 
-    self.dedent((0, 0), end);
-
-    self.lexemes
+    self.dedent(language, (0, 0), end, emit);
   }
 
-  fn indent(&mut self, column: (usize, usize), position: usize) {
+  fn indent(
+    &mut self,
+    language: &Language,
+    column: (usize, usize),
+    position: usize,
+    emit: &mut impl FnMut(Lexeme),
+  ) {
     if column.0 > self.current().0 {
       self.indents.push(column);
-      self.emit(Layout::Indent, position);
+      Self::emit(language, Layout::Indent, position, emit);
     }
   }
 
   pub(crate) fn layout(
-    language: &'a Language,
-    text: &'a str,
+    language: &Language,
+    text: &str,
     lexemes: &[Lexeme],
   ) -> Vec<Lexeme> {
-    let mut indenter = Self {
+    let mut indenter = Self::new();
+
+    let mut output = Vec::with_capacity(lexemes.len());
+
+    let mut emit = |lexeme| output.push(lexeme);
+
+    for lexeme in lexemes {
+      indenter.push(language, text.as_bytes(), lexeme.clone(), &mut emit);
+    }
+
+    indenter.finish(language, text.len(), &mut emit);
+
+    output
+  }
+
+  fn nest(&mut self, text: &[u8], lexeme: &Lexeme) {
+    if self.modes > 0 {
+      return;
+    }
+
+    let text = &text[lexeme.range.clone()];
+
+    if text.last().is_some_and(|byte| OPENERS.contains(byte)) {
+      self.brackets += 1;
+    } else if text.first().is_some_and(|byte| CLOSERS.contains(byte)) {
+      self.brackets = self.brackets.saturating_sub(1);
+    }
+  }
+
+  pub(crate) fn new() -> Self {
+    Self {
       brackets: 0,
       indents: vec![(0, 0)],
-      language,
-      lexemes: Vec::with_capacity(lexemes.len()),
       line: Line::Start,
       mismatch: false,
       modes: 0,
-      text,
-    };
-
-    for (index, lexeme) in lexemes.iter().enumerate() {
-      indenter.lexeme(lexeme, &lexemes[index..]);
+      pending: None,
     }
-
-    indenter.finish()
   }
 
-  fn lexeme(&mut self, lexeme: &Lexeme, rest: &[Lexeme]) {
-    if self.ends_line(lexeme) {
-      let column = self.column(rest);
-      self.emit(Layout::Newline, lexeme.range.start);
-      self.dedent(column, lexeme.range.start);
-
-      if !self.consistent(column) {
-        self.lexemes.push(Lexeme {
-          kind: SyntaxKind::ERROR_TOKEN,
-          range: lexeme.range.start..lexeme.range.start,
-        });
-      }
-
+  pub(crate) fn push(
+    &mut self,
+    language: &Language,
+    text: &[u8],
+    lexeme: Lexeme,
+    emit: &mut impl FnMut(Lexeme),
+  ) {
+    if self.ends_line(language, text, &lexeme) {
+      Self::emit(language, Layout::Newline, lexeme.range.start, emit);
+      self.pending = Some((lexeme.range.start, Vec::new()));
       self.line = Line::Start;
-    } else if !self.language.trivia(lexeme.kind) {
+    } else if !language.trivia(lexeme.kind) {
+      let column = Self::column(text, lexeme.range.start);
+
+      self.resolve(language, column, emit);
+
       if self.line == Line::Start {
         if self.mismatch {
           self.mismatch = false;
-          self.lexemes.push(Lexeme {
+          emit(Lexeme {
             kind: SyntaxKind::ERROR_TOKEN,
             range: lexeme.range.start..lexeme.range.start,
           });
         }
 
-        self.indent(self.column(rest), lexeme.range.start);
+        self.indent(language, column, lexeme.range.start, emit);
       }
 
       self.line = Line::Content;
-      self.nest(lexeme);
+      self.nest(text, &lexeme);
     }
 
-    match self.language.modes.action(lexeme.kind) {
+    match language.modes.action(lexeme.kind) {
       Some(Action::Pop) => self.modes = self.modes.saturating_sub(1),
       Some(Action::Push(_)) => self.modes += 1,
       None => {}
     }
 
-    self.lexemes.push(lexeme.clone());
+    match &mut self.pending {
+      Some((_, held)) => held.push(lexeme),
+      None => emit(lexeme),
+    }
   }
 
-  fn nest(&mut self, lexeme: &Lexeme) {
-    if self.modes > 0 {
+  fn resolve(
+    &mut self,
+    language: &Language,
+    column: (usize, usize),
+    emit: &mut impl FnMut(Lexeme),
+  ) {
+    let Some((position, held)) = self.pending.take() else {
       return;
+    };
+
+    self.dedent(language, column, position, emit);
+
+    if !self.consistent(column) {
+      emit(Lexeme {
+        kind: SyntaxKind::ERROR_TOKEN,
+        range: position..position,
+      });
     }
 
-    let text = &self.text[lexeme.range.clone()];
-
-    if text.ends_with(OPENERS) {
-      self.brackets += 1;
-    } else if text.starts_with(CLOSERS) {
-      self.brackets = self.brackets.saturating_sub(1);
+    for lexeme in held {
+      emit(lexeme);
     }
   }
 }
