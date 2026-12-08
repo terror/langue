@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Exports {
   imports: Option<HashMap<lsp_types::Url, HashSet<lsp_types::Url>>>,
   symbols: HashMap<String, Vec<Symbol>>,

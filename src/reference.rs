@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Reference {
   pub(crate) builtin: Option<usize>,
   pub(crate) kinds: Vec<usize>,

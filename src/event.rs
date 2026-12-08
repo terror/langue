@@ -3,6 +3,7 @@ pub(crate) enum Event {
   Notification(lsp_server::Notification),
   Request(lsp_server::Request),
   Response(lsp_server::Response),
+  Task(lsp_server::Response),
 }
 
 impl From<lsp_server::Message> for Event {

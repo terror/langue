@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Parse {
   pub(crate) bindings: HashMap<usize, Binding>,
   pub(crate) completions: BTreeSet<SyntaxKind>,

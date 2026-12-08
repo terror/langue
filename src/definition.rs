@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Definition {
   pub(crate) kind: usize,
   pub(crate) name: String,

@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Index {
   pub(crate) definitions: Vec<Definition>,
   pub(crate) imports: Vec<String>,
