@@ -70,8 +70,8 @@ Annotations follow what they apply to. Arguments are names or numbers, and some 
 | `@scope` | Rule | The rule's node is a scope for names |
 | `@prec(n, left)` | Alternative | Precedence and associativity: `left`, `right`, `prefix` or `postfix` |
 | `@greedy` | Repetition | Keep matching while the input matches, which accepts an ambiguous `?`, `*` or `+` |
-| `@def(kind)` | Item | A definition. `@def(kind, outer)` adds it to the enclosing scope |
-| `@ref(a \| b)` | Item | A reference to a name of one of the kinds |
+| `@def(kind)` | Item | A definition. `@def(kind, outer)` adds it to the enclosing scope. `@def(kind, members)` does too, and makes the rule's scope its members |
+| `@ref(a \| b)` | Item | A reference to a name of one of the kinds. `@ref(a \| b, member)` looks the name up among the members of what precedes it in the rule |
 | `@import` | Item | A path to another file whose exported names are visible |
 | `@builtin(a \| b)` | Kind | Names that are always defined |
 | `@export` | Kind | Definitions are visible from other files |
@@ -88,6 +88,35 @@ Rules can't be left-recursive, except for alternatives with `@prec`, which must 
 | `postfix` | `Expr operator` |
 
 The operator can be several elements, so a call is `Call: callee:Expr '(' args:Args? ')' @prec(9, postfix)`.
+
+## Members
+
+For paths such as `math::trig::sin` or `color::red`, define the container with `members` and resolve each part after the first with `member`, as a postfix alternative:
+
+```langue
+grammar paths;
+
+kind function: hoisted;
+kind namespace: hoisted;
+kind variant: hoisted;
+
+token name = /[a-z]+/;
+trivia whitespace = /\s+/;
+trivia comment = /#[^\n]*/;
+
+File = Item*;
+Item @inline = Namespace | Enum | Function | Print;
+Namespace @scope = 'namespace' name:name @def(namespace, members) '{' Item* '}';
+Enum @scope = 'enum' name:name @def(namespace, members) '{' name @def(variant) (',' name @def(variant))* '}';
+Function @scope = 'fn' name:name @def(function, outer) '(' ')' ';';
+Print = 'print' value:Expr ';';
+
+Expr =
+  | Name: name @ref(function | namespace)
+  | Path: target:Expr '::' member:name @ref(function | namespace | variant, member) @prec(1, postfix);
+```
+
+The `@scope` on `Namespace` keeps its items out of the enclosing scope, so outside it they can only be reached through a path. Put `members` on the container's own name, not on the items inside it. A member that doesn't exist is an error only when what precedes it has members.
 
 ## Commands
 

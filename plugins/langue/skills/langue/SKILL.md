@@ -26,7 +26,7 @@ A langue grammar is one `.langue` file. langue compiles it at runtime into a los
    ```
    ````
 
-   Comments under an input are assertions: carets point at a token in the line above, and `error` says a diagnostic starts there. An input that's followed by a `tree`, `diagnostics` or `calc formatted` block must match it. Any other diagnostic is a failure. See [references/testing.md](references/testing.md) for every block and assertion.
+   Comments under an input are assertions: carets underline a token in the line above, and `error` says a diagnostic covers exactly the underlined text. An input that's followed by a `tree`, `diagnostics` or `calc formatted` block must match it. Any other diagnostic is a failure. See [references/testing.md](references/testing.md) for every block and assertion.
 
 2. Write the grammar: the header, tokens and trivia, then rules from the top down. Start with a small subset of the language and grow it.
 3. Check the grammar after every edit:

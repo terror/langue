@@ -83,12 +83,20 @@ token newline = /\n/;
 trivia whitespace = /[ \t]+/;
 ```
 
-Then let one rule own each newline. Making a file a list of lines, where a line may be empty, avoids most ambiguity:
+Then let one rule own each newline. Making a file a list of lines separated by newlines, where a line may be empty, avoids most ambiguity:
 
 ```langue
-File = Line*;
-Line @inline = Pair newline | Section newline | newline;
+File = Line? (newline Line?)*;
+Line @inline = Pair | Section;
 ```
+
+## The last line fails to parse without a newline
+
+```text
+error: expected `newline`, found end of file
+```
+
+Files often end without a newline. A rule such as `Line = Pair newline;` requires one after every line, including the last. Separate lines with newlines instead, as above, or make the token that ends a line optional, such as `end?` for a token that pops a mode. Adding `Last?` after `Line*` for the final line is usually ambiguous. Inputs in a test suite always end with a newline, so check a file without one with `langue parse`.
 
 ## Text after a delimiter belongs to a different language
 
@@ -100,6 +108,8 @@ token text = /[^ \t\n][^\n]*/ @mode(value);
 token end = /\n/ @mode(value) @pop;
 trivia whitespace = /[ \t]+/ @mode(default | value);
 ```
+
+Make the token that leaves the mode optional at the end of a line, such as `Pair = key equals text? end?;`, so the last line of a file needs no newline.
 
 Trivia is only matched in the modes it lists, and only in `default` without `@mode`.
 
