@@ -6,11 +6,13 @@ use {
   ariadne::{Color, Config, IndexType, Label, Report, ReportKind, Source},
   clap::{Parser, ValueEnum, builder::styling},
   langue::{
-    Artifact, Backend, Bump, Bundle, Catalogue, Checker, Comparison, Coverage,
-    Diagnostic, Editor, Failure, Fixture, Language, Lint, Markdown, McpServer,
-    Point, Position, Reducer, RewriteError, Sampler, Search, Server, Severity,
-    hygiene,
-    json::{self, Decoding, Diagnostics, Formatted, Matches, SyntaxTree},
+    Artifact, Backend, Bump, Bundle, Catalogue, Change, Checker, Comparison,
+    Coverage, Diagnostic, Differ, Editor, Failure, Fixture, Language, Lint,
+    Markdown, McpServer, Point, Position, Reducer, RewriteError, Sampler,
+    Search, Server, Severity, hygiene,
+    json::{
+      self, Changes, Decoding, Diagnostics, Formatted, Matches, SyntaxTree,
+    },
   },
   serde::Serialize,
   serde_json::json,

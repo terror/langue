@@ -79,13 +79,16 @@ use {
     GreenNode, GreenNodeBuilder, GreenToken, NodeOrToken, TextRange, TextSize,
     WalkEvent,
   },
-  rustc_hash::FxHashMap,
+  rustc_hash::{FxHashMap, FxHasher},
+  similar::{Algorithm, DiffTag, capture_diff_slices},
   std::{
     cell::{Cell, RefCell},
     cmp::{Ordering, Reverse},
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     fmt::{self, Display, Formatter},
-    fs, io, iter,
+    fs,
+    hash::{Hash, Hasher},
+    io, iter,
     marker::PhantomData,
     mem,
     ops::Range,
@@ -119,12 +122,14 @@ pub use self::{
   bump::Bump,
   bundle::Bundle,
   catalogue::Catalogue,
+  change::Change,
   check::{check, check_and_compile},
   comparison::Comparison,
   coverage::Coverage,
   decoder::Decoder,
   dfa_table::DfaTable,
   diagnostic::Diagnostic,
+  differ::Differ,
   display_diagnostic::DisplayDiagnostic,
   display_tree::DisplayTree,
   edit::Edit,
@@ -220,6 +225,7 @@ mod bundle_file;
 mod bundle_language;
 mod capture;
 mod catalogue;
+mod change;
 mod check;
 mod checkpoint;
 mod comparison;
@@ -230,6 +236,7 @@ mod cursor;
 mod decoder;
 mod dfa_table;
 mod diagnostic;
+mod differ;
 mod directive;
 mod dispatch;
 mod display_diagnostic;

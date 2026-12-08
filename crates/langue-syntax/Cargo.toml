@@ -18,6 +18,7 @@ regex-automata.workspace = true
 regex-syntax.workspace = true
 rowan.workspace = true
 rustc-hash.workspace = true
+similar.workspace = true
 strum.workspace = true
 
 [dev-dependencies]

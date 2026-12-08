@@ -109,6 +109,12 @@ struct TokenDescription {
   trivia: bool,
 }
 
+#[derive(Deserialize, JsonSchema)]
+struct Versions {
+  new: String,
+  old: String,
+}
+
 pub struct McpServer {
   description: Description,
   language: Language,
@@ -213,6 +219,21 @@ impl McpServer {
   )]
   fn describe_language(&self) -> Json<Description> {
     Json(self.description.clone())
+  }
+
+  #[tool(
+    description = "List syntax nodes and tokens inserted, deleted or updated between two versions of a text, ignoring whitespace and comments"
+  )]
+  fn diff(
+    &self,
+    Parameters(Versions { new, old }): Parameters<Versions>,
+  ) -> Json<Changes> {
+    let changes = Differ::new(&self.language).diff(
+      &self.language.parse(&old).syntax(),
+      &self.language.parse(&new).syntax(),
+    );
+
+    Json(Changes::new(&self.language, &old, &new, &changes))
   }
 
   #[tool(description = "Format text")]

@@ -412,5 +412,55 @@ expression: "serde_json::to_string_pretty(&responses).unwrap()"
       },
       "isError": false
     }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 14,
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"changes\":[{\"kind\":\"baz\",\"new\":{\"range\":{\"end\":{\"column\":7,\"line\":1,\"offset\":6},\"start\":{\"column\":6,\"line\":1,\"offset\":5}},\"text\":\"b\"},\"old\":{\"range\":{\"end\":{\"column\":6,\"line\":1,\"offset\":5},\"start\":{\"column\":5,\"line\":1,\"offset\":4}},\"text\":\"a\"}}]}"
+        }
+      ],
+      "structuredContent": {
+        "changes": [
+          {
+            "kind": "baz",
+            "new": {
+              "range": {
+                "end": {
+                  "column": 7,
+                  "line": 1,
+                  "offset": 6
+                },
+                "start": {
+                  "column": 6,
+                  "line": 1,
+                  "offset": 5
+                }
+              },
+              "text": "b"
+            },
+            "old": {
+              "range": {
+                "end": {
+                  "column": 6,
+                  "line": 1,
+                  "offset": 5
+                },
+                "start": {
+                  "column": 5,
+                  "line": 1,
+                  "offset": 4
+                }
+              },
+              "text": "a"
+            }
+          }
+        ]
+      },
+      "isError": false
+    }
   }
 ]

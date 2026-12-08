@@ -74,6 +74,11 @@ fn mcp() {
       "decode",
       &json!({ "text": "let a u", "tokens": ["se", "se b", "x"] }),
     ),
+    call(
+      14,
+      "diff",
+      &json!({ "new": "let  b use a", "old": "let a use a" }),
+    ),
   ];
 
   let mut child = Command::new(env!("CARGO_BIN_EXE_langue"))
