@@ -2,12 +2,6 @@ use super::*;
 
 const WILDCARD: &str = "_";
 
-#[derive(Debug, PartialEq)]
-pub struct Match {
-  pub bindings: BTreeMap<String, Range<usize>>,
-  pub range: Range<usize>,
-}
-
 pub struct Search<'a> {
   brackets: Vec<(String, String)>,
   language: &'a Language,

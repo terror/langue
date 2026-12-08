@@ -161,7 +161,8 @@ pub use self::{
   rewrite_error::RewriteError,
   rule_summary::RuleSummary,
   sampler::Sampler,
-  search::{Match, Search},
+  search::Search,
+  search_match::Match,
   segment::Segment,
   severity::Severity,
   spaced::spaced,
@@ -317,6 +318,7 @@ mod rule_summary;
 mod sampler;
 mod scanner;
 mod search;
+mod search_match;
 mod segment;
 mod sequence;
 mod severity;
