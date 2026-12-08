@@ -2,8 +2,8 @@ use {
   self::{
     cursor::Cursor, diagnostic_ext::DiagnosticExt, document::Document,
     entry::Entry, event::Event, exports::Exports, outline::Outline,
-    phase::Phase, pool::Pool, rope_ext::RopeExt, session::Session,
-    snapshot::Snapshot, source::Source, symbol::Symbol, workspace::Workspace,
+    phase::Phase, pool::Pool, rope_ext::RopeExt, snapshot::Snapshot,
+    source::Source, symbol::Symbol, url_ext::UrlExt, workspace::Workspace,
   },
   crossbeam_channel::{Receiver, Sender},
   langue_fmt::format,
@@ -33,7 +33,7 @@ use {
   },
 };
 
-pub use self::server::Server;
+pub use self::{server::Server, session::Session};
 
 #[doc(hidden)]
 pub mod internal {
@@ -56,6 +56,7 @@ mod session;
 mod snapshot;
 mod source;
 mod symbol;
+mod url_ext;
 mod workspace;
 
 #[cfg(test)]

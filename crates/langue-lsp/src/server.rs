@@ -303,11 +303,8 @@ impl Server {
       None => params.root_uri.into_iter().collect::<Vec<lsp_types::Url>>(),
     };
 
-    Arc::make_mut(&mut self.workspace).add_folders(
-      folders
-        .into_iter()
-        .filter_map(|uri| uri.to_file_path().ok()),
-    );
+    Arc::make_mut(&mut self.workspace)
+      .add_folders(folders.into_iter().filter_map(|uri| uri.to_path()));
 
     self.phase = Phase::Initialized;
 

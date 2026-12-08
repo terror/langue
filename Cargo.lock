@@ -1075,6 +1075,7 @@ version = "0.0.0"
 dependencies = [
  "langue-codegen",
  "langue-fmt",
+ "langue-lsp",
  "langue-semantics",
  "langue-syntax",
  "pretty_assertions",

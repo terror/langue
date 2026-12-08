@@ -1,5 +1,6 @@
 use {
   langue_codegen::Backend,
+  langue_lsp::Session,
   langue_syntax::{Language, SyntaxNode},
   rowan::WalkEvent,
   serde::Serialize,
@@ -55,6 +56,11 @@ pub struct Highlight {
   pub from: u32,
   pub name: String,
   pub to: u32,
+}
+
+#[wasm_bindgen]
+pub struct LanguageServer {
+  session: Session,
 }
 
 #[wasm_bindgen]
@@ -125,6 +131,25 @@ impl Element {
     }
 
     elements
+  }
+}
+
+#[wasm_bindgen]
+impl LanguageServer {
+  #[must_use]
+  pub fn handle(&mut self, message: &str) -> Vec<String> {
+    self.session.handle(message)
+  }
+
+  #[wasm_bindgen(constructor)]
+  pub fn new(grammar: &str) -> Result<LanguageServer, JsError> {
+    let Ok(language) = grammar.parse::<Language>() else {
+      return Err(JsError::new("invalid grammar"));
+    };
+
+    Ok(Self {
+      session: Session::new(language, ()),
+    })
   }
 }
 
@@ -341,6 +366,20 @@ mod tests {
     playground.diagnostics("grammar foo; Bar = baz;");
 
     assert_eq!(playground.analysis("baz").unwrap().diagnostics, Vec::new());
+  }
+
+  #[test]
+  fn language_server() {
+    let Ok(mut server) = LanguageServer::new("grammar foo;") else {
+      panic!("invalid grammar");
+    };
+
+    assert_eq!(
+      server.handle(r#"{"id":0,"method":"shutdown"}"#),
+      vec![
+        r#"{"id":0,"error":{"code":-32002,"message":"Server not initialized"},"jsonrpc":"2.0"}"#,
+      ],
+    );
   }
 
   #[test]
