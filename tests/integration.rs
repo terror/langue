@@ -1,7 +1,7 @@
 use {
   executable_path::executable_path,
   indoc::indoc,
-  langue::Language,
+  langue::{Failure, Fixture, Language},
   pretty_assertions::assert_eq,
   serde_json::{Value, json},
   std::{
@@ -844,6 +844,8 @@ fn new() {
       "src/lib.rs",
       "src/main.rs",
       "tests/example.rs",
+      "tests/fixtures.rs",
+      "tests/foo.test",
     ],
   );
 
@@ -858,6 +860,15 @@ fn new() {
   assert_eq!(language.analyze(&example).diagnostics, Vec::new());
 
   assert_eq!(language.format(&example), Ok(example));
+
+  let fixture = fs::read_to_string(root.join("tests/foo.test"))
+    .unwrap()
+    .parse::<Fixture>()
+    .unwrap();
+
+  for case in fixture.cases {
+    assert_eq!(case.run(&language), Vec::<Failure>::new(), "{}", case.name);
+  }
 }
 
 #[test]
