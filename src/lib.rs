@@ -122,10 +122,13 @@ pub use self::server::Server;
 pub use self::{
   analysis::Analysis,
   artifact::Artifact,
+  ast_node::AstNode,
   backend::Backend,
   build::build,
   check::check,
+  check_context::CheckContext,
   checker::Checker,
+  checks::Checks,
   diagnostic::Diagnostic,
   display_tree::DisplayTree,
   edit::Edit,
@@ -153,12 +156,15 @@ mod annotation;
 mod annotation_kind;
 mod annotations_ext;
 mod artifact;
+mod ast_node;
 mod backend;
 mod binding;
 mod branch;
 mod build;
 mod check;
+mod check_context;
 mod checker;
+mod checks;
 mod child;
 mod compiler;
 mod context;

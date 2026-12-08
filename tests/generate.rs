@@ -1,5 +1,5 @@
 use {
-  langue::{Artifact, Backend, Language},
+  langue::{Artifact, Backend, Checks, Diagnostic, Hooks, Language},
   pretty_assertions::assert_eq,
   std::fs,
 };
@@ -69,6 +69,33 @@ fn cast() {
   assert_eq!(
     json::Value::cast(node.clone()),
     Some(json::Value::Array(json::Array::cast(node).unwrap())),
+  );
+}
+
+#[test]
+fn checks() {
+  let language = include_str!("../examples/json.langue")
+    .parse::<Language>()
+    .unwrap();
+
+  let mut diagnostics = Vec::new();
+
+  Checks::new()
+    .on::<json::Array>(|array, context| {
+      context.push(Diagnostic::new("foo", array.syntax().text_range().into()));
+    })
+    .on::<json::Value>(|value, context| {
+      context.push(Diagnostic::new("bar", value.syntax().text_range().into()));
+    })
+    .validate(&language.parse("[1]").syntax(), &mut diagnostics);
+
+  assert_eq!(
+    diagnostics,
+    vec![
+      Diagnostic::new("foo", 0..3),
+      Diagnostic::new("bar", 0..3),
+      Diagnostic::new("bar", 1..2),
+    ],
   );
 }
 

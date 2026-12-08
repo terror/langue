@@ -289,6 +289,16 @@ fn generate() {
           &self.0
         }
       }
+
+      impl ::langue::AstNode for Baz {
+        fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+          Self::cast(node)
+        }
+
+        fn syntax(&self) -> &::langue::SyntaxNode {
+          self.syntax()
+        }
+      }
     "})
     .run();
 }
