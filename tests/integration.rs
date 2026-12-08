@@ -714,6 +714,35 @@ fn parse_invalid_grammar() {
 }
 
 #[test]
+fn parse_syntax_error() {
+  Test::new()
+    .file("foo.langue", "grammar foo; Bar = 'baz';")
+    .arguments(&["parse", "foo.langue"])
+    .stdin("qux")
+    .expected_status(1)
+    .expected_stdout(indoc! {"
+      ROOT@0..3
+        Bar@0..0
+        ERROR@0..3
+          ERROR_TOKEN@0..1 \"q\"
+          ERROR_TOKEN@1..2 \"u\"
+          ERROR_TOKEN@2..3 \"x\"
+      error@0..1: expected `'baz'`, found `q`
+    "})
+    .expected_stderr(indoc! {"
+      error: expected `'baz'`, found `q`
+         ╭─[ <stdin>:1:1 ]
+         │
+       1 │ qux
+         │ ┬
+         │ ╰── expected `'baz'`, found `q`
+      ───╯
+      error: failed to parse `<stdin>`
+    "})
+    .run();
+}
+
+#[test]
 fn parse_stdin() {
   Test::new()
     .file(

@@ -24,7 +24,7 @@ With `--format json`, diagnostics are printed to standard output as JSON for oth
 langue parse <grammar> [input]
 ```
 
-Parses a file and prints its syntax tree. Each line shows a node or token, its byte range and, for tokens, its text.
+Parses a file and prints its syntax tree. Each line shows a node or token, its byte range and, for tokens, its text. Syntax errors follow the tree, and are also reported with their lines and columns, after which `langue parse` exits with status 1.
 
 ## format
 

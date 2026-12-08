@@ -53,6 +53,11 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     backend: Backend,
   },
+  #[snafu(display("failed to parse `{}`", path.display()))]
+  Parse {
+    backtrace: Option<Backtrace>,
+    path: PathBuf,
+  },
   #[snafu(display("failed to print diagnostic"))]
   Print {
     backtrace: Option<Backtrace>,

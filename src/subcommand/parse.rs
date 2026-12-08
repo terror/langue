@@ -12,6 +12,18 @@ impl Parse {
 
     let text = input(self.input.as_deref())?;
 
-    print(language.tree(&language.parse(&text)))
+    let parse = language.parse(&text);
+
+    print(language.tree(&parse))?;
+
+    if parse.errors.is_empty() {
+      return Ok(());
+    }
+
+    let path = self.input.unwrap_or_else(|| PathBuf::from("<stdin>"));
+
+    report(&path, &text, &parse.errors)?;
+
+    error::Parse { path }.fail()
   }
 }
