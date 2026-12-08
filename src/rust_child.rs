@@ -1,7 +1,7 @@
 use super::*;
 
 #[derive(Debug, PartialEq)]
-pub(crate) enum Child<'src> {
+pub(crate) enum RustChild<'src> {
   Node(&'src str),
   Tokens(Vec<SyntaxKind>),
 }

@@ -29,7 +29,7 @@ impl Backend {
         LanguageConfiguration::emit(&context, &language)
       }
       Self::Lark => LarkGrammar::emit(&context, &language),
-      Self::Rust => Generator::emit(&context, &language),
+      Self::Rust => RustSyntax::emit(&context, &language),
       Self::Textmate => TextmateGrammar::emit(&context, &language),
       Self::TreeSitter => TreeSitterGrammar::emit(&context, &language),
     }

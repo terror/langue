@@ -1,15 +1,15 @@
 use super::*;
 
-pub(crate) struct Generator<'a, 'src> {
+pub(crate) struct RustSyntax<'a, 'src> {
   context: &'a Context<'a, 'src>,
   language: &'a Language,
 }
 
-impl<'a, 'src> Generator<'a, 'src> {
-  fn accessors(&self, name: &str) -> Vec<Accessor<'src>> {
-    let mut fields = Accessors::default();
+impl<'a, 'src> RustSyntax<'a, 'src> {
+  fn accessors(&self, name: &str) -> Vec<RustAccessor<'src>> {
+    let mut fields = RustAccessors::default();
 
-    let mut unnamed = Accessors::default();
+    let mut unnamed = RustAccessors::default();
 
     for alternative in self.context.grammar().rules.iter().flat_map(|rule| {
       rule
@@ -52,14 +52,14 @@ impl<'a, 'src> Generator<'a, 'src> {
   fn alternative_accessors(
     &self,
     alternative: &Alternative<'src>,
-  ) -> (Accessors<'src>, Accessors<'src>) {
+  ) -> (RustAccessors<'src>, RustAccessors<'src>) {
     let mut targets = Vec::new();
 
     Self::targets(&alternative.expression, &mut targets);
 
-    let mut fields = Accessors::default();
+    let mut fields = RustAccessors::default();
 
-    let mut unnamed = Accessors::default();
+    let mut unnamed = RustAccessors::default();
 
     for (field, target, inner) in targets {
       let (key, accessors) = match field {
@@ -74,10 +74,10 @@ impl<'a, 'src> Generator<'a, 'src> {
         let kinds = self.kinds(&child);
 
         match self.position(&alternative.expression, target, &kinds) {
-          Position::Found {
+          RustPosition::Found {
             index: Some(index),
             many: repeated,
-          } => Some(Accessor {
+          } => Some(RustAccessor {
             child,
             index,
             many: many || repeated,
@@ -87,7 +87,7 @@ impl<'a, 'src> Generator<'a, 'src> {
         }
       });
 
-      accessors.insert(key, accessor, Accessor::repeat);
+      accessors.insert(key, accessor, RustAccessor::repeat);
     }
 
     (fields, unnamed)
@@ -96,15 +96,15 @@ impl<'a, 'src> Generator<'a, 'src> {
   fn child(
     &self,
     expression: &Expression<'src>,
-  ) -> Option<(Child<'src>, bool)> {
+  ) -> Option<(RustChild<'src>, bool)> {
     match expression {
       Expression::Annotated { expression, .. } => self.child(expression),
       Expression::Literal(token) | Expression::Name(token) => {
         match self.context.rule(token.text) {
-          Some(rule) => {
-            self.typed(rule).then_some((Child::Node(token.text), false))
-          }
-          None => Some((Child::Tokens(vec![self.kind(token.text)]), false)),
+          Some(rule) => self
+            .typed(rule)
+            .then_some((RustChild::Node(token.text), false)),
+          None => Some((RustChild::Tokens(vec![self.kind(token.text)]), false)),
         }
       }
       Expression::Choice(expressions) => {
@@ -124,7 +124,7 @@ impl<'a, 'src> Generator<'a, 'src> {
         kinds.sort_unstable();
         kinds.dedup();
 
-        Some((Child::Tokens(kinds), false))
+        Some((RustChild::Tokens(kinds), false))
       }
       Expression::Repetition {
         expression,
@@ -142,13 +142,13 @@ impl<'a, 'src> Generator<'a, 'src> {
   fn declaration(
     &self,
     rule: &Rule<'src>,
-  ) -> Result<Option<Declaration<'src>>, Diagnostic> {
+  ) -> Result<Option<RustDeclaration<'src>>, Diagnostic> {
     let name = rule.name.text;
 
     if rule.inline() {
       return Ok(self.variants(rule).map(
         |variants| match variants.as_slice() {
-          [target] => Declaration::Alias { name, target },
+          [target] => RustDeclaration::Alias { name, target },
           _ => self.enumeration(name, variants),
         },
       ));
@@ -174,10 +174,10 @@ impl<'a, 'src> Generator<'a, 'src> {
     &self,
     name: &'src str,
     mut variants: Vec<&'src str>,
-  ) -> Declaration<'src> {
+  ) -> RustDeclaration<'src> {
     variants.sort_unstable();
 
-    Declaration::Enumeration {
+    RustDeclaration::Enumeration {
       name,
       variants: variants
         .into_iter()
@@ -192,13 +192,13 @@ impl<'a, 'src> Generator<'a, 'src> {
   ) -> Result<String, Vec<Diagnostic>> {
     let grammar = context.grammar();
 
-    let generator = Self { context, language };
+    let syntax = Self { context, language };
 
-    let mut declarations = vec![Declaration::Tokens(
+    let mut declarations = vec![RustDeclaration::Tokens(
       grammar
         .tokens
         .iter()
-        .map(|token| (token.name.text, generator.kind(token.name.text)))
+        .map(|token| (token.name.text, syntax.kind(token.name.text)))
         .collect(),
     )];
 
@@ -207,14 +207,14 @@ impl<'a, 'src> Generator<'a, 'src> {
     let mut structures = HashSet::new();
 
     for rule in &grammar.rules {
-      match generator.declaration(rule) {
+      match syntax.declaration(rule) {
         Ok(declaration) => declarations.extend(declaration),
         Err(error) => errors.push(error),
       }
 
       for label in rule.labels() {
         if structures.insert(label) {
-          declarations.push(generator.structure(label));
+          declarations.push(syntax.structure(label));
         }
       }
     }
@@ -235,14 +235,14 @@ impl<'a, 'src> Generator<'a, 'src> {
     self.language.kind(name).unwrap()
   }
 
-  fn kinds(&self, child: &Child<'src>) -> Vec<SyntaxKind> {
+  fn kinds(&self, child: &RustChild<'src>) -> Vec<SyntaxKind> {
     match child {
-      Child::Node(node) => self
+      RustChild::Node(node) => self
         .leaves(node)
         .into_iter()
         .map(|leaf| self.kind(leaf))
         .collect(),
-      Child::Tokens(kinds) => kinds.clone(),
+      RustChild::Tokens(kinds) => kinds.clone(),
     }
   }
 
@@ -350,16 +350,20 @@ impl<'a, 'src> Generator<'a, 'src> {
     expression: &Expression<'src>,
     target: &Expression<'src>,
     kinds: &[SyntaxKind],
-  ) -> Position {
+  ) -> RustPosition {
     if ptr::eq(expression, target) {
-      return Position::Found {
+      return RustPosition::Found {
         index: Some(0),
         many: false,
       };
     }
 
     let after = || {
-      Position::After(self.occurrences(expression, kinds, &Inlined::default()))
+      RustPosition::After(self.occurrences(
+        expression,
+        kinds,
+        &Inlined::default(),
+      ))
     };
 
     match expression {
@@ -373,34 +377,34 @@ impl<'a, 'src> Generator<'a, 'src> {
       Expression::Choice(expressions) => expressions
         .iter()
         .map(|expression| self.position(expression, target, kinds))
-        .find(|position| matches!(position, Position::Found { .. }))
+        .find(|position| matches!(position, RustPosition::Found { .. }))
         .unwrap_or_else(after),
       Expression::Repetition {
         expression: inner,
         operator,
       } => match self.position(inner, target, kinds) {
-        Position::Found { index, many } => Position::Found {
+        RustPosition::Found { index, many } => RustPosition::Found {
           index,
           many: many || operator.kind != TokenKind::Question,
         },
-        Position::After(_) => after(),
+        RustPosition::After(_) => after(),
       },
       Expression::Sequence(expressions) => {
         let mut count = Some(0);
 
         for expression in expressions {
           match self.position(expression, target, kinds) {
-            Position::Found { index, many } => {
-              return Position::Found {
+            RustPosition::Found { index, many } => {
+              return RustPosition::Found {
                 index: count.zip(index).map(|(a, b)| a + b),
                 many,
               };
             }
-            Position::After(n) => count = count.zip(n).map(|(a, b)| a + b),
+            RustPosition::After(n) => count = count.zip(n).map(|(a, b)| a + b),
           }
         }
 
-        Position::After(count)
+        RustPosition::After(count)
       }
     }
   }
@@ -410,8 +414,8 @@ impl<'a, 'src> Generator<'a, 'src> {
     counts.all(|count| count == Some(first)).then_some(first)
   }
 
-  fn structure(&self, name: &'src str) -> Declaration<'src> {
-    Declaration::Structure {
+  fn structure(&self, name: &'src str) -> RustDeclaration<'src> {
+    RustDeclaration::Structure {
       accessors: self.accessors(name),
       kind: self.kind(name),
       name,
@@ -483,14 +487,14 @@ impl<'a, 'src> Generator<'a, 'src> {
   }
 }
 
-impl Emit for Generator<'_, '_> {
+impl Emit for RustSyntax<'_, '_> {
   fn emit(
     context: &Context<'_, '_>,
     language: &Language,
   ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
     Ok(vec![Artifact::new(
       "syntax.rs",
-      Generator::generate(context, language)?,
+      RustSyntax::generate(context, language)?,
     )])
   }
 }
