@@ -131,3 +131,19 @@ use baz
 use qux.quux
 #       ^ completion: quux
 ```
+
+## Import path completion
+
+```foo a.foo
+def baz
+```
+
+```foo b.foo
+import "a.foo"
+#       ^ completion: a.foo, lib/c.foo
+use baz
+```
+
+```foo lib/c.foo
+def qux
+```

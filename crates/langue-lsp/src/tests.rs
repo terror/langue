@@ -720,6 +720,43 @@ fn completion() {
 }
 
 #[test]
+fn completion_import_path() {
+  let a = "file:///a".parse::<lsp_types::Url>().unwrap();
+
+  Test::new(
+    &NAMES
+      .replace("hoisted", "hoisted @export")
+      .replace("(Def | Use)*", "(Import | Def | Use)*")
+      .replace("Use =", "Import = 'import' path @import; Use =")
+      .replace("trivia", "token path = /\"[^\"]*\"/; trivia"),
+  )
+  .initialize()
+  .open_at(a.clone(), "def a")
+  .diagnostics_at(a, Some(1), Vec::new())
+  .open("import \"a\" use a")
+  .diagnostics(Some(1), Vec::new())
+  .request::<request::Completion>(
+    lsp_types::CompletionParams {
+      context: None,
+      partial_result_params: lsp_types::PartialResultParams::default(),
+      text_document_position: Test::position(8),
+      work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+    },
+    Some(lsp_types::CompletionResponse::Array(vec![
+      lsp_types::CompletionItem {
+        kind: Some(lsp_types::CompletionItemKind::FILE),
+        label: "a".into(),
+        text_edit: Some(lsp_types::CompletionTextEdit::Edit(
+          lsp_types::TextEdit::new(Test::range(8, 9), "a".into()),
+        )),
+        ..lsp_types::CompletionItem::default()
+      },
+    ])),
+  )
+  .run();
+}
+
+#[test]
 fn completion_anchored() {
   Test::new(
     r"
