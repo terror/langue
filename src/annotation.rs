@@ -27,12 +27,16 @@ impl<'src> Annotation<'src> {
       (AnnotationKind::Contextual, []) => Some(Directive::Contextual),
       (AnnotationKind::Def, [kind]) => Some(Directive::Def {
         kind: name(kind)?,
-        outer: None,
+        placement: None,
       }),
-      (AnnotationKind::Def, [kind, outer]) => Some(Directive::Def {
-        kind: name(kind)?,
-        outer: Some(name(outer).filter(|outer| outer.text == "outer")?),
-      }),
+      (AnnotationKind::Def, [kind, placement]) => {
+        let placement = name(placement)?;
+
+        Some(Directive::Def {
+          kind: name(kind)?,
+          placement: Some((placement.text.parse().ok()?, placement)),
+        })
+      }
       (AnnotationKind::Entry, []) => Some(Directive::Entry),
       (AnnotationKind::Export, []) => Some(Directive::Export),
       (AnnotationKind::Greedy, []) => Some(Directive::Greedy),
@@ -64,6 +68,11 @@ impl<'src> Annotation<'src> {
       }
       (AnnotationKind::Ref, [kinds]) => Some(Directive::Ref {
         kinds: names(kinds)?,
+        member: None,
+      }),
+      (AnnotationKind::Ref, [kinds, member]) => Some(Directive::Ref {
+        kinds: names(kinds)?,
+        member: Some(name(member).filter(|member| member.text == "member")?),
       }),
       (AnnotationKind::Scope, []) => Some(Directive::Scope),
       (AnnotationKind::Unused, []) => Some(Directive::Unused),

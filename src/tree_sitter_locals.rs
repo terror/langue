@@ -12,8 +12,10 @@ impl Display for TreeSitterLocals<'_, '_> {
 
     let captures = TreeSitterCaptures::new(self.context).captures(
       |directive| match directive {
-        Directive::Def { outer: None, .. } => Some("local.definition".into()),
-        Directive::Ref { .. } => Some("local.reference".into()),
+        Directive::Def {
+          placement: None, ..
+        } => Some("local.definition".into()),
+        Directive::Ref { member: None, .. } => Some("local.reference".into()),
         _ => None,
       },
     );

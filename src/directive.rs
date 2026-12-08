@@ -8,7 +8,7 @@ pub(crate) enum Directive<'src> {
   Contextual,
   Def {
     kind: Token<'src>,
-    outer: Option<Token<'src>>,
+    placement: Option<(Placement, Token<'src>)>,
   },
   Entry,
   Export,
@@ -31,6 +31,7 @@ pub(crate) enum Directive<'src> {
   },
   Ref {
     kinds: Vec<Token<'src>>,
+    member: Option<Token<'src>>,
   },
   Scope,
   Unused,
@@ -40,7 +41,7 @@ impl<'src> Directive<'src> {
   pub(crate) fn kinds(self) -> Vec<Token<'src>> {
     match self {
       Self::Def { kind, .. } => vec![kind],
-      Self::Ref { kinds } => kinds,
+      Self::Ref { kinds, .. } => kinds,
       _ => Vec::new(),
     }
   }

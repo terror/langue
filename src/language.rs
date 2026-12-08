@@ -191,6 +191,12 @@ impl Language {
     })
   }
 
+  pub(crate) fn literal(&self, kind: SyntaxKind) -> bool {
+    self.patterns.iter().any(|(other, pattern)| {
+      *other == kind && matches!(pattern, Pattern::Literal(_))
+    })
+  }
+
   #[must_use]
   pub fn name(&self, kind: SyntaxKind) -> &str {
     &self.names[usize::from(kind.0)]

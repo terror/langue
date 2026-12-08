@@ -41,7 +41,7 @@ impl AnnotationKind {
     match self {
       Self::Builtin => "`@builtin` expects names separated by `|`",
       Self::Contextual => "`@contextual` takes no arguments",
-      Self::Def => "`@def` expects a kind and optionally `outer`",
+      Self::Def => "`@def` expects a kind and optionally `outer` or `members`",
       Self::Entry => "`@entry` takes no arguments",
       Self::Export => "`@export` takes no arguments",
       Self::Greedy => "`@greedy` takes no arguments",
@@ -54,7 +54,9 @@ impl AnnotationKind {
         "`@prec` expects a precedence and `left`, `right`, `prefix` or `postfix`"
       }
       Self::Push => "`@push` expects a mode",
-      Self::Ref => "`@ref` expects kinds separated by `|`",
+      Self::Ref => {
+        "`@ref` expects kinds separated by `|` and optionally `member`"
+      }
       Self::Scope => "`@scope` takes no arguments",
       Self::Unused => "`@unused` takes no arguments",
     }

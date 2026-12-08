@@ -1,6 +1,14 @@
+use super::*;
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Binding {
-  Definition { kind: usize, outer: bool },
+  Definition {
+    kind: usize,
+    placement: Option<Placement>,
+  },
   Import,
-  Reference { kinds: Vec<usize> },
+  Reference {
+    kinds: Vec<usize>,
+    member: bool,
+  },
 }

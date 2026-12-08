@@ -36,7 +36,7 @@ impl Display for DisplayTree<'_> {
                 )?;
               }
               Some(Binding::Import) => write!(f, " [import]")?,
-              Some(Binding::Reference { kinds }) => {
+              Some(Binding::Reference { kinds, .. }) => {
                 write!(f, " [ref {}]", self.language.kind_names(kinds, " | "))?;
               }
               None => {}

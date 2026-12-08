@@ -14,16 +14,17 @@ pub(crate) struct Compiler<'a, 'src> {
 impl<'a, 'src> Compiler<'a, 'src> {
   fn binding(&self, directive: Directive<'src>) -> Option<Binding> {
     match directive {
-      Directive::Def { kind, outer } => Some(Binding::Definition {
+      Directive::Def { kind, placement } => Some(Binding::Definition {
         kind: self.name_kinds[kind.text],
-        outer: outer.is_some(),
+        placement: placement.map(|(placement, _)| placement),
       }),
       Directive::Import => Some(Binding::Import),
-      Directive::Ref { kinds } => Some(Binding::Reference {
+      Directive::Ref { kinds, member } => Some(Binding::Reference {
         kinds: kinds
           .iter()
           .map(|kind| self.name_kinds[kind.text])
           .collect(),
+        member: member.is_some(),
       }),
       _ => None,
     }
