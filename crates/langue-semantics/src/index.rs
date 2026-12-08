@@ -106,6 +106,24 @@ impl Index {
       })
   }
 
+  pub fn items(
+    &self,
+  ) -> impl Iterator<Item = (&Definition, Option<&Definition>)> {
+    let owners = self
+      .definitions
+      .iter()
+      .filter_map(|definition| Some((definition.members?, definition)))
+      .collect::<FxHashMap<usize, &Definition>>();
+
+    self.definitions.iter().filter_map(move |definition| {
+      if definition.scope == 0 {
+        return Some((definition, None));
+      }
+
+      Some((definition, Some(*owners.get(&definition.scope)?)))
+    })
+  }
+
   pub fn kinds(
     &self,
     external: impl Fn(&Reference) -> Option<usize>,

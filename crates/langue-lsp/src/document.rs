@@ -526,11 +526,58 @@ impl Document {
   ) -> Vec<lsp_types::DocumentSymbol> {
     Outline::new(language, self).symbols(0)
   }
+
+  pub(crate) fn workspace_symbols(
+    &self,
+    language: &Language,
+    uri: &lsp_types::Url,
+    query: &str,
+  ) -> Vec<lsp_types::WorkspaceSymbol> {
+    self
+      .index
+      .items()
+      .filter(|(definition, _)| matches(&definition.name, query))
+      .map(|(definition, owner)| lsp_types::WorkspaceSymbol {
+        container_name: owner.map(|owner| owner.name.clone()),
+        data: None,
+        kind: symbol_kind(definition.kind(language)),
+        location: lsp_types::OneOf::Left(
+          self.symbol_of(definition, uri).location,
+        ),
+        name: definition.name.clone(),
+        tags: None,
+      })
+      .collect()
+  }
+}
+
+fn matches(name: &str, query: &str) -> bool {
+  let mut characters = name.chars().flat_map(char::to_lowercase);
+
+  query
+    .chars()
+    .flat_map(char::to_lowercase)
+    .all(|query| characters.any(|character| character == query))
 }
 
 #[cfg(test)]
 mod tests {
   use {super::*, pretty_assertions::assert_eq};
+
+  #[test]
+  fn matches() {
+    #[track_caller]
+    fn case(name: &str, query: &str, expected: bool) {
+      assert_eq!(super::matches(name, query), expected);
+    }
+
+    case("foo", "", true);
+    case("foo", "fo", true);
+    case("fooBar", "fb", true);
+    case("foo", "FO", true);
+    case("foo", "of", false);
+    case("foo", "fooo", false);
+  }
 
   #[test]
   fn change() {

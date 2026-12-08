@@ -111,7 +111,7 @@ impl<'a> Outline<'a> {
   }
 }
 
-fn symbol_kind(kind: &Kind) -> lsp_types::SymbolKind {
+pub(crate) fn symbol_kind(kind: &Kind) -> lsp_types::SymbolKind {
   match kind.name.as_str() {
     "class" => lsp_types::SymbolKind::CLASS,
     "constant" => lsp_types::SymbolKind::CONSTANT,
