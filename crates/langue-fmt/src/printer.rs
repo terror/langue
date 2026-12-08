@@ -117,60 +117,7 @@ impl<'a> Printer<'a> {
       return Err(parse.errors);
     }
 
-    let root = parse.syntax();
-
-    let regions = Self::regions(language, &root);
-
-    let mut starts = regions
-      .iter()
-      .map(|region| region.start)
-      .collect::<Vec<usize>>();
-
-    starts.sort_unstable();
-
-    let mut ends = regions
-      .iter()
-      .map(|region| region.end)
-      .collect::<Vec<usize>>();
-
-    ends.sort_unstable();
-
-    let start = parse
-      .lexemes
-      .iter()
-      .find(|lexeme| {
-        !language.trivia(lexeme.kind)
-          || !text[lexeme.range.clone()].chars().all(char::is_whitespace)
-      })
-      .map_or(text.len(), |lexeme| lexeme.range.start);
-
-    let rest = &text[start..];
-
-    let newline = match rest.find('\n') {
-      Some(newline) if rest[..newline].ends_with('\r') => "\r\n",
-      _ => "\n",
-    };
-
-    let mut printer = Self {
-      depth: 0,
-      ends,
-      gap: Gap::None,
-      indents: HashMap::new(),
-      language,
-      newline,
-      output: String::new(),
-      starts,
-      text,
-    };
-
-    for token in root
-      .descendants_with_tokens()
-      .filter_map(NodeOrToken::into_token)
-    {
-      printer.token(&token);
-    }
-
-    printer.finish(&parse.lexemes)
+    Self::print(language, text, &parse.syntax(), &parse.lexemes)
   }
 
   fn indent(&mut self, token: &SyntaxToken) -> usize {
@@ -213,6 +160,65 @@ impl<'a> Printer<'a> {
     }
 
     self.output.push_str(&self.newline.repeat(count));
+  }
+
+  fn print(
+    language: &'a Language,
+    text: &'a str,
+    root: &SyntaxNode,
+    lexemes: &[Lexeme],
+  ) -> Result<String, Vec<Diagnostic>> {
+    let regions = Self::regions(language, root);
+
+    let mut starts = regions
+      .iter()
+      .map(|region| region.start)
+      .collect::<Vec<usize>>();
+
+    starts.sort_unstable();
+
+    let mut ends = regions
+      .iter()
+      .map(|region| region.end)
+      .collect::<Vec<usize>>();
+
+    ends.sort_unstable();
+
+    let start = lexemes
+      .iter()
+      .find(|lexeme| {
+        !language.trivia(lexeme.kind)
+          || !text[lexeme.range.clone()].chars().all(char::is_whitespace)
+      })
+      .map_or(text.len(), |lexeme| lexeme.range.start);
+
+    let rest = &text[start..];
+
+    let newline = match rest.find('\n') {
+      Some(newline) if rest[..newline].ends_with('\r') => "\r\n",
+      _ => "\n",
+    };
+
+    let mut printer = Self {
+      depth: 0,
+      ends,
+      gap: Gap::None,
+      indents: HashMap::new(),
+      language,
+      newline,
+      output: String::new(),
+      starts,
+      text,
+    };
+
+    for token in root
+      .descendants_with_tokens()
+      .filter_map(NodeOrToken::into_token)
+    {
+      printer.token(&token);
+    }
+
+    printer.finish(lexemes)
   }
 
   fn regions(language: &Language, root: &SyntaxNode) -> Vec<Range<usize>> {
@@ -292,9 +298,47 @@ pub fn format(
   Printer::format(language, text)
 }
 
+pub fn format_node(
+  language: &Language,
+  node: &SyntaxNode,
+) -> Result<String, Vec<Diagnostic>> {
+  let root = node.clone_subtree();
+
+  let text = root.to_string();
+
+  Printer::print(language, &text, &root, &language.lex(&text))
+}
+
 #[cfg(test)]
 mod tests {
   use {super::*, pretty_assertions::assert_eq};
+
+  #[test]
+  fn format_node() {
+    let language = r"
+      grammar foo;
+      indent 4;
+      token name = /[a-z]+/;
+      trivia space = /\s+/;
+      Items = Item*;
+      Item = Group: '{' Items '}' | Name: name;
+    "
+    .parse::<Language>()
+    .unwrap();
+
+    let group = language
+      .parse("{\n{\na\n}\n}")
+      .syntax()
+      .descendants()
+      .filter(|node| node.text().to_string().starts_with('{'))
+      .last()
+      .unwrap();
+
+    assert_eq!(
+      super::format_node(&language, &group).unwrap(),
+      "{\n    a\n}",
+    );
+  }
 
   #[test]
   fn indent() {

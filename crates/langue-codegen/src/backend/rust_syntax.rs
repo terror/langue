@@ -291,7 +291,7 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
 
     Some(RustConstructor {
       parameters,
-      template: words.join(" "),
+      template: spaced(&words),
     })
   }
 

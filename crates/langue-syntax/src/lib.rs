@@ -137,6 +137,7 @@ pub use self::{
   search::{Match, Search},
   segment::Segment,
   severity::Severity,
+  spaced::spaced,
   splice::Splice,
   state::State,
   summary::Summary,
@@ -273,6 +274,7 @@ mod segment;
 mod sequence;
 mod severity;
 mod skeleton;
+mod spaced;
 mod splice;
 mod standard_highlight;
 mod state;

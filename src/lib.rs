@@ -62,12 +62,12 @@ pub use langue_syntax::{
   PointKind, Position, Reducer, Rewrite, RewriteError, RuleSummary, Sampler,
   Search, Segment, Severity, Splice, State, Summary, Syntax, SyntaxEditor,
   SyntaxElement, SyntaxKind, SyntaxNode, SyntaxNodePtr, SyntaxToken, Tag,
-  TokenSummary, Visibility, check, check_and_compile,
+  TokenSummary, Visibility, check, check_and_compile, spaced,
 };
 
 pub use langue_codegen::{Artifact, Backend, Editor, build};
 
-pub use langue_fmt::format;
+pub use langue_fmt::{format, format_node};
 
 pub use langue_semantics::{
   Analysis, CheckContext, Checker, Checks, Definition, Hooks, Resolution,

@@ -8,7 +8,7 @@ use {
   std::{collections::HashMap, iter, ops::Range},
 };
 
-pub use self::printer::format;
+pub use self::printer::{format, format_node};
 
 mod gap;
 mod printer;
