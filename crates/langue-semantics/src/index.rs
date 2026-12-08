@@ -276,6 +276,18 @@ impl Index {
   }
 
   #[must_use]
+  pub fn update(
+    &self,
+    language: &Language,
+    old: &Parse,
+    new: &Parse,
+    edit: &Edit,
+  ) -> Self {
+    Indexer::reindex(language, self, old, new, edit)
+      .unwrap_or_else(|| Self::new(language, new))
+  }
+
+  #[must_use]
   pub fn visible(
     &self,
     language: &Language,
@@ -328,6 +340,90 @@ impl Index {
 #[cfg(test)]
 mod tests {
   use {super::*, pretty_assertions::assert_eq};
+
+  #[test]
+  fn update() {
+    #[track_caller]
+    fn case(grammar: &str, text: &str) {
+      fn normalize(index: &Index) -> String {
+        let scopes = index
+          .scopes
+          .iter()
+          .map(|scope| {
+            let mut definitions = scope
+              .definitions
+              .iter()
+              .collect::<Vec<(&String, &Vec<usize>)>>();
+            definitions.sort();
+            format!("{:?} {:?} {definitions:?}", scope.parent, scope.range)
+          })
+          .collect::<Vec<String>>();
+
+        format!(
+          "{:?}\n{:?}\n{:?}\n{scopes:?}",
+          index.definitions, index.imports, index.references,
+        )
+      }
+
+      let language = grammar.parse::<Language>().unwrap();
+
+      let parse = language.parse(text);
+
+      let index = Index::new(&language, &parse);
+
+      let offsets = (0..text.len())
+        .step_by(5)
+        .filter(|offset| text.is_char_boundary(*offset));
+
+      for offset in offsets {
+        let end = text[offset..]
+          .chars()
+          .next()
+          .map_or(offset, |character| offset + character.len_utf8());
+
+        for (range, replacement) in [
+          (offset..offset, " "),
+          (offset..offset, "a"),
+          (offset..offset, "x;"),
+          (offset..end, ""),
+        ] {
+          let edit = Edit {
+            range,
+            text: replacement.into(),
+          };
+
+          let mut edited = text.to_owned();
+
+          edit.apply(&mut edited);
+
+          let reparsed = language.reparse(&parse, &edit, &edited);
+
+          assert_eq!(
+            normalize(&index.update(&language, &parse, &reparsed, &edit)),
+            normalize(&Index::new(&language, &reparsed)),
+            "{edit:?}",
+          );
+        }
+      }
+    }
+
+    case(
+      include_str!("../../../examples/lua.langue"),
+      include_str!("../../../examples/lua.lua"),
+    );
+    case(
+      include_str!("../../../examples/modules.langue"),
+      include_str!("../../../examples/modules.mod"),
+    );
+    case(
+      include_str!("../../../examples/just.langue"),
+      include_str!("../../../examples/just.just"),
+    );
+    case(
+      include_str!("../../../examples/struk.langue"),
+      include_str!("../../../examples/struk.struk"),
+    );
+  }
 
   const GRAMMAR: &str = r"
     grammar foo;
