@@ -27,4 +27,6 @@ fn examples() {
   case("langue");
   case("lua");
   case("modules");
+  case("sql");
+  case("toml");
 }
