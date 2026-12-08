@@ -30,6 +30,31 @@ impl<'a> Exports<'a> {
       .map_or_default(|file| self.project.diagnostics(language, file, parse))
   }
 
+  pub(crate) fn import_template(
+    self,
+    language: &Language,
+  ) -> Option<(String, Range<usize>)> {
+    self
+      .project
+      .iter()
+      .find_map(|(_, _, document)| document.import_template(language))
+  }
+
+  pub(crate) fn importable(
+    self,
+    uri: &lsp_types::Url,
+    reference: &Reference,
+  ) -> Vec<&'a lsp_types::Url> {
+    self.project.id(uri).map_or_default(|file| {
+      self
+        .project
+        .importable(file, reference)
+        .into_iter()
+        .filter_map(|file| self.project.path(file))
+        .collect()
+    })
+  }
+
   pub(crate) fn location(
     self,
     file: FileId,

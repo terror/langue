@@ -274,6 +274,38 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
     self.ids.get(path).copied()
   }
 
+  #[must_use]
+  pub fn importable(&self, file: FileId, reference: &Reference) -> Vec<FileId> {
+    let (Some(source), Some(_)) = (self.file(file), &self.importers) else {
+      return Vec::new();
+    };
+
+    if reference.lookup != Lookup::Lexical {
+      return Vec::new();
+    }
+
+    let mut files = self
+      .exports
+      .get(&reference.name)
+      .into_iter()
+      .flatten()
+      .filter(|(other, definition)| {
+        *other != file
+          && self.file(*other).is_some_and(|target| {
+            !source.imports.contains(&target.path)
+              && reference
+                .kinds
+                .contains(&target.unit.as_ref().definitions[*definition].kind)
+          })
+      })
+      .map(|(other, _)| *other)
+      .collect::<Vec<FileId>>();
+
+    files.dedup();
+
+    files
+  }
+
   pub fn imports(&self, file: FileId) -> impl Iterator<Item = &P> {
     self.file(file).into_iter().flat_map(|file| &file.imports)
   }
