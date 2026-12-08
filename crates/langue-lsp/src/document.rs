@@ -287,6 +287,9 @@ impl Document {
     diagnostics.extend(self.embeddings.diagnostics(language));
 
     diagnostics
+      .sort_by_key(|diagnostic| (diagnostic.range.start, diagnostic.range.end));
+
+    diagnostics
   }
 
   pub(crate) fn document_links(

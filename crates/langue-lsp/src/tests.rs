@@ -1516,6 +1516,36 @@ fn injection_navigation() {
 }
 
 #[test]
+fn diagnostics_sorted() {
+  Test::new(NAMES)
+    .initialize()
+    .open("use a def")
+    .diagnostics(
+      Some(1),
+      vec![
+        lsp_types::Diagnostic {
+          code: Some(lsp_types::NumberOrString::String(
+            "undefined_name".into(),
+          )),
+          message: "undefined bar `a`".into(),
+          range: Test::range(4, 5),
+          severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+          source: Some("langue".into()),
+          ..lsp_types::Diagnostic::default()
+        },
+        lsp_types::Diagnostic {
+          message: "expected `name`, found end of file".into(),
+          range: Test::range(9, 9),
+          severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+          source: Some("langue".into()),
+          ..lsp_types::Diagnostic::default()
+        },
+      ],
+    )
+    .run();
+}
+
+#[test]
 fn exports() {
   let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
 
