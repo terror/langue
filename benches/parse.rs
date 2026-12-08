@@ -5,15 +5,25 @@ use {
 };
 
 fn benchmarks(c: &mut Criterion) {
-  let language = include_str!("../examples/lua.langue")
-    .parse::<Language>()
-    .unwrap();
+  let grammar = include_str!("../examples/lua.langue");
+
+  let language = grammar.parse::<Language>().unwrap();
 
   let text = include_str!("../examples/lua.lua").repeat(250);
 
   c.bench_function("lex", |b| b.iter(|| language.lex(black_box(&text))));
 
   c.bench_function("parse", |b| b.iter(|| language.parse(black_box(&text))));
+
+  c.bench_function("analyze", |b| {
+    b.iter(|| language.analyze(black_box(&text)));
+  });
+
+  c.bench_function("format", |b| b.iter(|| language.format(black_box(&text))));
+
+  c.bench_function("compile", |b| {
+    b.iter(|| black_box(grammar).parse::<Language>());
+  });
 }
 
 criterion_group!(benches, benchmarks);
