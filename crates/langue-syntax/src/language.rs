@@ -30,24 +30,42 @@ impl Language {
   }
 
   pub(crate) fn holes(&self, text: &str) -> Vec<Lexeme> {
-    let mut lexemes = Vec::<Lexeme>::new();
+    let lexemes = self.lex(text);
 
-    for lexeme in self.lex(text) {
-      if let Some(previous) = lexemes.last_mut()
-        && previous.kind == SyntaxKind::ERROR_TOKEN
-        && &text[previous.range.clone()] == "$"
-        && previous.range.end == lexeme.range.start
-        && Pattern::word(&text[lexeme.range.clone()])
+    let mut holes = Vec::new();
+
+    let mut index = 0;
+
+    while let Some(lexeme) = lexemes.get(index) {
+      let sigils = lexemes[index..]
+        .iter()
+        .take_while(|lexeme| {
+          lexeme.kind == SyntaxKind::ERROR_TOKEN
+            && text[lexeme.range.clone()].chars().all(|c| c == '$')
+        })
+        .count();
+
+      let dollars = lexemes[index..index + sigils]
+        .iter()
+        .map(|lexeme| lexeme.range.len())
+        .sum::<usize>();
+
+      if let Some(name) = lexemes.get(index + sigils)
+        && matches!(dollars, 1 | 3)
+        && Pattern::word(&text[name.range.clone()])
       {
-        previous.kind = SyntaxKind::HOLE;
-        previous.range.end = lexeme.range.end;
-        continue;
+        holes.push(Lexeme {
+          kind: SyntaxKind::HOLE,
+          range: lexeme.range.start..name.range.end,
+        });
+        index += sigils + 1;
+      } else {
+        holes.push(lexeme.clone());
+        index += 1;
       }
-
-      lexemes.push(lexeme);
     }
 
-    lexemes
+    holes
   }
 
   #[must_use]

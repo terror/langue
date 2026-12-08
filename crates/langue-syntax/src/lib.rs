@@ -71,6 +71,8 @@ use {
   },
 };
 
+use self::capture::Capture;
+
 #[cfg(test)]
 use self::{
   testing::{AnalyzerTest, assert_tree},
@@ -98,6 +100,7 @@ pub use self::{
   placement::Placement,
   position::Position,
   reducer::Reducer,
+  rewrite_error::RewriteError,
   rule_summary::RuleSummary,
   sampler::Sampler,
   search::{Match, Search},
@@ -154,6 +157,7 @@ mod binding;
 mod branch;
 mod builder;
 mod bump;
+mod capture;
 mod check;
 mod checkpoint;
 mod comparison;
@@ -196,6 +200,7 @@ mod production;
 mod quote;
 mod reducer;
 mod repetition;
+mod rewrite_error;
 mod rule;
 mod rule_summary;
 mod sampler;

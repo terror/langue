@@ -46,7 +46,7 @@ impl<'a> Interpreter<'a> {
   ) -> Option<usize> {
     self.complete(options.clone().flat_map(Prefixes::firsts).flatten());
 
-    self.select(options)
+    self.select(options).or_else(|| self.hole(options))
   }
 
   fn complete(&mut self, kinds: impl IntoIterator<Item = SyntaxKind>) {
@@ -74,6 +74,13 @@ impl<'a> Interpreter<'a> {
     }
 
     format!("`{}` `{text}`", self.language.name(lexeme.kind))
+  }
+
+  fn ellipsis(&self) -> bool {
+    self.peek().is_some_and(|lexeme| {
+      lexeme.kind == SyntaxKind::HOLE
+        && self.text[lexeme.range.clone()].starts_with("$$$")
+    })
   }
 
   fn error(&mut self, expected: &str) {
@@ -114,7 +121,9 @@ impl<'a> Interpreter<'a> {
   }
 
   fn fills(&self, production: &Production) -> bool {
-    if self.nth(0) != Some(SyntaxKind::HOLE) {
+    if self.lexemes.get(self.position).map(|lexeme| lexeme.kind)
+      != Some(SyntaxKind::HOLE)
+    {
       return false;
     }
 
@@ -158,6 +167,12 @@ impl<'a> Interpreter<'a> {
     &self,
     options: &(impl Iterator<Item = &'b Prefixes> + Clone),
   ) -> Option<usize> {
+    if self.peek().map(|lexeme| lexeme.kind) != Some(SyntaxKind::HOLE)
+      || self.ellipsis()
+    {
+      return None;
+    }
+
     let seconds = self.candidates(self.nth(1));
 
     let begins =
@@ -403,6 +418,10 @@ impl<'a> Interpreter<'a> {
 
         self.tasks.push(Task::Term(&repetition.term));
       }
+      None if self.ellipsis() => {
+        self.advance(None);
+        self.tasks.push(Task::Repetition(repetition));
+      }
       None
         if repetition.operator != TokenKind::Question && !self.recovering() =>
       {
@@ -446,13 +465,7 @@ impl<'a> Interpreter<'a> {
     &self,
     options: &(impl Iterator<Item = &'b Prefixes> + Clone),
   ) -> Option<usize> {
-    let first = self.nth(0);
-
-    if first == Some(SyntaxKind::HOLE) {
-      return self.hole(options);
-    }
-
-    let firsts = self.candidates(first);
+    let firsts = self.candidates(self.nth(0));
 
     let mut beginning = firsts.clone().flat_map(|first| {
       options
@@ -566,10 +579,10 @@ impl<'a> Interpreter<'a> {
         self.complete([*kind]);
 
         match self.nth(0) {
-          Some(SyntaxKind::HOLE) => self.advance(None),
           Some(first) if self.language.accepts(first, *kind) => {
             self.advance(Some(*kind));
           }
+          Some(SyntaxKind::HOLE) => self.advance(None),
           _ => self.error(&format!("`{}`", self.language.name(*kind))),
         }
       }

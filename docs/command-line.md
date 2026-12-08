@@ -34,7 +34,7 @@ With `--format json`, the output is a JSON object with the `diagnostics`, writte
 langue grep <grammar> <pattern> [input]...
 ```
 
-Searches files for a pattern written in the language itself, and prints each match with its file, line and column. The pattern can contain metavariables, like `$name`, which match any single node or token, so in a Lua grammar `$f($x)` matches calls with arguments. A metavariable used twice must match the same text both times, and `$_` matches anything without being named.
+Searches files for a pattern written in the language itself, and prints each match with its file, line and column. It fails if nothing matches. The pattern can contain metavariables, like `$name`, which match any single node or token, so in a Lua grammar `$f($x)` matches calls with arguments. Ellipses, like `$$$name`, match any number of neighbouring nodes and tokens, including none, so `f($a, $$$rest)` matches calls of `f` with one or more arguments. A metavariable used twice must match the same text both times, and `$_` and `$$$_` match anything without being named.
 
 The pattern is parsed with the grammar, starting from each rule in turn, so it can be a whole statement, an expression or a single token, and matches only where the syntax tree agrees: `a + b` doesn't match inside `a + b * c`, which parses as `a + (b * c)`. Matches don't overlap: once a node matches, nodes inside it aren't searched. Patterns can't use metavariables in languages whose tokens can contain `$`.
 
@@ -85,7 +85,6 @@ langue rewrite <grammar> <pattern> <replacement> [input]
 Replaces each match of a pattern, written as for `grep`, with a replacement, and prints the result. Metavariables in the replacement are replaced with the text they matched, so in a Lua grammar `langue rewrite lua.langue 'assert($x)' 'check($x)'` renames calls. Every metavariable in the replacement must appear in the pattern.
 
 If the input parses without errors and the result doesn't, the errors are reported and nothing is printed.
-
 ## sample
 
 ```sh
@@ -97,12 +96,14 @@ Prints random programs that parse without errors, one per line. `--count` sets h
 ## semver
 
 ```sh
-langue semver <old> <new> [--count <count>] [--seed <seed>]
+langue semver <old> <new> [--count <count>] [--seed <seed>] [--fail-on <bump>]
 ```
 
 Compares two versions of a grammar and prints the version bump the change needs: `major` if the new grammar rejects a program the old one accepts, or parses a program into a different syntax tree, `minor` if it only accepts new programs, and `patch` otherwise. Before the bump, it prints a small example of each kind of difference it found, labelled `removed`, `added` or `changed`.
 
 Differences are found by sampling `--count` random programs from each grammar, 100 by default, so a `patch` result means no difference was found, not that there is none. `--seed` changes which programs are sampled. Each example is shrunk with the same steps as `reduce`. A changed syntax tree counts as breaking because the [typed syntax tree API](/docs/rust-api) and editor queries depend on node kinds.
+
+With `--fail-on major`, the command fails after printing a `major` bump, and with `--fail-on minor`, after printing a `major` or `minor` bump, which is useful in continuous integration.
 
 ## package
 

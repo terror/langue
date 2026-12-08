@@ -13,11 +13,59 @@ pub struct Search<'a> {
 }
 
 impl<'a> Search<'a> {
+  fn bind(
+    &self,
+    hole: &SyntaxToken,
+    targets: &[SyntaxElement],
+    offset: usize,
+    captures: &mut BTreeMap<String, Capture>,
+  ) -> bool {
+    let name = Self::name(hole.text());
+
+    if name == "_" {
+      return true;
+    }
+
+    let capture = Capture {
+      range: match (targets.first(), targets.last()) {
+        (Some(first), Some(last)) => {
+          usize::from(first.text_range().start())
+            ..usize::from(last.text_range().end())
+        }
+        _ => offset..offset,
+      },
+      tokens: targets
+        .iter()
+        .flat_map(|target| self.tokens(target))
+        .collect(),
+    };
+
+    if let Some(bound) = captures.get(name) {
+      return bound.tokens == capture.tokens;
+    }
+
+    captures.insert(name.into(), capture);
+
+    true
+  }
+
   fn children(&self, node: &SyntaxNode) -> Vec<SyntaxElement> {
     node
       .children_with_tokens()
       .filter(|child| !self.language.trivia(child.kind()))
       .collect()
+  }
+
+  fn ellipsis(element: &SyntaxElement) -> Option<&SyntaxToken> {
+    match element {
+      NodeOrToken::Token(token)
+        if token.kind() == SyntaxKind::HOLE
+          && token.text().starts_with("$$$") =>
+      {
+        Some(token)
+      }
+      _ => None,
+    }
   }
 
   #[must_use]
@@ -74,41 +122,31 @@ impl<'a> Search<'a> {
     &self,
     pattern: &SyntaxElement,
     target: &SyntaxElement,
-    bindings: &mut BTreeMap<String, SyntaxElement>,
+    captures: &mut BTreeMap<String, Capture>,
   ) -> bool {
     match (pattern, target) {
       (NodeOrToken::Token(hole), _) if hole.kind() == SyntaxKind::HOLE => {
-        let name = &hole.text()[1..];
-
-        if name == "_" {
-          return true;
-        }
-
-        if let Some(bound) = bindings.get(name) {
-          return self.tokens(bound) == self.tokens(target);
-        }
-
-        bindings.insert(name.into(), target.clone());
-
-        true
+        let offset = usize::from(target.text_range().start());
+        self.bind(hole, slice::from_ref(target), offset, captures)
       }
       (NodeOrToken::Token(pattern), NodeOrToken::Token(target)) => {
         pattern.kind() == target.kind() && pattern.text() == target.text()
       }
       (NodeOrToken::Node(pattern), NodeOrToken::Node(target)) => {
-        let patterns = self.children(pattern);
-
-        let targets = self.children(target);
-
         pattern.kind() == target.kind()
-          && patterns.len() == targets.len()
-          && patterns
-            .iter()
-            .zip(&targets)
-            .all(|(pattern, target)| self.matches(pattern, target, bindings))
+          && self.sequence(
+            &self.children(pattern),
+            &self.children(target),
+            usize::from(target.text_range().end()),
+            captures,
+          )
       }
       _ => false,
     }
+  }
+
+  fn name(hole: &str) -> &str {
+    hole.trim_start_matches('$')
   }
 
   pub fn new(
@@ -150,7 +188,7 @@ impl<'a> Search<'a> {
 
     let names = Self::holes(language, pattern)
       .into_iter()
-      .map(|range| pattern[range.start + 1..range.end].to_owned())
+      .map(|range| Self::name(&pattern[range]).to_owned())
       .filter(|name| name != "_")
       .collect();
 
@@ -165,7 +203,7 @@ impl<'a> Search<'a> {
     &self,
     text: &str,
     replacement: &str,
-  ) -> Result<String, Vec<Diagnostic>> {
+  ) -> Result<String, RewriteError> {
     let holes = Self::holes(self.language, replacement);
 
     let unknown = holes
@@ -173,7 +211,7 @@ impl<'a> Search<'a> {
       .filter(|range| {
         !self
           .names
-          .contains(&replacement[range.start + 1..range.end])
+          .contains(Self::name(&replacement[(*range).clone()]))
       })
       .map(|range| {
         Diagnostic::new(
@@ -184,22 +222,20 @@ impl<'a> Search<'a> {
       .collect::<Vec<Diagnostic>>();
 
     if !unknown.is_empty() {
-      return Err(unknown);
+      return Err(RewriteError::Replacement(unknown));
     }
+
+    let parse = self.language.parse(text);
 
     let mut output = text.to_owned();
 
-    for found in self
-      .find(&self.language.parse(text).syntax())
-      .into_iter()
-      .rev()
-    {
+    for found in self.find(&parse.syntax()).into_iter().rev() {
       let mut substituted = String::new();
 
       let mut position = 0;
 
       for range in &holes {
-        let binding = &found.bindings[&replacement[range.start + 1..range.end]];
+        let binding = &found.bindings[Self::name(&replacement[range.clone()])];
         substituted.push_str(&replacement[position..range.start]);
         substituted.push_str(&text[binding.clone()]);
         position = range.end;
@@ -210,7 +246,51 @@ impl<'a> Search<'a> {
       output.replace_range(found.range, &substituted);
     }
 
+    let errors = self.language.parse(&output).errors;
+
+    if parse.errors.is_empty() && !errors.is_empty() {
+      return Err(RewriteError::Syntax { errors, output });
+    }
+
     Ok(output)
+  }
+
+  fn sequence(
+    &self,
+    patterns: &[SyntaxElement],
+    targets: &[SyntaxElement],
+    end: usize,
+    captures: &mut BTreeMap<String, Capture>,
+  ) -> bool {
+    let Some((pattern, patterns)) = patterns.split_first() else {
+      return targets.is_empty();
+    };
+
+    if let Some(ellipsis) = Self::ellipsis(pattern) {
+      for count in 0..=targets.len() {
+        let offset = targets
+          .get(count)
+          .map_or(end, |target| usize::from(target.text_range().start()));
+
+        let mut attempt = captures.clone();
+
+        if self.bind(ellipsis, &targets[..count], offset, &mut attempt)
+          && self.sequence(patterns, &targets[count..], end, &mut attempt)
+        {
+          *captures = attempt;
+          return true;
+        }
+      }
+
+      return false;
+    }
+
+    let Some((target, targets)) = targets.split_first() else {
+      return false;
+    };
+
+    self.matches(pattern, target, captures)
+      && self.sequence(patterns, targets, end, captures)
   }
 
   fn strip(language: &Language, root: SyntaxNode) -> Option<SyntaxElement> {
@@ -255,16 +335,16 @@ impl<'a> Search<'a> {
     pattern: &SyntaxElement,
     target: &SyntaxElement,
   ) -> Option<BTreeMap<String, Range<usize>>> {
-    let mut bindings = BTreeMap::new();
+    let mut captures = BTreeMap::new();
 
-    if !self.matches(pattern, target, &mut bindings) {
+    if !self.matches(pattern, target, &mut captures) {
       return None;
     }
 
     Some(
-      bindings
+      captures
         .into_iter()
-        .map(|(name, element)| (name, element.text_range().into()))
+        .map(|(name, capture)| (name, capture.range))
         .collect(),
     )
   }
@@ -284,9 +364,10 @@ mod tests {
         grammar foo;
         token bar = /[a-z]+/;
         trivia space = / +/;
-        Baz = Qux*;
+        Baz = (Qux | Waldo)*;
         Qux = 'let' bar '=' Quux ';';
         Quux = Corge: Quux '+' Quux @prec(1, left) | Grault: '(' Quux ')' | Garply: bar;
+        Waldo = '[' ('-' bar | '+' bar)* ']';
       "
       .parse::<Language>()
       .unwrap();
@@ -320,6 +401,21 @@ mod tests {
     );
     case("let $_ = $a;", "let a = b;", &[(0..10, &[("a", 8..9)])]);
     case("b", "let a = b + b;", &[(8..9, &[]), (12..13, &[])]);
+    case(
+      "let $a = $$$b + $c;",
+      "let a = b + c + d;",
+      &[(0..18, &[("a", 4..5), ("b", 8..13), ("c", 16..17)])],
+    );
+    case(
+      "[$$$a]",
+      "[] [- b + c]",
+      &[(0..2, &[("a", 1..1)]), (3..12, &[("a", 4..11)])],
+    );
+    case(
+      "[$$$a + $b]",
+      "[- c + d]",
+      &[(0..9, &[("a", 1..4), ("b", 7..8)])],
+    );
   }
 
   #[test]
@@ -329,7 +425,7 @@ mod tests {
       pattern: &str,
       replacement: &str,
       text: &str,
-      expected: Result<&str, Vec<Diagnostic>>,
+      expected: Result<&str, RewriteError>,
     ) {
       let language = r"
         grammar foo;
@@ -360,7 +456,22 @@ mod tests {
       "$a + $_",
       "$a + $b",
       "let a = b;",
-      Err(vec![Diagnostic::new("unknown metavariable `$b`", 5..7)]),
+      Err(RewriteError::Replacement(vec![Diagnostic::new(
+        "unknown metavariable `$b`",
+        5..7,
+      )])),
+    );
+    case(
+      "let $a = $b;",
+      "let $a = ;",
+      "let a = b;",
+      Err(RewriteError::Syntax {
+        errors: vec![Diagnostic::new(
+          "expected one of `'('`, `bar`, found `;`",
+          8..9,
+        )],
+        output: "let a = ;".into(),
+      }),
     );
   }
 

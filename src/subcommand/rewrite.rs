@@ -31,24 +31,19 @@ impl Rewrite {
 
     let path = self.input.unwrap_or_else(|| PathBuf::from("<stdin>"));
 
-    let output = match search.rewrite(&text, &self.replacement) {
-      Ok(output) => output,
-      Err(diagnostics) => {
+    match search.rewrite(&text, &self.replacement) {
+      Ok(output) => print(output),
+      Err(RewriteError::Replacement(diagnostics)) => {
         report(Path::new("<replacement>"), &self.replacement, &diagnostics)?;
-        return error::Replacement {
+        error::Replacement {
           replacement: self.replacement,
         }
-        .fail();
+        .fail()
       }
-    };
-
-    let errors = language.parse(&output).errors;
-
-    if language.parse(&text).errors.is_empty() && !errors.is_empty() {
-      report(&path, &output, &errors)?;
-      return error::Rewrite { path }.fail();
+      Err(RewriteError::Syntax { errors, output }) => {
+        report(&path, &output, &errors)?;
+        error::Rewrite { path }.fail()
+      }
     }
-
-    print(output)
   }
 }

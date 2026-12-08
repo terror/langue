@@ -1,13 +1,14 @@
 use {
   self::{
-    arguments::Arguments, output_format::OutputFormat, subcommand::Subcommand,
+    arguments::Arguments, fail_on::FailOn, output_format::OutputFormat,
+    subcommand::Subcommand,
   },
   ariadne::{Color, Config, IndexType, Label, Report, ReportKind, Source},
   clap::{Parser, ValueEnum, builder::styling},
   langue::{
-    Artifact, Backend, Checker, Comparison, Diagnostic, Editor, Failure,
-    Fixture, Language, Lint, Markdown, McpServer, Reducer, Sampler, Search,
-    Server, Severity, SyntaxElement,
+    Artifact, Backend, Bump, Checker, Comparison, Diagnostic, Editor, Failure,
+    Fixture, Language, Lint, Markdown, McpServer, Reducer, RewriteError,
+    Sampler, Search, Server, Severity, SyntaxElement,
   },
   rowan::NodeOrToken,
   serde_json::{Value, json},
@@ -28,6 +29,7 @@ use {
 
 mod arguments;
 mod error;
+mod fail_on;
 mod output_format;
 mod subcommand;
 

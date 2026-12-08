@@ -30,3 +30,13 @@ fn grep_invalid_pattern() {
     "})
     .failure();
 }
+
+#[test]
+fn grep_unmatched() {
+  Test::new()
+    .write("foo.langue", "grammar foo; Bar = 'baz'*;")
+    .write("input", "")
+    .args(["grep", "foo.langue", "baz", "input"])
+    .stderr("error: no matches for `baz`\n")
+    .failure();
+}

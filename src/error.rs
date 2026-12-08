@@ -131,6 +131,17 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     path: PathBuf,
   },
+  #[snafu(display("no matches for `{pattern}`"))]
+  Unmatched {
+    backtrace: Option<Backtrace>,
+    pattern: String,
+  },
+  #[snafu(display("`{}` needs a {bump} version bump", path.display()))]
+  Version {
+    backtrace: Option<Backtrace>,
+    bump: Bump,
+    path: PathBuf,
+  },
   #[snafu(display("failed to write `{}`", path.display()))]
   Write {
     backtrace: Option<Backtrace>,
