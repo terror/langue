@@ -7,5 +7,7 @@ error: expected baz
  1 │ q
    │ ┬
    │ ╰── expected baz
+   │
+   │ Help: Replace `q` with `baz`
 ───╯
 error: failed to parse `<stdin>`
