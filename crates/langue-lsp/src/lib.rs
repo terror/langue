@@ -4,6 +4,7 @@ use {
     diagnostic_ext::{DiagnosticExt, code_action},
     document::Document,
     embedding::Embedding,
+    embeddings::Embeddings,
     entry::Entry,
     event::Event,
     exports::Exports,
@@ -60,6 +61,7 @@ mod cursor;
 mod diagnostic_ext;
 mod document;
 mod embedding;
+mod embeddings;
 mod entry;
 mod event;
 mod exports;
