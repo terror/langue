@@ -1,12 +1,12 @@
 use {
   self::{
     definition::Definition, index::Index, indexer::Indexer, lookup::Lookup,
-    reference::Reference, scope::Scope,
+    range_ext::RangeExt, reference::Reference, scope::Scope,
   },
   langue_syntax::{
-    AstNode, Diagnostic, Edit, Highlight, Language, Parse, SyntaxElement,
-    SyntaxKind, SyntaxNode, SyntaxToken, Tag, check,
-    internal::{Binding, Kind, Placement, RangeExt, Visibility},
+    AstNode, Binding, Diagnostic, Edit, Highlight, Kind, Language, Parse,
+    Placement, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, Tag,
+    Visibility, check,
   },
   rowan::{NodeOrToken, WalkEvent},
   std::{
@@ -39,5 +39,6 @@ mod index;
 mod indexer;
 mod lookup;
 mod occurrence;
+mod range_ext;
 mod reference;
 mod scope;

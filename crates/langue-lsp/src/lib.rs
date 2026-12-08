@@ -6,9 +6,8 @@ use {
     internal::{Definition, Index, Indexer, Lookup, Reference},
   },
   langue_syntax::{
-    Diagnostic, Edit, Fix, Language, Parse, Severity, SyntaxKind, SyntaxToken,
-    Tag,
-    internal::{Binding, Kind},
+    Binding, Diagnostic, Edit, Fix, Kind, Language, Parse, Severity,
+    SyntaxKind, SyntaxToken, Tag,
   },
   ropey::Rope,
   rowan::{NodeOrToken, TextSize},

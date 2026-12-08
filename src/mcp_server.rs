@@ -204,53 +204,32 @@ impl McpServer {
 
   fn describe(
     source: &str,
-    context: &Context,
     language: &Language,
+    summary: Summary,
   ) -> Description {
-    let grammar = context.grammar();
-
-    let literals = language
-      .patterns
-      .iter()
-      .filter_map(|(_, pattern)| match pattern {
-        Pattern::Literal(text) => Some(text.clone()),
-        Pattern::Regex(_) => None,
-      })
-      .collect();
-
-    let kinds = grammar
-      .kinds
-      .iter()
-      .map(|kind| kind.name.text.to_string())
-      .collect();
-
-    let rules = grammar
-      .rules
-      .iter()
-      .map(|rule| RuleDescription {
-        labels: rule.labels().into_iter().map(str::to_string).collect(),
-        name: rule.name.text.to_string(),
-      })
-      .collect();
-
-    let tokens = grammar
-      .tokens
-      .iter()
-      .map(|token| TokenDescription {
-        name: token.name.text.to_string(),
-        pattern: token.regex.contents().to_string(),
-        trivia: token.trivia,
-      })
-      .collect();
-
     Description {
-      entry: grammar.entry().map(|rule| rule.name.text.to_string()),
+      entry: summary.entry,
       grammar: source.to_string(),
-      kinds,
-      literals,
-      name: grammar.name.text.to_string(),
-      rules,
-      tokens,
+      kinds: summary.kinds,
+      literals: language.literals().map(str::to_string).collect(),
+      name: summary.name,
+      rules: summary
+        .rules
+        .into_iter()
+        .map(|rule| RuleDescription {
+          labels: rule.labels,
+          name: rule.name,
+        })
+        .collect(),
+      tokens: summary
+        .tokens
+        .into_iter()
+        .map(|token| TokenDescription {
+          name: token.name,
+          pattern: token.pattern,
+          trivia: token.trivia,
+        })
+        .collect(),
     }
   }
 
@@ -279,14 +258,12 @@ impl McpServer {
   }
 
   pub fn new(source: &str) -> Result<Self, Vec<Diagnostic>> {
-    let grammar = Parser::parse(source)?;
+    let language = source.parse::<Language>()?;
 
-    let context = Context::new(&grammar);
-
-    let language = Language::new(&context)?;
+    let summary = Summary::new(source)?;
 
     Ok(Self {
-      description: Self::describe(source, &context, &language),
+      description: Self::describe(source, &language, summary),
       language,
       tool_router: Self::tool_router(),
     })

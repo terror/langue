@@ -6,7 +6,6 @@ use {
     annotation::Annotation,
     annotation_target::AnnotationTarget,
     annotations_ext::AnnotationsExt,
-    binding::Binding,
     branch::Branch,
     builder::Builder,
     checkpoint::Checkpoint,
@@ -20,7 +19,6 @@ use {
     highlights::Highlights,
     interpreter::Interpreter,
     keyword::Keyword,
-    kind::Kind,
     kind_declaration::KindDeclaration,
     kind_map::KindMap,
     lexer::Lexer,
@@ -29,8 +27,6 @@ use {
     operator::Operator,
     parser::Parser,
     pattern::Pattern,
-    placement::Placement,
-    position::Position,
     prefixes::Prefixes,
     production::Production,
     repetition::Repetition,
@@ -46,7 +42,6 @@ use {
     token_declaration::TokenDeclaration,
     token_kind::TokenKind,
     token_regex::TokenRegex,
-    visibility::Visibility,
   },
   aho_corasick::AhoCorasick,
   regex_automata::{
@@ -83,22 +78,30 @@ use self::{
 
 pub use self::{
   ast_node::AstNode,
+  binding::Binding,
   check::{check, check_and_compile},
   diagnostic::Diagnostic,
   display_tree::DisplayTree,
   edit::Edit,
   fix::Fix,
   highlight::Highlight,
+  kind::Kind,
   label::Label,
   language::Language,
   lexeme::Lexeme,
   lint::Lint,
   parse::Parse,
+  placement::Placement,
+  position::Position,
+  rule_summary::RuleSummary,
   sampler::Sampler,
   severity::Severity,
+  summary::Summary,
   syntax::{Syntax, SyntaxElement, SyntaxNode, SyntaxToken},
   syntax_kind::SyntaxKind,
   tag::Tag,
+  token_summary::TokenSummary,
+  visibility::Visibility,
 };
 
 #[doc(hidden)]
@@ -108,7 +111,6 @@ pub mod internal {
     alternative::Alternative,
     annotation::Annotation,
     annotations_ext::AnnotationsExt,
-    binding::Binding,
     context::Context,
     directive::{AnnotationKind, Directive},
     display_diagnostic::DisplayDiagnostic,
@@ -118,14 +120,11 @@ pub mod internal {
     highlights::Highlights,
     hir_ext::HirExt,
     inlined::Inlined,
-    kind::Kind,
     kind_declaration::KindDeclaration,
     lookahead::{Lookahead, Sequences},
     modes::Modes,
     parser::Parser,
     pattern::Pattern,
-    placement::Placement,
-    position::Position,
     quote::quote,
     range_ext::RangeExt,
     rule::Rule,
@@ -136,7 +135,6 @@ pub mod internal {
     token_declaration::TokenDeclaration,
     token_kind::TokenKind,
     token_regex::TokenRegex,
-    visibility::Visibility,
   };
 }
 
@@ -192,11 +190,13 @@ mod quote;
 mod range_ext;
 mod repetition;
 mod rule;
+mod rule_summary;
 mod sampler;
 mod scanner;
 mod sequence;
 mod severity;
 mod standard_highlight;
+mod summary;
 mod syntax;
 mod syntax_kind;
 mod tag;
@@ -210,6 +210,7 @@ mod token;
 mod token_declaration;
 mod token_kind;
 mod token_regex;
+mod token_summary;
 #[cfg(test)]
 mod tree;
 mod visibility;

@@ -147,6 +147,16 @@ impl Language {
     })
   }
 
+  pub fn literals(&self) -> impl Iterator<Item = &str> {
+    self
+      .patterns
+      .iter()
+      .filter_map(|(_, pattern)| match pattern {
+        Pattern::Literal(text) => Some(text.as_str()),
+        Pattern::Regex(_) => None,
+      })
+  }
+
   #[must_use]
   pub fn name(&self, kind: SyntaxKind) -> &str {
     &self.names[usize::from(kind.0)]
