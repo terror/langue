@@ -11,6 +11,8 @@ import luaGrammar from '../../../examples/lua.langue?raw';
 import luaInput from '../../../examples/lua.lua?raw';
 import modulesGrammar from '../../../examples/modules.langue?raw';
 import modulesInput from '../../../examples/modules.mod?raw';
+import nixGrammar from '../../../examples/nix.langue?raw';
+import nixInput from '../../../examples/nix.nix?raw';
 import pythonGrammar from '../../../examples/python.langue?raw';
 import pythonInput from '../../../examples/python.py?raw';
 import queriesGrammar from '../../../examples/queries.langue?raw';
@@ -23,6 +25,8 @@ import tomlGrammar from '../../../examples/toml.langue?raw';
 import tomlInput from '../../../examples/toml.toml?raw';
 import modulesGeometry from '../examples/modules/geometry.mod?raw';
 import modulesMain from '../examples/modules/main.mod?raw';
+import nixDefault from '../examples/nix/default.nix?raw';
+import nixLib from '../examples/nix/lib.nix?raw';
 import type { File } from './files';
 
 export type Example = {
@@ -65,6 +69,16 @@ export const examples: Example[] = [
   example('struk', strukGrammar, 'struk.struk', strukInput),
   example('python', pythonGrammar, 'python.py', pythonInput),
   example('queries', queriesGrammar, 'queries.q', queriesInput),
+  {
+    files: [
+      { name: 'package.nix', text: nixInput },
+      { name: 'default.nix', text: nixDefault },
+      { name: 'lib.nix', text: nixLib },
+    ],
+    grammars: [{ name: 'nix.langue', text: nixGrammar }],
+    input: nixInput,
+    name: 'nix',
+  },
 ];
 
 export const langue = langueGrammar;

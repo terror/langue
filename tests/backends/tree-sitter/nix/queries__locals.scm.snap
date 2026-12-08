@@ -1,0 +1,13 @@
+---
+source: tests/backends.rs
+---
+(Lambda) @local.scope
+(LetIn) @local.scope
+(Assign) @local.scope
+(Inherit) @local.scope
+(Field) @local.scope
+(Name (name) @local.reference)
+(Simple (name) @local.definition)
+(Pattern (name) @local.definition)
+(Formal (name) @local.definition)
+(Inherit (name) @local.reference)

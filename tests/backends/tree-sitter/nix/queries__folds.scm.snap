@@ -1,0 +1,10 @@
+---
+source: tests/backends.rs
+---
+(Lambda) @fold
+(LetIn) @fold
+(Assign) @fold
+(Inherit) @fold
+(Field) @fold
+(List) @fold
+(Paren) @fold

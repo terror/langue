@@ -53,6 +53,12 @@ pub(crate) const EXAMPLES: &[Example] = &[
   Example {
     comment: "# foo",
     lark: false,
+    name: "nix",
+    samples: &["nix.nix"],
+  },
+  Example {
+    comment: "# foo",
+    lark: false,
     name: "python",
     samples: &["python.py"],
   },

@@ -1,0 +1,4 @@
+---
+source: tests/backends.rs
+---
+3:6: error: cannot export grammars with lexer modes to GBNF

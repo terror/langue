@@ -1,0 +1,182 @@
+---
+source: tests/backends.rs
+---
+module.exports = grammar({
+  name: 'nix',
+
+  extras: $ => [
+    $.whitespace,
+    $.comment,
+  ],
+
+  conflicts: $ => [
+    [$.Pattern],
+  ],
+
+  externals: $ => [
+    'with',
+    ';',
+    'if',
+    'then',
+    'else',
+    '->',
+    '||',
+    '&&',
+    '==',
+    '!=',
+    '<',
+    '<=',
+    '>',
+    '>=',
+    '//',
+    '!',
+    '+',
+    '-',
+    '*',
+    '/',
+    '++',
+    '?',
+    '.',
+    'import',
+    '[',
+    ']',
+    'rec',
+    '(',
+    ')',
+    ':',
+    '@',
+    ',',
+    '...',
+    'let',
+    'in',
+    '=',
+    'inherit',
+    $.path,
+    $.search,
+    $.number,
+    $.name,
+    $.lbrace,
+    $.rbrace,
+    $.quote,
+    $.unquote,
+    $.text,
+    $.open,
+    $.close,
+    $.lines,
+    $.interpolate,
+    $.whitespace,
+    $.comment,
+  ],
+
+  rules: {
+    source_file: $ => $.File,
+
+    File: $ => field('body', $._Expr),
+
+    _Expr: $ => choice($.Function, $.Let, $.With, $.If, $.Binary, $.Not, $.Has, $.Negate, $.Apply, alias($._Select_Expr, $.Select), $.Import, alias($._Search_Expr, $.Search), alias($._Name_Expr, $.Name), alias($._Number_Expr, $.Number), alias($._Path_Expr, $.Path), alias($._String_Expr, $.String), alias($._Indented_Expr, $.Indented), alias($._List_Expr, $.List), alias($._Set_Expr, $.Set), alias($._Rec_Expr, $.Rec), alias($._Paren_Expr, $.Paren)),
+
+    _Operand: $ => choice(alias($._Select_Operand, $.Select), alias($._Name_Operand, $.Name), alias($._Number_Operand, $.Number), alias($._Path_Operand, $.Path), alias($._Search_Operand, $.Search), alias($._String_Operand, $.String), alias($._Indented_Operand, $.Indented), alias($._List_Operand, $.List), alias($._Set_Operand, $.Set), alias($._Rec_Operand, $.Rec), alias($._Paren_Operand, $.Paren)),
+
+    Lambda: $ => seq(field('parameter', $._Parameter), ':', field('body', $._Expr)),
+
+    _Parameter: $ => choice($.Simple, $.Pattern),
+
+    Formal: $ => seq($.name, optional(seq('?', field('default', $._Expr)))),
+
+    LetIn: $ => seq('let', field('bindings', optional($.Bindings)), 'in', field('body', $._Expr)),
+
+    Bindings: $ => repeat1($._Binding),
+
+    _Binding: $ => choice($.Assign, alias($._Inherit_Binding, $.Inherit)),
+
+    _Attribute: $ => choice($.Field, alias($._Inherit_Attribute, $.Inherit)),
+
+    _Part: $ => choice(alias($._Text_Part, $.Text), alias($._Interpolation_Part, $.Interpolation)),
+
+    _Line: $ => choice(alias($._Text_Line, $.Text), alias($._Interpolation_Line, $.Interpolation)),
+
+    Function: $ => $.Lambda,
+
+    Let: $ => $.LetIn,
+
+    With: $ => seq('with', field('scope', $._Expr), ';', field('body', $._Expr)),
+
+    If: $ => seq('if', field('condition', $._Expr), 'then', field('then', $._Expr), 'else', field('else', $._Expr)),
+
+    Binary: $ => choice(prec.right(1, seq(field('lhs', $._Expr), field('op', '->'), field('rhs', $._Expr))), prec.left(2, seq(field('lhs', $._Expr), field('op', '||'), field('rhs', $._Expr))), prec.left(3, seq(field('lhs', $._Expr), field('op', '&&'), field('rhs', $._Expr))), prec.left(4, seq(field('lhs', $._Expr), field('op', choice('==', '!=')), field('rhs', $._Expr))), prec.left(5, seq(field('lhs', $._Expr), field('op', choice('<', '<=', '>', '>=')), field('rhs', $._Expr))), prec.right(6, seq(field('lhs', $._Expr), field('op', '//'), field('rhs', $._Expr))), prec.left(8, seq(field('lhs', $._Expr), field('op', choice('+', '-')), field('rhs', $._Expr))), prec.left(9, seq(field('lhs', $._Expr), field('op', choice('*', '/')), field('rhs', $._Expr))), prec.right(10, seq(field('lhs', $._Expr), field('op', '++'), field('rhs', $._Expr)))),
+
+    Not: $ => prec.right(7, seq('!', field('operand', $._Expr))),
+
+    Has: $ => prec.left(11, seq(field('target', $._Expr), '?', field('attribute', $.name))),
+
+    Negate: $ => prec.right(12, seq('-', field('operand', $._Expr))),
+
+    Apply: $ => prec.left(13, seq(field('function', $._Expr), field('argument', $._Operand))),
+
+    _Select_Expr: $ => prec.left(14, seq(field('target', $._Expr), '.', field('attribute', $.name))),
+
+    Import: $ => seq('import', choice($.path, $.search)),
+
+    _Search_Expr: $ => $.search,
+
+    _Name_Expr: $ => $.name,
+
+    _Number_Expr: $ => $.number,
+
+    _Path_Expr: $ => $.path,
+
+    _String_Expr: $ => seq($.quote, field('parts', repeat($._Part)), $.unquote),
+
+    _Indented_Expr: $ => seq($.open, field('parts', repeat($._Line)), $.close),
+
+    _List_Expr: $ => seq('[', field('items', repeat($._Operand)), ']'),
+
+    _Set_Expr: $ => seq($.lbrace, field('attributes', repeat($._Attribute)), $.rbrace),
+
+    _Rec_Expr: $ => seq('rec', $.lbrace, field('bindings', repeat($._Binding)), $.rbrace),
+
+    _Paren_Expr: $ => seq('(', field('inner', $._Expr), ')'),
+
+    _Select_Operand: $ => prec.left(1, seq(field('target', $._Operand), '.', field('attribute', $.name))),
+
+    _Name_Operand: $ => $.name,
+
+    _Number_Operand: $ => $.number,
+
+    _Path_Operand: $ => $.path,
+
+    _Search_Operand: $ => $.search,
+
+    _String_Operand: $ => seq($.quote, field('parts', repeat($._Part)), $.unquote),
+
+    _Indented_Operand: $ => seq($.open, field('parts', repeat($._Line)), $.close),
+
+    _List_Operand: $ => seq('[', field('items', repeat($._Operand)), ']'),
+
+    _Set_Operand: $ => seq($.lbrace, field('attributes', repeat($._Attribute)), $.rbrace),
+
+    _Rec_Operand: $ => seq('rec', $.lbrace, field('bindings', repeat($._Binding)), $.rbrace),
+
+    _Paren_Operand: $ => seq('(', field('inner', $._Expr), ')'),
+
+    Simple: $ => $.name,
+
+    Pattern: $ => seq($.name, '@', $.lbrace, optional(seq($.Formal, repeat(seq(',', $.Formal)), optional(seq(',', '...')))), $.rbrace),
+
+    Assign: $ => seq(field('name', $.name), '=', field('value', $._Expr), ';'),
+
+    _Inherit_Binding: $ => seq('inherit', repeat($.name), ';'),
+
+    Field: $ => seq(field('name', $.name), '=', field('value', $._Expr), ';'),
+
+    _Inherit_Attribute: $ => seq('inherit', repeat($.name), ';'),
+
+    _Text_Part: $ => $.text,
+
+    _Interpolation_Part: $ => seq($.interpolate, $._Expr, $.rbrace),
+
+    _Text_Line: $ => $.lines,
+
+    _Interpolation_Line: $ => seq($.interpolate, $._Expr, $.rbrace),
+  },
+});

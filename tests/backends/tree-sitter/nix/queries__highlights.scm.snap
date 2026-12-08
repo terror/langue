@@ -1,0 +1,52 @@
+---
+source: tests/backends.rs
+---
+(Assign name: (name) @variable)
+(Field name: (name) @attribute)
+"with" @keyword
+";" @operator
+"if" @keyword
+"then" @keyword
+"else" @keyword
+"->" @operator
+"||" @operator
+"&&" @operator
+"==" @operator
+"!=" @operator
+"<" @operator
+"<=" @operator
+">" @operator
+">=" @operator
+"//" @operator
+"!" @operator
+"+" @operator
+"-" @operator
+"*" @operator
+"/" @operator
+"++" @operator
+"?" @operator
+"." @operator
+"import" @keyword
+"[" @operator
+"]" @operator
+"rec" @keyword
+"(" @operator
+")" @operator
+":" @operator
+"@" @operator
+"," @operator
+"..." @operator
+"let" @keyword
+"in" @keyword
+"=" @operator
+"inherit" @keyword
+(path) @string
+(search) @string
+(number) @number
+(quote) @string
+(unquote) @string
+(text) @string
+(open) @string
+(close) @string
+(lines) @string
+(comment) @comment
