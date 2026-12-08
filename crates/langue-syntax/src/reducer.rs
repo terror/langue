@@ -8,6 +8,19 @@ pub struct Reducer<'a> {
 }
 
 impl<'a> Reducer<'a> {
+  fn accepts_all<E>(
+    candidates: &[String],
+    interesting: &mut impl FnMut(&str) -> Result<bool, E>,
+  ) -> Result<bool, E> {
+    for candidate in candidates {
+      if !interesting(candidate)? {
+        return Ok(false);
+      }
+    }
+
+    Ok(true)
+  }
+
   fn compatible(&self, a: &SyntaxNode, b: &SyntaxNode) -> bool {
     match (self.rules.get(&a.kind()), self.rules.get(&b.kind())) {
       (Some(a), Some(b)) => a == b,
@@ -106,65 +119,9 @@ impl<'a> Reducer<'a> {
     text: &str,
     mut interesting: impl FnMut(&str) -> bool,
   ) -> String {
-    let parse = self.language.parse(text);
-
-    let valid = parse.errors.is_empty();
-
-    let mut sampler = Sampler::new(self.language, 0, 4);
-
-    let mut holes = Vec::new();
-
-    let mut preorder = parse.syntax().preorder();
-
-    while let Some(event) = preorder.next() {
-      let WalkEvent::Enter(node) = event else {
-        continue;
-      };
-
-      let range = Range::<usize>::from(node.text_range());
-
-      if range.len() == text.len() {
-        continue;
-      }
-
-      let Some(&rule) = self.rules.get(&node.kind()) else {
-        continue;
-      };
-
-      let candidates = iter::repeat_with(|| sampler.sample_rule(rule))
-        .take(SAMPLES)
-        .flatten()
-        .map(|sample| {
-          format!("{}{sample}{}", &text[..range.start], &text[range.end..])
-        })
-        .filter(|candidate| {
-          candidate != text && (!valid || self.language.valid(candidate))
-        })
-        .collect::<Vec<String>>();
-
-      if candidates.is_empty()
-        || !candidates.iter().all(|candidate| interesting(candidate))
-      {
-        continue;
-      }
-
-      holes.push(range);
-
-      preorder.skip_subtree();
-    }
-
-    let mut pattern = String::new();
-
-    let mut position = 0;
-
-    for (index, range) in holes.into_iter().enumerate() {
-      pattern.push_str(&text[position..range.start]);
-      pattern.push('$');
-      pattern.push_str(&Self::name(index));
-      position = range.end;
-    }
-
-    pattern.push_str(&text[position..]);
+    let Ok(pattern) = self.try_generalize(text, |candidate| {
+      Ok::<bool, Infallible>(interesting(candidate))
+    });
 
     pattern
   }
@@ -204,36 +161,118 @@ impl<'a> Reducer<'a> {
     text: &str,
     mut interesting: impl FnMut(&str) -> bool,
   ) -> String {
-    let mut text = text.to_owned();
-
-    while let Some(candidate) = self.step(&text, &mut interesting) {
-      text = candidate;
-    }
+    let Ok(text) = self.try_reduce(text, |candidate| {
+      Ok::<bool, Infallible>(interesting(candidate))
+    });
 
     text
   }
 
-  fn step(
+  fn step<E>(
     &self,
     text: &str,
-    interesting: &mut impl FnMut(&str) -> bool,
-  ) -> Option<String> {
+    interesting: &mut impl FnMut(&str) -> Result<bool, E>,
+  ) -> Result<Option<String>, E> {
     let parse = self.language.parse(text);
 
     let valid = parse.errors.is_empty();
 
-    self
-      .edits(&parse.syntax())
-      .iter()
-      .map(|edit| {
-        let mut candidate = text.to_owned();
-        edit.apply(&mut candidate);
-        candidate
-      })
-      .filter(|candidate| candidate.len() < text.len())
-      .find(|candidate| {
-        (!valid || self.language.valid(candidate)) && interesting(candidate)
-      })
+    for edit in self.edits(&parse.syntax()) {
+      let mut candidate = text.to_owned();
+
+      edit.apply(&mut candidate);
+
+      if candidate.len() < text.len()
+        && (!valid || self.language.valid(&candidate))
+        && interesting(&candidate)?
+      {
+        return Ok(Some(candidate));
+      }
+    }
+
+    Ok(None)
+  }
+
+  pub fn try_generalize<E>(
+    &self,
+    text: &str,
+    mut interesting: impl FnMut(&str) -> Result<bool, E>,
+  ) -> Result<String, E> {
+    let parse = self.language.parse(text);
+
+    let valid = parse.errors.is_empty();
+
+    let mut sampler = Sampler::new(self.language, 0, 4);
+
+    let mut holes = Vec::new();
+
+    let mut preorder = parse.syntax().preorder();
+
+    while let Some(event) = preorder.next() {
+      let WalkEvent::Enter(node) = event else {
+        continue;
+      };
+
+      let range = Range::<usize>::from(node.text_range());
+
+      if range.len() == text.len() {
+        continue;
+      }
+
+      let Some(&rule) = self.rules.get(&node.kind()) else {
+        continue;
+      };
+
+      let candidates = iter::repeat_with(|| sampler.sample_rule(rule))
+        .take(SAMPLES)
+        .flatten()
+        .map(|sample| {
+          format!("{}{sample}{}", &text[..range.start], &text[range.end..])
+        })
+        .filter(|candidate| {
+          candidate != text && (!valid || self.language.valid(candidate))
+        })
+        .collect::<Vec<String>>();
+
+      if candidates.is_empty()
+        || !Self::accepts_all(&candidates, &mut interesting)?
+      {
+        continue;
+      }
+
+      holes.push(range);
+
+      preorder.skip_subtree();
+    }
+
+    let mut pattern = String::new();
+
+    let mut position = 0;
+
+    for (index, range) in holes.into_iter().enumerate() {
+      pattern.push_str(&text[position..range.start]);
+      pattern.push('$');
+      pattern.push_str(&Self::name(index));
+      position = range.end;
+    }
+
+    pattern.push_str(&text[position..]);
+
+    Ok(pattern)
+  }
+
+  pub fn try_reduce<E>(
+    &self,
+    text: &str,
+    mut interesting: impl FnMut(&str) -> Result<bool, E>,
+  ) -> Result<String, E> {
+    let mut text = text.to_owned();
+
+    while let Some(candidate) = self.step(&text, &mut interesting)? {
+      text = candidate;
+    }
+
+    Ok(text)
   }
 
   fn whitespace(
@@ -306,5 +345,22 @@ mod tests {
     }
 
     case("[1,2]", "2", "[$a,2]");
+  }
+
+  #[test]
+  fn errors() {
+    let language = "
+      grammar foo;
+      token bar = /[0-9]+/;
+      Baz = | Qux: '[' (Baz (',' Baz)*)? ']' | Quux: bar;
+    "
+    .parse::<Language>()
+    .unwrap();
+
+    let reducer = Reducer::new(&language);
+
+    assert_eq!(reducer.try_reduce("[1,2]", |_| Err("foo")), Err("foo"));
+
+    assert_eq!(reducer.try_generalize("[1,2]", |_| Err("foo")), Err("foo"));
   }
 }

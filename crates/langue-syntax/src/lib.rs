@@ -88,6 +88,7 @@ use {
     cell::{Cell, RefCell},
     cmp::{Ordering, Reverse},
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
+    convert::Infallible,
     fmt::{self, Display, Formatter},
     fs,
     hash::{Hash, Hasher},
