@@ -6,17 +6,6 @@ pub struct Reducer<'a> {
 }
 
 impl<'a> Reducer<'a> {
-  fn apply(
-    text: &str,
-    (range, replacement): &(Range<usize>, String),
-  ) -> String {
-    format!(
-      "{}{replacement}{}",
-      &text[..range.start],
-      &text[range.end..]
-    )
-  }
-
   fn compatible(&self, a: &SyntaxNode, b: &SyntaxNode) -> bool {
     match (self.rules.get(&a.kind()), self.rules.get(&b.kind())) {
       (Some(a), Some(b)) => a == b,
@@ -56,16 +45,22 @@ impl<'a> Reducer<'a> {
     start - preceding..end
   }
 
-  fn edits(&self, root: &SyntaxNode) -> Vec<(Range<usize>, String)> {
+  fn edits(&self, root: &SyntaxNode) -> Vec<Edit> {
     let mut edits = Vec::new();
 
     for element in root.descendants_with_tokens().skip(1) {
       if self.language.trivia(element.kind()) {
-        edits.push((Range::<usize>::from(element.text_range()), String::new()));
+        edits.push(Edit {
+          range: element.text_range().into(),
+          text: String::new(),
+        });
         continue;
       }
 
-      edits.push((self.deletion(&element, &element), String::new()));
+      edits.push(Edit {
+        range: self.deletion(&element, &element),
+        text: String::new(),
+      });
 
       let NodeOrToken::Node(node) = element else {
         continue;
@@ -77,25 +72,28 @@ impl<'a> Reducer<'a> {
         .collect::<Vec<SyntaxElement>>();
 
       for pair in children.windows(2) {
-        edits.push((self.deletion(&pair[0], &pair[1]), String::new()));
+        edits.push(Edit {
+          range: self.deletion(&pair[0], &pair[1]),
+          text: String::new(),
+        });
       }
 
       for descendant in node.descendants().skip(1) {
         if self.compatible(&node, &descendant) {
-          edits.push((
-            Range::<usize>::from(node.text_range()),
-            descendant.text().to_string(),
-          ));
+          edits.push(Edit {
+            range: node.text_range().into(),
+            text: descendant.text().to_string(),
+          });
         }
       }
     }
 
-    edits.sort_by_key(|(range, replacement)| {
+    edits.sort_by_key(|edit| {
       (
-        Reverse(range.len().saturating_sub(replacement.len())),
-        range.start,
-        range.end,
-        replacement.clone(),
+        Reverse(edit.range.len().saturating_sub(edit.text.len())),
+        edit.range.start,
+        edit.range.end,
+        edit.text.clone(),
       )
     });
 
@@ -150,7 +148,11 @@ impl<'a> Reducer<'a> {
     self
       .edits(&parse.syntax())
       .iter()
-      .map(|edit| Self::apply(text, edit))
+      .map(|edit| {
+        let mut candidate = text.to_owned();
+        edit.apply(&mut candidate);
+        candidate
+      })
       .filter(|candidate| candidate.len() < text.len())
       .find(|candidate| {
         (!valid || self.language.parse(candidate).errors.is_empty())
