@@ -39,6 +39,31 @@ impl Import {
     Some(first.text_range().start().into()..last.text_range().end().into())
   }
 
+  pub(crate) fn insertion(
+    language: &Language,
+    parse: &Parse,
+    index: &Index,
+    imports: &[String],
+  ) -> Option<Vec<Edit>> {
+    let root = parse.syntax();
+
+    let mut editor = SyntaxEditor::new(root.clone());
+
+    let imports = imports.join("\n");
+
+    match index
+      .imports
+      .iter()
+      .filter_map(|import| import.node(parse))
+      .next_back()
+    {
+      Some(last) => editor.insert_after(last, format!("\n{imports}")),
+      None => editor.insert_before(root.first_child()?, format!("{imports}\n")),
+    }
+
+    editor.finish(language)
+  }
+
   pub(crate) fn node(&self, parse: &Parse) -> Option<SyntaxNode> {
     let node = parse
       .syntax()
@@ -54,6 +79,31 @@ impl Import {
       .count();
 
     (bindings <= 1).then_some(node)
+  }
+
+  pub(crate) fn project_template<
+    P: Clone + Ord,
+    T: AsRef<Index> + AsRef<Parse>,
+  >(
+    language: &Language,
+    project: &Project<P, T>,
+  ) -> Option<(String, Range<usize>)> {
+    if !language.imports {
+      return None;
+    }
+
+    project
+      .iter()
+      .find_map(|(_, _, unit)| {
+        let parse = AsRef::<Parse>::as_ref(unit);
+
+        AsRef::<Index>::as_ref(unit).imports.first()?.template(
+          language,
+          parse,
+          &parse.syntax().to_string(),
+        )
+      })
+      .or_else(|| Self::sampled(language))
   }
 
   fn removal(&self, language: &Language, parse: &Parse) -> Option<Edit> {

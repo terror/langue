@@ -44,6 +44,12 @@ impl Unit {
   }
 }
 
+impl AsRef<Parse> for Unit {
+  fn as_ref(&self) -> &Parse {
+    &self.parse
+  }
+}
+
 impl AsRef<Index> for Unit {
   fn as_ref(&self) -> &Index {
     &self.index

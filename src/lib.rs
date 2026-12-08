@@ -71,8 +71,9 @@ pub use langue_codegen::{Artifact, Backend, Editor, build};
 pub use langue_fmt::{format, format_node};
 
 pub use langue_semantics::{
-  Analysis, CheckContext, Checker, Checks, Definition, Hooks, Resolution,
-  Semantics, diff, hygiene, merge,
+  Analysis, CheckContext, Checker, Checks, Definition, Hooks,
+  ProjectRewriteError, Resolution, Semantics, diff, hygiene, merge,
+  rewrite_project,
 };
 
 pub use self::{

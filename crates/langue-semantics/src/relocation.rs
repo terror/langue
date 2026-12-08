@@ -5,24 +5,6 @@ const CODES: [&str; 3] =
 
 type Drafts<P> = BTreeMap<P, (Vec<Edit>, Draft)>;
 
-#[derive(Clone)]
-struct Draft {
-  index: Index,
-  parse: Parse,
-}
-
-impl AsRef<Index> for Draft {
-  fn as_ref(&self) -> &Index {
-    &self.index
-  }
-}
-
-impl AsRef<Parse> for Draft {
-  fn as_ref(&self) -> &Parse {
-    &self.parse
-  }
-}
-
 struct Plan<P> {
   additions: BTreeMap<P, BTreeSet<P>>,
   removals: BTreeMap<P, BTreeSet<usize>>,
@@ -271,24 +253,6 @@ impl<'a, P: Clone + Ord, T: AsRef<Index> + AsRef<Parse>> Relocation<'a, P, T> {
     editor.finish(self.language)
   }
 
-  fn identity<U: AsRef<Index>>(
-    project: &Project<P, U>,
-    file: FileId,
-    reference: &Reference,
-  ) -> Option<(P, usize)> {
-    let (file, definition) = match reference.resolved {
-      Some(definition) => (file, definition),
-      None => project.resolve(file, reference)?,
-    };
-
-    Some((
-      project.path(file)?.clone(),
-      project.get(file)?.as_ref().definitions[definition]
-        .range
-        .start,
-    ))
-  }
-
   fn import(&self, from: &P, to: &P) -> Option<String> {
     let path = (self.relative)(from, to)?;
 
@@ -374,22 +338,7 @@ impl<'a, P: Clone + Ord, T: AsRef<Index> + AsRef<Parse>> Relocation<'a, P, T> {
       _ => "\n".into(),
     };
 
-    let template = if language.imports {
-      project
-        .iter()
-        .find_map(|(_, _, unit)| {
-          let parse = Self::parse(unit);
-
-          Self::index(unit).imports.first()?.template(
-            language,
-            parse,
-            &parse.syntax().to_string(),
-          )
-        })
-        .or_else(|| Import::sampled(language))
-    } else {
-      None
-    };
+    let template = Import::project_template(language, project);
 
     Some(Self {
       definition,
@@ -552,7 +501,7 @@ impl<'a, P: Clone + Ord, T: AsRef<Index> + AsRef<Parse>> Relocation<'a, P, T> {
 
     for (file, path, unit) in self.project.iter() {
       for reference in &Self::index(unit).references {
-        let expected = match Self::identity(self.project, file, reference) {
+        let expected = match self.project.identity(file, reference) {
           Some((path, offset)) => Some(map(&path, offset)?),
           None => None,
         };
@@ -566,7 +515,7 @@ impl<'a, P: Clone + Ord, T: AsRef<Index> + AsRef<Parse>> Relocation<'a, P, T> {
         let reference =
           &index.references[index.reference_starting_at(offset)?];
 
-        if Self::identity(&after, moved, reference) != expected {
+        if after.identity(moved, reference) != expected {
           return None;
         }
       }

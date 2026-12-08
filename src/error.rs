@@ -130,6 +130,14 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     path: PathBuf,
   },
+  #[snafu(display(
+    "rewrite failed in {count} file{}",
+    if *count == 1 { "" } else { "s" },
+  ))]
+  Rewrites {
+    backtrace: Option<Backtrace>,
+    count: usize,
+  },
   #[snafu(display("failed to start async runtime"))]
   Runtime {
     backtrace: Option<Backtrace>,

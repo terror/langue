@@ -8,8 +8,9 @@ use {
   langue::{
     Artifact, Backend, Bump, Bundle, Catalogue, Change, Checker, Comparison,
     Coverage, Diagnostic, Editor, Failure, FileId, Fixture, LANGUE_GRAMMAR,
-    Language, Lint, Markdown, McpServer, Point, Position, Reducer,
-    RewriteError, Sampler, Search, Server, Severity, Workspace, diff, hygiene,
+    Language, Lint, Markdown, McpServer, Point, Position, ProjectRewriteError,
+    Reducer, RewriteError, Sampler, Search, Server, Severity, Workspace, diff,
+    hygiene,
     json::{
       self, Changes, Decoding, Diagnostics, Formatted, Matches, SyntaxTree,
     },

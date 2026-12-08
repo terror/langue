@@ -83,4 +83,37 @@ impl Workspace {
 
     normalized
   }
+
+  fn relative(from: &Path, to: &Path) -> Option<String> {
+    let base = from.parent()?;
+
+    let common = base
+      .components()
+      .zip(to.components())
+      .take_while(|(base, to)| base == to)
+      .count();
+
+    let parents = base.components().skip(common).map(|_| Some(".."));
+
+    let components = to
+      .components()
+      .skip(common)
+      .map(|component| component.as_os_str().to_str());
+
+    let components =
+      parents.chain(components).collect::<Option<Vec<&str>>>()?;
+
+    Some(components.join("/"))
+  }
+
+  pub fn rewrite(
+    &self,
+    language: &Language,
+    search: &Search,
+    replacement: &str,
+  ) -> Result<Vec<(PathBuf, String)>, ProjectRewriteError<PathBuf>> {
+    rewrite_project(language, &self.project, search, replacement, |from, to| {
+      Self::relative(from, to)
+    })
+  }
 }
