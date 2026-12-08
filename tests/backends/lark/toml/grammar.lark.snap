@@ -19,7 +19,7 @@ T_MULTILINE: /"""([^"\\]|\\(.|\n)|"[^"]|""[^"])*"""/
 T_STRING: /"([^"\\\n]|\\.)*"/
 T_MULTILINE_LITERAL: /'''([^']|'[^']|''[^'])*'''/
 T_LITERAL: /'[^'\n]*'/
-T_WHITESPACE: /\s+/
+T_WHITESPACE: /[\x09-\x0d\x20\x85\xa0\u1680\u2000-\u200a\u2028-\u2029\u202f\u205f\u3000]+/
 T_COMMENT: /#[^\n]*/
 %ignore T_WHITESPACE
 %ignore T_COMMENT

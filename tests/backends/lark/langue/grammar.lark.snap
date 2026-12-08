@@ -21,7 +21,7 @@ T_ANNOTATION_CALL: /@[A-Za-z_][A-Za-z0-9_]*\(/
 T_LITERAL: /'([^'\\\n]|\\.)*'/
 T_REGEX: /\/([^\/\\\n]|\\.)+\//
 T_NUMBER: /[0-9]+/
-T_WHITESPACE: /\s+/
+T_WHITESPACE: /[\x09-\x0d\x20\x85\xa0\u1680\u2000-\u200a\u2028-\u2029\u202f\u205f\u3000]+/
 T_COMMENT: /\/\/[^\n]*/
 %ignore T_WHITESPACE
 %ignore T_COMMENT

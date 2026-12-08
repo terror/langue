@@ -153,10 +153,34 @@ impl<'src> LarkGrammar<'_, 'src> {
     }
   }
 
+  fn perl_class(class: bool, character: char) -> Option<String> {
+    if !matches!(character, 's' | 'S' | 'w' | 'W') {
+      return None;
+    }
+
+    let ranges = PortableRegex::ranges(character)
+      .into_iter()
+      .map(|(start, end)| {
+        if start == end {
+          Self::unicode(start)
+        } else {
+          format!("{}-{}", Self::unicode(start), Self::unicode(end))
+        }
+      })
+      .collect::<String>();
+
+    Some(if class { ranges } else { format!("[{ranges}]") })
+  }
+
   fn regex(contents: &str) -> String {
     match contents.strip_prefix("(?i)") {
-      Some(contents) => format!("(?i:{contents})"),
-      None => contents.into(),
+      Some(contents) => {
+        format!(
+          "(?i:{})",
+          PortableRegex::translate(contents, Self::perl_class)
+        )
+      }
+      None => PortableRegex::translate(contents, Self::perl_class),
     }
   }
 
@@ -184,6 +208,17 @@ impl<'src> LarkGrammar<'_, 'src> {
 
   fn terminal(name: &str) -> String {
     format!("T_{}", name.to_ascii_uppercase())
+  }
+
+  fn unicode(character: char) -> String {
+    let code = u32::from(character);
+
+    match code {
+      _ if character.is_ascii_alphanumeric() => character.into(),
+      0..0x100 => format!("\\x{code:02x}"),
+      0x100..0x10000 => format!("\\u{code:04x}"),
+      _ => format!("\\U{code:08x}"),
+    }
   }
 }
 
@@ -329,7 +364,7 @@ mod tests {
         r_items: r_item
         r_item: T_NAME "=" T_NAME | "\"" | /bar(?![\-a-z])/
         T_NAME: /(?!bar(?![\-a-z]))(?:[a-z-]+)/
-        T_SPACE: /\s+/
+        T_SPACE: /[\x09-\x0d\x20\x85\xa0\u1680\u2000-\u200a\u2028-\u2029\u202f\u205f\u3000]+/
         %ignore T_SPACE
       "#},
     );
@@ -371,5 +406,23 @@ mod tests {
         .keywords(&grammar.tokens[0]),
       vec!["="],
     );
+  }
+
+  #[test]
+  fn regex() {
+    #[track_caller]
+    fn case(contents: &str, expected: &str) {
+      assert_eq!(LarkGrammar::regex(contents), expected);
+    }
+
+    case(
+      r"\s",
+      r"[\x09-\x0d\x20\x85\xa0\u1680\u2000-\u200a\u2028-\u2029\u202f\u205f\u3000]",
+    );
+    case(
+      r"(?i)[^\s=]",
+      r"(?i:[^\x09-\x0d\x20\x85\xa0\u1680\u2000-\u200a\u2028-\u2029\u202f\u205f\u3000=])",
+    );
+    case(r"\\s\d", r"\\s\d");
   }
 }

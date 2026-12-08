@@ -240,21 +240,19 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
     }
   }
 
-  fn perl_class(class: bool, character: char) -> Option<&'static str> {
-    match (class, character) {
-      (_, 'd') => Some(r"\p{Nd}"),
-      (_, 'D') => Some(r"\P{Nd}"),
-      (_, 's') => Some(r"\p{White_Space}"),
-      (_, 'S') => Some(r"\P{White_Space}"),
-      (false, 'w') => {
-        Some(r"[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}]")
-      }
-      (false, 'W') => {
-        Some(r"[^\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}]")
-      }
-      (true, 'w') => Some(r"\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}"),
-      _ => None,
-    }
+  fn perl_class(class: bool, character: char) -> Option<String> {
+    let class = match (class, character) {
+      (_, 'd') => r"\p{Nd}",
+      (_, 'D') => r"\P{Nd}",
+      (_, 's') => r"\p{White_Space}",
+      (_, 'S') => r"\P{White_Space}",
+      (false, 'w') => r"[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}]",
+      (true, 'w') => r"\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}",
+      (_, 'W') => r"[^\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}]",
+      _ => return None,
+    };
+
+    Some(class.into())
   }
 
   fn reference(&self, name: &str) -> String {
@@ -269,7 +267,10 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
 
     let flags = if regex.insensitive { "i" } else { "" };
 
-    Some(format!("/{}/{flags}", Self::unicode(regex.contents)))
+    Some(format!(
+      "/{}/{flags}",
+      PortableRegex::translate(regex.contents, Self::perl_class)
+    ))
   }
 
   fn scanner(
@@ -301,43 +302,6 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
         tables,
       },
     )))
-  }
-
-  fn unicode(contents: &str) -> String {
-    let mut output = String::new();
-
-    let mut characters = contents.chars();
-
-    let mut class = false;
-
-    while let Some(character) = characters.next() {
-      match character {
-        '\\' => {
-          let Some(escaped) = characters.next() else {
-            output.push(character);
-            break;
-          };
-
-          if let Some(replacement) = Self::perl_class(class, escaped) {
-            output.push_str(replacement);
-          } else {
-            output.push(character);
-            output.push(escaped);
-          }
-        }
-        '[' => {
-          class = true;
-          output.push(character);
-        }
-        ']' => {
-          class = false;
-          output.push(character);
-        }
-        _ => output.push(character),
-      }
-    }
-
-    output
   }
 
   fn write_conflicts(&self, f: &mut Formatter) -> fmt::Result {
@@ -592,6 +556,10 @@ mod tests {
         r"[^\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}]",
         r"[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}-]/",
       )),
+    );
+    case(
+      r"[\W-]",
+      Some(r"/[[^\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}]-]/"),
     );
   }
 }

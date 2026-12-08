@@ -28,7 +28,7 @@ r_field: "[" r_expr "]" /\=(?![\=])/ r_expr | T_NAME /\=(?![\=])/ r_expr | r_exp
 T_NAME: /(?!local(?![0-9A-Z\_a-z])|function(?![0-9A-Z\_a-z])|end(?![0-9A-Z\_a-z])|if(?![0-9A-Z\_a-z])|then(?![0-9A-Z\_a-z])|elseif(?![0-9A-Z\_a-z])|else(?![0-9A-Z\_a-z])|while(?![0-9A-Z\_a-z])|do(?![0-9A-Z\_a-z])|repeat(?![0-9A-Z\_a-z])|until(?![0-9A-Z\_a-z])|for(?![0-9A-Z\_a-z])|in(?![0-9A-Z\_a-z])|break(?![0-9A-Z\_a-z])|return(?![0-9A-Z\_a-z])|or(?![0-9A-Z\_a-z])|and(?![0-9A-Z\_a-z])|not(?![0-9A-Z\_a-z])|nil(?![0-9A-Z\_a-z])|true(?![0-9A-Z\_a-z])|false(?![0-9A-Z\_a-z]))(?:[A-Za-z_][A-Za-z0-9_]*)/
 T_NUMBER: /[0-9]+(\.[0-9]+)?/
 T_STRING: /"([^"\\]|\\.)*"/
-T_WHITESPACE: /\s+/
+T_WHITESPACE: /[\x09-\x0d\x20\x85\xa0\u1680\u2000-\u200a\u2028-\u2029\u202f\u205f\u3000]+/
 T_COMMENT: /--[^\n]*/
 %ignore T_WHITESPACE
 %ignore T_COMMENT
