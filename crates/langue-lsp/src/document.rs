@@ -299,7 +299,7 @@ impl Document {
       None => hooks.validate(&semantics, &mut diagnostics),
     }
 
-    diagnostics.extend(self.embeddings.diagnostics(language));
+    diagnostics.extend(self.embeddings.diagnostics(language, hooks));
 
     diagnostics
       .sort_by_key(|diagnostic| (diagnostic.range.start, diagnostic.range.end));
@@ -360,6 +360,7 @@ impl Document {
   fn embedded_hover(
     &self,
     language: &Language,
+    hooks: &dyn Hooks,
     offset: usize,
   ) -> Option<(Range<usize>, String)> {
     let path = self.embeddings.at(offset);
@@ -381,6 +382,27 @@ impl Document {
       .sum::<usize>();
 
     let offset = offset - start;
+
+    let hooks = path.iter().try_fold(hooks, |hooks, (embeddings, run)| {
+      hooks.embedded(&embeddings.embeddings[*run].language)
+    });
+
+    let hover = hooks.and_then(|hooks| {
+      let token = embedding
+        .parse
+        .syntax()
+        .token_at_offset(TextSize::try_from(offset).ok()?)
+        .right_biased()?;
+
+      Some((
+        Range::<usize>::from(token.text_range()),
+        hooks.hover(&token)?,
+      ))
+    });
+
+    if let Some((range, hover)) = hover {
+      return Some((range.start + start..range.end + start, hover));
+    }
 
     let (range, kind, name) = if let Some((range, definition)) =
       embedding.index.occurrence_at(offset)
@@ -625,7 +647,7 @@ impl Document {
     let offset = self.rope.lsp_position_to_byte(position);
 
     let (range, value) = if let Some(hover) =
-      self.embedded_hover(language, offset)
+      self.embedded_hover(language, hooks, offset)
     {
       hover
     } else if let Some(hover) = self.hook_hover(hooks, offset) {

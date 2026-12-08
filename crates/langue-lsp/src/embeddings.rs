@@ -45,7 +45,11 @@ impl Embeddings {
     range.start + start..range.end + start
   }
 
-  pub(crate) fn diagnostics(&self, language: &Language) -> Vec<Diagnostic> {
+  pub(crate) fn diagnostics(
+    &self,
+    language: &Language,
+    hooks: &dyn Hooks,
+  ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
 
     for (run, embedding) in self.embeddings.iter().enumerate() {
@@ -53,18 +57,30 @@ impl Embeddings {
         continue;
       };
 
+      let mut local = embedding
+        .parse
+        .errors
+        .iter()
+        .cloned()
+        .chain(embedding.index.diagnostics(
+          embedded,
+          &embedding.parse,
+          |reference| self.resolve(run, reference).is_some(),
+        ))
+        .collect::<Vec<Diagnostic>>();
+
+      let hooks = hooks.embedded(&embedding.language).unwrap_or(&());
+
+      hooks.validate(
+        &Semantics::from_index(embedded, &embedding.parse, &embedding.index),
+        &mut local,
+      );
+
+      local.extend(embedding.embeddings.diagnostics(embedded, hooks));
+
       diagnostics.extend(
-        embedding
-          .parse
-          .errors
-          .iter()
-          .cloned()
-          .chain(embedding.index.diagnostics(
-            embedded,
-            &embedding.parse,
-            |reference| self.resolve(run, reference).is_some(),
-          ))
-          .chain(embedding.embeddings.diagnostics(embedded))
+        local
+          .into_iter()
           .map(|diagnostic| embedding.shift(diagnostic)),
       );
     }

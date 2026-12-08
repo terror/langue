@@ -2522,6 +2522,78 @@ fn hooks() {
 }
 
 #[test]
+fn hooks_injection() {
+  struct Foo(Bar);
+
+  impl Hooks for Foo {
+    fn embedded(&self, language: &str) -> Option<&dyn Hooks> {
+      (language == "baz").then_some(&self.0 as &dyn Hooks)
+    }
+  }
+
+  struct Bar;
+
+  impl Hooks for Bar {
+    fn hover(&self, token: &SyntaxToken) -> Option<String> {
+      Some(token.text().into())
+    }
+
+    fn validate(
+      &self,
+      semantics: &Semantics,
+      diagnostics: &mut Vec<Diagnostic>,
+    ) {
+      diagnostics.push(Diagnostic::warning(semantics.root().to_string(), 0..1));
+    }
+  }
+
+  let mut language = r"
+    grammar foo;
+    token bar = /<[^>]*>/ @inject(baz);
+    trivia space = / /;
+    Qux = bar;
+  "
+  .parse::<Language>()
+  .unwrap();
+
+  language.embed(
+    "baz",
+    NAMES
+      .replace("Items = (Def | Use)*", "Items = '<' (Def | Use)* '>'")
+      .parse::<Language>()
+      .unwrap(),
+  );
+
+  Test::language(language, Foo(Bar))
+    .initialize()
+    .open(" <def a>")
+    .diagnostics(
+      Some(1),
+      vec![lsp_types::Diagnostic {
+        message: "<def a>".into(),
+        range: Test::range(1, 2),
+        severity: Some(lsp_types::DiagnosticSeverity::WARNING),
+        source: Some("langue".into()),
+        ..lsp_types::Diagnostic::default()
+      }],
+    )
+    .request::<request::HoverRequest>(
+      lsp_types::HoverParams {
+        text_document_position_params: Test::position(6),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Some(lsp_types::Hover {
+        contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
+          kind: lsp_types::MarkupKind::PlainText,
+          value: "a".into(),
+        }),
+        range: Some(Test::range(6, 7)),
+      }),
+    )
+    .run();
+}
+
+#[test]
 fn handler_panic() {
   struct Foo;
 
