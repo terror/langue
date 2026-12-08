@@ -9,6 +9,28 @@ use {
 const EXPECTED: &[(Option<&str>, Engine, Expected)] =
   &[(None, Engine::Lark, Expected::Contextual)];
 
+const FIXTURES: &[(&str, &str, &[&str])] = &[(
+  "trivia-prefix",
+  indoc! {r"
+    grammar foo;
+
+    layout indent: indent;
+    layout dedent: dedent;
+    layout newline: newline;
+
+    token name = /[a-z]+/;
+    token pragma = /#[a-z]*!!/;
+    token bang = /!/;
+    trivia whitespace = /[ \n]+/;
+    trivia comment = /#[a-z]*/;
+
+    File = Line*;
+
+    Line = name newline (indent Line+ dedent)? | pragma newline | bang newline;
+  "},
+  &["a\n #b!\n", "a\n #b!!\n  c\n"],
+)];
+
 const LARK: &str = indoc! {r#"
   import signal, sys
   from lark import Lark
@@ -213,6 +235,13 @@ struct Disagreement {
   text: String,
 }
 
+struct Subject {
+  grammar: &'static str,
+  language: Language,
+  name: &'static str,
+  samples: Vec<String>,
+}
+
 fn run(command: &mut Command) -> Option<Output> {
   let mut child = command.stdout(Stdio::piped()).spawn().unwrap();
 
@@ -256,16 +285,34 @@ fn mutate(rng: &mut fastrand::Rng, text: &str) -> String {
   chars.into_iter().collect()
 }
 
+fn subjects() -> Vec<Subject> {
+  let examples = EXAMPLES.iter().map(|example| Subject {
+    grammar: example.grammar(),
+    language: example.grammar().parse::<Language>().unwrap(),
+    name: example.name,
+    samples: example.samples().collect(),
+  });
+
+  let fixtures = FIXTURES.iter().map(|(name, grammar, samples)| Subject {
+    grammar,
+    language: grammar.parse::<Language>().unwrap(),
+    name,
+    samples: samples.iter().map(ToString::to_string).collect(),
+  });
+
+  examples.chain(fixtures).collect()
+}
+
 fn texts(
-  example: &Example,
+  subject: &Subject,
   seed: u64,
   count: usize,
   rng: &mut fastrand::Rng,
 ) -> Vec<String> {
-  let samples = Sampler::new(example.language(), seed, 8)
+  let samples = Sampler::new(&subject.language, seed, 8)
     .samples(count)
     .into_iter()
-    .chain(example.samples())
+    .chain(subject.samples.iter().cloned())
     .collect::<Vec<String>>();
 
   let mutations = samples
@@ -358,27 +405,27 @@ fn differential() {
 
   let mut disagreements = Vec::new();
 
-  for example in EXAMPLES {
-    let texts = texts(example, seed, count, &mut rng);
+  for subject in subjects() {
+    let texts = texts(&subject, seed, count, &mut rng);
 
-    let root = tempdir.path().join(example.name);
+    let root = tempdir.path().join(subject.name);
 
     let inputs = write_inputs(&root, &texts);
 
     let accepted = texts
       .iter()
-      .map(|text| example.language().parse(text).errors.is_empty())
+      .map(|text| subject.language.parse(text).errors.is_empty())
       .collect::<Vec<bool>>();
 
     for engine in Engine::iter() {
-      let Ok(artifacts) = engine.backend().generate(example.grammar(), None)
+      let Ok(artifacts) = engine.backend().generate(subject.grammar, None)
       else {
-        eprintln!("{} {engine:?}: export unsupported", example.name);
+        eprintln!("{} {engine:?}: export unsupported", subject.name);
         continue;
       };
 
       if !engine.available() {
-        eprintln!("{} {engine:?}: not installed", example.name);
+        eprintln!("{} {engine:?}: not installed", subject.name);
         continue;
       }
 
@@ -404,7 +451,7 @@ fn differential() {
           Some(verdict) if verdict == *langue => agreed += 1,
           Some(_) => disagreements.push(Disagreement {
             engine,
-            example: example.name,
+            example: subject.name,
             langue: *langue,
             text: text.clone(),
           }),
@@ -414,7 +461,7 @@ fn differential() {
 
       eprintln!(
         "{} {engine:?}: {agreed} agree, {} disagree, {unknown} unknown",
-        example.name,
+        subject.name,
         texts.len() - agreed - unknown,
       );
     }
