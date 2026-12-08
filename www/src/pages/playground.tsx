@@ -12,7 +12,7 @@ import { TreeView } from '@/components/tree-view';
 import { type Example, examples } from '@/lib/examples';
 import { type File, renamable, untitled, uri } from '@/lib/files';
 import { Session, highlighter, ready } from '@/lib/langue';
-import { type Connection, connect } from '@/lib/lsp';
+import { type Connection, type Report, connect } from '@/lib/lsp';
 import {
   type State,
   type Tab,
@@ -22,7 +22,7 @@ import {
   serialize,
 } from '@/lib/share';
 import { find, nodeAt } from '@/lib/tree';
-import type { Diagnostic, Document } from '@/lib/types';
+import type { Diagnostic } from '@/lib/types';
 import { useCopied } from '@/lib/use-copied';
 import { useGrammar } from '@/lib/use-grammar';
 import { useMediaQuery } from '@/lib/use-media-query';
@@ -81,7 +81,7 @@ const strip = (entries: Entry[]): File[] =>
 
 type Published = {
   connection?: Connection;
-  documents: Record<string, Document>;
+  documents: Record<string, Report>;
 };
 
 const ShareButton = ({ state }: { state: State }) => {

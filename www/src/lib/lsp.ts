@@ -13,11 +13,32 @@ import type { Extension, Text } from '@codemirror/state';
 import { type EditorView, keymap } from '@codemirror/view';
 
 import { LanguageServer } from './langue-wasm/langue_wasm.js';
-import type { Document } from './types';
+import type { Diagnostic, Document } from './types';
 
 export type Callbacks = {
   display: (uri: string) => Promise<void>;
-  publish: (uri: string, document: Document) => void;
+  publish: (uri: string, report: Report) => void;
+};
+
+export type Fix = {
+  changes: { from: number; insert: string; to: number }[];
+  doc: Text;
+  title: string;
+};
+
+export type Fixed = Diagnostic & { fixes: Fix[] };
+
+export type Report = Omit<Document, 'diagnostics'> & { diagnostics: Fixed[] };
+
+type Position = { character: number; line: number };
+
+type Range = { end: Position; start: Position };
+
+type CodeAction = {
+  diagnostics?: { range: Range }[];
+  edit?: { changes?: Record<string, { newText: string; range: Range }[]> };
+  kind?: string;
+  title: string;
 };
 
 export type Connection = {
@@ -110,6 +131,77 @@ class Files extends Workspace {
   }
 }
 
+const position = (doc: Text, offset: number): Position => {
+  const line = doc.lineAt(offset);
+  return { character: offset - line.from, line: line.number - 1 };
+};
+
+const offset = (doc: Text, { character, line }: Position) =>
+  doc.line(line + 1).from + character;
+
+const same = (a: Position, b: Position) =>
+  a.line === b.line && a.character === b.character;
+
+export const fixes = (
+  server: Pick<LanguageServer, 'handle'>,
+  uri: string,
+  doc: Text,
+  diagnostic: Diagnostic
+): Fix[] => {
+  const range = {
+    end: position(doc, diagnostic.to),
+    start: position(doc, diagnostic.from),
+  };
+
+  const [reply] = server.handle(
+    JSON.stringify({
+      id: 'fixes',
+      jsonrpc: '2.0',
+      method: 'textDocument/codeAction',
+      params: { context: { diagnostics: [] }, range, textDocument: { uri } },
+    })
+  );
+
+  if (reply === undefined) {
+    return [];
+  }
+
+  const { result } = JSON.parse(reply) as { result?: CodeAction[] | null };
+
+  return (result ?? []).flatMap((action) => {
+    const changes = action.edit?.changes ?? {};
+
+    const edits = changes[uri];
+
+    const fixes = action.diagnostics?.some(
+      (diagnostic) =>
+        same(diagnostic.range.start, range.start) &&
+        same(diagnostic.range.end, range.end)
+    );
+
+    if (
+      action.kind !== 'quickfix' ||
+      !fixes ||
+      !edits ||
+      Object.keys(changes).length !== 1
+    ) {
+      return [];
+    }
+
+    return [
+      {
+        changes: edits.map((edit) => ({
+          from: offset(doc, edit.range.start),
+          insert: edit.newText,
+          to: offset(doc, edit.range.end),
+        })),
+        doc,
+        title: action.title,
+      },
+    ];
+  });
+};
+
 export const transport = (
   server: Pick<LanguageServer, 'handle'>
 ): Transport => {
@@ -169,6 +261,8 @@ export const connect = (
 ): Connection | undefined => {
   let server: LanguageServer;
 
+  let workspace: Workspace | undefined;
+
   try {
     server = new LanguageServer(grammar);
   } catch {
@@ -185,7 +279,10 @@ export const connect = (
         ...renameKeymap,
       ]),
     ],
-    workspace: (client) => new Files(client, display),
+    workspace: (client) => {
+      workspace = new Files(client, display);
+      return workspace;
+    },
   }).connect(
     transport({
       handle: (message) => {
@@ -195,7 +292,15 @@ export const connect = (
 
         queueMicrotask(() => {
           for (const { document, uri } of updates) {
-            publish(uri, document);
+            const doc = workspace?.getFile(uri)?.doc;
+
+            publish(uri, {
+              ...document,
+              diagnostics: document.diagnostics.map((diagnostic) => ({
+                ...diagnostic,
+                fixes: doc ? fixes(server, uri, doc, diagnostic) : [],
+              })),
+            });
           }
         });
 
