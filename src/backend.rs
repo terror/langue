@@ -17,21 +17,15 @@ impl Backend {
     self,
     source: &str,
   ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
-    Compilation::run(source, |compilation| {
-      let Compilation {
-        context, language, ..
-      } = compilation;
-
-      match self {
-        Self::Gbnf => GbnfGrammar::emit(context, language),
-        Self::LanguageConfiguration => {
-          LanguageConfiguration::emit(context, language)
-        }
-        Self::Lark => LarkGrammar::emit(context, language),
-        Self::Rust => RustSyntax::emit(context, language),
-        Self::Textmate => TextmateGrammar::emit(context, language),
-        Self::TreeSitter => TreeSitterGrammar::emit(context, language),
+    Compilation::run(source, |compilation| match self {
+      Self::Gbnf => GbnfGrammar::artifacts(compilation),
+      Self::LanguageConfiguration => {
+        Ok(LanguageConfiguration::artifacts(compilation))
       }
+      Self::Lark => LarkGrammar::artifacts(compilation),
+      Self::Rust => RustSyntax::artifacts(compilation),
+      Self::Textmate => TextmateGrammar::artifacts(compilation),
+      Self::TreeSitter => TreeSitterGrammar::artifacts(compilation),
     })
   }
 }

@@ -6,6 +6,43 @@ pub(crate) struct LarkGrammar<'a, 'src> {
 }
 
 impl<'src> LarkGrammar<'_, 'src> {
+  pub(crate) fn artifacts(
+    compilation: &Compilation,
+  ) -> CompileResult<Vec<Artifact>> {
+    let Compilation {
+      context, language, ..
+    } = compilation;
+
+    if let Some(mode) = context.grammar().modes.first() {
+      return Err(vec![Diagnostic::new(
+        "cannot export grammars with lexer modes to Lark",
+        mode.range(),
+      )]);
+    }
+
+    let diagnostics = context
+      .grammar()
+      .tokens
+      .iter()
+      .filter(|token| TokenRegex::first_match_shorter(token.regex.contents()))
+      .map(|token| {
+        Diagnostic::new(
+          "cannot export regexes whose first match is shorter than their longest match to Lark",
+          token.regex.range(),
+        )
+      })
+      .collect::<Vec<Diagnostic>>();
+
+    if !diagnostics.is_empty() {
+      return Err(diagnostics);
+    }
+
+    Ok(vec![Artifact::new(
+      "grammar.lark",
+      LarkGrammar { context, language },
+    )])
+  }
+
   fn bounded(&self, text: &str) -> Option<String> {
     let followers = (' '..='~')
       .chain(['\t', '\n'])
@@ -133,42 +170,6 @@ impl<'src> LarkGrammar<'_, 'src> {
 
   fn terminal(name: &str) -> String {
     format!("T_{}", name.to_ascii_uppercase())
-  }
-}
-
-impl Emit for LarkGrammar<'_, '_> {
-  fn emit(
-    context: &Context<'_, '_>,
-    language: &Language,
-  ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
-    if let Some(mode) = context.grammar().modes.first() {
-      return Err(vec![Diagnostic::new(
-        "cannot export grammars with lexer modes to Lark",
-        mode.range(),
-      )]);
-    }
-
-    let diagnostics = context
-      .grammar()
-      .tokens
-      .iter()
-      .filter(|token| TokenRegex::first_match_shorter(token.regex.contents()))
-      .map(|token| {
-        Diagnostic::new(
-          "cannot export regexes whose first match is shorter than their longest match to Lark",
-          token.regex.range(),
-        )
-      })
-      .collect::<Vec<Diagnostic>>();
-
-    if !diagnostics.is_empty() {
-      return Err(diagnostics);
-    }
-
-    Ok(vec![Artifact::new(
-      "grammar.lark",
-      LarkGrammar { context, language },
-    )])
   }
 }
 

@@ -20,6 +20,17 @@ impl LanguageConfiguration<'_, '_> {
       .map_or_default(<[Literal]>::to_vec)
   }
 
+  pub(crate) fn artifacts(compilation: &Compilation) -> Vec<Artifact> {
+    vec![Artifact::json(
+      "language-configuration.json",
+      &LanguageConfiguration {
+        grammar: compilation.context.grammar(),
+        language: compilation.language,
+      }
+      .json(),
+    )]
+  }
+
   fn brackets(&self) -> Vec<[String; 2]> {
     BRACKETS
       .into_iter()
@@ -129,22 +140,6 @@ impl LanguageConfiguration<'_, '_> {
         .and_then(|name| name.parse::<StandardHighlight>().ok())
         == Some(highlight)
     })
-  }
-}
-
-impl Emit for LanguageConfiguration<'_, '_> {
-  fn emit(
-    context: &Context<'_, '_>,
-    language: &Language,
-  ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
-    Ok(vec![Artifact::json(
-      "language-configuration.json",
-      &LanguageConfiguration {
-        grammar: context.grammar(),
-        language,
-      }
-      .json(),
-    )])
   }
 }
 

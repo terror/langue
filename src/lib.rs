@@ -18,7 +18,6 @@ use {
     context::Context,
     definition::Definition,
     directive::Directive,
-    emit::Emit,
     expression::Expression,
     fixity::Fixity,
     gap::Gap,
@@ -230,7 +229,6 @@ mod display_tree;
 mod document;
 mod edit;
 mod editor;
-mod emit;
 #[cfg(feature = "server")]
 mod entry;
 #[cfg(feature = "server")]

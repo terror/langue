@@ -11,6 +11,13 @@ impl Artifact {
     Self::new(path, format!("{value:#}\n"))
   }
 
+  pub(crate) fn nest(self, directory: &str) -> Self {
+    Self {
+      path: Path::new(directory).join(self.path),
+      ..self
+    }
+  }
+
   pub(crate) fn new(path: &str, contents: impl Display) -> Self {
     Self {
       contents: contents.to_string(),

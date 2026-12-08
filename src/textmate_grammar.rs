@@ -17,6 +17,44 @@ impl TextmateGrammar<'_, '_> {
       .join("|")
   }
 
+  pub(crate) fn artifacts(
+    compilation: &Compilation,
+  ) -> CompileResult<Vec<Artifact>> {
+    let grammar = compilation.context.grammar();
+
+    let textmate = TextmateGrammar {
+      grammar,
+      language: compilation.language,
+      name: compilation.name(),
+    };
+
+    let diagnostics = grammar
+      .tokens
+      .iter()
+      .filter(|token| textmate.emitted(textmate.kind(token)))
+      .filter_map(|token| {
+        let message = if Self::regex(token).is_none() {
+          "cannot export inline regex flags or `(?P<name>...)` groups to TextMate"
+        } else if TokenRegex::first_match_shorter(token.regex.contents()) {
+          "cannot export regexes whose first match is shorter than their longest match to TextMate"
+        } else {
+          return None;
+        };
+
+        Some(Diagnostic::new(message, token.regex.range()))
+      })
+      .collect::<Vec<Diagnostic>>();
+
+    if !diagnostics.is_empty() {
+      return Err(diagnostics);
+    }
+
+    Ok(vec![Artifact::json(
+      &format!("{}.tmLanguage.json", textmate.name),
+      &textmate.json(),
+    )])
+  }
+
   fn captures(&self, group: usize, kind: SyntaxKind) -> Map<String, Value> {
     self
       .highlight(kind)
@@ -206,47 +244,6 @@ impl TextmateGrammar<'_, '_> {
       Ok(standard) => standard.textmate_scope(),
       Err(_) => highlight,
     }
-  }
-}
-
-impl Emit for TextmateGrammar<'_, '_> {
-  fn emit(
-    context: &Context<'_, '_>,
-    language: &Language,
-  ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
-    let grammar = context.grammar();
-
-    let textmate = TextmateGrammar {
-      grammar,
-      language,
-      name: grammar.name.map_or("", |name| name.text),
-    };
-
-    let diagnostics = grammar
-      .tokens
-      .iter()
-      .filter(|token| textmate.emitted(textmate.kind(token)))
-      .filter_map(|token| {
-        let message = if Self::regex(token).is_none() {
-          "cannot export inline regex flags or `(?P<name>...)` groups to TextMate"
-        } else if TokenRegex::first_match_shorter(token.regex.contents()) {
-          "cannot export regexes whose first match is shorter than their longest match to TextMate"
-        } else {
-          return None;
-        };
-
-        Some(Diagnostic::new(message, token.regex.range()))
-      })
-      .collect::<Vec<Diagnostic>>();
-
-    if !diagnostics.is_empty() {
-      return Err(diagnostics);
-    }
-
-    Ok(vec![Artifact::json(
-      &format!("{}.tmLanguage.json", textmate.name),
-      &textmate.json(),
-    )])
   }
 }
 

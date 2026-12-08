@@ -55,30 +55,20 @@ impl VscodeExtension {
   pub(crate) fn package(
     compilation: &Compilation,
   ) -> CompileResult<Vec<Artifact>> {
-    let Compilation {
-      context,
-      language,
-      source,
-    } = compilation;
-
     let name = compilation.name();
 
-    let syntaxes =
-      TextmateGrammar::emit(context, language)?
-        .into_iter()
-        .map(|artifact| Artifact {
-          path: Path::new("syntaxes").join(artifact.path),
-          ..artifact
-        });
+    let syntaxes = TextmateGrammar::artifacts(compilation)?
+      .into_iter()
+      .map(|artifact| artifact.nest("syntaxes"));
 
     Ok(
       [
         Artifact::new("extension.js", Self::client(name)),
-        Artifact::new(&format!("{name}.langue"), source),
+        Artifact::new(&format!("{name}.langue"), compilation.source),
         Artifact::json("package.json", &Self::manifest(name)),
       ]
       .into_iter()
-      .chain(LanguageConfiguration::emit(context, language)?)
+      .chain(LanguageConfiguration::artifacts(compilation))
       .chain(syntaxes)
       .collect(),
     )
