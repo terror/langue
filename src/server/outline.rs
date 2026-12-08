@@ -97,7 +97,7 @@ impl<'a> Outline<'a> {
         ),
         deprecated: None,
         detail: None,
-        kind: definition.kind(self.language).symbol_kind(),
+        kind: symbol_kind(definition.kind(self.language)),
         name: definition.name.clone(),
         range: self.document.lsp_range(definition.node.clone()),
         selection_range: self.document.lsp_range(definition.range.clone()),
@@ -108,5 +108,20 @@ impl<'a> Outline<'a> {
     symbols.sort_by_key(|symbol| symbol.range.start);
 
     symbols
+  }
+}
+
+fn symbol_kind(kind: &Kind) -> lsp_types::SymbolKind {
+  match kind.name.as_str() {
+    "class" => lsp_types::SymbolKind::CLASS,
+    "constant" => lsp_types::SymbolKind::CONSTANT,
+    "enum" => lsp_types::SymbolKind::ENUM,
+    "field" => lsp_types::SymbolKind::FIELD,
+    "function" => lsp_types::SymbolKind::FUNCTION,
+    "interface" => lsp_types::SymbolKind::INTERFACE,
+    "method" => lsp_types::SymbolKind::METHOD,
+    "module" => lsp_types::SymbolKind::MODULE,
+    "struct" | "type" => lsp_types::SymbolKind::STRUCT,
+    _ => lsp_types::SymbolKind::VARIABLE,
   }
 }

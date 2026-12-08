@@ -1,0 +1,25 @@
+[package]
+name = "langue-syntax"
+description = "Grammar compiler and parser for langue"
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aho-corasick.workspace = true
+fastrand.workspace = true
+regex-automata.workspace = true
+regex-syntax.workspace = true
+rowan.workspace = true
+strum.workspace = true
+
+[dev-dependencies]
+hegeltest.workspace = true
+indoc.workspace = true
+pretty_assertions.workspace = true

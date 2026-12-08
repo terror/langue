@@ -15,7 +15,7 @@ fn main() -> ExitCode {
         }
     };
 
-    let analysis = {{name}}::language().analyze(&text);
+    let analysis = langue::Analysis::new(&{{name}}::language(), &text);
 
     for diagnostic in &analysis.diagnostics {
         let prefix = &text[..diagnostic.range.start];

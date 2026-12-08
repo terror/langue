@@ -124,7 +124,29 @@ impl Backend {
 
 #[cfg(test)]
 mod tests {
-  use {super::*, pretty_assertions::assert_eq};
+  use {super::*, pretty_assertions::assert_eq, std::thread};
+
+  #[test]
+  fn depth() {
+    let grammar = format!(
+      "grammar foo; Bar = {}'quux'{};",
+      "('foo' bar:".repeat(64),
+      "* @greedy 'baz' | 'qux')".repeat(64),
+    );
+
+    thread::Builder::new()
+      .stack_size(1 << 20)
+      .spawn(move || {
+        assert_eq!(check(&grammar), Vec::new());
+
+        for backend in [Backend::Lark, Backend::Rust, Backend::TreeSitter] {
+          assert_eq!(backend.generate(&grammar).err(), None);
+        }
+      })
+      .unwrap()
+      .join()
+      .unwrap();
+  }
 
   #[test]
   fn errors() {

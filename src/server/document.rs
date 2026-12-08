@@ -154,7 +154,7 @@ impl Document {
   ) -> Option<Vec<lsp_types::TextEdit>> {
     let text = self.rope.to_string();
 
-    let formatted = language.format(&text).ok()?;
+    let formatted = format(language, &text).ok()?;
 
     Some(if formatted == text {
       Vec::new()

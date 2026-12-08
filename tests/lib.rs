@@ -7,8 +7,8 @@ use {
   hegel::{TestCase, generators},
   indoc::indoc,
   langue::{
-    Artifact, Backend, Checks, Diagnostic, Edit, Failure, Fixture, Hooks,
-    Language, Sampler, Severity, SyntaxNode,
+    Analysis, Artifact, Backend, Checks, Diagnostic, Edit, Failure, Fixture,
+    Hooks, Language, Sampler, Severity, SyntaxNode,
   },
   pretty_assertions::{Comparison, StrComparison},
   regex::Regex,

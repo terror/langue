@@ -130,8 +130,8 @@ fn formatting_is_idempotent(tc: TestCase) {
 
   let text = mutate(&tc, &sample);
 
-  if let Ok(formatted) = language.format(&text) {
-    assert_eq!(language.format(&formatted), Ok(formatted));
+  if let Ok(formatted) = langue::format(language, &text) {
+    assert_eq!(langue::format(language, &formatted), Ok(formatted));
   }
 }
 
@@ -175,7 +175,7 @@ fn formatting_preserves_trees(tc: TestCase) {
     return;
   }
 
-  let formatted = language.format(&text).unwrap();
+  let formatted = langue::format(language, &text).unwrap();
 
   assert_eq!(
     tree(language, &language.parse(&formatted).syntax()),

@@ -166,7 +166,7 @@ impl McpServer {
     &self,
     Parameters(Input { text }): Parameters<Input>,
   ) -> Json<Diagnostics> {
-    Self::diagnostics(&self.language.analyze(&text).diagnostics)
+    Self::diagnostics(&Analysis::new(&self.language, &text).diagnostics)
   }
 
   #[tool(
@@ -272,7 +272,7 @@ impl McpServer {
     &self,
     Parameters(Input { text }): Parameters<Input>,
   ) -> Result<Json<Formatted>, Json<Diagnostics>> {
-    match self.language.format(&text) {
+    match format(&self.language, &text) {
       Ok(text) => Ok(Json(Formatted { text })),
       Err(diagnostics) => Err(Self::diagnostics(&diagnostics)),
     }

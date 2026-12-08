@@ -159,7 +159,7 @@ impl Playground {
 
     let offsets = Offsets::new(text);
 
-    let analysis = language.analyze(text);
+    let analysis = langue::Analysis::new(language, text);
 
     Some(Analysis {
       diagnostics: analysis
@@ -255,7 +255,7 @@ impl Playground {
 
   #[must_use]
   pub fn format(&self, text: &str) -> Option<String> {
-    self.language.as_ref()?.format(text).ok()
+    langue::format(self.language.as_ref()?, text).ok()
   }
 
   /// # Errors
