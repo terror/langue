@@ -5,8 +5,8 @@ use {
   },
   langue_syntax::{
     AstNode, Binding, Diagnostic, Edit, Highlight, Kind, Language, Parse,
-    Placement, Rewrite, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken,
-    Tag, Visibility, check,
+    Placement, Rewrite, SyntaxEditor, SyntaxElement, SyntaxKind, SyntaxNode,
+    SyntaxToken, Tag, Visibility, check,
   },
   rowan::{NodeOrToken, TextRange, TextSize, WalkEvent},
   rustc_hash::{FxHashMap, FxHashSet},

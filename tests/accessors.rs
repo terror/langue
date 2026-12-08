@@ -88,6 +88,27 @@ fn quote() {
 }
 
 #[test]
+fn syntax_editor() {
+  use lua::Binary;
+
+  let root = lua::language().parse("x = 1 + 2").syntax();
+
+  let sum = root.descendants().find_map(Binary::cast).unwrap();
+
+  let mut editor = SyntaxEditor::new(root);
+
+  editor.replace(sum.syntax().clone(), binary!("$a * 2", a = sum));
+
+  assert_eq!(
+    editor.finish(lua::language()),
+    Some(vec![Edit {
+      range: 4..9,
+      text: "(1 + 2) * 2".into(),
+    }]),
+  );
+}
+
+#[test]
 fn current() {
   for example in EXAMPLES {
     for artifact in Backend::Rust.generate(example.grammar(), None).unwrap() {

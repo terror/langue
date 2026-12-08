@@ -34,16 +34,15 @@ impl DefinitionData {
       return None;
     }
 
-    let edit = Edit {
-      range: self.node.clone(),
-      text: String::new(),
-    };
+    let root = parse.syntax();
 
-    let mut text = parse.syntax().to_string();
+    let node = root.covering_element(Indexer::text_range(&self.node)?);
 
-    edit.apply(&mut text);
+    let mut editor = SyntaxEditor::new(root);
 
-    language.parse(&text).errors.is_empty().then_some(edit)
+    editor.delete(node);
+
+    editor.finish(language)?.pop()
   }
 
   pub(crate) fn unused(

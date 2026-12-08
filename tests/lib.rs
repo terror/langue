@@ -10,7 +10,7 @@ use {
   langue::{
     Analysis, Artifact, AstNode, AstPtr, Backend, Checks, Diagnostic, Edit,
     Editor, Failure, Fixture, Hooks, Language, Markdown, Resolution, Sampler,
-    Semantics, Severity, SyntaxNode,
+    Semantics, Severity, SyntaxEditor, SyntaxNode,
   },
   pretty_assertions::{Comparison, StrComparison},
   regex::Regex,
