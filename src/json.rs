@@ -317,7 +317,10 @@ impl SyntaxTree {
   #[must_use]
   pub fn new(language: &Language, text: &str, parse: &Parse) -> Self {
     Self {
-      diagnostics: Problem::all(text, &parse.errors),
+      diagnostics: Problem::all(
+        text,
+        &language.repair(text, parse, &parse.errors),
+      ),
       tree: Node::new(language, parse.syntax().into()),
     }
   }

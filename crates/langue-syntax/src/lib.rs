@@ -89,8 +89,8 @@ use {
 };
 
 use self::{
-  capture::Capture, message_entry::MessageEntry, skeleton::Skeleton,
-  substitution::Substitution,
+  capture::Capture, message_entry::MessageEntry, repairer::Repairer,
+  skeleton::Skeleton, substitution::Substitution,
 };
 
 #[cfg(test)]
@@ -260,6 +260,7 @@ mod prefixes;
 mod production;
 mod quote;
 mod reducer;
+mod repairer;
 mod repetition;
 mod rewrite;
 mod rewrite_error;

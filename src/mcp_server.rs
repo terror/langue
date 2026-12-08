@@ -117,7 +117,12 @@ impl McpServer {
   ) -> Json<Diagnostics> {
     let analysis = Analysis::new(&self.language, &text);
 
-    Json(Diagnostics::new(&text, &analysis.diagnostics))
+    Json(Diagnostics::new(
+      &text,
+      &self
+        .language
+        .repair(&text, &analysis.parse, &analysis.diagnostics),
+    ))
   }
 
   #[tool(
