@@ -50,9 +50,17 @@ fuzz target='check' *args:
   CC=clang CFLAGS='-fsanitize-coverage=inline-8bit-counters,pc-table,trace-cmp' \
     cargo +nightly fuzz run --sanitizer none {{ target }} {{ args }}
 
+[group: 'dev']
+install:
+  cargo install -f langue
+
 [group: 'test']
 mutants *args:
   cargo mutants {{ args }}
+
+[group: 'release']
+publish:
+  ./bin/publish
 
 [group: 'dev']
 run *args:
@@ -65,6 +73,13 @@ spec:
 [group: 'test']
 test:
   cargo test --all --all-targets
+
+[group: 'test']
+test-release-workflow:
+  -git tag -d test-release
+  -git push origin :test-release
+  git tag test-release
+  git push origin test-release
 
 [group: 'web']
 [working-directory: 'www']
