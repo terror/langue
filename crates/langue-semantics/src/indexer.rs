@@ -518,8 +518,9 @@ impl<'a> Indexer<'a> {
         WalkEvent::Enter(NodeOrToken::Token(token)) => {
           let offset = usize::from(token.text_range().start());
 
-          if let Some((_, binding)) =
-            bindings.next_if(|(other, _)| *other == offset)
+          if !token.text().is_empty()
+            && let Some((_, binding)) =
+              bindings.next_if(|(other, _)| *other == offset)
           {
             indexer.bind(&token, binding, &labels);
           }
