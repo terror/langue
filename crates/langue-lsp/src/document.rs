@@ -390,12 +390,7 @@ impl Document {
 
   fn import_content(&self, offset: usize) -> Option<Range<usize>> {
     self.index.imports.iter().find_map(|import| {
-      let range = if import.path.len() + 2 == import.range.len() {
-        import.range.start + 1..import.range.end - 1
-      } else {
-        import.range.clone()
-      };
-
+      let range = import.content();
       (range.start <= offset && offset <= range.end).then_some(range)
     })
   }

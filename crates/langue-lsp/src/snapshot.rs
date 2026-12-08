@@ -289,6 +289,13 @@ impl Snapshot {
     )
   }
 
+  pub(crate) fn will_rename_files(
+    &self,
+    params: &lsp_types::RenameFilesParams,
+  ) -> lsp_types::WorkspaceEdit {
+    self.workspace.will_rename_files(&params.files)
+  }
+
   pub(crate) fn workspace_symbol(
     &self,
     params: &lsp_types::WorkspaceSymbolParams,
