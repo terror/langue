@@ -29,6 +29,7 @@ Using an annotation on the wrong target, or with the wrong arguments, is reporte
 | `@import` | Item | None |
 | `@export` | Kind | None |
 | `@builtin` | Kind | Names separated by `|` |
+| `@unused` | Kind | None |
 | `@highlight` | Token | A highlight name |
 | `@contextual` | Token | None |
 | `@mode` | Token | Modes separated by `|` |
@@ -58,4 +59,4 @@ Using an annotation on the wrong target, or with the wrong arguments, is reporte
 
 ## Name resolution
 
-`@def`, `@ref`, `@scope`, `@builtin`, `@import` and `@export` tell the language server how names bind. They power go to definition, references, rename and completion. See [Name resolution](/docs/name-resolution).
+`@def`, `@ref`, `@scope`, `@builtin`, `@import` and `@export` tell the language server how names bind. They power go to definition, references, rename and completion. `@unused` warns about definitions of a kind that are never referenced. See [Name resolution](/docs/name-resolution).

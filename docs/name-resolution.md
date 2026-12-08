@@ -56,3 +56,15 @@ Call = callee:name @ref(function) ';';
 ```
 
 If any element in the grammar is marked `@import`, exported definitions are visible only from files a document imports. The import is a path relative to the document, and quotes around it are removed.
+
+## Unused definitions
+
+`@unused` on a kind reports a warning for each definition of that kind that no reference resolves to:
+
+```langue
+kind variable: sequential @unused;
+```
+
+Editors show these definitions faded out. If a definition's node contains no other definitions or references, and the document still parses without errors once the node is removed, the warning comes with a quick fix that removes it.
+
+Top-level definitions of an `@export` kind are never reported, since other files may use them.

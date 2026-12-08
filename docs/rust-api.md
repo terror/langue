@@ -31,7 +31,7 @@ The generated code is written to `OUT_DIR` with the grammar's name:
 include!(concat!(env!("OUT_DIR"), "/calc.rs"));
 ```
 
-Each rule becomes a struct, and each rule with labeled alternatives becomes an enum. Fields become accessors:
+Each rule becomes a struct, and each rule with labeled alternatives becomes an enum. Each type implements `langue::AstNode`, which casts syntax nodes to it. Fields become accessors:
 
 ```rust
 for statement in program.statements() {
@@ -71,3 +71,46 @@ async fn main() {
 ```
 
 The server is behind the default `server` feature. Without it, langue builds for WebAssembly.
+
+## Diagnostics
+
+`Diagnostic::new` creates an error, and `Diagnostic::warning` a warning. Labels point at related code, and fixes are edits the language server offers as quick fixes:
+
+```rust
+let diagnostic = langue::Diagnostic::warning("unused import", range.clone())
+  .label("first imported here", first)
+  .fix(
+    "Remove the import",
+    vec![langue::Edit {
+      range,
+      text: String::new(),
+    }],
+  );
+```
+
+`tag` marks a diagnostic with `Tag::Unnecessary` or `Tag::Deprecated`, which editors show faded out or struck through.
+
+## Checks
+
+`Checks` validates the generated types. `on` registers a check for one type, and the check reports diagnostics through its context:
+
+```rust
+let checks = langue::Checks::new().on::<Binary>(|binary, context| {
+  let divides = binary.op().is_some_and(|op| op.text() == "/");
+
+  let zero = binary
+    .rhs()
+    .is_some_and(|rhs| rhs.syntax().to_string() == "0");
+
+  if divides && zero {
+    context.push(langue::Diagnostic::warning(
+      "division by zero",
+      binary.syntax().text_range().into(),
+    ));
+  }
+});
+
+langue::Server::run(language, checks).await;
+```
+
+`Checks` implements `Hooks`, so it can be passed to `Server::run` directly, or called from the `validate` method of another `Hooks` implementation.
