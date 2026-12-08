@@ -352,7 +352,18 @@ impl Document {
     parse: &Parse,
     offset: usize,
   ) -> Vec<&DefinitionData> {
-    if !Self::member(parse) {
+    let field =
+      parse
+        .completion_bindings
+        .iter()
+        .find_map(|binding| match binding {
+          Binding::Reference {
+            field: Some(field), ..
+          } => Some(field.as_str()),
+          _ => None,
+        });
+
+    if field.is_none() && !Self::member(parse) {
       return self.index.visible(language, offset);
     }
 
@@ -363,15 +374,19 @@ impl Document {
       return Vec::new();
     };
 
-    let Some(qualifier) = Indexer::qualifier(language, Some(last.into()))
-    else {
-      return Vec::new();
+    let qualifier = match field {
+      Some(field) => Indexer::anchor(parse, &last, field)
+        .and_then(|range| self.index.first_reference(&range)),
+      None => {
+        Indexer::qualifier(language, Some(last.into())).and_then(|qualifier| {
+          self
+            .index
+            .reference_starting_at(qualifier.text_range().start().into())
+        })
+      }
     };
 
-    let Some(qualifier) = self
-      .index
-      .reference_starting_at(qualifier.text_range().start().into())
-    else {
+    let Some(qualifier) = qualifier else {
       return Vec::new();
     };
 

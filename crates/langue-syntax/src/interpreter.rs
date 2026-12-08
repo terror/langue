@@ -206,6 +206,38 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       .or_else(|| options.clone().position(begins))
   }
 
+  fn leading_bindings(&mut self, term: &'a Term, rules: &mut HashSet<usize>) {
+    match term {
+      Term::Bind { binding, .. } => {
+        self.completion_bindings.push(binding.clone());
+      }
+      Term::Choice { branches, .. } => {
+        for branch in branches {
+          self.leading_bindings(&branch.term, rules);
+        }
+      }
+      Term::Eof { .. } | Term::Token { .. } => {}
+      Term::Label { term, .. } | Term::Type(term) => {
+        self.leading_bindings(term, rules);
+      }
+      Term::Repetition(repetition) => {
+        self.leading_bindings(&repetition.term, rules);
+      }
+      Term::Rule(index) => {
+        if rules.insert(*index) {
+          for (_, branch) in &self.language.productions[*index].branches {
+            self.leading_bindings(&branch.term, rules);
+          }
+        }
+      }
+      Term::Sequence(terms) => {
+        if let Some(first) = terms.first() {
+          self.leading_bindings(first, rules);
+        }
+      }
+    }
+  }
+
   fn nth(&self, n: usize) -> Option<SyntaxKind> {
     self.lexemes[self.position..]
       .iter()
@@ -442,6 +474,10 @@ impl<'a, T: Trace> Interpreter<'a, T> {
   }
 
   fn repetition(&mut self, repetition: &'a Repetition) {
+    if self.completing() {
+      self.leading_bindings(&repetition.term, &mut HashSet::new());
+    }
+
     let options = [&repetition.enter, &repetition.exit];
 
     match self.choose(&repetition.dispatch, &options.into_iter()) {

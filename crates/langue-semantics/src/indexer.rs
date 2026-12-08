@@ -9,30 +9,24 @@ pub struct Indexer<'a> {
 }
 
 impl<'a> Indexer<'a> {
-  fn anchor_references(&mut self, parse: &Parse) {
-    let root = parse.syntax();
+  #[must_use]
+  pub fn anchor(
+    parse: &Parse,
+    token: &SyntaxToken,
+    field: &str,
+  ) -> Option<Range<usize>> {
+    Self::find_anchor(&Self::labels(parse), token, field).cloned()
+  }
 
-    let labels = parse
-      .labels
-      .iter()
-      .filter_map(|(name, range)| {
-        Some((name.as_str(), range, Self::owner(&root, range)?))
-      })
-      .collect::<Vec<(&str, &Range<usize>, SyntaxNode)>>();
+  fn anchor_references(&mut self, parse: &Parse) {
+    let labels = Self::labels(parse);
 
     for (reference, token, field) in mem::take(&mut self.anchored) {
-      let Some(range) = iter::successors(token.parent(), SyntaxNode::parent)
-        .find_map(|ancestor| {
-          labels
-            .iter()
-            .find(|(name, _, owner)| *name == field && *owner == ancestor)
-            .map(|(_, range, _)| *range)
-        })
-      else {
+      let Some(range) = Self::find_anchor(&labels, &token, &field) else {
         continue;
       };
 
-      let Some(qualifier) = self.first_reference(range) else {
+      let Some(qualifier) = self.index.first_reference(range) else {
         continue;
       };
 
@@ -121,18 +115,17 @@ impl<'a> Indexer<'a> {
     }
   }
 
-  fn first_reference(&self, range: &Range<usize>) -> Option<usize> {
-    let reference = self
-      .index
-      .references
-      .partition_point(|reference| reference.range.start < range.start);
-
-    self
-      .index
-      .references
-      .get(reference)
-      .filter(|reference| reference.range.end <= range.end)
-      .map(|_| reference)
+  fn find_anchor<'p>(
+    labels: &[(&str, &'p Range<usize>, SyntaxNode)],
+    token: &SyntaxToken,
+    field: &str,
+  ) -> Option<&'p Range<usize>> {
+    iter::successors(token.parent(), SyntaxNode::parent).find_map(|ancestor| {
+      labels
+        .iter()
+        .find(|(name, _, owner)| *name == field && *owner == ancestor)
+        .map(|(_, range, _)| *range)
+    })
   }
 
   fn import(&mut self, token: &SyntaxToken) {
@@ -178,6 +171,18 @@ impl<'a> Indexer<'a> {
     indexer.type_definitions(parse);
 
     indexer.resolve()
+  }
+
+  fn labels(parse: &Parse) -> Vec<(&str, &Range<usize>, SyntaxNode)> {
+    let root = parse.syntax();
+
+    parse
+      .labels
+      .iter()
+      .filter_map(|(name, range)| {
+        Some((name.as_str(), range, Self::owner(&root, range)?))
+      })
+      .collect()
   }
 
   fn leave(&mut self, node: &SyntaxNode) {
@@ -359,7 +364,7 @@ impl<'a> Indexer<'a> {
         continue;
       };
 
-      let Some(reference) = self.first_reference(range) else {
+      let Some(reference) = self.index.first_reference(range) else {
         continue;
       };
 

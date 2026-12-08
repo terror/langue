@@ -106,6 +106,19 @@ impl Index {
       })
   }
 
+  #[must_use]
+  pub fn first_reference(&self, range: &Range<usize>) -> Option<usize> {
+    let reference = self
+      .references
+      .partition_point(|reference| reference.range.start < range.start);
+
+    self
+      .references
+      .get(reference)
+      .filter(|reference| reference.range.end <= range.end)
+      .map(|_| reference)
+  }
+
   pub fn items(
     &self,
   ) -> impl Iterator<Item = (&DefinitionData, Option<&DefinitionData>)> {
