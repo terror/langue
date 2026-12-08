@@ -26,3 +26,38 @@ fn grammars() {
     }
   }
 }
+
+#[test]
+fn suites() {
+  let skill =
+    fs::read_to_string("plugins/langue/skills/langue/SKILL.md").unwrap();
+
+  let (_, grammar) = skill.split_once("```langue\n").unwrap();
+
+  let (grammar, _) = grammar.split_once("```").unwrap();
+
+  for path in [
+    "plugins/langue/skills/langue/SKILL.md",
+    "plugins/langue/skills/langue/references/testing.md",
+  ] {
+    let markdown = fs::read_to_string(path).unwrap();
+
+    for block in markdown.split("````markdown\n").skip(1) {
+      let (suite, _) = block.split_once("````").unwrap();
+
+      let indent = &suite[suite.trim_end_matches(' ').len()..];
+
+      let suite = suite
+        .lines()
+        .map(|line| line.strip_prefix(indent).unwrap_or(line))
+        .collect::<Vec<&str>>()
+        .join("\n")
+        .parse::<Markdown>()
+        .unwrap();
+
+      for (case, failures) in suite.run(Some(grammar)) {
+        assert_eq!(failures, Vec::new(), "{path}: {}", case.name);
+      }
+    }
+  }
+}
