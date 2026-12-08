@@ -6,9 +6,6 @@ use {
   },
 };
 
-const EXPECTED: &[(Option<&str>, Engine, Expected)] =
-  &[(Some("toml"), Engine::Lark, Expected::Approximate)];
-
 const FIXTURES: &[(&str, &str, &[&str])] = &[(
   "trivia-prefix",
   indoc! {r"
@@ -222,11 +219,6 @@ impl Engine {
   }
 }
 
-#[derive(Clone, Copy, Debug)]
-enum Expected {
-  Approximate,
-}
-
 #[derive(Debug)]
 struct Disagreement {
   engine: Engine,
@@ -342,13 +334,6 @@ fn unexpected(disagreements: &mut [Disagreement]) -> Vec<String> {
       continue;
     }
 
-    let expected = EXPECTED.iter().find_map(|(example, engine, expected)| {
-      (example.is_none_or(|example| example == disagreement.example)
-        && *engine == disagreement.engine
-        && !disagreement.langue)
-        .then_some(*expected)
-    });
-
     let message = format!(
       "{} {:?}: langue {} {:?}",
       disagreement.example,
@@ -361,12 +346,9 @@ fn unexpected(disagreements: &mut [Disagreement]) -> Vec<String> {
       disagreement.text,
     );
 
-    if let Some(expected) = expected {
-      eprintln!("expected {expected:?}: {message}");
-    } else {
-      eprintln!("{message}");
-      unexpected.push(message);
-    }
+    eprintln!("{message}");
+
+    unexpected.push(message);
   }
 
   unexpected
