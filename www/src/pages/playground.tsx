@@ -2,6 +2,7 @@ import { Artifacts } from '@/components/artifacts';
 import { Diagnostics } from '@/components/diagnostics';
 import { Editor, type EditorHandle } from '@/components/editor';
 import { ExamplesMenu } from '@/components/examples-menu';
+import { FileTabs } from '@/components/file-tabs';
 import { Logo } from '@/components/logo';
 import { Pane, PaneAction } from '@/components/pane';
 import { Panes } from '@/components/panes';
@@ -9,7 +10,9 @@ import { Stale } from '@/components/stale';
 import { Tabs } from '@/components/tabs';
 import { TreeView } from '@/components/tree-view';
 import { type Example, examples } from '@/lib/examples';
+import { type File, renamable, untitled, uri } from '@/lib/files';
 import { Session, highlighter, ready } from '@/lib/langue';
+import { type Connection, connect } from '@/lib/lsp';
 import {
   type State,
   type Tab,
@@ -22,7 +25,6 @@ import { find, nodeAt } from '@/lib/tree';
 import type { Diagnostic } from '@/lib/types';
 import { useCopied } from '@/lib/use-copied';
 import { useGrammar } from '@/lib/use-grammar';
-import { useLsp } from '@/lib/use-lsp';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { use, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
@@ -56,8 +58,8 @@ const initial = (visit: string, hash: string) => {
     ([, state]): State =>
       state ??
       stored() ?? {
+        files: examples[0].files,
         grammar: examples[0].grammar,
-        input: examples[0].input,
         tab: 'tree',
       }
   );
@@ -65,6 +67,21 @@ const initial = (visit: string, hash: string) => {
   visits.set(visit, state);
 
   return state;
+};
+
+type Entry = File & { id: number };
+
+let next = 0;
+
+const identify = (files: File[]): Entry[] =>
+  files.map((file) => ({ ...file, id: next++ }));
+
+const strip = (entries: Entry[]): File[] =>
+  entries.map(({ name, text }) => ({ name, text }));
+
+type Published = {
+  connection?: Connection;
+  diagnostics: Record<string, Diagnostic[]>;
 };
 
 const ShareButton = ({ state }: { state: State }) => {
@@ -107,12 +124,45 @@ export const PlaygroundPage = () => {
     valid: validGrammar,
   } = useGrammar(session, start.grammar);
 
-  const [input, setInput] = useState(start.input);
+  const [files, setFiles] = useState(() => identify(start.files));
+  const [active, setActive] = useState(() => uri(start.files[0].name));
   const [tab, setTab] = useState(start.tab);
   const [pane, setPane] = useState<PaneName>('input');
   const [selected, setSelected] = useState<string>();
+  const [published, setPublished] = useState<Published>({ diagnostics: {} });
 
-  const inputLsp = useLsp(validGrammar, 'file:///input');
+  const current = files.find((file) => uri(file.name) === active) ?? files[0];
+
+  const input = current.text;
+
+  const lsp = useMemo(() => {
+    if (validGrammar === undefined) {
+      return undefined;
+    }
+
+    const connection = connect(validGrammar, {
+      display: (target) => {
+        setActive(target);
+        setSelected(undefined);
+
+        return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+      },
+      publish: (target, diagnostics) =>
+        setPublished((previous) => ({
+          connection,
+          diagnostics: {
+            ...(previous.connection === connection ? previous.diagnostics : {}),
+            [target]: diagnostics,
+          },
+        })),
+    });
+
+    return connection;
+  }, [validGrammar]);
+
+  useEffect(() => {
+    lsp?.sync();
+  }, [lsp, files]);
 
   const grammarEditor = useRef<EditorHandle>(null);
   const inputEditor = useRef<EditorHandle>(null);
@@ -120,8 +170,8 @@ export const PlaygroundPage = () => {
   const narrow = useMediaQuery('(max-width: 767px)');
 
   useEffect(() => {
-    localStorage.setItem(key, serialize({ grammar, input, tab }));
-  }, [grammar, input, tab]);
+    localStorage.setItem(key, serialize({ files: strip(files), grammar, tab }));
+  }, [grammar, files, tab]);
 
   const grammarHighlights = useMemo(
     () => meta.analyze(grammar)?.highlights ?? [],
@@ -141,10 +191,67 @@ export const PlaygroundPage = () => {
     [tab, validGrammar]
   );
 
+  const diagnosticsFor = (name: string) =>
+    (published.connection === lsp
+      ? published.diagnostics[uri(name)]
+      : undefined) ?? (name === current.name ? analysis?.diagnostics : []);
+
+  const inputDiagnostics = diagnosticsFor(current.name) ?? [];
+
+  const changeFile = (id: number, text: string) =>
+    setFiles((previous) =>
+      previous.map((file) => (file.id === id ? { ...file, text } : file))
+    );
+
+  const setInput = (text: string) => changeFile(current.id, text);
+
+  const selectFile = (name: string) => {
+    setActive(uri(name));
+    setSelected(undefined);
+  };
+
+  const addFile = () => {
+    const name = untitled(
+      files.map((file) => file.name),
+      current.name
+    );
+
+    setFiles([...files, ...identify([{ name, text: '' }])]);
+    selectFile(name);
+  };
+
+  const closeFile = (index: number) => {
+    const remaining = files.filter((_, other) => other !== index);
+
+    setFiles(remaining);
+
+    if (files[index] === current) {
+      selectFile(remaining[Math.max(index - 1, 0)].name);
+    }
+  };
+
+  const renameFile = (index: number, name: string) => {
+    const others = files
+      .filter((_, other) => other !== index)
+      .map((file) => file.name);
+
+    if (!renamable(others, name)) {
+      return;
+    }
+
+    setFiles(
+      files.map((file, other) => (other === index ? { ...file, name } : file))
+    );
+
+    if (files[index] === current) {
+      setActive(uri(name));
+    }
+  };
+
   const loadExample = (example: Example) => {
     loadGrammar(example.grammar);
-    setInput(example.input);
-    setSelected(undefined);
+    setFiles(identify(example.files));
+    selectFile(example.files[0].name);
   };
 
   const formatGrammar = () => {
@@ -189,7 +296,7 @@ export const PlaygroundPage = () => {
 
   const counts: Record<PaneName, number> = {
     grammar: grammarDiagnostics.length,
-    input: analysis?.diagnostics.length ?? 0,
+    input: inputDiagnostics.length,
     output: 0,
   };
 
@@ -224,24 +331,40 @@ export const PlaygroundPage = () => {
       action={<PaneAction onClick={formatInput}>Format</PaneAction>}
       footer={
         <Diagnostics
-          diagnostics={analysis?.diagnostics ?? []}
+          diagnostics={inputDiagnostics}
           onSelect={selectInputDiagnostic}
           text={input}
         />
       }
-      label='Input'
+      label={
+        <FileTabs
+          active={files.indexOf(current)}
+          names={files.map((file) => file.name)}
+          onAdd={addFile}
+          onClose={closeFile}
+          onRename={renameFile}
+          onSelect={(index) => selectFile(files[index].name)}
+        />
+      }
     >
-      <Editor
-        diagnostics={analysis?.diagnostics}
-        highlights={analysis?.highlights}
-        label='Input'
-        lsp={inputLsp}
-        mark={selectedNode}
-        onChange={setInput}
-        onFormat={formatInput}
-        ref={inputEditor}
-        value={input}
-      />
+      {files.map((file) => (
+        <div
+          className={file.id === current.id ? 'h-full' : 'hidden'}
+          key={file.id}
+        >
+          <Editor
+            diagnostics={diagnosticsFor(file.name)}
+            highlights={file.id === current.id ? analysis?.highlights : []}
+            label='Input'
+            lsp={lsp?.plugin(uri(file.name))}
+            mark={file.id === current.id ? selectedNode : undefined}
+            onChange={(text) => changeFile(file.id, text)}
+            onFormat={formatInput}
+            ref={file.id === current.id ? inputEditor : undefined}
+            value={file.text}
+          />
+        </div>
+      ))}
     </Pane>
   );
 
@@ -302,7 +425,7 @@ export const PlaygroundPage = () => {
           onSelect={loadExample}
         />
         <div className='flex-1' />
-        <ShareButton state={{ grammar, input, tab }} />
+        <ShareButton state={{ files: strip(files), grammar, tab }} />
       </header>
       {narrow ? (
         <>

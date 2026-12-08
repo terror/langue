@@ -37,7 +37,7 @@ export const Demo = () => {
     valid,
   } = useGrammar(session, examples[0].grammar);
 
-  const inputLsp = useLsp(valid, 'file:///input');
+  const inputLsp = useLsp(valid);
 
   const [input, setInput] = useState(examples[0].input);
   const [output, setOutput] = useState<Output>('tree');
@@ -92,7 +92,11 @@ export const Demo = () => {
   };
 
   const openPlayground = async () => {
-    const hash = await encode({ grammar, input, tab: playgroundTab(output) });
+    const hash = await encode({
+      files: [{ name: 'input', text: input }],
+      grammar,
+      tab: playgroundTab(output),
+    });
 
     navigate({ hash, pathname: '/playground' });
   };
@@ -198,7 +202,7 @@ export const Demo = () => {
                 diagnostics={analysis?.diagnostics}
                 highlights={analysis?.highlights}
                 label='Input'
-                lsp={inputLsp}
+                lsp={inputLsp?.plugin('file:///input')}
                 mark={selectedNode}
                 onChange={setInput}
                 ref={inputEditor}

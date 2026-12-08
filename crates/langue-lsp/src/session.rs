@@ -6,6 +6,16 @@ pub struct Session {
 }
 
 impl Session {
+  #[must_use]
+  pub fn diagnostics(&self, uri: &str) -> Option<(String, Vec<Diagnostic>)> {
+    let entry = self
+      .server
+      .workspace
+      .entry(&lsp_types::Url::parse(uri).ok()?)?;
+
+    Some((entry.document.text(), entry.diagnostics.clone()))
+  }
+
   pub(crate) fn exited(&self) -> bool {
     self.server.phase == Phase::Exited
   }
@@ -58,6 +68,51 @@ mod tests {
     pretty_assertions::assert_eq,
     serde_json::{Value, json},
   };
+
+  #[test]
+  fn diagnostics() {
+    let mut session = Session::new(
+      "
+        grammar foo;
+        kind bar: hoisted;
+        token name = /[a-z]+/;
+        trivia space = /\\s+/;
+        Items = Use*;
+        Use = 'use' name @ref(bar);
+      "
+      .parse::<Language>()
+      .unwrap(),
+      (),
+    );
+
+    for message in [
+      json!({"id": 0, "method": "initialize", "params": {"capabilities": {}}}),
+      json!({"method": "initialized", "params": {}}),
+      json!({
+        "method": "textDocument/didOpen",
+        "params": {
+          "textDocument": {
+            "languageId": "foo",
+            "text": "use a",
+            "uri": "file:///foo",
+            "version": 1,
+          },
+        },
+      }),
+    ] {
+      session.handle(&message.to_string());
+    }
+
+    assert_eq!(session.diagnostics("file:///bar"), None);
+
+    assert_eq!(
+      session.diagnostics("file:///foo"),
+      Some((
+        "use a".into(),
+        vec![Diagnostic::new("undefined bar `a`", 4..5).code("undefined_name"),],
+      )),
+    );
+  }
 
   #[test]
   fn handle() {

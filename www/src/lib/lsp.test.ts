@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 
-import { transport } from './lsp';
+import { published, transport } from './lsp';
+import { Severity } from './types';
 
 test('transport', async () => {
   const received: string[] = [];
@@ -21,4 +22,21 @@ test('transport', async () => {
   await Promise.resolve();
 
   expect(received).toEqual(['foobar', 'foobaz']);
+});
+
+test('published', () => {
+  const diagnostics = [
+    { from: 0, message: 'foo', severity: Severity.Error, to: 1 },
+  ];
+
+  expect(
+    published(
+      { diagnostics: (uri) => (uri === 'file:///foo' ? diagnostics : []) },
+      [
+        '{"id":0,"result":null}',
+        '{"method":"window/logMessage","params":{"message":"bar"}}',
+        '{"method":"textDocument/publishDiagnostics","params":{"diagnostics":[],"uri":"file:///foo"}}',
+      ]
+    )
+  ).toEqual([{ diagnostics, uri: 'file:///foo' }]);
 });

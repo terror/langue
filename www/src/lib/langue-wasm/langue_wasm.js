@@ -12,6 +12,22 @@ export class LanguageServer {
         wasm.__wbg_languageserver_free(ptr, 0);
     }
     /**
+     * # Errors
+     *
+     * Returns a `JsError` if serialization fails.
+     * @param {string} uri
+     * @returns {any}
+     */
+    diagnostics(uri) {
+        const ptr0 = passStringToWasm0(uri, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.languageserver_diagnostics(this.__wbg_ptr, ptr0, len0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
      * @param {string} message
      * @returns {string[]}
      */

@@ -134,8 +134,31 @@ impl Element {
   }
 }
 
+impl LanguageServer {
+  #[must_use]
+  pub fn published(&self, uri: &str) -> Vec<Diagnostic> {
+    let Some((text, diagnostics)) = self.session.diagnostics(uri) else {
+      return Vec::new();
+    };
+
+    let offsets = Offsets::new(&text);
+
+    diagnostics
+      .into_iter()
+      .map(|diagnostic| Diagnostic::new(diagnostic, &offsets))
+      .collect()
+  }
+}
+
 #[wasm_bindgen]
 impl LanguageServer {
+  /// # Errors
+  ///
+  /// Returns a `JsError` if serialization fails.
+  pub fn diagnostics(&self, uri: &str) -> Result<JsValue, JsError> {
+    serialize(&self.published(uri))
+  }
+
   #[must_use]
   pub fn handle(&mut self, message: &str) -> Vec<String> {
     self.session.handle(message)
@@ -366,6 +389,35 @@ mod tests {
     playground.diagnostics("grammar foo; Bar = baz;");
 
     assert_eq!(playground.analysis("baz").unwrap().diagnostics, Vec::new());
+  }
+
+  #[test]
+  fn published() {
+    let Ok(mut server) = LanguageServer::new(
+      "grammar foo; kind bar: hoisted; token name = /[a-z]+/; trivia space = /\\s+/; Items = Use*; Use = 'use' name @ref(bar);",
+    ) else {
+      panic!("invalid grammar");
+    };
+
+    for message in [
+      r#"{"id":0,"method":"initialize","params":{"capabilities":{}}}"#,
+      r#"{"method":"initialized","params":{}}"#,
+      r#"{"method":"textDocument/didOpen","params":{"textDocument":{"languageId":"foo","text":"use a","uri":"file:///foo","version":1}}}"#,
+    ] {
+      let _ = server.handle(message);
+    }
+
+    assert_eq!(server.published("file:///bar"), Vec::new());
+
+    assert_eq!(
+      server.published("file:///foo"),
+      vec![Diagnostic {
+        from: 4,
+        message: "undefined bar `a`".into(),
+        severity: Severity::Error,
+        to: 5,
+      }],
+    );
   }
 
   #[test]

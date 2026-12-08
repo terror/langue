@@ -2,9 +2,16 @@ import { expect, test } from 'bun:test';
 
 import { decode, deserialize, encode, serialize } from './share';
 
-test('round trip', async () => {
-  const state = { grammar: 'foo', input: 'bar é', tab: 'lark' as const };
+const state = {
+  files: [
+    { name: 'foo.bar', text: 'baz é' },
+    { name: 'qux.bar', text: 'quux' },
+  ],
+  grammar: 'foo',
+  tab: 'lark' as const,
+};
 
+test('round trip', async () => {
   expect(await decode(await encode(state))).toEqual(state);
 });
 
@@ -13,9 +20,15 @@ test('invalid', async () => {
 });
 
 test('serialize', () => {
-  const state = { grammar: 'foo', input: 'bar', tab: 'lark' as const };
-
   expect(deserialize(serialize(state))).toEqual(state);
+});
+
+test('deserialize single input', () => {
+  expect(deserialize('{"g":"foo","i":"bar","tab":"lark"}')).toEqual({
+    files: [{ name: 'input', text: 'bar' }],
+    grammar: 'foo',
+    tab: 'lark',
+  });
 });
 
 test('deserialize invalid', () => {
@@ -24,4 +37,7 @@ test('deserialize invalid', () => {
   case_('foo');
   case_('{"g":"foo","i":"bar"}');
   case_('{"g":"foo","i":"bar","tab":"baz"}');
+  case_('{"f":[],"g":"foo","tab":"lark"}');
+  case_('{"f":[["foo"]],"g":"foo","tab":"lark"}');
+  case_('{"f":[["foo",1]],"g":"foo","tab":"lark"}');
 });

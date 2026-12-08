@@ -633,6 +633,10 @@ impl Document {
     Outline::new(language, self).symbols(0)
   }
 
+  pub(crate) fn text(&self) -> String {
+    self.rope.to_string()
+  }
+
   pub(crate) fn workspace_symbols(
     &self,
     language: &Language,
