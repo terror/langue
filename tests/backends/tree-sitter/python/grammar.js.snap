@@ -11,7 +11,7 @@ module.exports = grammar({
 
   conflicts: $ => [
     [$.Parameters],
-    [$.List],
+    [$.Items],
     [$.Arguments],
   ],
 
@@ -93,6 +93,10 @@ module.exports = grammar({
 
     _Expr: $ => choice($.Binary, $.Not, $.Negate, $.Call, $.Index, $.Name, $.Number, $.String, $.Constant, $.List, $.Paren),
 
+    Items: $ => seq($._Expr, choice($.Comprehension, seq(repeat(seq(',', $._Expr)), optional(',')))),
+
+    Comprehension: $ => seq('for', field('target', $.name), 'in', field('iterable', $._Expr)),
+
     Arguments: $ => seq($._Expr, repeat(seq(',', $._Expr)), optional(',')),
 
     Binary: $ => choice(prec.left(1, seq(field('lhs', $._Expr), field('op', 'or'), field('rhs', $._Expr))), prec.left(2, seq(field('lhs', $._Expr), field('op', 'and'), field('rhs', $._Expr))), prec.left(4, seq(field('lhs', $._Expr), field('op', choice('==', '!=', '<', '<=', '>', '>=')), field('rhs', $._Expr))), prec.left(5, seq(field('lhs', $._Expr), field('op', choice('+', '-')), field('rhs', $._Expr))), prec.left(6, seq(field('lhs', $._Expr), field('op', choice('*', '/', '%')), field('rhs', $._Expr)))),
@@ -113,7 +117,7 @@ module.exports = grammar({
 
     Constant: $ => choice('True', 'False', 'None'),
 
-    List: $ => seq('[', optional(seq($._Expr, repeat(seq(',', $._Expr)), optional(','))), ']'),
+    List: $ => seq('[', field('items', optional($.Items)), ']'),
 
     Paren: $ => seq('(', field('inner', $._Expr), ')'),
   },

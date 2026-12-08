@@ -1,6 +1,11 @@
 grammar python;
 
-kind function: hoisted;
+kind function: hoisted @builtin(print | len | range | str);
+kind parameter: sequential;
+kind variable: sequential;
+kind binding: hoisted;
+
+indent 4;
 
 layout indent: indent;
 layout dedent: dedent;
@@ -24,18 +29,18 @@ Statement @inline =
   | Assign
   | ExprStatement;
 
-Def =
-  'def' name:name @def(function) '(' parameters:Parameters? ')' ':'
+Def @scope =
+  'def' name:name @def(function, outer) '(' parameters:Parameters? ')' ':'
   body:Block;
-Parameters = name (',' name)* ','?;
+Parameters = name @def(parameter) (',' name @def(parameter))* ','?;
 If = 'if' condition:Expr ':' body:Block Elif* Else?;
 Elif = 'elif' condition:Expr ':' body:Block;
 Else = 'else' ':' body:Block;
 While = 'while' condition:Expr ':' body:Block;
-For = 'for' target:name 'in' iterable:Expr ':' body:Block;
+For = 'for' target:name @def(variable, scope: body) 'in' iterable:Expr ':' body:Block;
 Return = 'return' value:Expr? newline;
 Pass = 'pass' newline;
-Assign = target:name '=' value:Expr newline;
+Assign = target:name @def(variable, rebind) '=' value:Expr newline;
 ExprStatement = Expr newline;
 
 Block = newline indent Statement+ dedent;
@@ -50,11 +55,14 @@ Expr =
   | Negate: '-' operand:Expr @prec(7, prefix)
   | Call: callee:Expr '(' arguments:Arguments? ')' @prec(8, postfix)
   | Index: target:Expr '[' index:Expr ']' @prec(8, postfix)
-  | Name: name
+  | Name: name @ref(variable | parameter | function | binding)
   | Number: number
   | String: string
   | Constant: ('True' | 'False' | 'None')
-  | List: '[' (Expr (',' Expr)* ','?)? ']'
+  | List: '[' items:Items? ']'
   | Paren: '(' inner:Expr ')';
+
+Items @scope = Expr (Comprehension | (',' Expr)* ','?);
+Comprehension = 'for' target:name @def(binding) 'in' iterable:Expr;
 
 Arguments = Expr (',' Expr)* ','?;

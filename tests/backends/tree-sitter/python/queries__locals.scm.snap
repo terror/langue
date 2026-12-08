@@ -1,4 +1,9 @@
 ---
 source: tests/backends.rs
 ---
-(Def name: (name) @local.definition)
+(Def) @local.scope
+(Items) @local.scope
+(Parameters (name) @local.definition)
+(For target: (name) @local.definition)
+(Name (name) @local.reference)
+(Comprehension target: (name) @local.definition)

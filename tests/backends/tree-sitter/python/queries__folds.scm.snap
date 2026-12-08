@@ -1,5 +1,7 @@
 ---
 source: tests/backends.rs
 ---
+(Def) @fold
+(Items) @fold
 (List) @fold
 (Paren) @fold

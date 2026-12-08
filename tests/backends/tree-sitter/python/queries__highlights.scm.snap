@@ -2,6 +2,9 @@
 source: tests/backends.rs
 ---
 (Def name: (name) @function)
+(For target: (name) @variable)
+(Assign target: (name) @variable)
+(Comprehension target: (name) @binding)
 "def" @keyword
 "(" @operator
 ")" @operator

@@ -1,26 +1,25 @@
 === block
-if x:
-  y
+if True:
+  pass
 
 --- tree
-ROOT@0..10
-  File@0..9
-    If@0..9
+ROOT@0..16
+  File@0..15
+    If@0..15
       'if'@0..2 "if"
       whitespace@2..3 " "
-      Name@3..4
-        name@3..4 "x"
-      ':'@4..5 ":"
-      Block@5..9
-        newline@5..5 ""
-        whitespace@5..8 "\n  "
-        indent@8..8 ""
-        ExprStatement@8..9
-          Name@8..9
-            name@8..9 "y"
-          newline@9..9 ""
-        dedent@9..9 ""
-  whitespace@9..10 "\n"
+      Constant@3..7
+        'True'@3..7 "True"
+      ':'@7..8 ":"
+      Block@8..15
+        newline@8..8 ""
+        whitespace@8..11 "\n  "
+        indent@11..11 ""
+        Pass@11..15
+          'pass'@11..15 "pass"
+          newline@15..15 ""
+        dedent@15..15 ""
+  whitespace@15..16 "\n"
 
 === brackets
 x = [
@@ -31,38 +30,79 @@ x = [
 ROOT@0..11
   File@0..10
     Assign@0..10
-      name@0..1 "x"
+      name@0..1 "x" [def variable]
       whitespace@1..2 " "
       '='@2..3 "="
       whitespace@3..4 " "
       List@4..10
         '['@4..5 "["
         whitespace@5..6 "\n"
-        Number@6..7
-          number@6..7 "1"
-        ','@7..8 ","
+        Items@6..8
+          Number@6..7
+            number@6..7 "1"
+          ','@7..8 ","
         whitespace@8..9 "\n"
         ']'@9..10 "]"
       newline@10..10 ""
   whitespace@10..11 "\n"
 
+=== definitions
+def area(width, height):
+#   ^^^^ def area
+#        ^^^^^ def width
+    if width > 0:
+        return width * height
+#              ^^^^^ ref width
+    return 0
+print(area(2, 3))
+#     ^^^^ ref area
+
+=== dedent several levels at once
+def f(a):
+    if a:
+        if a:
+            pass
+print(1)
+
+=== loop variable
+def total(xs):
+    for x in xs:
+#       ^ def x
+        print(x)
+#             ^ ref x
+    return xs
+
+=== rebinding
+count = 0
+# <- def first
+count = count + 1
+# <- def second
+#       ^^^^^ ref first
+print(count)
+#     ^^^^^ ref second
+
+=== comprehension
+squares = [x * x for x in range(10)]
+#          ^ ref x
+#                    ^ def x
+
 === format
-if x:
-      y
-      if z:
-              w
-v
+if True:
+      pass
+      if False:
+              pass
+pass
 
 --- format
-if x:
-  y
-  if z:
-    w
-v
+if True:
+    pass
+    if False:
+        pass
+pass
 
 === unexpected indent
-x
-  y
+pass
+  pass
 
 --- diagnostics
 2:3: error: unexpected indent

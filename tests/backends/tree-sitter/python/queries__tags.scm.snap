@@ -2,3 +2,7 @@
 source: tests/backends.rs
 ---
 (Def name: (name) @name) @definition.function
+(Parameters (name) @name) @definition.parameter
+(For target: (name) @name) @definition.variable
+(Assign target: (name) @name) @definition.variable
+(Comprehension target: (name) @name) @definition.binding
