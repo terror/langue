@@ -620,6 +620,7 @@ impl<'src> LarkGrammar<'_, 'src> {
 
     match code {
       _ if character.is_ascii_alphanumeric() => character.into(),
+      _ if character.is_ascii_punctuation() => format!("\\{character}"),
       0..0x100 => format!("\\x{code:02x}"),
       0x100..0x10000 => format!("\\u{code:04x}"),
       _ => format!("\\U{code:08x}"),
@@ -801,6 +802,26 @@ mod tests {
       .bounded("bar")
       .unwrap(),
       r"bar(?![0-9A-Z\_a-z\x80-\U0010ffff])",
+    );
+  }
+
+  #[test]
+  fn class() {
+    let artifacts = Backend::Lark
+      .generate(
+        r"grammar foo; trivia bar = /[\\\]^]/; Baz = 'qux' 'quux' @immediate;",
+        None,
+      )
+      .unwrap();
+
+    assert_eq!(
+      artifacts[0].contents,
+      indoc! {r#"
+        start: r_baz
+        r_baz: "qux" /(?<![\\-\^])quux/
+        T_BAR: /[\\\]^]/
+        %ignore T_BAR
+      "#},
     );
   }
 
