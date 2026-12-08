@@ -3,49 +3,31 @@ source: tests/backends.rs
 ---
 root ::= ws (r-Document)? (t-comment)?
 r-Document ::= s-11
-r-Definition ::= "schema" ws "{" ws (s-12 "}" ws | "}" ws) | "scalar" sep t-name ws | "type" sep t-name (sep (r-Implements "{" ws (s-13 "}" ws | "}" ws) | "{" ws (s-13 "}" ws | "}" ws)) | "{" ws (s-13 "}" ws | "}" ws)) | "interface" sep t-name (sep (r-Implements "{" ws (s-13 "}" ws | "}" ws) | "{" ws (s-13 "}" ws | "}" ws)) | "{" ws (s-13 "}" ws | "}" ws)) | "union" sep t-name ws "=" ws ("|" ws r-UnionMembers | r-UnionMembers) | "enum" sep t-name ws "{" ws (s-14 "}" ws | "}" ws) | "input" sep t-name ws "{" ws (s-15 "}" ws | "}" ws)
-r0-4-Definition ::= "schema" ws "{" ws (s-12 "}" ws | "}" ws) | "scalar" sep t-name sep | "type" sep t-name (sep (r-Implements "{" ws (s-13 "}" ws | "}" ws) | "{" ws (s-13 "}" ws | "}" ws)) | "{" ws (s-13 "}" ws | "}" ws)) | "interface" sep t-name (sep (r-Implements "{" ws (s-13 "}" ws | "}" ws) | "{" ws (s-13 "}" ws | "}" ws)) | "{" ws (s-13 "}" ws | "}" ws)) | "union" sep t-name ws "=" ws ("|" ws r0-4-UnionMembers | r0-4-UnionMembers) | "enum" sep t-name ws "{" ws (s-14 "}" ws | "}" ws) | "input" sep t-name ws "{" ws (s-15 "}" ws | "}" ws)
-r-OperationType ::= t-name ws ":" ws t-name ws
-r0-4-OperationType ::= t-name ws ":" ws t-name sep
+r0-b6-OperationType ::= t-name ws ":" ws t-name
 r-Implements ::= "implements" (sep ("&" ws t-name ws ("&" ws t-name ws)* | t-name ws ("&" ws t-name ws)*) | "&" ws t-name ws ("&" ws t-name ws)*)
-r-UnionMembers ::= t-name ws ("|" ws t-name ws)*
-r0-4-UnionMembers ::= t-name (sep (s0-4-16)? | s0-4-16)
-r-FieldDefinition ::= t-name ws (r-Arguments ":" ws r-Type | ":" ws r-Type)
-r0-4-FieldDefinition ::= t-name ws (r-Arguments ":" ws r0-4-Type | ":" ws r0-4-Type)
+r0-b6-UnionMembers ::= t-name (ws s0-b6-16)?
 r-Arguments ::= "(" ws (s-15 ")" ws | ")" ws)
-r-InputValue ::= t-name ws ":" ws r-Type ("=" ws r-Value)?
-r0-4-InputValue ::= t-name ws ":" ws (r-Type "=" ws r0-4-Value | r0-4-Type)
 r-Type ::= "[" ws r-Type "]" ws ("!" ws)? | t-name ws ("!" ws)?
 r0-4-Type ::= "[" ws r-Type "]" ws ("!" ws)? | t-name (sep ("!" ws)? | "!" ws)
-r2-1-Value ::= t2-number ws
-r2-2-Value ::= t2-number sep
-r4-1-Value ::= "true" ws | "false" ws | "null" ws | t-name ws
-r4-2-Value ::= "true" sep | "false" sep | "null" sep | t-name sep
-r20-1-Value ::= t-string ws | t20-number ws | "[" ws (s-17 "]" ws | "]" ws) | "{" ws (s-18 "}" ws | "}" ws)
-r20-2-Value ::= t-string ws | t20-number sep | "[" ws (s-17 "]" ws | "]" ws) | "{" ws (s-18 "}" ws | "}" ws)
 r-Value ::= t-string ws | t-number ws | "true" ws | "false" ws | "null" ws | t-name ws | "[" ws (s-17 "]" ws | "]" ws) | "{" ws (s-18 "}" ws | "}" ws)
-r0-2-Value ::= t-string ws | t-number sep | "true" sep | "false" sep | "null" sep | t-name sep | "[" ws (s-17 "]" ws | "]" ws) | "{" ws (s-18 "}" ws | "}" ws)
 r0-4-Value ::= t-string ws | t-number ws | "true" sep | "false" sep | "null" sep | t-name sep | "[" ws (s-17 "]" ws | "]" ws) | "{" ws (s-18 "}" ws | "}" ws)
-r-ObjectField ::= t-name ws ":" ws r-Value
-r0-4-ObjectField ::= t-name ws ":" ws r0-4-Value
-s-11 ::= (r-Definition | r0-4-Definition s-11)
-s-12 ::= (r-OperationType | r0-4-OperationType s-12)
-s-13 ::= (r-FieldDefinition | r0-4-FieldDefinition s-13)
+s-11 ::= (("schema" ws "{" ws (s-12 "}" | "}") | "type" sep t-name (sep (r-Implements "{" ws (s-13 "}" | "}") | "{" ws (s-13 "}" | "}")) | "{" ws (s-13 "}" | "}")) | "interface" sep t-name (sep (r-Implements "{" ws (s-13 "}" | "}") | "{" ws (s-13 "}" | "}")) | "{" ws (s-13 "}" | "}")) | "enum" sep t-name ws "{" ws (s-14 "}" | "}") | "input" sep t-name ws "{" ws (s-15 "}" | "}")) ws (s-11)? | ("scalar" sep t-name | "union" sep t-name ws "=" ws ("|" ws r0-b6-UnionMembers | r0-b6-UnionMembers)) (sep (s-11)?)?)
+s-12 ::= r0-b6-OperationType (sep (s-12)?)?
+s-13 ::= (t-name ws (r-Arguments ":" ws r-Type | ":" ws r-Type) | t-name ws (r-Arguments ":" ws r0-4-Type | ":" ws r0-4-Type) s-13)
 s-14 ::= t-name (sep (s-14)?)?
-s-15 ::= (r-InputValue | r0-4-InputValue s-15)
-s0-4-16 ::= ("|" ws t-name ws s0-4-16 | "|" ws t-name sep)
-s2-1-17 ::= (r2-1-Value (s20-1-17)? | r2-1-Value s4-1-17 | r2-2-Value s2-1-17)
-s4-1-17 ::= (r4-1-Value (s20-1-17)? | r4-2-Value s4-1-17 | r4-2-Value s2-1-17)
-s20-1-17 ::= (r20-1-Value (s20-1-17)? | r20-1-Value s4-1-17 | r20-2-Value s2-1-17)
-s-17 ::= (r-Value (s20-1-17)? | r0-4-Value s4-1-17 | r0-2-Value s2-1-17)
-s-18 ::= (r-ObjectField | r0-4-ObjectField s-18)
+s-15 ::= (t-name ws ":" ws r-Type ("=" ws r-Value)? | t-name ws ":" ws ("[" ws r-Type "]" (ws "!")? ws ("=" ws r0-4-Value)? | t-name ws ("!" ws)? "=" ws r0-4-Value | t-name (sep ("!" ws)? | "!" ws)) s-15)
+s0-b6-16 ::= "|" ws t-name (ws s0-b6-16)?
+s20-1-17 ::= ((t-string | "[" ws (s-17 "]" | "]") | "{" ws (s-18 "}" | "}")) ws (s-17)? | t20-number (sep (s-17)? | (s24-1-17)?))
+s24-1-17 ::= ((t-string | "[" ws (s-17 "]" | "]") | "{" ws (s-18 "}" | "}")) ws (s-17)? | t24-number (sep (s-17)? | (s24-1-17)?) | ("true" | "false" | "null" | t-name) (sep (s-17)? | (s20-1-17)?))
+s-17 ::= ((t-string | "[" ws (s-17 "]" | "]") | "{" ws (s-18 "}" | "}")) ws (s-17)? | t-number (sep (s-17)? | (s24-1-17)?) | ("true" | "false" | "null" | t-name) (sep (s-17)? | (s20-1-17)?))
+s-18 ::= (t-name ws ":" ws r-Value | t-name ws ":" ws r0-4-Value s-18)
 t-name ::= [A-Z_a-z] [0-9A-Z_a-z]*
 t-string ::= "\"" ([^"\x5C] | "\\" [^\n])* "\""
 t-number ::= "-"? [0-9]+ ("." [0-9]+)?
 t-whitespace ::= [\t-\r ,\x85\xA0\u1680\u2000-\u200A\u2028-\u2029\u202F\u205F\u3000]+
 t-comment ::= "#" [^\n]*
 f-comment ::= "\n" [\t-\r ,\x85\xA0\u1680\u2000-\u200A\u2028-\u2029\u202F\u205F\u3000]*
-t2-number ::= [0-9] [0-9]* ("." [0-9]+)?
 t20-number ::= "-" [0-9]+ ("." [0-9]+)?
+t24-number ::= "-" [0-9]+ ("." [0-9]+)?
 ws ::= (t-whitespace | t-comment f-comment)*
 sep ::= (t-whitespace | t-comment f-comment)+
