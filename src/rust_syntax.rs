@@ -142,7 +142,7 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
   fn declaration(
     &self,
     rule: &Rule<'src>,
-  ) -> Result<Option<RustDeclaration<'src>>, Diagnostic> {
+  ) -> Result<Option<RustDeclaration<'src>>, Box<Diagnostic>> {
     let name = rule.name.text;
 
     if rule.inline() {
@@ -161,12 +161,12 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
     } else if rule.labeled() {
       Ok(Some(self.enumeration(name, labels)))
     } else {
-      Err(Diagnostic::new(
+      Err(Box::new(Diagnostic::new(
         format!(
           "cannot generate `{name}`: rule mixes labeled and unlabeled alternatives",
         ),
         rule.name.range(),
-      ))
+      )))
     }
   }
 
@@ -209,7 +209,7 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
     for rule in &grammar.rules {
       match syntax.declaration(rule) {
         Ok(declaration) => declarations.extend(declaration),
-        Err(error) => errors.push(error),
+        Err(error) => errors.push(*error),
       }
 
       for label in rule.labels() {

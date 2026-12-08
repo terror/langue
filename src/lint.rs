@@ -10,6 +10,10 @@ macro_rules! define_lint {
     struct $name;
 
     impl Lint for $name {
+      fn code(&self) -> &'static str {
+        module_path!().rsplit("::").next().unwrap()
+      }
+
       fn run(&self, context: &Context) -> Vec<Diagnostic> {
         Self::run(context)
       }
@@ -54,6 +58,8 @@ mod unqualified_member;
 mod unused_rule;
 
 pub(crate) trait Lint: Sync {
+  fn code(&self) -> &'static str;
+
   fn run(&self, context: &Context) -> Vec<Diagnostic>;
 
   fn severity(&self) -> Severity;

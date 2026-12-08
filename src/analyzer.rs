@@ -8,6 +8,7 @@ impl Analyzer {
       .into_iter()
       .flat_map(|lint| {
         lint.run(context).into_iter().map(|diagnostic| Diagnostic {
+          code: Some(lint.code()),
           severity: lint.severity(),
           ..diagnostic
         })
@@ -28,6 +29,19 @@ impl Analyzer {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn codes() {
+    assert_eq!(
+      Analyzer::analyze(&Context::new(
+        &Parser::parse("grammar foo; Bar = Bar;").unwrap()
+      ))
+      .into_iter()
+      .map(|diagnostic| diagnostic.code)
+      .collect::<Vec<Option<&str>>>(),
+      [Some("unproductive_rule"), Some("left_recursion")],
+    );
+  }
 
   #[test]
   fn diagnostics_are_sorted_by_position() {

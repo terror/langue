@@ -51,12 +51,16 @@ mod tests {
     );
     case(
       "grammar foo; Bar = baz;",
-      &[Diagnostic::new("undefined rule or token `baz`", 19..22)],
+      &[Diagnostic {
+        code: Some("undefined_name"),
+        ..Diagnostic::new("undefined rule or token `baz`", 19..22)
+      }],
       false,
     );
     case(
       "grammar foo; Bar = 'baz'; Qux = 'bob';",
       &[Diagnostic {
+        code: Some("unused_rule"),
         severity: Severity::Warning,
         ..Diagnostic::new("unused rule `Qux`", 26..29)
       }],

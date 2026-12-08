@@ -940,6 +940,9 @@ mod tests {
       .diagnostics(
         Some(1),
         vec![lsp_types::Diagnostic {
+          code: Some(lsp_types::NumberOrString::String(
+            "ambiguous_alternatives".into(),
+          )),
           message:
             "ambiguous alternatives: both can begin with `'baz' end of file`"
               .into(),
