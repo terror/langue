@@ -147,18 +147,20 @@ impl<'a> Printer<'a> {
           continue;
         };
 
-        let open = match token.text() {
-          ")" => "(",
-          "]" => "[",
-          "}" => "{",
-          "(" | "[" | "{" => {
+        let text = token.text();
+
+        let open = match text {
+          ")" => '(',
+          "]" => '[',
+          "}" => '{',
+          _ if text.ends_with(['(', '[', '{']) => {
             opens.push(token.clone());
             continue;
           }
           _ => continue,
         };
 
-        if opens.last().is_some_and(|last| last.text() == open)
+        if opens.last().is_some_and(|last| last.text().ends_with(open))
           && let Some(open) = opens.pop()
         {
           regions.push(
@@ -180,7 +182,7 @@ impl<'a> Printer<'a> {
       if !children.is_empty()
         && children.iter().all(|child| child.as_node().is_some())
         && let Some(NodeOrToken::Token(previous)) = previous
-        && !matches!(previous.text(), "(" | "[" | "{")
+        && !previous.text().ends_with(['(', '[', '{'])
       {
         let range = node.text_range();
         regions.push(usize::from(range.start())..usize::from(range.end()));
@@ -247,6 +249,8 @@ mod tests {
       let language = r"
         grammar foo;
         token name = /[a-z]+/;
+        token call = /[a-z]+\(/;
+        token index = /[a-z]+\[/;
         token phrase = /<[a-z]+( [a-z]+)*/;
         trivia space = /\s+/;
         trivia comment = /#[^\n]*/;
@@ -255,6 +259,8 @@ mod tests {
           | Group: '{' Items '}'
           | List: '[' Items ']'
           | Block: 'do' Items 'end'
+          | Call: call Item ')'
+          | Index: index Items ']'
           | Name: name
           | Phrase: phrase;
       "
@@ -278,6 +284,8 @@ mod tests {
     case("{\r\na\n}", Ok("{\r\n  a\r\n}"));
     case("{\na\r\n}", Ok("{\n  a\n}"));
     case("# a\r\nb", Ok("# a\r\nb"));
+    case("f(\na\n)", Ok("f(\n  a\n)"));
+    case("f[\na\n]", Ok("f[\n  a\n]"));
     case(
       "<a  b",
       Err(vec![Diagnostic::new(
