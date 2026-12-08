@@ -18,6 +18,7 @@ pub struct Language {
   pub patterns: Vec<(SyntaxKind, Pattern)>,
   pub(crate) points: Vec<Point>,
   pub(crate) productions: Vec<Production>,
+  pub(crate) samples: OnceLock<Vec<String>>,
   pub(crate) scanner: Scanner,
   pub(crate) scopes: KindMap<()>,
   pub(crate) sites: Vec<String>,
@@ -1003,6 +1004,13 @@ impl Language {
         |_, range| range,
       )?,
     })
+  }
+
+  #[must_use]
+  pub fn samples(&self) -> &[String] {
+    self
+      .samples
+      .get_or_init(|| Sampler::new(self, 0, 8).cover().0)
   }
 
   fn scan(
@@ -2166,6 +2174,17 @@ mod tests {
     case(&language, &grammar.tokens[0], &[]);
     case(&language, &grammar.tokens[1], &[]);
     case(&language, &grammar.tokens[2], &["bar"]);
+  }
+
+  #[test]
+  fn samples() {
+    let language = "grammar foo; token bar = /[a-z]+/; Baz = bar;"
+      .parse::<Language>()
+      .unwrap();
+
+    assert_eq!(language.samples(), Sampler::new(&language, 0, 8).cover().0);
+
+    assert!(std::ptr::eq(language.samples(), language.samples()));
   }
 
   #[test]

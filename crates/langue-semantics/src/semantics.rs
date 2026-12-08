@@ -447,9 +447,8 @@ impl<'a> Semantics<'a> {
   }
 
   fn sampled(language: &Language) -> Vec<Template> {
-    let (samples, _) = Sampler::new(language, 0, 8).cover();
-
-    let mut templates = samples
+    let mut templates = language
+      .samples()
       .iter()
       .flat_map(|sample| {
         let parse = language.parse(sample);

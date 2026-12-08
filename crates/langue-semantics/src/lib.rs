@@ -8,8 +8,8 @@ use {
   langue_syntax::{
     AstNode, Binding, Bundle, Change, Diagnostic, Differ, Edit, FileId,
     Highlight, Kind, Language, Merge, Merger, Parse, Placement, Rewrite,
-    RewriteError, Sampler, Search, SyntaxEditor, SyntaxElement, SyntaxKind,
-    SyntaxNode, SyntaxToken, Tag, Visibility, check,
+    RewriteError, Search, SyntaxEditor, SyntaxElement, SyntaxKind, SyntaxNode,
+    SyntaxToken, Tag, Visibility, check,
   },
   rowan::{NodeOrToken, TextRange, TextSize, WalkEvent},
   rustc_hash::{FxHashMap, FxHashSet},
