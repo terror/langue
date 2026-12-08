@@ -245,7 +245,12 @@ pub(crate) fn report(
             .with_message(&label.message)
         }));
 
-    builder.with_helps(&diagnostic.help);
+    builder.with_helps(
+      diagnostic
+        .help
+        .iter()
+        .chain(diagnostic.fixes.iter().map(|fix| &fix.title)),
+    );
 
     let mut report = Vec::new();
 

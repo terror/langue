@@ -23,7 +23,7 @@ impl Parse {
         print(language.tree(&parse))?;
 
         if !parse.errors.is_empty() {
-          report(&path, &text, &parse.errors)?;
+          report(&path, &text, &language.repair(&text, &parse, &parse.errors))?;
         }
       }
       OutputFormat::Json => {
