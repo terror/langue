@@ -200,7 +200,10 @@ impl Document {
 
     let semantics = Semantics::from_index(language, &self.parse, &self.index);
 
-    hooks.validate(&semantics, &mut diagnostics);
+    match uri.to_path() {
+      Some(path) => hooks.validate_file(&path, &semantics, &mut diagnostics),
+      None => hooks.validate(&semantics, &mut diagnostics),
+    }
 
     diagnostics
   }

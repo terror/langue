@@ -5,9 +5,9 @@ use {
     range_ext::RangeExt, reference::Reference, scope::Scope,
   },
   langue_syntax::{
-    AstNode, Binding, Diagnostic, Edit, Highlight, Kind, Language, Parse,
-    Placement, Rewrite, SyntaxEditor, SyntaxElement, SyntaxKind, SyntaxNode,
-    SyntaxToken, Tag, Visibility, check,
+    AstNode, Binding, Bundle, Diagnostic, Edit, Highlight, Kind, Language,
+    Parse, Placement, Rewrite, SyntaxEditor, SyntaxElement, SyntaxKind,
+    SyntaxNode, SyntaxToken, Tag, Visibility, check,
   },
   rowan::{NodeOrToken, TextRange, TextSize, WalkEvent},
   rustc_hash::{FxHashMap, FxHashSet},
@@ -19,6 +19,7 @@ use {
     fmt::{self, Debug, Formatter},
     iter, mem,
     ops::Range,
+    path::Path,
     ptr,
   },
 };
