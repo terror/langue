@@ -335,6 +335,10 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
       .filter_map(|(path, file)| Some((*file, path, self.get(*file)?)))
   }
 
+  pub(crate) fn join(&self, base: &P, path: &str) -> Option<P> {
+    (self.join)(base, path)
+  }
+
   fn members(&self, file: FileId, qualifier: usize) -> Option<(FileId, usize)> {
     let mut seen = FxHashSet::default();
 
@@ -365,6 +369,20 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
   #[must_use]
   pub fn path(&self, file: FileId) -> Option<&P> {
     Some(&self.file(file)?.path)
+  }
+
+  pub(crate) fn rebuild<U: AsRef<Index>>(
+    &self,
+    language: &Language,
+    units: impl IntoIterator<Item = (P, U)>,
+  ) -> Project<P, U> {
+    let mut project = Project::new(language, self.join);
+
+    for (path, unit) in units {
+      project.insert(language, path, unit);
+    }
+
+    project
   }
 
   pub fn remove(&mut self, file: FileId) -> Option<(T, BTreeSet<FileId>)> {

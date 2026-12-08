@@ -2,8 +2,8 @@ use {
   self::{
     bound_tokens::BoundTokens, definition_data::DefinitionData, file::File,
     import::Import, index::Index, indexer::Indexer, lookup::Lookup,
-    range_ext::RangeExt, reference::Reference, scope::Scope, shape::Shape,
-    template::Template,
+    project::Project, range_ext::RangeExt, reference::Reference, scope::Scope,
+    shape::Shape, template::Template,
   },
   langue_syntax::{
     AstNode, Binding, Bundle, Change, Diagnostic, Differ, Edit, FileId,
@@ -30,7 +30,8 @@ use {
 pub use self::{
   analysis::Analysis, check_context::CheckContext, checker::Checker,
   checks::Checks, definition::Definition, diff::diff, hooks::Hooks,
-  hygiene::hygiene, merge::merge, resolution::Resolution, semantics::Semantics,
+  hygiene::hygiene, merge::merge, relocation::relocate, resolution::Resolution,
+  semantics::Semantics,
 };
 
 #[doc(hidden)]
@@ -62,6 +63,7 @@ mod occurrence;
 mod project;
 mod range_ext;
 mod reference;
+mod relocation;
 mod resolution;
 mod scope;
 mod semantics;
