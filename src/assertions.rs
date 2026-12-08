@@ -1,40 +1,5 @@
 use super::*;
 
-#[derive(Debug)]
-struct Expectation<'a> {
-  code: Option<&'a str>,
-  help: Option<&'a str>,
-  labels: Vec<Label>,
-  line: Range<usize>,
-  message: Option<&'a str>,
-  position: String,
-  range: Option<Range<usize>>,
-  severity: Severity,
-}
-
-impl Expectation<'_> {
-  fn matches(&self, diagnostic: &Diagnostic) -> bool {
-    let position = match &self.range {
-      Some(range) => diagnostic.range == *range,
-      None => {
-        self.line.contains(&diagnostic.range.start)
-          || self.line.end == diagnostic.range.start
-      }
-    };
-
-    position
-      && diagnostic.severity == self.severity
-      && self.code.is_none_or(|code| diagnostic.code == Some(code))
-      && self
-        .message
-        .is_none_or(|message| diagnostic.message == message)
-      && self
-        .help
-        .is_none_or(|help| diagnostic.help.as_deref() == Some(help))
-      && (self.labels.is_empty() || diagnostic.labels == self.labels)
-  }
-}
-
 #[derive(Debug, Default)]
 pub(crate) struct Assertions<'a> {
   definitions: HashMap<&'a str, Target>,

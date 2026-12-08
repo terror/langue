@@ -3,95 +3,6 @@ use super::*;
 static LANGUE: LazyLock<Language> =
   LazyLock::new(|| LANGUE_GRAMMAR.parse::<Language>().unwrap());
 
-struct Block<'a> {
-  content: Range<usize>,
-  end: usize,
-  file: Option<&'a str>,
-  formatted: bool,
-  info: &'a str,
-  line: usize,
-  section: usize,
-}
-
-impl Block<'_> {
-  fn expectation(&self) -> Option<Section> {
-    if self.formatted {
-      return Some(Section::Format);
-    }
-
-    self.info.parse::<Section>().ok()
-  }
-
-  fn name(&self) -> String {
-    if self.formatted {
-      format!("{} formatted", self.info)
-    } else {
-      self.info.into()
-    }
-  }
-}
-
-struct Compiled {
-  diagnostics: Vec<Diagnostic>,
-  language: Option<Language>,
-  name: Option<String>,
-}
-
-impl Compiled {
-  fn new(source: &str) -> Self {
-    let (diagnostics, language) = check_and_compile(source);
-
-    Self {
-      diagnostics,
-      language,
-      name: Parser::parse(source)
-        .ok()
-        .map(|grammar| grammar.name.text.to_owned()),
-    }
-  }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Input {
-  pub case: Case,
-  pub file: Option<String>,
-  pub grammar: Option<usize>,
-  pub(crate) section: usize,
-  pub snapshot: bool,
-  pub tag: String,
-}
-
-#[derive(Clone, Copy)]
-enum Owner {
-  Grammar(usize),
-  Input(usize),
-}
-
-struct Group<'a, 'b> {
-  inputs: Vec<&'a Input>,
-  language: &'b Language,
-}
-
-struct Heading {
-  grammar: Option<usize>,
-  level: usize,
-  name: String,
-  parent: Option<usize>,
-  snapshot: bool,
-}
-
-enum State<'a> {
-  Fence {
-    fence: &'a str,
-    file: Option<&'a str>,
-    formatted: bool,
-    info: &'a str,
-    line: usize,
-    opening: Range<usize>,
-  },
-  Prose,
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Markdown {
   pub grammar: Option<String>,
@@ -443,7 +354,7 @@ impl Markdown {
 
     let mut blocks = Vec::new();
 
-    let mut state = State::Prose;
+    let mut state = MarkdownState::Prose;
 
     let mut offset = start;
 
@@ -457,7 +368,7 @@ impl Markdown {
       let line = raw.trim_end_matches(['\n', '\r']);
 
       match state {
-        State::Fence {
+        MarkdownState::Fence {
           fence,
           file,
           formatted,
@@ -476,12 +387,12 @@ impl Markdown {
               section: current,
             });
 
-            state = State::Prose;
+            state = MarkdownState::Prose;
           }
         }
-        State::Prose => {
+        MarkdownState::Prose => {
           if let Some((fence, info, file, formatted)) = Self::fence(line) {
-            state = State::Fence {
+            state = MarkdownState::Fence {
               fence,
               file,
               formatted,
@@ -518,7 +429,7 @@ impl Markdown {
       }
     }
 
-    if let State::Fence { opening, .. } = state {
+    if let MarkdownState::Fence { opening, .. } = state {
       diagnostics.push(Diagnostic::new(
         "unclosed code block",
         opening.start..opening.start + text[opening.clone()].trim_end().len(),

@@ -1,15 +1,11 @@
 use {
   self::{
-    assertions::Assertions,
-    context::Context,
-    header::Header,
-    inspector::Inspector,
-    marker::{Assertion, Marker},
-    marker_comment::MarkerComment,
-    outcome::Outcome,
-    section::Section,
-    target::Target,
-    unit::Unit,
+    assertion::Assertion, assertions::Assertions, block::Block,
+    compiled::Compiled, context::Context, expectation::Expectation,
+    group::Group, header::Header, heading::Heading, inspector::Inspector,
+    markdown_state::MarkdownState, marker::Marker,
+    marker_comment::MarkerComment, outcome::Outcome, owner::Owner,
+    section::Section, target::Target, unit::Unit,
   },
   langue_semantics::internal::{Index, Project, Reference},
   langue_syntax::internal::Parser,
@@ -80,30 +76,35 @@ pub use langue_semantics::{
 };
 
 pub use self::{
-  case::Case,
-  failure::Failure,
-  fixture::Fixture,
-  markdown::{Input, Markdown},
-  workspace::Workspace,
+  case::Case, failure::Failure, fixture::Fixture, input::Input,
+  markdown::Markdown, workspace::Workspace,
 };
 
 pub const LANGUE_GRAMMAR: &str = include_str!("../examples/langue.langue");
-
+mod assertion;
 mod assertions;
+mod block;
 mod case;
+mod compiled;
 mod context;
+mod expectation;
 mod failure;
 mod fixture;
+mod group;
 mod header;
+mod heading;
+mod input;
 mod inspector;
 #[cfg(feature = "json")]
 pub mod json;
 mod markdown;
+mod markdown_state;
 mod marker;
 mod marker_comment;
 #[cfg(feature = "mcp")]
 mod mcp_server;
 mod outcome;
+mod owner;
 mod section;
 mod target;
 mod unit;
