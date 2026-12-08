@@ -294,15 +294,21 @@ void tree_sitter_langue_external_scanner_destroy(void *payload) {
 
 unsigned tree_sitter_langue_external_scanner_serialize(void *payload, char *buffer) {
   Scanner *scanner = payload;
-  unsigned size = scanner->depth * sizeof(uint16_t);
-  memcpy(buffer, scanner->modes, size);
+  unsigned size = 0;
+  memcpy(buffer + size, scanner->modes, scanner->depth * sizeof(uint16_t));
+  size += scanner->depth * sizeof(uint16_t);
   return size;
 }
 
 void tree_sitter_langue_external_scanner_deserialize(void *payload, const char *buffer, unsigned length) {
   Scanner *scanner = payload;
-  scanner->depth = length / sizeof(uint16_t);
-  memcpy(scanner->modes, buffer, scanner->depth * sizeof(uint16_t));
+  memset(scanner, 0, sizeof(Scanner));
+
+  if (length == 0) return;
+
+  unsigned size = 0;
+  scanner->depth = (length - size) / sizeof(uint16_t);
+  memcpy(scanner->modes, buffer + size, scanner->depth * sizeof(uint16_t));
 }
 
 static unsigned encode(int32_t character, uint8_t *bytes) {

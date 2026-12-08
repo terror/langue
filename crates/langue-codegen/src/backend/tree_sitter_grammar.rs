@@ -236,7 +236,28 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
 
   fn immediate(&self, token: Token<'src>) -> Option<String> {
     if self.scanned {
-      return None;
+      let index = self.language.patterns.iter().position(
+        |(kind, pattern)| match pattern {
+          Pattern::Literal(text) => {
+            token.kind != TokenKind::Ident && *text == token.unescape()
+          }
+          Pattern::Regex(_) => {
+            token.kind == TokenKind::Ident
+              && self.language.name(*kind) == token.text
+          }
+        },
+      )?;
+
+      let (kind, pattern) = &self.language.patterns[index];
+
+      self.language.immediate(*kind)?;
+
+      let alias = match pattern {
+        Pattern::Literal(text) => quote(text, '\''),
+        Pattern::Regex(_) => format!("$.{}", token.text),
+      };
+
+      return Some(format!("alias($._immediate_{index}, {alias})"));
     }
 
     if token.kind != TokenKind::Ident {
@@ -503,6 +524,12 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
           Pattern::Regex(_) => {
             writeln!(f, "    $.{},", self.language.name(*kind))?;
           }
+        }
+      }
+
+      for (index, (kind, _)) in self.language.patterns.iter().enumerate() {
+        if self.language.immediate(*kind).is_some() {
+          writeln!(f, "    $._immediate_{index},")?;
         }
       }
     }
@@ -900,12 +927,13 @@ mod tests {
 
           externals: $ => [
             $.baz,
+            $._immediate_0,
           ],
 
           rules: {
             source_file: $ => $.Quux,
 
-            Quux: $ => $.baz,
+            Quux: $ => alias($._immediate_0, $.baz),
           },
         });
       "},

@@ -32,15 +32,21 @@ void tree_sitter_python_external_scanner_destroy(void *payload) {
 
 unsigned tree_sitter_python_external_scanner_serialize(void *payload, char *buffer) {
   Scanner *scanner = payload;
-  unsigned size = scanner->indent_depth * sizeof(uint16_t);
-  memcpy(buffer, scanner->indents, size);
+  unsigned size = 0;
+  memcpy(buffer + size, scanner->indents, scanner->indent_depth * sizeof(uint16_t));
+  size += scanner->indent_depth * sizeof(uint16_t);
   return size;
 }
 
 void tree_sitter_python_external_scanner_deserialize(void *payload, const char *buffer, unsigned length) {
   Scanner *scanner = payload;
-  scanner->indent_depth = length / sizeof(uint16_t);
-  memcpy(scanner->indents, buffer, scanner->indent_depth * sizeof(uint16_t));
+  memset(scanner, 0, sizeof(Scanner));
+
+  if (length == 0) return;
+
+  unsigned size = 0;
+  scanner->indent_depth = (length - size) / sizeof(uint16_t);
+  memcpy(scanner->indents, buffer + size, scanner->indent_depth * sizeof(uint16_t));
 }
 
 static bool comment(TSLexer *lexer) {
