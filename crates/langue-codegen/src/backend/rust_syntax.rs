@@ -1,5 +1,91 @@
 use super::*;
 
+const RESERVED: &[&str] = &[
+  "abstract",
+  "as",
+  "assert",
+  "assert_eq",
+  "assert_ne",
+  "async",
+  "await",
+  "become",
+  "box",
+  "break",
+  "cfg",
+  "column",
+  "compile_error",
+  "concat",
+  "const",
+  "continue",
+  "crate",
+  "dbg",
+  "debug_assert",
+  "do",
+  "dyn",
+  "else",
+  "enum",
+  "env",
+  "eprint",
+  "eprintln",
+  "extern",
+  "false",
+  "file",
+  "final",
+  "fn",
+  "for",
+  "format",
+  "format_args",
+  "gen",
+  "if",
+  "impl",
+  "in",
+  "include",
+  "include_bytes",
+  "include_str",
+  "let",
+  "line",
+  "loop",
+  "macro",
+  "match",
+  "matches",
+  "mod",
+  "module_path",
+  "move",
+  "mut",
+  "option_env",
+  "override",
+  "panic",
+  "print",
+  "println",
+  "priv",
+  "pub",
+  "ref",
+  "return",
+  "self",
+  "static",
+  "stringify",
+  "struct",
+  "super",
+  "todo",
+  "trait",
+  "true",
+  "try",
+  "type",
+  "typeof",
+  "unimplemented",
+  "unreachable",
+  "unsafe",
+  "unsized",
+  "use",
+  "vec",
+  "virtual",
+  "where",
+  "while",
+  "write",
+  "writeln",
+  "yield",
+];
+
 pub(crate) struct RustSyntax<'a, 'src> {
   context: &'a Context<'a, 'src>,
   language: &'a Language,
@@ -25,10 +111,11 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
       unnamed.merge(alternative_unnamed);
     }
 
-    let mut names = ["cast", "crate", "self", "Self", "super", "syntax"]
-      .into_iter()
-      .map(String::from)
-      .collect::<HashSet<String>>();
+    let mut names =
+      ["cast", "crate", "quote", "self", "Self", "super", "syntax"]
+        .into_iter()
+        .map(String::from)
+        .collect::<HashSet<String>>();
 
     let mut accessors = Vec::new();
 
@@ -98,7 +185,11 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
   ) -> CompileResult<Vec<Artifact>> {
     Ok(vec![Artifact::new(
       "syntax.rs",
-      RustSyntax::generate(compilation.context, compilation.language)?,
+      RustSyntax::generate(
+        compilation.context,
+        compilation.language,
+        compilation.source,
+      )?,
     )])
   }
 
@@ -190,6 +281,7 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
 
     RustDeclaration::Enumeration {
       name,
+      shorthand: Self::shorthand(name),
       variants: variants
         .into_iter()
         .map(|variant| (variant, self.leaves(variant)))
@@ -200,18 +292,22 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
   fn generate(
     context: &'a Context<'a, 'src>,
     language: &'a Language,
+    source: &'src str,
   ) -> Result<String, Vec<Diagnostic>> {
     let grammar = context.grammar();
 
     let syntax = Self { context, language };
 
-    let mut declarations = vec![RustDeclaration::Tokens(
-      grammar
-        .tokens
-        .iter()
-        .map(|token| (token.name.text, syntax.kind(token.name.text)))
-        .collect(),
-    )];
+    let mut declarations = vec![
+      RustDeclaration::Tokens(
+        grammar
+          .tokens
+          .iter()
+          .map(|token| (token.name.text, syntax.kind(token.name.text)))
+          .collect(),
+      ),
+      RustDeclaration::Language(source),
+    ];
 
     let mut errors = Vec::new();
 
@@ -425,11 +521,18 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
     counts.all(|count| count == Some(first)).then_some(first)
   }
 
+  fn shorthand(name: &str) -> Option<String> {
+    let shorthand = Self::method(name, false);
+
+    (!RESERVED.contains(&shorthand.as_str())).then_some(shorthand)
+  }
+
   fn structure(&self, name: &'src str) -> RustDeclaration<'src> {
     RustDeclaration::Structure {
       accessors: self.accessors(name),
       kind: self.kind(name),
       name,
+      shorthand: Self::shorthand(name),
     }
   }
 

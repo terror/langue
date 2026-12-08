@@ -8,6 +8,18 @@ pub mod token {
   pub const COMMENT: ::langue::SyntaxKind = ::langue::SyntaxKind(11);
 }
 
+#[must_use]
+pub fn language() -> &'static ::langue::Language {
+  static LANGUAGE: ::std::sync::OnceLock<::langue::Language> =
+    ::std::sync::OnceLock::new();
+
+  LANGUAGE.get_or_init(|| {
+    "grammar ini;\n\nmode value;\n\ntoken name = /[^\\s=\\[\\];#]+/;\ntoken equals = /=/ @push(value);\ntoken text = /[^ \\t\\n][^\\n]*/ @mode(value) @highlight(string);\ntoken end = /\\n/ @mode(value) @pop;\ntrivia whitespace = /\\s+/;\ntrivia blank = /[ \\t]+/ @mode(value);\ntrivia comment = /[;#][^\\n]*/;\n\nFile = Item*;\nItem @inline = Section | Property;\nSection = '[' name:name ']';\nProperty = key:name equals value:text? end?;\n"
+      .parse::<::langue::Language>()
+      .expect("grammar is valid")
+  })
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct File(::langue::SyntaxNode);
 
@@ -24,6 +36,14 @@ impl File {
   }
 
   #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
   }
@@ -36,6 +56,12 @@ impl ::langue::AstNode for File {
 
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
+  }
+}
+
+impl ::langue::Splice for File {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
   }
 }
 
@@ -56,6 +82,14 @@ impl Item {
   }
 
   #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     match self {
       Self::Property(node) => node.syntax(),
@@ -72,6 +106,23 @@ impl ::langue::AstNode for Item {
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
   }
+}
+
+impl ::langue::Splice for Item {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! item {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Item::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Item`"))
+  };
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -95,6 +146,14 @@ impl Section {
   }
 
   #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
   }
@@ -108,6 +167,23 @@ impl ::langue::AstNode for Section {
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
   }
+}
+
+impl ::langue::Splice for Section {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! section {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Section::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Section`"))
+  };
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -149,6 +225,14 @@ impl Property {
   }
 
   #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
   }
@@ -171,4 +255,21 @@ impl ::langue::AstNode for Property {
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
   }
+}
+
+impl ::langue::Splice for Property {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! property {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Property::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Property`"))
+  };
 }

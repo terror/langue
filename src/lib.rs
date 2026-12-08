@@ -51,7 +51,7 @@ pub use langue_syntax::{
   AstNode, Binding, Bump, Comparison, Diagnostic, DisplayDiagnostic,
   DisplayTree, Edit, Fix, Highlight, Kind, Label, Language, Lexeme, Lint,
   Match, Origin, Parse, Placement, Position, Reducer, Rewrite, RewriteError,
-  RuleSummary, Sampler, Search, Segment, Severity, Summary, Syntax,
+  RuleSummary, Sampler, Search, Segment, Severity, Splice, Summary, Syntax,
   SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, Tag, TokenSummary,
   Visibility, check, check_and_compile,
 };

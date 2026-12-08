@@ -12,6 +12,18 @@ pub mod token {
   pub const COMMENT: ::langue::SyntaxKind = ::langue::SyntaxKind(22);
 }
 
+#[must_use]
+pub fn language() -> &'static ::langue::Language {
+  static LANGUAGE: ::std::sync::OnceLock<::langue::Language> =
+    ::std::sync::OnceLock::new();
+
+  LANGUAGE.get_or_init(|| {
+    "grammar toml;\n\ntoken datetime = /[0-9]{4}-[0-9]{2}-[0-9]{2}([Tt ][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})?)?/ @highlight(number);\ntoken time = /[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?/ @highlight(number);\ntoken integer = /[+-]?(0x[0-9A-Fa-f_]+|0o[0-7_]+|0b[01_]+|[0-9][0-9_]*)/ @highlight(number);\ntoken float = /[+-]?([0-9][0-9_]*(\\.[0-9_]+)?([eE][+-]?[0-9_]+)?|inf|nan)/ @highlight(number);\ntoken bare = /[A-Za-z0-9_-]+/ @contextual;\ntoken multiline = /\"\"\"([^\"\\\\]|\\\\(.|\\n)|\"[^\"]|\"\"[^\"])*\"\"\"/ @highlight(string);\ntoken string = /\"([^\"\\\\\\n]|\\\\.)*\"/ @highlight(string);\ntoken multiline_literal = /'''([^']|'[^']|''[^'])*'''/ @highlight(string);\ntoken literal = /'[^'\\n]*'/ @highlight(string);\ntrivia whitespace = /\\s+/;\ntrivia comment = /#[^\\n]*/;\n\nDocument = Item*;\nItem @inline = Pair | Table | ArrayTable;\nTable = '[' key:Key ']';\nArrayTable = '[' '[' key:Key ']' ']';\nPair = key:Key '=' value:Value;\nKey = Simple ('.' Simple)*;\nSimple @inline = bare | string | literal | integer;\nValue =\n  | String: (string | multiline | literal | multiline_literal)\n  | Integer: integer\n  | Float: float\n  | DateTime: (datetime | time)\n  | True: 'true'\n  | False: 'false'\n  | Array: '[' (Value (',' Value)* ','?)? ']'\n  | InlineTable: '{' (Pair (',' Pair)*)? '}';\n"
+      .parse::<::langue::Language>()
+      .expect("grammar is valid")
+  })
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct Document(::langue::SyntaxNode);
 
@@ -25,6 +37,14 @@ impl Document {
 
   pub fn items(&self) -> impl Iterator<Item = Item> {
     self.0.children().filter_map(Item::cast)
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
   }
 
   #[must_use]
@@ -43,6 +63,23 @@ impl ::langue::AstNode for Document {
   }
 }
 
+impl ::langue::Splice for Document {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! document {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Document::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Document`"))
+  };
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum Item {
   ArrayTable(ArrayTable),
@@ -59,6 +96,14 @@ impl Item {
       Table::KIND => Table::cast(node).map(Self::Table),
       _ => None,
     }
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
   }
 
   #[must_use]
@@ -81,6 +126,23 @@ impl ::langue::AstNode for Item {
   }
 }
 
+impl ::langue::Splice for Item {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! item {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Item::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Item`"))
+  };
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct Table(::langue::SyntaxNode);
 
@@ -98,6 +160,14 @@ impl Table {
   }
 
   #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
   }
@@ -111,6 +181,23 @@ impl ::langue::AstNode for Table {
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
   }
+}
+
+impl ::langue::Splice for Table {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! table {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Table::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Table`"))
+  };
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -130,6 +217,14 @@ impl ArrayTable {
   }
 
   #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
   }
@@ -143,6 +238,23 @@ impl ::langue::AstNode for ArrayTable {
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
   }
+}
+
+impl ::langue::Splice for ArrayTable {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! array_table {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    ArrayTable::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `ArrayTable`"))
+  };
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -159,6 +271,14 @@ impl Pair {
   #[must_use]
   pub fn key(&self) -> Option<Key> {
     self.0.children().find_map(Key::cast)
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
   }
 
   #[must_use]
@@ -182,6 +302,23 @@ impl ::langue::AstNode for Pair {
   }
 }
 
+impl ::langue::Splice for Pair {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! pair {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Pair::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Pair`"))
+  };
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct Key(::langue::SyntaxNode);
 
@@ -191,6 +328,14 @@ impl Key {
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
   }
 
   #[must_use]
@@ -207,6 +352,23 @@ impl ::langue::AstNode for Key {
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
   }
+}
+
+impl ::langue::Splice for Key {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! key {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Key::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Key`"))
+  };
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -238,6 +400,14 @@ impl Value {
   }
 
   #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     match self {
       Self::Array(node) => node.syntax(),
@@ -260,6 +430,23 @@ impl ::langue::AstNode for Value {
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
   }
+}
+
+impl ::langue::Splice for Value {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! value {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Value::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Value`"))
+  };
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -301,6 +488,14 @@ impl String {
   }
 
   #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
   pub fn string(&self) -> Option<::langue::SyntaxToken> {
     self
       .0
@@ -325,6 +520,23 @@ impl ::langue::AstNode for String {
   }
 }
 
+impl ::langue::Splice for String {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! string {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    String::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `String`"))
+  };
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct Integer(::langue::SyntaxNode);
 
@@ -346,6 +558,14 @@ impl Integer {
   }
 
   #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
   }
@@ -359,6 +579,23 @@ impl ::langue::AstNode for Integer {
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
   }
+}
+
+impl ::langue::Splice for Integer {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! integer {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Integer::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Integer`"))
+  };
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -382,6 +619,14 @@ impl Float {
   }
 
   #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
   }
@@ -395,6 +640,23 @@ impl ::langue::AstNode for Float {
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
   }
+}
+
+impl ::langue::Splice for Float {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! float {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Float::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Float`"))
+  };
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -415,6 +677,14 @@ impl DateTime {
       .children_with_tokens()
       .filter_map(::langue::SyntaxElement::into_token)
       .find(|token| matches!(token.kind(), ::langue::SyntaxKind(12)))
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
   }
 
   #[must_use]
@@ -442,6 +712,23 @@ impl ::langue::AstNode for DateTime {
   }
 }
 
+impl ::langue::Splice for DateTime {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! date_time {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    DateTime::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `DateTime`"))
+  };
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct True(::langue::SyntaxNode);
 
@@ -451,6 +738,14 @@ impl True {
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
   }
 
   #[must_use]
@@ -469,6 +764,12 @@ impl ::langue::AstNode for True {
   }
 }
 
+impl ::langue::Splice for True {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct False(::langue::SyntaxNode);
 
@@ -478,6 +779,14 @@ impl False {
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
   }
 
   #[must_use]
@@ -496,6 +805,12 @@ impl ::langue::AstNode for False {
   }
 }
 
+impl ::langue::Splice for False {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct Array(::langue::SyntaxNode);
 
@@ -505,6 +820,14 @@ impl Array {
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
   }
 
   #[must_use]
@@ -527,6 +850,23 @@ impl ::langue::AstNode for Array {
   }
 }
 
+impl ::langue::Splice for Array {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! array {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Array::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Array`"))
+  };
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct InlineTable(::langue::SyntaxNode);
 
@@ -543,6 +883,14 @@ impl InlineTable {
   }
 
   #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     &self.0
   }
@@ -556,4 +904,21 @@ impl ::langue::AstNode for InlineTable {
   fn syntax(&self) -> &::langue::SyntaxNode {
     self.syntax()
   }
+}
+
+impl ::langue::Splice for InlineTable {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! inline_table {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    InlineTable::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `InlineTable`"))
+  };
 }

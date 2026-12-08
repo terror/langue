@@ -26,6 +26,43 @@ impl Language {
     found == expected || self.contextual(found) == Some(expected)
   }
 
+  fn bracketed(
+    &self,
+    text: &str,
+    splices: &[Range<usize>],
+    rule: usize,
+    brackets: &[(String, String)],
+  ) -> Option<String> {
+    let mut text = text.to_owned();
+
+    for range in splices.iter().rev() {
+      if Search::node(&self.parse_rule(&text, rule), range.clone()) {
+        continue;
+      }
+
+      text = brackets.iter().find_map(|(open, close)| {
+        let wrapped = format!(
+          "{}{open}{}{close}{}",
+          &text[..range.start],
+          &text[range.clone()],
+          &text[range.end..],
+        );
+
+        Search::node(
+          &self.parse_rule(&wrapped, rule),
+          range.start..range.end + open.len() + close.len(),
+        )
+        .then_some(wrapped)
+      })?;
+    }
+
+    self
+      .parse_rule(&text, rule)
+      .errors
+      .is_empty()
+      .then_some(text)
+  }
+
   pub(crate) fn contextual(&self, kind: SyntaxKind) -> Option<SyntaxKind> {
     self.contextual.get(kind)
   }
@@ -257,6 +294,73 @@ impl Language {
 
   pub(crate) fn parse_holes(&self, text: &str, rule: usize) -> Parse {
     Interpreter::parse(self, text, self.holes(text), Some(rule))
+  }
+
+  fn parse_rule(&self, text: &str, rule: usize) -> Parse {
+    Interpreter::parse(self, text, self.lex(text), Some(rule))
+  }
+
+  pub fn quote<T>(
+    &self,
+    template: &str,
+    splices: &[(&str, String)],
+    cast: impl Fn(SyntaxNode) -> Option<T>,
+  ) -> Option<T> {
+    let mut text = String::new();
+
+    let mut ranges = Vec::new();
+
+    let mut position = 0;
+
+    for hole in self
+      .holes(template)
+      .into_iter()
+      .filter(|lexeme| lexeme.kind == SyntaxKind::HOLE)
+    {
+      let name = &template[hole.range.clone()];
+
+      let (_, splice) = splices
+        .iter()
+        .find(|(other, _)| *other == name.trim_start_matches('$'))?;
+
+      text.push_str(&template[position..hole.range.start]);
+
+      if !name.starts_with("$$$") {
+        ranges.push(text.len()..text.len() + splice.len());
+      }
+
+      text.push_str(splice);
+
+      position = hole.range.end;
+    }
+
+    text.push_str(&template[position..]);
+
+    let brackets = Search::brackets(self);
+
+    self
+      .entry
+      .into_iter()
+      .chain(0..self.productions.len())
+      .find_map(|rule| {
+        let text = self.bracketed(&text, &ranges, rule, &brackets)?;
+
+        let mut node = self.parse_rule(&text, rule).syntax();
+
+        loop {
+          let mut children = node.children();
+
+          let (Some(child), None) = (children.next(), children.next()) else {
+            return None;
+          };
+
+          if let Some(value) = cast(child.clone()) {
+            return Some(value);
+          }
+
+          node = child;
+        }
+      })
   }
 
   #[must_use]
