@@ -9,9 +9,11 @@ use {
   insta::assert_snapshot,
   langue::{
     Analysis, Artifact, AstNode, AstPtr, Backend, Checks, Diagnostic, Edit,
-    Editor, Failure, Fixture, Hooks, Language, Markdown, Resolution, Sampler,
-    Semantics, Severity, SyntaxEditor, SyntaxNode,
+    Editor, Failure, Fixture, Hooks, Language, Markdown, Parse, Resolution,
+    Sampler, Semantics, Severity, SyntaxEditor, SyntaxNode,
   },
+  langue_lsp::Session,
+  langue_semantics::internal::Index,
   pretty_assertions::{Comparison, StrComparison},
   regex::Regex,
   rowan::NodeOrToken,
@@ -23,6 +25,7 @@ use {
     fs,
     io::Write,
     iter,
+    ops::Range,
     path::{Path, PathBuf},
     process::{Command, Stdio},
     str,
@@ -46,6 +49,7 @@ mod examples;
 mod format;
 mod generate;
 mod grep;
+mod incremental;
 mod lints;
 mod markdown;
 mod mcp;
