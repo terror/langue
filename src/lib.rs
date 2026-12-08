@@ -105,16 +105,12 @@ use {
 #[cfg(feature = "server")]
 use {
   self::{
-    cursor::Cursor, document::Document, entry::Entry, exports::Exports,
-    outline::Outline, rope_ext::RopeExt, source::Source, symbol::Symbol,
-    workspace::Workspace,
+    cursor::Cursor, document::Document, entry::Entry, event::Event,
+    exports::Exports, outline::Outline, phase::Phase, rope_ext::RopeExt,
+    snapshot::Snapshot, source::Source, symbol::Symbol, workspace::Workspace,
   },
+  crossbeam_channel::{Receiver, Sender},
   ropey::Rope,
-  std::sync::{
-    RwLock,
-    atomic::{self, AtomicBool},
-  },
-  tower_lsp::{Client, LanguageServer, LspService, jsonrpc},
 };
 
 #[cfg(test)]
@@ -193,6 +189,8 @@ mod emit;
 #[cfg(feature = "server")]
 mod entry;
 #[cfg(feature = "server")]
+mod event;
+#[cfg(feature = "server")]
 mod exports;
 mod expression;
 mod failure;
@@ -230,6 +228,8 @@ mod outline;
 mod parse;
 mod parser;
 mod pattern;
+#[cfg(feature = "server")]
+mod phase;
 mod portable_regex;
 mod position;
 mod prefixes;
@@ -248,6 +248,8 @@ mod sequence;
 #[cfg(feature = "server")]
 mod server;
 mod severity;
+#[cfg(feature = "server")]
+mod snapshot;
 #[cfg(feature = "server")]
 mod source;
 #[cfg(feature = "server")]
