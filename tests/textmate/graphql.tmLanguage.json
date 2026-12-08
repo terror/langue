@@ -1,0 +1,27 @@
+{
+  "name": "graphql",
+  "patterns": [
+    {
+      "match": "\"([^\"\\\\]|\\\\.)*\"",
+      "name": "string.graphql"
+    },
+    {
+      "match": "-?[0-9]+(\\.[0-9]+)?",
+      "name": "constant.numeric.graphql"
+    },
+    {
+      "match": "#[^\\n]*",
+      "name": "comment.graphql"
+    },
+    {
+      "match": "\\b(?:implements|interface|schema|scalar|union|input|false|type|enum|true|null)\\b",
+      "name": "keyword.other.graphql"
+    },
+    {
+      "match": "\\{|\\}|=|\\||:|\\&|\\(|\\)|\\[|\\]|!",
+      "name": "keyword.operator.graphql"
+    }
+  ],
+  "repository": {},
+  "scopeName": "source.graphql"
+}

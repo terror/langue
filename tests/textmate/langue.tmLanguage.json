@@ -1,0 +1,31 @@
+{
+  "name": "langue",
+  "patterns": [
+    {
+      "match": "'([^'\\\\\\n]|\\\\.)*'",
+      "name": "string.langue"
+    },
+    {
+      "match": "\\/([^\\/\\\\\\n]|\\\\.)+\\/",
+      "name": "string.regexp.langue"
+    },
+    {
+      "match": "[0-9]+",
+      "name": "constant.numeric.langue"
+    },
+    {
+      "match": "\\/\\/[^\\n]*",
+      "name": "comment.langue"
+    },
+    {
+      "match": "\\b(?:sequential|grammar|hoisted|trivia|token|kind|mode)\\b",
+      "name": "keyword.other.langue"
+    },
+    {
+      "match": ";|:|=|\\||\\*|\\+|\\?|\\(|\\)|@|,",
+      "name": "keyword.operator.langue"
+    }
+  ],
+  "repository": {},
+  "scopeName": "source.langue"
+}
