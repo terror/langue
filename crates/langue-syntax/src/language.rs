@@ -80,6 +80,21 @@ impl Language {
   }
 
   #[must_use]
+  pub fn kind_list(&self, kinds: &[usize]) -> String {
+    let Some((last, rest)) = kinds.split_last() else {
+      return String::new();
+    };
+
+    let last = &self.kinds[*last].name;
+
+    if rest.is_empty() {
+      return last.clone();
+    }
+
+    format!("{} or {last}", self.kind_names(rest, ", "))
+  }
+
+  #[must_use]
   pub fn kind_names(&self, kinds: &[usize], separator: &str) -> String {
     kinds
       .iter()

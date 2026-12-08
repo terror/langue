@@ -183,7 +183,7 @@ impl Index {
       return None;
     }
 
-    let kinds = language.kind_names(&reference.kinds, " or ");
+    let kinds = language.kind_list(&reference.kinds);
 
     let message = match reference.lookup {
       Lookup::Lexical | Lookup::Opaque => {
