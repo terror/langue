@@ -34,7 +34,7 @@ impl Probe {
   }
 
   fn document(&self) -> &Document {
-    &self.workspace.entry(&self.uri).unwrap().document
+    self.workspace.entry(&self.uri).unwrap().document
   }
 
   #[must_use]

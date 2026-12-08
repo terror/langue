@@ -13,7 +13,7 @@ impl Session {
       .workspace
       .entry(&lsp_types::Url::parse(uri).ok()?)?;
 
-    Some((entry.document.text(), entry.diagnostics.clone()))
+    Some((entry.document.text(), entry.diagnostics.to_vec()))
   }
 
   pub(crate) fn exited(&self) -> bool {

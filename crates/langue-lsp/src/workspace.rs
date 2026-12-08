@@ -2,10 +2,10 @@ use super::*;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Workspace {
-  documents: BTreeMap<lsp_types::Url, Source>,
-  exports: Exports,
   extensions: BTreeSet<String>,
   folders: Vec<PathBuf>,
+  open: BTreeMap<lsp_types::Url, Open>,
+  project: Project<lsp_types::Url, Document>,
 }
 
 impl Workspace {
@@ -26,16 +26,21 @@ impl Workspace {
   ) -> Vec<lsp_types::Url> {
     let uri = &Self::normalize(uri);
 
-    let before = self.exported(language, uri);
-
-    let Some(Source::Open(entry)) = self.documents.get_mut(uri) else {
+    let Some(open) = self.open.get_mut(uri) else {
       return Vec::new();
     };
 
-    entry.document.change(language, changes);
-    entry.version = version;
+    open.version = version;
 
-    self.settle(language, hooks, uri, &before, false)
+    let Some(file) = self.project.id(uri) else {
+      return Vec::new();
+    };
+
+    let dirty = self.project.update(language, file, |document| {
+      document.change(language, changes);
+    });
+
+    self.settle(language, hooks, uri, &dirty)
   }
 
   pub(crate) fn close(
@@ -46,50 +51,38 @@ impl Workspace {
   ) -> Vec<lsp_types::Url> {
     let uri = &Self::normalize(uri);
 
-    let before = self.exported(language, uri);
+    self.open.remove(uri);
 
-    self.sync(language, uri);
+    let dirty = self.sync(language, uri);
 
-    self.settle(language, hooks, uri, &before, false)
+    self.settle(language, hooks, uri, &dirty)
+  }
+
+  fn document(&self, uri: &lsp_types::Url) -> Option<&Document> {
+    self.project.get(self.project.id(uri)?)
   }
 
   fn documents(&self) -> impl Iterator<Item = (&lsp_types::Url, &Document)> {
     self
-      .documents
+      .project
       .iter()
-      .map(|(uri, source)| (uri, source.document()))
+      .map(|(_, uri, document)| (uri, document))
   }
 
-  pub(crate) fn entry(&self, uri: &lsp_types::Url) -> Option<&Entry> {
-    self.documents.get(&Self::normalize(uri))?.entry()
+  pub(crate) fn entry(&self, uri: &lsp_types::Url) -> Option<Entry<'_>> {
+    let uri = &Self::normalize(uri);
+
+    let open = self.open.get(uri)?;
+
+    Some(Entry {
+      diagnostics: &open.diagnostics,
+      document: self.document(uri)?,
+      version: open.version,
+    })
   }
 
-  fn export(
-    &mut self,
-    language: &Language,
-    uri: &lsp_types::Url,
-    before: &BTreeSet<(String, usize)>,
-  ) {
-    self.exports.remove(uri, before);
-
-    if let Some(source) = self.documents.get(uri) {
-      self.exports.insert(language, uri, source.document());
-    }
-  }
-
-  fn exported(
-    &self,
-    language: &Language,
-    uri: &lsp_types::Url,
-  ) -> BTreeSet<(String, usize)> {
-    self
-      .documents
-      .get(uri)
-      .map_or_default(|source| source.document().exports(language))
-  }
-
-  pub(crate) fn exports(&self) -> &Exports {
-    &self.exports
+  pub(crate) fn exports(&self) -> Exports<'_> {
+    Exports::new(&self.project)
   }
 
   fn extension(path: &Path) -> Option<&str> {
@@ -103,21 +96,18 @@ impl Workspace {
   ) -> Vec<lsp_types::DocumentHighlight> {
     let uri = &Self::normalize(uri);
 
-    let Some(entry) = self.documents.get(uri).and_then(Source::entry) else {
+    let Some(entry) = self.entry(uri) else {
       return Vec::new();
     };
 
-    let Some(symbol) = entry.document.symbol(position, uri, &self.exports)
-    else {
+    let exports = self.exports();
+
+    let Some(symbol) = entry.document.symbol(position, uri, exports) else {
       return Vec::new();
     };
 
     iter::once(symbol.location.clone())
-      .chain(
-        entry
-          .document
-          .references(&symbol.location, uri, &self.exports),
-      )
+      .chain(entry.document.references(&symbol.location, uri, exports))
       .filter(|location| location.uri == *uri)
       .map(|location| lsp_types::DocumentHighlight {
         kind: Some(if location == symbol.location {
@@ -128,10 +118,6 @@ impl Workspace {
         range: location.range,
       })
       .collect()
-  }
-
-  fn is_open(&self, uri: &lsp_types::Url) -> bool {
-    matches!(self.documents.get(uri), Some(Source::Open(_)))
   }
 
   fn load(
@@ -152,10 +138,10 @@ impl Workspace {
 
   pub(crate) fn new(language: &Language) -> Self {
     Self {
-      documents: BTreeMap::new(),
-      exports: Exports::new(language, iter::empty()),
       extensions: BTreeSet::new(),
       folders: Vec::new(),
+      open: BTreeMap::new(),
+      project: Project::new(language, |uri, path| uri.join(path).ok()),
     }
   }
 
@@ -179,11 +165,13 @@ impl Workspace {
       return Vec::new();
     };
 
+    let exports = self.exports();
+
     include_definition
       .then(|| symbol.location.clone())
       .into_iter()
       .chain(self.documents().flat_map(|(uri, document)| {
-        document.references(&symbol.location, uri, &self.exports)
+        document.references(&symbol.location, uri, exports)
       }))
       .collect()
   }
@@ -198,29 +186,26 @@ impl Workspace {
   ) -> Vec<lsp_types::Url> {
     let uri = &Self::normalize(uri);
 
-    let before = self.exported(language, uri);
-
-    self.documents.insert(
+    self.open.insert(
       uri.clone(),
-      Source::Open(Entry {
+      Open {
         diagnostics: Vec::new(),
-        document: Document::new(language, text),
         version,
-      }),
+      },
     );
 
-    let scanned = self.scan(language, uri);
+    let (_, dirty) =
+      self
+        .project
+        .insert(language, uri.clone(), Document::new(language, text));
 
-    self.settle(language, hooks, uri, &before, scanned)
-  }
+    let dirty = if self.scan(language, uri) {
+      self.project.iter().map(|(file, _, _)| file).collect()
+    } else {
+      dirty
+    };
 
-  fn opened(&self) -> Vec<lsp_types::Url> {
-    self
-      .documents
-      .keys()
-      .filter(|uri| self.is_open(uri))
-      .cloned()
-      .collect()
+    self.settle(language, hooks, uri, &dirty)
   }
 
   fn read(language: &Language, path: &Path) -> Option<Document> {
@@ -233,13 +218,17 @@ impl Workspace {
     hooks: &dyn Hooks,
     uris: &[lsp_types::Url],
   ) {
+    let exports = Exports::new(&self.project);
+
     for uri in uris {
-      if let Some(Source::Open(entry)) = self.documents.get_mut(uri) {
-        entry.diagnostics =
-          entry
-            .document
-            .diagnostics(language, hooks, uri, &self.exports);
-      }
+      let (Some(open), Some(document)) = (
+        self.open.get_mut(uri),
+        self.project.id(uri).and_then(|file| self.project.get(file)),
+      ) else {
+        continue;
+      };
+
+      open.diagnostics = document.diagnostics(language, hooks, uri, exports);
     }
   }
 
@@ -252,16 +241,12 @@ impl Workspace {
     for uri in uris {
       let uri = Self::normalize(&uri);
 
-      if !self.is_open(&uri) {
-        let before = self.exported(language, &uri);
-
+      if !self.open.contains_key(&uri) {
         self.sync(language, &uri);
-
-        self.export(language, &uri, &before);
       }
     }
 
-    let uris = self.opened();
+    let uris = self.open.keys().cloned().collect::<Vec<lsp_types::Url>>();
 
     self.refresh(language, hooks, &uris);
 
@@ -299,12 +284,11 @@ impl Workspace {
     }
 
     for (uri, edits) in &changes {
-      let Some(source) = self.documents.get(uri) else {
+      let Some(document) = self.document(uri) else {
         continue;
       };
 
-      if let Some(message) = source.document().rename_conflict(language, edits)
-      {
+      if let Some(message) = document.rename_conflict(language, edits) {
         return Err(message);
       }
     }
@@ -333,10 +317,10 @@ impl Workspace {
 
         if Self::extension(path) == Some(&extension)
           && let Some(uri) = lsp_types::Url::from_path(path)
-          && !self.is_open(&uri)
+          && !self.open.contains_key(&uri)
           && let Some(document) = Self::read(language, path)
         {
-          self.documents.insert(uri, Source::Disk(document));
+          self.project.insert(language, uri, document);
         }
       }
     }
@@ -349,24 +333,14 @@ impl Workspace {
     language: &Language,
     hooks: &dyn Hooks,
     uri: &lsp_types::Url,
-    before: &BTreeSet<(String, usize)>,
-    scanned: bool,
+    dirty: &BTreeSet<FileId>,
   ) -> Vec<lsp_types::Url> {
-    if scanned {
-      self.exports = Exports::new(language, self.documents());
-    } else {
-      self.export(language, uri, before);
-    }
-
-    let others = if *before != self.exported(language, uri) || scanned {
-      self
-        .opened()
-        .into_iter()
-        .filter(|other| other != uri)
-        .collect()
-    } else {
-      Vec::new()
-    };
+    let others = dirty
+      .iter()
+      .filter_map(|file| self.project.path(*file))
+      .filter(|other| *other != uri && self.open.contains_key(*other))
+      .cloned()
+      .collect::<BTreeSet<lsp_types::Url>>();
 
     let uris = iter::once(uri.clone())
       .chain(others)
@@ -382,11 +356,10 @@ impl Workspace {
     uri: &lsp_types::Url,
     position: lsp_types::Position,
   ) -> Option<Symbol> {
-    self.documents.get(uri)?.entry()?.document.symbol(
-      position,
-      uri,
-      &self.exports,
-    )
+    self
+      .entry(uri)?
+      .document
+      .symbol(position, uri, self.exports())
   }
 
   pub(crate) fn symbols(
@@ -402,15 +375,20 @@ impl Workspace {
       .collect()
   }
 
-  fn sync(&mut self, language: &Language, uri: &lsp_types::Url) {
-    match self.load(language, uri) {
-      Some(document) => {
-        self.documents.insert(uri.clone(), Source::Disk(document));
-      }
-      None => {
-        self.documents.remove(uri);
-      }
+  fn sync(
+    &mut self,
+    language: &Language,
+    uri: &lsp_types::Url,
+  ) -> BTreeSet<FileId> {
+    if let Some(document) = self.load(language, uri) {
+      return self.project.insert(language, uri.clone(), document).1;
     }
+
+    self
+      .project
+      .id(uri)
+      .and_then(|file| self.project.remove(file))
+      .map_or_default(|(_, dirty)| dirty)
   }
 
   fn walked(&self, path: &Path) -> bool {

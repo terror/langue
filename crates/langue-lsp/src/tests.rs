@@ -2079,10 +2079,14 @@ fn model(tc: hegel::TestCase) {
       .map(|(uri, (text, _))| (uri, Document::new(&language, text)))
       .collect::<Vec<(&lsp_types::Url, Document)>>();
 
-    let exports = Exports::new(
-      &language,
-      documents.iter().map(|(uri, document)| (*uri, document)),
-    );
+    let mut project =
+      Project::new(&language, |uri: &lsp_types::Url, path| uri.join(path).ok());
+
+    for (uri, document) in &documents {
+      project.insert(&language, (*uri).clone(), document.clone());
+    }
+
+    let exports = Exports::new(&project);
 
     for (uri, document) in &documents {
       let entry = workspace.entry(uri).unwrap();
@@ -2091,7 +2095,7 @@ fn model(tc: hegel::TestCase) {
 
       assert_eq!(entry.document.parse, document.parse);
 
-      let diagnostics = document.diagnostics(&language, &(), uri, &exports);
+      let diagnostics = document.diagnostics(&language, &(), uri, exports);
 
       assert_eq!(entry.diagnostics, diagnostics);
 
@@ -2107,7 +2111,7 @@ fn model(tc: hegel::TestCase) {
           workspace.exports(),
           None
         ),
-        document.semantic_tokens(&language, uri, &exports, None),
+        document.semantic_tokens(&language, uri, exports, None),
       );
     }
 

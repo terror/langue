@@ -186,7 +186,7 @@ impl Document {
     language: &Language,
     hooks: &dyn Hooks,
     uri: &lsp_types::Url,
-    exports: &Exports,
+    exports: Exports,
   ) -> Vec<Diagnostic> {
     let mut diagnostics = self
       .parse
@@ -221,17 +221,6 @@ impl Document {
           tooltip: None,
         })
       })
-      .collect()
-  }
-
-  pub(crate) fn exports(
-    &self,
-    language: &Language,
-  ) -> BTreeSet<(String, usize)> {
-    self
-      .index
-      .exports(language)
-      .map(|definition| (definition.name.clone(), definition.kind))
       .collect()
   }
 
@@ -290,7 +279,7 @@ impl Document {
     &self,
     language: &Language,
     uri: &lsp_types::Url,
-    exports: &Exports,
+    exports: Exports,
   ) -> Vec<Highlight> {
     let names = self.index.kinds(|reference| {
       exports.resolve(uri, reference).map(|symbol| symbol.kind)
@@ -335,7 +324,7 @@ impl Document {
     hooks: &dyn Hooks,
     position: lsp_types::Position,
     uri: &lsp_types::Url,
-    exports: &Exports,
+    exports: Exports,
   ) -> Option<lsp_types::Hover> {
     let offset = self.rope.lsp_position_to_byte(position);
 
@@ -366,18 +355,6 @@ impl Document {
       }),
       range: Some(self.rope.lsp_range(range)),
     })
-  }
-
-  pub(crate) fn imports(
-    &self,
-    uri: &lsp_types::Url,
-  ) -> HashSet<lsp_types::Url> {
-    self
-      .index
-      .imports
-      .iter()
-      .filter_map(|import| uri.join(&import.path).ok())
-      .collect()
   }
 
   pub(crate) fn index(&self) -> &Index {
@@ -500,7 +477,7 @@ impl Document {
     &self,
     position: lsp_types::Position,
     uri: &lsp_types::Url,
-    exports: &Exports,
+    exports: Exports,
   ) -> Option<lsp_types::Range> {
     let offset = self.rope.lsp_position_to_byte(position);
 
@@ -543,7 +520,7 @@ impl Document {
     &self,
     target: &lsp_types::Location,
     uri: &lsp_types::Url,
-    exports: &Exports,
+    exports: Exports,
   ) -> Vec<lsp_types::Location> {
     self
       .index
@@ -564,7 +541,7 @@ impl Document {
     reference: &Reference,
     target: &lsp_types::Location,
     uri: &lsp_types::Url,
-    exports: &Exports,
+    exports: Exports,
   ) -> bool {
     match reference.resolved {
       Some(definition) => {
@@ -613,13 +590,13 @@ impl Document {
     &self,
     reference: &Reference,
     uri: &lsp_types::Url,
-    exports: &Exports,
+    exports: Exports,
   ) -> Option<Symbol> {
     match reference.resolved {
       Some(definition) => {
         Some(self.symbol_of(&self.index.definitions[definition], uri))
       }
-      None => exports.resolve(uri, reference).cloned(),
+      None => exports.resolve(uri, reference),
     }
   }
 
@@ -652,7 +629,7 @@ impl Document {
     &self,
     language: &Language,
     uri: &lsp_types::Url,
-    exports: &Exports,
+    exports: Exports,
     range: Option<lsp_types::Range>,
   ) -> Vec<lsp_types::SemanticToken> {
     let names = self.index.kinds(|reference| {
@@ -724,7 +701,7 @@ impl Document {
     &self,
     position: lsp_types::Position,
     uri: &lsp_types::Url,
-    exports: &Exports,
+    exports: Exports,
   ) -> Option<Symbol> {
     let offset = self.rope.lsp_position_to_byte(position);
 
@@ -782,6 +759,12 @@ impl Document {
         tags: None,
       })
       .collect()
+  }
+}
+
+impl AsRef<Index> for Document {
+  fn as_ref(&self) -> &Index {
+    &self.index
   }
 }
 
