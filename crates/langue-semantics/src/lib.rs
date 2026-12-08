@@ -2,7 +2,7 @@ use {
   self::{
     definition_data::DefinitionData, file::File, import::Import, index::Index,
     indexer::Indexer, lookup::Lookup, range_ext::RangeExt,
-    reference::Reference, scope::Scope,
+    reference::Reference, scope::Scope, shape::Shape,
   },
   langue_syntax::{
     AstNode, Binding, Bundle, Diagnostic, Edit, FileId, Highlight, Kind,
@@ -59,4 +59,5 @@ mod reference;
 mod resolution;
 mod scope;
 mod semantics;
+mod shape;
 mod slot;

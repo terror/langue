@@ -13,10 +13,7 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
   fn attach(&mut self, language: &Language, file: FileId, path: P, unit: T) {
     let index = unit.as_ref();
 
-    let exports = index
-      .exports(language)
-      .map(|definition| (definition.name.clone(), definition.kind))
-      .collect::<BTreeSet<(String, usize)>>();
+    let shapes = index.shapes(language);
 
     let imports = index
       .imports
@@ -52,9 +49,9 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
     self.ids.insert(path.clone(), file);
 
     self.files[file.index()] = Some(File {
-      exports,
       imports,
       path,
+      shapes,
       unit,
     });
   }
@@ -85,6 +82,19 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
       })
   }
 
+  fn definition(
+    &self,
+    file: FileId,
+    reference: usize,
+  ) -> Option<(FileId, usize)> {
+    let reference = &self.get(file)?.as_ref().references[reference];
+
+    match reference.resolved {
+      Some(definition) => Some((file, definition)),
+      None => self.resolve(file, reference),
+    }
+  }
+
   fn dependents(&self, path: &P, changed: bool) -> BTreeSet<FileId> {
     if !changed {
       return BTreeSet::new();
@@ -99,7 +109,11 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
   fn detach(&mut self, file: FileId) -> Option<File<P, T>> {
     let detached = self.files.get_mut(file.index())?.take()?;
 
-    for (name, _) in &detached.exports {
+    for shape in &detached.shapes {
+      let [name] = shape.path.as_slice() else {
+        continue;
+      };
+
       let Some(entries) = self.exports.get_mut(name) else {
         continue;
       };
@@ -139,17 +153,28 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
       return Vec::new();
     };
 
-    if self.importers.is_none() {
-      return Vec::new();
-    }
-
     let index = source.unit.as_ref();
+
+    let undefined = index
+      .references
+      .iter()
+      .filter(|reference| {
+        let Lookup::Member { qualifier } = reference.lookup else {
+          return false;
+        };
+
+        !index.checked(reference)
+          && self.members(file, qualifier).is_some()
+          && self.resolve(file, reference).is_none()
+      })
+      .filter_map(|reference| index.undefined(language, reference));
 
     let candidates = index
       .references
       .iter()
       .filter(|reference| {
-        reference.lookup == Lookup::Lexical
+        self.importers.is_some()
+          && reference.lookup == Lookup::Lexical
           && reference.resolved.is_none()
           && reference.builtin.is_none()
       })
@@ -212,6 +237,7 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
     let mut diagnostics = imports
       .chain(ambiguous)
       .flatten()
+      .chain(undefined)
       .collect::<Vec<Diagnostic>>();
 
     diagnostics.sort_by_key(|diagnostic| diagnostic.range.start);
@@ -244,7 +270,7 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
     unit: T,
   ) -> (FileId, BTreeSet<FileId>) {
     let (file, before) = if let Some(file) = self.id(&path) {
-      (file, self.detach(file).map(|file| file.exports))
+      (file, self.detach(file).map(|file| file.shapes))
     } else {
       self.files.push(None);
       (FileId::new(self.files.len() - 1), None)
@@ -260,6 +286,22 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
       .ids
       .iter()
       .filter_map(|(path, file)| Some((*file, path, self.get(*file)?)))
+  }
+
+  fn members(&self, file: FileId, qualifier: usize) -> Option<(FileId, usize)> {
+    let mut seen = FxHashSet::default();
+
+    iter::successors(self.definition(file, qualifier), |(file, definition)| {
+      let typed = self.get(*file)?.as_ref().definitions[*definition].typed?;
+      self.definition(*file, typed)
+    })
+    .take_while(|definition| seen.insert(*definition))
+    .find_map(|(file, definition)| {
+      Some((
+        file,
+        self.get(file)?.as_ref().definitions[definition].members?,
+      ))
+    })
   }
 
   #[must_use]
@@ -285,7 +327,7 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
 
     let dirty = self.dependents(
       &removed.path,
-      self.importers.is_some() || !removed.exports.is_empty(),
+      self.importers.is_some() || !removed.shapes.is_empty(),
     );
 
     Some((removed.unit, dirty))
@@ -297,25 +339,41 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
     file: FileId,
     reference: &Reference,
   ) -> Option<(FileId, usize)> {
-    if reference.lookup != Lookup::Lexical {
-      return None;
-    }
+    match reference.lookup {
+      Lookup::Lexical => self.candidates(file, reference).next(),
+      Lookup::Member { qualifier } => {
+        let (target, scope) = self.members(file, qualifier)?;
 
-    self.candidates(file, reference).next()
+        let index = self.get(target)?.as_ref();
+
+        index.scopes[scope]
+          .definitions
+          .get(&reference.name)?
+          .iter()
+          .copied()
+          .find(|definition| {
+            reference
+              .kinds
+              .contains(&index.definitions[*definition].kind)
+          })
+          .map(|definition| (target, definition))
+      }
+      Lookup::Opaque => None,
+    }
   }
 
   fn settle(
     &self,
     file: FileId,
-    before: Option<&BTreeSet<(String, usize)>>,
+    before: Option<&BTreeSet<Shape>>,
   ) -> BTreeSet<FileId> {
     let Some(attached) = self.file(file) else {
       return BTreeSet::new();
     };
 
     let changed = match before {
-      Some(before) => attached.exports != *before,
-      None => self.importers.is_some() || !attached.exports.is_empty(),
+      Some(before) => attached.shapes != *before,
+      None => self.importers.is_some() || !attached.shapes.is_empty(),
     };
 
     let mut dirty = self.dependents(&attached.path, changed);
@@ -332,8 +390,8 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
     f: impl FnOnce(&mut T),
   ) -> BTreeSet<FileId> {
     let Some(File {
-      exports,
       path,
+      shapes,
       mut unit,
       ..
     }) = self.detach(file)
@@ -345,7 +403,7 @@ impl<P: Clone + Ord, T: AsRef<Index>> Project<P, T> {
 
     self.attach(language, file, path, unit);
 
-    self.settle(file, Some(&exports))
+    self.settle(file, Some(&shapes))
   }
 }
 
@@ -380,6 +438,20 @@ mod tests {
     Def = 'def' name @def(bar);
     Use = 'use' name @ref(bar);
     Import = 'import' name @import;
+  ";
+
+  const MEMBERS: &str = r"
+    grammar foo;
+    kind bar: hoisted @export;
+    kind baz: hoisted @export;
+    token name = /[a-z]+/;
+    trivia space = /\s+/;
+    Items = Item*;
+    Item @inline = Def | Let | Use;
+    Def @scope = 'def' name @def(bar, members) '{' Item* '}';
+    Let = 'let' name @def(baz) ':' Type @type;
+    Type = name @ref(bar);
+    Use = 'use' name @ref(bar | baz) ('.' name @ref(bar, member))*;
   ";
 
   fn project(
@@ -497,6 +569,53 @@ mod tests {
 
     case(EXPORTS, &["b"]);
     case(IMPORTS, &["a", "b"]);
+  }
+
+  #[test]
+  fn members() {
+    #[track_caller]
+    fn case(text: &str, expected: Option<(&str, usize)>) {
+      let (_, project) = project(
+        MEMBERS,
+        &[
+          ("a", "def foo { def bar { def baz { } } }"),
+          ("b", "let qux: foo"),
+          ("c", text),
+        ],
+      );
+
+      let c = project.id(&"c".into()).unwrap();
+
+      let reference = project.get(c).unwrap().0.references.last().unwrap();
+
+      assert_eq!(
+        project.resolve(c, reference).map(|(file, definition)| {
+          (project.path(file).unwrap().as_str(), definition)
+        }),
+        expected,
+      );
+    }
+
+    case("use foo.bar", Some(("a", 1)));
+    case("use foo.bar.baz", Some(("a", 2)));
+    case("use qux.bar", Some(("a", 1)));
+    case("use foo.qux", None);
+  }
+
+  #[test]
+  fn members_dirty() {
+    let (language, mut project) = project(
+      MEMBERS,
+      &[("a", "def foo { def bar { } }"), ("b", "use foo.bar")],
+    );
+
+    let a = project.id(&"a".into()).unwrap();
+
+    let dirty = project.update(&language, a, |a| {
+      *a = unit(&language, "def foo { def baz { } }");
+    });
+
+    assert_eq!(paths(&project, &dirty), ["a", "b"]);
   }
 
   #[test]

@@ -227,7 +227,42 @@ impl Index {
       .ok()
   }
 
-  fn undefined(
+  pub(crate) fn shapes(&self, language: &Language) -> BTreeSet<Shape> {
+    let mut stack = self
+      .definitions
+      .iter()
+      .enumerate()
+      .filter(|(_, definition)| definition.exported(language))
+      .map(|(i, definition)| (vec![definition.name.clone()], i))
+      .collect::<Vec<(Vec<String>, usize)>>();
+
+    let mut shapes = BTreeSet::new();
+
+    while let Some((path, definition)) = stack.pop() {
+      let data = &self.definitions[definition];
+
+      if let Some(members) = data.members {
+        for member in self.scopes[members].definitions.values().flatten() {
+          let mut path = path.clone();
+          path.push(self.definitions[*member].name.clone());
+          stack.push((path, *member));
+        }
+      }
+
+      shapes.insert(Shape {
+        kind: data.kind,
+        members: data.members.is_some(),
+        path,
+        typed: data
+          .typed
+          .map(|reference| self.references[reference].name.clone()),
+      });
+    }
+
+    shapes
+  }
+
+  pub(crate) fn undefined(
     &self,
     language: &Language,
     reference: &Reference,
