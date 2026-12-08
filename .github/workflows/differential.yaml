@@ -77,6 +77,17 @@ jobs:
     - name: Roundtrip
       run: cargo test --test integration roundtrip -- --ignored --nocapture
 
+  rebuild:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: Swatinem/rust-cache@v2
+
+    - name: Rebuild
+      run: cargo test --test integration rebuild::rebuild -- --exact --ignored --nocapture
+
   project:
     runs-on: ubuntu-latest
 

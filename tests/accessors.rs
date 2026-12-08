@@ -1,59 +1,76 @@
 use {super::*, pretty_assertions::assert_eq};
 
 #[allow(dead_code, unreachable_pub)]
-mod graphql {
+pub(crate) mod graphql {
   include!("backends/rust/graphql/syntax.rs");
+  include!("rebuild/graphql.rs");
 }
 
 #[allow(dead_code, unreachable_pub)]
-mod ini {
+pub(crate) mod ini {
   include!("backends/rust/ini/syntax.rs");
+  include!("rebuild/ini.rs");
 }
 
 #[allow(dead_code, unreachable_pub)]
-mod json {
+pub(crate) mod json {
   include!("backends/rust/json/syntax.rs");
+  include!("rebuild/json.rs");
 }
 
 #[allow(dead_code, unreachable_pub)]
-mod just {
+pub(crate) mod just {
   include!("backends/rust/just/syntax.rs");
+  include!("rebuild/just.rs");
 }
 
 #[allow(dead_code, unreachable_pub)]
-mod grammar {
+pub(crate) mod grammar {
   include!("backends/rust/langue/syntax.rs");
+  include!("rebuild/langue.rs");
 }
 
 #[macro_use]
 #[allow(dead_code, unreachable_pub)]
-mod lua {
+pub(crate) mod lua {
   include!("backends/rust/lua/syntax.rs");
+  include!("rebuild/lua.rs");
 }
 
 #[allow(dead_code, unreachable_pub)]
-mod modules {
+pub(crate) mod modules {
   include!("backends/rust/modules/syntax.rs");
+  include!("rebuild/modules.rs");
 }
 
 #[allow(dead_code, unreachable_pub)]
-mod python {
+pub(crate) mod python {
   include!("backends/rust/python/syntax.rs");
+  include!("rebuild/python.rs");
 }
 
 #[allow(dead_code, unreachable_pub)]
-mod queries {
+pub(crate) mod queries {
   include!("backends/rust/queries/syntax.rs");
+  include!("rebuild/queries.rs");
 }
 
 #[allow(dead_code, unreachable_pub)]
-mod sql {
+pub(crate) mod sql {
   include!("backends/rust/sql/syntax.rs");
+  include!("rebuild/sql.rs");
 }
 
 #[allow(dead_code, unreachable_pub)]
-mod toml {
+pub(crate) mod struk {
+  include!("backends/rust/struk/syntax.rs");
+  include!("rebuild/struk.rs");
+}
+
+#[allow(dead_code, unreachable_pub)]
+pub(crate) mod toml {
   include!("backends/rust/toml/syntax.rs");
+  include!("rebuild/toml.rs");
 }
 
 #[test]
