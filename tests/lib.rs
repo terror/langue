@@ -9,9 +9,9 @@ use {
   insta::assert_snapshot,
   langue::{
     Analysis, Artifact, AstNode, AstPtr, Backend, Checks, Decoder, Diagnostic,
-    Edit, Editor, Failure, Fixture, Hooks, Language, Markdown, Parse,
-    Resolution, Sampler, Semantics, Severity, SyntaxEditor, SyntaxNode,
-    Viability, Vocabulary,
+    Differ, Edit, Editor, Failure, Fixture, Hooks, Language, Markdown, Merge,
+    Merger, Parse, Resolution, Sampler, Semantics, Severity, SyntaxEditor,
+    SyntaxNode, Viability, Vocabulary,
   },
   langue_lsp::Session,
   langue_semantics::internal::Index,
@@ -56,6 +56,7 @@ mod incremental;
 mod lints;
 mod markdown;
 mod mcp;
+mod merge;
 mod new;
 mod package;
 mod parse;

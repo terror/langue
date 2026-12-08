@@ -112,7 +112,7 @@ impl<'a> Differ<'a> {
     }
   }
 
-  fn key(&self, element: &SyntaxElement) -> u64 {
+  pub(crate) fn key(&self, element: &SyntaxElement) -> u64 {
     let mut hasher = FxHasher::default();
 
     let NodeOrToken::Node(node) = element else {
