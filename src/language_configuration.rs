@@ -65,6 +65,23 @@ impl LanguageConfiguration<'_, '_> {
     comments
   }
 
+  fn json(&self) -> Value {
+    let brackets = self.brackets();
+
+    let pairs = brackets
+      .iter()
+      .cloned()
+      .chain(self.quotes())
+      .collect::<Vec<[String; 2]>>();
+
+    json!({
+      "autoClosingPairs": pairs,
+      "brackets": brackets,
+      "comments": self.comments(),
+      "surroundingPairs": pairs,
+    })
+  }
+
   fn literal(&self, literal: &str) -> bool {
     self.language.patterns.iter().any(|(_, pattern)| {
       matches!(pattern, Pattern::Literal(text) if text == literal)
@@ -119,34 +136,14 @@ impl Emit for LanguageConfiguration<'_, '_> {
     context: &Context<'_, '_>,
     language: &Language,
   ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
-    Ok(vec![Artifact::new(
+    Ok(vec![Artifact::json(
       "language-configuration.json",
-      LanguageConfiguration {
+      &LanguageConfiguration {
         grammar: context.grammar(),
         language,
-      },
+      }
+      .json(),
     )])
-  }
-}
-
-impl Display for LanguageConfiguration<'_, '_> {
-  fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-    let brackets = self.brackets();
-
-    let pairs = brackets
-      .iter()
-      .cloned()
-      .chain(self.quotes())
-      .collect::<Vec<[String; 2]>>();
-
-    let configuration = json!({
-      "autoClosingPairs": pairs,
-      "brackets": brackets,
-      "comments": self.comments(),
-      "surroundingPairs": pairs,
-    });
-
-    writeln!(f, "{configuration:#}")
   }
 }
 
