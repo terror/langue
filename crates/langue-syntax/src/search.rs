@@ -83,7 +83,7 @@ impl<'a> Search<'a> {
     open.len() + close.len()
   }
 
-  fn brackets(language: &Language) -> Vec<(String, String)> {
+  pub(crate) fn brackets(language: &Language) -> Vec<(String, String)> {
     let literal = |kind: SyntaxKind| {
       language
         .patterns
@@ -276,7 +276,7 @@ impl<'a> Search<'a> {
     })
   }
 
-  fn node(parse: &Parse, range: Range<usize>) -> bool {
+  pub(crate) fn node(parse: &Parse, range: Range<usize>) -> bool {
     if !parse.errors.is_empty() {
       return false;
     }

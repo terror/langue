@@ -109,6 +109,7 @@ pub use self::{
   search::{Match, Search},
   segment::Segment,
   severity::Severity,
+  splice::Splice,
   summary::Summary,
   syntax::{Syntax, SyntaxElement, SyntaxNode, SyntaxToken},
   syntax_kind::SyntaxKind,
@@ -217,6 +218,7 @@ mod search;
 mod segment;
 mod sequence;
 mod severity;
+mod splice;
 mod standard_highlight;
 mod substitution;
 mod summary;

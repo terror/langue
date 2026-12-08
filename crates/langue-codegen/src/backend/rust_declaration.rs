@@ -7,17 +7,30 @@ pub(crate) enum RustDeclaration<'src> {
   },
   Enumeration {
     name: &'src str,
+    shorthand: Option<String>,
     variants: Vec<(&'src str, Vec<&'src str>)>,
   },
+  Language(&'src str),
   Structure {
     accessors: Vec<RustAccessor<'src>>,
     kind: SyntaxKind,
     name: &'src str,
+    shorthand: Option<String>,
   },
   Tokens(Vec<(&'src str, SyntaxKind)>),
 }
 
 impl RustDeclaration<'_> {
+  const QUOTE: &str = "
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+";
+
   fn ast_node(f: &mut Formatter, name: &str) -> fmt::Result {
     writeln!(f)?;
     writeln!(f, "impl ::langue::AstNode for {name} {{")?;
@@ -33,6 +46,44 @@ impl RustDeclaration<'_> {
     writeln!(f, "  }}")?;
     writeln!(f, "}}")
   }
+
+  fn splice(
+    f: &mut Formatter,
+    name: &str,
+    shorthand: Option<&str>,
+  ) -> fmt::Result {
+    writeln!(f)?;
+    writeln!(f, "impl ::langue::Splice for {name} {{")?;
+    writeln!(f, "  fn splice(&self) -> ::std::string::String {{")?;
+    writeln!(f, "    self.syntax().to_string()")?;
+    writeln!(f, "  }}")?;
+    writeln!(f, "}}")?;
+
+    let Some(shorthand) = shorthand else {
+      return Ok(());
+    };
+
+    writeln!(f)?;
+    writeln!(f, "#[allow(unused_macros)]")?;
+    writeln!(f, "macro_rules! {shorthand} {{")?;
+    writeln!(
+      f,
+      "  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {{"
+    )?;
+    writeln!(f, "    {name}::quote(")?;
+    writeln!(f, "      $template,")?;
+    writeln!(
+      f,
+      "      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],"
+    )?;
+    writeln!(f, "    )")?;
+    writeln!(
+      f,
+      "    .expect(concat!(\"`\", $template, \"` does not parse as `{name}`\"))"
+    )?;
+    writeln!(f, "  }};")?;
+    writeln!(f, "}}")
+  }
 }
 
 impl Display for RustDeclaration<'_> {
@@ -42,7 +93,11 @@ impl Display for RustDeclaration<'_> {
         writeln!(f)?;
         writeln!(f, "pub type {name} = {target};")
       }
-      Self::Enumeration { name, variants } => {
+      Self::Enumeration {
+        name,
+        shorthand,
+        variants,
+      } => {
         writeln!(f)?;
         writeln!(f, "#[derive(Clone, Debug, Eq, Hash, PartialEq)]")?;
         writeln!(f, "pub enum {name} {{")?;
@@ -78,6 +133,7 @@ impl Display for RustDeclaration<'_> {
         writeln!(f, "      _ => None,")?;
         writeln!(f, "    }}")?;
         writeln!(f, "  }}")?;
+        write!(f, "{}", Self::QUOTE)?;
         writeln!(f)?;
         writeln!(f, "  #[must_use]")?;
         writeln!(f, "  pub fn syntax(&self) -> &::langue::SyntaxNode {{")?;
@@ -91,12 +147,32 @@ impl Display for RustDeclaration<'_> {
         writeln!(f, "  }}")?;
         writeln!(f, "}}")?;
 
-        Self::ast_node(f, name)
+        Self::ast_node(f, name)?;
+
+        Self::splice(f, name, shorthand.as_deref())
+      }
+      Self::Language(grammar) => {
+        writeln!(f)?;
+        writeln!(f, "#[must_use]")?;
+        writeln!(f, "pub fn language() -> &'static ::langue::Language {{")?;
+        writeln!(
+          f,
+          "  static LANGUAGE: ::std::sync::OnceLock<::langue::Language> ="
+        )?;
+        writeln!(f, "    ::std::sync::OnceLock::new();")?;
+        writeln!(f)?;
+        writeln!(f, "  LANGUAGE.get_or_init(|| {{")?;
+        writeln!(f, "    {}", quote(grammar, '"'))?;
+        writeln!(f, "      .parse::<::langue::Language>()")?;
+        writeln!(f, "      .expect(\"grammar is valid\")")?;
+        writeln!(f, "  }})")?;
+        writeln!(f, "}}")
       }
       Self::Structure {
         accessors,
         kind,
         name,
+        shorthand,
       } => {
         writeln!(f)?;
         writeln!(f, "#[derive(Clone, Debug, Eq, Hash, PartialEq)]")?;
@@ -136,6 +212,8 @@ impl Display for RustDeclaration<'_> {
           .into(),
         ));
 
+        methods.push(("quote", Self::QUOTE.into()));
+
         methods.sort_by_key(|(name, _)| *name);
 
         for (_, method) in methods {
@@ -144,7 +222,9 @@ impl Display for RustDeclaration<'_> {
 
         writeln!(f, "}}")?;
 
-        Self::ast_node(f, name)
+        Self::ast_node(f, name)?;
+
+        Self::splice(f, name, shorthand.as_deref())
       }
       Self::Tokens(tokens) => {
         writeln!(f, "pub mod token {{")?;

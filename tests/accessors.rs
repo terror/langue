@@ -25,6 +25,7 @@ mod grammar {
   include!("backends/rust/langue/syntax.rs");
 }
 
+#[macro_use]
 #[allow(dead_code, unreachable_pub)]
 mod lua {
   include!("backends/rust/lua/syntax.rs");
@@ -72,6 +73,18 @@ fn accessors() {
     .collect::<Vec<String>>();
 
   assert_eq!(names, ["foo", "bar"]);
+}
+
+#[test]
+fn quote() {
+  use lua::{Binary, Expr};
+
+  let sum = expr!("x + 1");
+
+  assert_eq!(
+    binary!("$a * 2", a = sum).syntax().to_string(),
+    "(x + 1) * 2",
+  );
 }
 
 #[test]
