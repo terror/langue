@@ -6,6 +6,7 @@ pub(crate) enum Keyword {
   Import,
   Indent,
   Kind,
+  Language,
   Layout,
   Mode,
   Token,

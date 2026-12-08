@@ -10,6 +10,7 @@ use {
     branch::Branch,
     builder::Builder,
     bundle_file::BundleFile,
+    bundle_language::BundleLanguage,
     checkpoint::Checkpoint,
     compiler::Compiler,
     context::Context,
@@ -28,6 +29,7 @@ use {
     kind_declaration::KindDeclaration,
     kind_map::KindMap,
     kind_set::KindSet,
+    language_declaration::LanguageDeclaration,
     layout_declaration::LayoutDeclaration,
     lexer::Lexer,
     line::Line,
@@ -195,6 +197,7 @@ mod builder;
 mod bump;
 mod bundle;
 mod bundle_file;
+mod bundle_language;
 mod capture;
 mod catalogue;
 mod check;
@@ -231,6 +234,7 @@ mod kind_map;
 mod kind_set;
 mod label;
 mod language;
+mod language_declaration;
 mod layout;
 mod layout_declaration;
 mod lexeme;

@@ -18,6 +18,8 @@ module.exports = grammar({
     'grammar',
     ';',
     'import',
+    'language',
+    '=',
     'indent',
     'kind',
     ':',
@@ -29,7 +31,6 @@ module.exports = grammar({
     'mode',
     'token',
     'trivia',
-    '=',
     '|',
     '*',
     '+',
@@ -54,9 +55,11 @@ module.exports = grammar({
 
     Header: $ => seq('grammar', $.name, ';'),
 
-    _Item: $ => choice($.Import, $.Indent, $.Kind, $.Layout, $.Mode, $.Token, $.Rule),
+    _Item: $ => choice($.Import, $.Indent, $.Kind, $.Language, $.Layout, $.Mode, $.Token, $.Rule),
 
     Import: $ => seq('import', field('path', $.literal), ';'),
+
+    Language: $ => seq('language', $.name, '=', field('path', $.literal), ';'),
 
     Indent: $ => seq('indent', field('width', $.number), ';'),
 

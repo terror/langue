@@ -4,6 +4,7 @@ use super::*;
 pub struct Bundle {
   diagnostics: Vec<Diagnostic>,
   files: Vec<BundleFile>,
+  languages: Vec<BundleLanguage>,
   text: String,
 }
 
@@ -40,6 +41,16 @@ impl Bundle {
         }
 
         let directory = path.parent().unwrap_or(Path::new(""));
+
+        self
+          .languages
+          .extend(grammar.languages.iter().map(|language| BundleLanguage {
+            name: language.name.text.into(),
+            path: directory.join(language.path.unescape()),
+            range: offset + language.path.offset
+              ..offset + language.path.range().end,
+            text: language.path.text.into(),
+          }));
 
         grammar
           .imports
@@ -137,6 +148,55 @@ impl Bundle {
     self.importer(index)
   }
 
+  pub fn language_paths(&self) -> impl Iterator<Item = &Path> {
+    self
+      .languages
+      .iter()
+      .map(|language| language.path.as_path())
+  }
+
+  #[must_use]
+  pub fn languages(&self) -> (Vec<(String, Language)>, Vec<Diagnostic>) {
+    let mut loading = self
+      .files
+      .first()
+      .and_then(|file| file.path.canonicalize().ok())
+      .into_iter()
+      .collect::<Vec<PathBuf>>();
+
+    self.languages_from(&mut loading)
+  }
+
+  pub(crate) fn languages_from(
+    &self,
+    loading: &mut Vec<PathBuf>,
+  ) -> (Vec<(String, Language)>, Vec<Diagnostic>) {
+    let mut languages = Vec::new();
+
+    let mut diagnostics = Vec::new();
+
+    for declaration in &self.languages {
+      match declaration.load(loading) {
+        Ok(Some(language)) => {
+          languages.push((declaration.name.clone(), language));
+        }
+        Ok(None) => {}
+        Err(error) => diagnostics.push(
+          Diagnostic::warning(
+            format!(
+              "failed to load language `{}` from {}: {error}",
+              declaration.name, declaration.text,
+            ),
+            declaration.range.clone(),
+          )
+          .code("unresolved_language"),
+        ),
+      }
+    }
+
+    (languages, diagnostics)
+  }
+
   pub fn load(path: impl AsRef<Path>) -> io::Result<Self> {
     let path = path.as_ref();
     Ok(Self::new(path, fs::read_to_string(path)?))
@@ -147,6 +207,7 @@ impl Bundle {
     let mut bundle = Self {
       diagnostics: Vec::new(),
       files: Vec::new(),
+      languages: Vec::new(),
       text: String::new(),
     };
 
@@ -369,6 +430,52 @@ mod tests {
           ],
         ),
       ],
+    );
+  }
+
+  #[test]
+  fn languages() {
+    let (directory, bundle) = load(&[
+      (
+        "foo.langue",
+        "grammar foo; language bar = 'bar/bar.langue'; language baz = 'baz.langue';",
+      ),
+      (
+        "bar/bar.langue",
+        "grammar bar; language foo = '../foo.langue'; language qux = 'qux.langue'; Bar = 'a';",
+      ),
+      ("bar/qux.langue", "grammar qux; Qux = 'b';"),
+      ("baz.langue", "grammar baz; Baz = ;"),
+    ]);
+
+    assert_eq!(
+      bundle
+        .language_paths()
+        .map(|path| path.strip_prefix(directory.path()).unwrap())
+        .collect::<Vec<&Path>>(),
+      [Path::new("bar/bar.langue"), Path::new("baz.langue")],
+    );
+
+    let (languages, diagnostics) = bundle.languages();
+
+    assert_eq!(
+      languages
+        .iter()
+        .map(|(name, language)| (
+          name.as_str(),
+          language.embedded.keys().map(String::as_str).collect()
+        ))
+        .collect::<Vec<(&str, Vec<&str>)>>(),
+      [("bar", vec!["qux"])],
+    );
+
+    assert_eq!(
+      diagnostics,
+      [Diagnostic::warning(
+        "failed to load language `baz` from 'baz.langue': grammar has errors",
+        61..73,
+      )
+      .code("unresolved_language"),],
     );
   }
 

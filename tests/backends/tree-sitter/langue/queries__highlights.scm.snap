@@ -9,6 +9,8 @@ source: tests/backends.rs
 "grammar" @keyword
 ";" @operator
 "import" @keyword
+"language" @keyword
+"=" @operator
 "indent" @keyword
 "kind" @keyword
 ":" @operator
@@ -20,7 +22,6 @@ source: tests/backends.rs
 "mode" @keyword
 "token" @keyword
 "trivia" @keyword
-"=" @operator
 "|" @operator
 "*" @operator
 "+" @operator

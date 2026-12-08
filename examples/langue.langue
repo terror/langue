@@ -17,9 +17,11 @@ File = Header Item*;
 
 Header = 'grammar' name ';';
 
-Item @inline = Import | Indent | Kind | Layout | Mode | Token | Rule;
+Item @inline = Import | Indent | Kind | Language | Layout | Mode | Token | Rule;
 
 Import = 'import' path:literal ';';
+
+Language = 'language' name '=' path:literal ';';
 
 Indent = 'indent' width:number ';';
 

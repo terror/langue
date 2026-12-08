@@ -29,11 +29,11 @@ source: tests/backends.rs
       "name": "comment.langue"
     },
     {
-      "match": "\\b(?:sequential|grammar|hoisted|newline|import|indent|layout|dedent|trivia|token|kind|mode)\\b",
+      "match": "\\b(?:sequential|language|grammar|hoisted|newline|import|indent|layout|dedent|trivia|token|kind|mode)\\b",
       "name": "keyword.other.langue"
     },
     {
-      "match": ";|:|=|\\||\\*|\\+|\\?|\\(|\\)|,",
+      "match": ";|=|:|\\||\\*|\\+|\\?|\\(|\\)|,",
       "name": "keyword.operator.langue"
     }
   ],

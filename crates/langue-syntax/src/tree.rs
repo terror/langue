@@ -84,6 +84,9 @@ impl Tree for Grammar<'_> {
         .map(|import| format!("(import {})", import.path.text)),
     );
 
+    items.extend(self.languages.iter().map(|language| {
+      format!("(language {} {})", language.name.text, language.path.text)
+    }));
     items.extend(self.kinds.iter().map(Tree::tree));
     items.extend(self.layouts.iter().map(|layout| {
       format!("(layout {} {})", layout.name.text, layout.layout)

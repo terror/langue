@@ -15,12 +15,15 @@ impl Hooks for Checker {
   ) {
     let bundle = Bundle::new(path, semantics.root().to_string());
 
+    let (_, unresolved) = bundle.languages();
+
     *diagnostics = bundle.root(
       bundle
         .diagnostics()
         .iter()
         .cloned()
         .chain(check(bundle.text()))
+        .chain(unresolved)
         .collect(),
     );
   }

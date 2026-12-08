@@ -106,10 +106,17 @@ pub(crate) fn grammar_with_warnings<T>(
   path: &Path,
   f: impl FnOnce(&str) -> Result<(T, Vec<Diagnostic>), Vec<Diagnostic>>,
 ) -> Result<T> {
+  bundle(path, |bundle| f(bundle.text()))
+}
+
+fn bundle<T>(
+  path: &Path,
+  f: impl FnOnce(&Bundle) -> Result<(T, Vec<Diagnostic>), Vec<Diagnostic>>,
+) -> Result<T> {
   let bundle = Bundle::load(path).context(error::Read { path })?;
 
   let result = if bundle.diagnostics().is_empty() {
-    f(bundle.text())
+    f(&bundle)
   } else {
     Err(bundle.diagnostics().to_vec())
   };
@@ -144,7 +151,17 @@ pub(crate) fn print_json(value: &impl Serialize) -> Result {
 }
 
 pub(crate) fn language(path: &Path) -> Result<Language> {
-  let mut language = grammar(path, str::parse::<Language>)?;
+  let mut language = bundle(path, |bundle| {
+    let mut language = bundle.text().parse::<Language>()?;
+
+    let (languages, _) = bundle.languages();
+
+    for (name, embedded) in languages {
+      language.embed(name, embedded);
+    }
+
+    Ok((language, Vec::new()))
+  })?;
 
   messages(path, |text| language.messages(text))?;
 
