@@ -30,7 +30,15 @@ Formats a file and prints the result.
 langue generate <backend> <grammar> [--output <directory>]
 ```
 
-Generates code from a grammar. The backend is `rust`, `tree-sitter` or `lark`. With `--output`, the generated files are written to that directory. Without it, the single generated file is printed, which works for `rust` and `lark`; `tree-sitter` produces several files and needs `--output`.
+Generates code from a grammar. The backend is `rust`, `tree-sitter`, `lark`, `textmate` or `language-configuration`. With `--output`, the generated files are written to that directory. Without it, the single generated file is printed, which works for every backend except `tree-sitter`, which produces several files and needs `--output`.
+
+## package
+
+```sh
+langue package <editor> <grammar> [--output <directory>]
+```
+
+Packages an editor extension for a grammar. The editor is `vscode`. Without `--output`, the extension is written to a directory named after the editor and the grammar file, like `vscode-calc`. See [Packaging](/docs/packaging).
 
 ## serve
 
