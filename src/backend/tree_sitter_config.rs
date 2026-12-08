@@ -6,7 +6,7 @@ pub(crate) struct TreeSitterConfig<'a, 'src> {
 
 impl TreeSitterConfig<'_, '_> {
   pub(crate) fn json(&self) -> Value {
-    let name = self.grammar.name.map_or("", |name| name.text);
+    let name = self.grammar.name.text;
 
     json!({
       "$schema": "https://tree-sitter.github.io/tree-sitter/assets/schemas/config.schema.json",

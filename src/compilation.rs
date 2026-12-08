@@ -10,7 +10,7 @@ pub(crate) struct Compilation<'a, 'src> {
 
 impl Compilation<'_, '_> {
   pub(crate) fn name(&self) -> &str {
-    self.context.grammar().name.map_or("", |name| name.text)
+    self.context.grammar().name.text
   }
 
   pub(crate) fn run<T>(
