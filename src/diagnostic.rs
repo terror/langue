@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Diagnostic {
+  pub fixes: Vec<Fix>,
   pub labels: Vec<Label>,
   pub message: String,
   pub range: Range<usize>,
@@ -9,12 +10,44 @@ pub struct Diagnostic {
 }
 
 impl Diagnostic {
+  #[cfg(feature = "server")]
+  pub(crate) fn code_actions(
+    &self,
+    rope: &Rope,
+    uri: &lsp_types::Url,
+  ) -> Vec<lsp_types::CodeActionOrCommand> {
+    let diagnostic = self.lsp(rope, uri);
+
+    self
+      .fixes
+      .iter()
+      .map(|fix| {
+        lsp_types::CodeActionOrCommand::CodeAction(fix.lsp(
+          rope,
+          uri,
+          diagnostic.clone(),
+        ))
+      })
+      .collect()
+  }
+
+  #[must_use]
+  pub fn fix(mut self, title: impl Into<String>, edits: Vec<Edit>) -> Self {
+    self.fixes.push(Fix {
+      edits,
+      title: title.into(),
+    });
+
+    self
+  }
+
   #[must_use]
   pub fn is_error(&self) -> bool {
     self.severity == Severity::Error
   }
 
-  pub(crate) fn label(
+  #[must_use]
+  pub fn label(
     mut self,
     message: impl Into<String>,
     range: Range<usize>,
@@ -29,23 +62,23 @@ impl Diagnostic {
 
   #[cfg(feature = "server")]
   pub(crate) fn lsp(
-    self,
+    &self,
     rope: &Rope,
     uri: &lsp_types::Url,
   ) -> lsp_types::Diagnostic {
     lsp_types::Diagnostic {
-      message: self.message,
-      range: rope.lsp_range(self.range),
+      message: self.message.clone(),
+      range: rope.lsp_range(self.range.clone()),
       related_information: (!self.labels.is_empty()).then(|| {
         self
           .labels
-          .into_iter()
+          .iter()
           .map(|label| lsp_types::DiagnosticRelatedInformation {
             location: lsp_types::Location::new(
               uri.clone(),
-              rope.lsp_range(label.range),
+              rope.lsp_range(label.range.clone()),
             ),
-            message: label.message,
+            message: label.message.clone(),
           })
           .collect()
       }),
@@ -55,8 +88,10 @@ impl Diagnostic {
     }
   }
 
-  pub(crate) fn new(message: impl Into<String>, range: Range<usize>) -> Self {
+  #[must_use]
+  pub fn new(message: impl Into<String>, range: Range<usize>) -> Self {
     Self {
+      fixes: Vec::new(),
       labels: Vec::new(),
       message: message.into(),
       range,

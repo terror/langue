@@ -33,6 +33,25 @@ impl Document {
     self.index = Index::new(language, &self.parse);
   }
 
+  pub(crate) fn code_actions(
+    &self,
+    diagnostics: &[Diagnostic],
+    range: lsp_types::Range,
+    uri: &lsp_types::Url,
+  ) -> Vec<lsp_types::CodeActionOrCommand> {
+    let start = self.rope.lsp_position_to_byte(range.start);
+
+    let end = self.rope.lsp_position_to_byte(range.end);
+
+    diagnostics
+      .iter()
+      .filter(|diagnostic| {
+        diagnostic.range.start <= end && start <= diagnostic.range.end
+      })
+      .flat_map(|diagnostic| diagnostic.code_actions(&self.rope, uri))
+      .collect()
+  }
+
   pub(crate) fn completions(
     &self,
     language: &Language,
@@ -73,7 +92,7 @@ impl Document {
     hooks: &dyn Hooks,
     uri: &lsp_types::Url,
     exports: &Exports,
-  ) -> Vec<lsp_types::Diagnostic> {
+  ) -> Vec<Diagnostic> {
     let mut diagnostics = self
       .parse
       .errors
@@ -87,9 +106,6 @@ impl Document {
     hooks.validate(&self.parse.syntax(), &mut diagnostics);
 
     diagnostics
-      .into_iter()
-      .map(|diagnostic| diagnostic.lsp(&self.rope, uri))
-      .collect()
   }
 
   pub(crate) fn exports(
@@ -214,6 +230,17 @@ impl Document {
 
   pub(crate) fn index(&self) -> &Index {
     &self.index
+  }
+
+  pub(crate) fn lsp_diagnostics(
+    &self,
+    diagnostics: &[Diagnostic],
+    uri: &lsp_types::Url,
+  ) -> Vec<lsp_types::Diagnostic> {
+    diagnostics
+      .iter()
+      .map(|diagnostic| diagnostic.lsp(&self.rope, uri))
+      .collect()
   }
 
   pub(crate) fn lsp_range(&self, range: Range<usize>) -> lsp_types::Range {

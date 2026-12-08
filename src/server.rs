@@ -12,6 +12,9 @@ pub struct Server {
 impl Server {
   fn capabilities(language: &Language) -> lsp_types::ServerCapabilities {
     lsp_types::ServerCapabilities {
+      code_action_provider: Some(
+        lsp_types::CodeActionProviderCapability::Simple(true),
+      ),
       completion_provider: Some(lsp_types::CompletionOptions::default()),
       definition_provider: Some(lsp_types::OneOf::Left(true)),
       document_highlight_provider: Some(lsp_types::OneOf::Left(true)),
@@ -107,7 +110,12 @@ impl Server {
       .read()
       .unwrap()
       .entry(&uri)
-      .map_or_default(|entry| (entry.diagnostics.clone(), Some(entry.version)));
+      .map_or_default(|entry| {
+        (
+          entry.document.lsp_diagnostics(&entry.diagnostics, &uri),
+          Some(entry.version),
+        )
+      });
 
     self
       .client
@@ -146,6 +154,21 @@ impl Server {
 
 #[tower_lsp::async_trait]
 impl LanguageServer for Server {
+  async fn code_action(
+    &self,
+    params: lsp_types::CodeActionParams,
+  ) -> jsonrpc::Result<Option<lsp_types::CodeActionResponse>> {
+    let uri = Workspace::normalize(&params.text_document.uri);
+
+    Ok(self.workspace(|workspace| {
+      workspace.entry(&uri).map(|entry| {
+        entry
+          .document
+          .code_actions(&entry.diagnostics, params.range, &uri)
+      })
+    }))
+  }
+
   async fn completion(
     &self,
     params: lsp_types::CompletionParams,
@@ -767,6 +790,9 @@ mod tests {
     assert_eq!(
       Server::capabilities(&NAMES.parse::<Language>().unwrap()),
       lsp_types::ServerCapabilities {
+        code_action_provider: Some(
+          lsp_types::CodeActionProviderCapability::Simple(true),
+        ),
         completion_provider: Some(lsp_types::CompletionOptions::default()),
         definition_provider: Some(lsp_types::OneOf::Left(true)),
         document_formatting_provider: Some(lsp_types::OneOf::Left(true)),
@@ -834,6 +860,69 @@ mod tests {
           source: Some(env!("CARGO_PKG_NAME").into()),
           ..lsp_types::Diagnostic::default()
         }],
+      )
+      .run()
+      .await;
+  }
+
+  #[tokio::test]
+  async fn code_action() {
+    struct Foo;
+
+    impl Hooks for Foo {
+      fn validate(
+        &self,
+        _root: &SyntaxNode,
+        diagnostics: &mut Vec<Diagnostic>,
+      ) {
+        diagnostics.push(Diagnostic::new("bar", 4..5).fix(
+          "baz",
+          vec![Edit {
+            range: 4..5,
+            text: "qux".into(),
+          }],
+        ));
+      }
+    }
+
+    let diagnostic = lsp_types::Diagnostic {
+      message: "bar".into(),
+      range: Test::range(4, 5),
+      severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+      source: Some(env!("CARGO_PKG_NAME").into()),
+      ..lsp_types::Diagnostic::default()
+    };
+
+    let params = |range| lsp_types::CodeActionParams {
+      context: lsp_types::CodeActionContext::default(),
+      partial_result_params: lsp_types::PartialResultParams::default(),
+      range,
+      text_document: lsp_types::TextDocumentIdentifier::new(Test::uri()),
+      work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+    };
+
+    Test::hooks(NAMES, Foo)
+      .initialize()
+      .open("def a")
+      .diagnostics(Some(1), vec![diagnostic.clone()])
+      .request::<request::CodeActionRequest>(
+        params(Test::range(5, 5)),
+        Some(vec![lsp_types::CodeActionOrCommand::CodeAction(
+          lsp_types::CodeAction {
+            diagnostics: Some(vec![diagnostic]),
+            edit: Some(lsp_types::WorkspaceEdit::new(HashMap::from([(
+              Test::uri(),
+              vec![lsp_types::TextEdit::new(Test::range(4, 5), "qux".into())],
+            )]))),
+            kind: Some(lsp_types::CodeActionKind::QUICKFIX),
+            title: "baz".into(),
+            ..lsp_types::CodeAction::default()
+          },
+        )]),
+      )
+      .request::<request::CodeActionRequest>(
+        params(Test::range(0, 3)),
+        Some(Vec::new()),
       )
       .run()
       .await;
@@ -1727,10 +1816,8 @@ mod tests {
 
       fn validate(&self, root: &SyntaxNode, diagnostics: &mut Vec<Diagnostic>) {
         diagnostics.push(Diagnostic {
-          labels: Vec::new(),
-          message: root.to_string(),
-          range: 0..1,
           severity: Severity::Warning,
+          ..Diagnostic::new(root.to_string(), 0..1)
         });
       }
     }
@@ -2167,7 +2254,10 @@ mod tests {
 
             assert_eq!(entry.diagnostics, diagnostics);
 
-            assert_eq!(published.get(*uri), Some(&diagnostics));
+            assert_eq!(
+              published.get(*uri),
+              Some(&document.lsp_diagnostics(&diagnostics, uri)),
+            );
 
             assert_eq!(
               entry.document.semantic_tokens(

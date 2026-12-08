@@ -129,6 +129,7 @@ pub use self::{
   diagnostic::Diagnostic,
   display_tree::DisplayTree,
   edit::Edit,
+  fix::Fix,
   highlight::Highlight,
   hooks::Hooks,
   label::Label,
@@ -177,6 +178,7 @@ mod entry;
 #[cfg(feature = "server")]
 mod exports;
 mod expression;
+mod fix;
 mod fixity;
 mod gap;
 mod generator;
