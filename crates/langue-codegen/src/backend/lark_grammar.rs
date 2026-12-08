@@ -29,50 +29,7 @@ impl<'src> LarkGrammar<'_, 'src> {
   }
 
   fn bounded(&self, text: &str) -> Option<String> {
-    let followers = (' '..='~')
-      .chain(['\t', '\n'])
-      .filter(|&follower| self.continues(text, follower))
-      .collect::<Vec<char>>();
-
-    let unicode = ['\u{a0}', 'ä', 'π', '—', '一']
-      .into_iter()
-      .any(|follower| self.continues(text, follower));
-
-    if followers.is_empty() && !unicode {
-      return None;
-    }
-
-    let mut class = String::new();
-
-    let mut i = 0;
-
-    while i < followers.len() {
-      let start = followers[i];
-
-      let mut end = start;
-
-      while i + 1 < followers.len()
-        && u32::from(followers[i + 1]) == u32::from(end) + 1
-      {
-        i += 1;
-        end = followers[i];
-      }
-
-      class.push_str(&Self::escape(start));
-
-      if end != start {
-        class.push('-');
-        class.push_str(&Self::escape(end));
-      }
-
-      i += 1;
-    }
-
-    if unicode {
-      class.push_str("\\x80-\\U0010ffff");
-    }
-
-    Some(format!("{}(?![{class}])", Self::escaped(text)))
+    Some(format!("{}{}", Self::escaped(text), self.lookahead(text)?))
   }
 
   fn continues(&self, text: &str, follower: char) -> bool {
@@ -141,6 +98,53 @@ impl<'src> LarkGrammar<'_, 'src> {
       .map_or_else(|| quote(text, '"'), |pattern| format!("/{pattern}/"))
   }
 
+  fn lookahead(&self, text: &str) -> Option<String> {
+    let followers = (' '..='~')
+      .chain(['\t', '\n'])
+      .filter(|&follower| self.continues(text, follower))
+      .collect::<Vec<char>>();
+
+    let unicode = ['\u{a0}', 'ä', 'π', '—', '一']
+      .into_iter()
+      .any(|follower| self.continues(text, follower));
+
+    if followers.is_empty() && !unicode {
+      return None;
+    }
+
+    let mut class = String::new();
+
+    let mut i = 0;
+
+    while i < followers.len() {
+      let start = followers[i];
+
+      let mut end = start;
+
+      while i + 1 < followers.len()
+        && u32::from(followers[i + 1]) == u32::from(end) + 1
+      {
+        i += 1;
+        end = followers[i];
+      }
+
+      class.push_str(&Self::escape(start));
+
+      if end != start {
+        class.push('-');
+        class.push_str(&Self::escape(end));
+      }
+
+      i += 1;
+    }
+
+    if unicode {
+      class.push_str("\\x80-\\U0010ffff");
+    }
+
+    Some(format!("(?![{class}])"))
+  }
+
   fn name(&self, name: &str) -> String {
     if self.context.rule(name).is_some() {
       Self::rule(name)
@@ -154,6 +158,24 @@ impl<'src> LarkGrammar<'_, 'src> {
       Some(contents) => format!("(?i:{contents})"),
       None => contents.into(),
     }
+  }
+
+  fn regex_keyword(&self, token: &TokenDeclaration) -> Option<String> {
+    let kind = self.language.kind(token.name.text)?;
+
+    let (keyword, _) = self
+      .language
+      .patterns
+      .iter()
+      .find(|(other, _)| *other == kind)?
+      .1
+      .regex_keyword()?;
+
+    Some(format!(
+      "{}{}",
+      Self::regex(token.regex.contents()),
+      self.lookahead(keyword).unwrap_or_default(),
+    ))
   }
 
   fn rule(name: &str) -> String {
@@ -198,31 +220,54 @@ impl Display for LarkGrammar<'_, '_> {
       )?;
     }
 
-    for token in &grammar.tokens {
-      let keywords = self.language.keywords(token);
+    let token = |kind: SyntaxKind| {
+      grammar
+        .tokens
+        .iter()
+        .find(|token| self.language.kind(token.name.text) == Some(kind))
+    };
+
+    let reserved = grammar
+      .tokens
+      .iter()
+      .flat_map(|token| self.language.regex_keywords(token))
+      .collect::<HashSet<SyntaxKind>>();
+
+    for declaration in &grammar.tokens {
+      let keywords = self
+        .language
+        .keywords(declaration)
+        .into_iter()
+        .map(|keyword| {
+          self
+            .bounded(keyword)
+            .unwrap_or_else(|| Self::escaped(keyword))
+        })
+        .chain(
+          self
+            .language
+            .regex_keywords(declaration)
+            .into_iter()
+            .filter_map(token)
+            .filter_map(|keyword| self.regex_keyword(keyword)),
+        )
+        .collect::<Vec<String>>();
+
+      let regex = self
+        .language
+        .kind(declaration.name.text)
+        .filter(|kind| reserved.contains(kind))
+        .and_then(|_| self.regex_keyword(declaration))
+        .unwrap_or_else(|| Self::regex(declaration.regex.contents()));
 
       if keywords.is_empty() {
-        writeln!(
-          f,
-          "{}: /{}/",
-          Self::terminal(token.name.text),
-          Self::regex(token.regex.contents()),
-        )?;
+        writeln!(f, "{}: /{regex}/", Self::terminal(declaration.name.text))?;
       } else {
         writeln!(
           f,
-          "{}: /(?!{})(?:{})/",
-          Self::terminal(token.name.text),
-          keywords
-            .iter()
-            .map(|keyword| {
-              self
-                .bounded(keyword)
-                .unwrap_or_else(|| Self::escaped(keyword))
-            })
-            .collect::<Vec<String>>()
-            .join("|"),
-          Self::regex(token.regex.contents()),
+          "{}: /(?!{})(?:{regex})/",
+          Self::terminal(declaration.name.text),
+          keywords.join("|"),
         )?;
       }
     }
