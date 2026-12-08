@@ -89,6 +89,8 @@ let diagnostic = langue::Diagnostic::warning("unused import", range.clone())
 
 `tag` marks a diagnostic with `Tag::Unnecessary` or `Tag::Deprecated`, which editors show faded out or struck through.
 
+`display` formats a diagnostic with the line and column where it starts, as in ``1:9: error: undefined variable `y` ``.
+
 ## Checks
 
 `Checks` validates the generated types. `on` registers a check for one type, and the check reports diagnostics through its context:
