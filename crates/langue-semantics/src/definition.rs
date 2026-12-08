@@ -61,13 +61,18 @@ impl<'a> Definition<'a> {
       .index
       .references
       .iter()
-      .zip(&self.semantics.references)
+      .zip(&self.semantics.bound().references)
       .filter(move |(reference, _)| reference.resolved == Some(self.id))
       .map(|(_, token)| token.clone())
   }
 
   #[must_use]
   pub fn token(self) -> SyntaxToken {
-    self.semantics.definitions[self.id].clone()
+    TextSize::try_from(self.data().range.start)
+      .ok()
+      .and_then(|start| {
+        self.semantics.root.token_at_offset(start).right_biased()
+      })
+      .unwrap_or_else(|| self.semantics.bound().definitions[self.id].clone())
   }
 }
