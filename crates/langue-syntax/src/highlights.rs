@@ -2,14 +2,14 @@ use super::*;
 
 #[derive(Debug, Default)]
 pub struct Highlights {
-  kinds: HashMap<SyntaxKind, u32>,
+  kinds: KindMap<u32>,
   legend: Vec<String>,
 }
 
 impl Highlights {
   #[must_use]
   pub fn get(&self, kind: SyntaxKind) -> Option<u32> {
-    self.kinds.get(&kind).copied()
+    self.kinds.get(kind)
   }
 
   #[must_use]

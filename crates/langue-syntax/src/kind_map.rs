@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(crate) struct KindMap<T>(Vec<Option<T>>);
 
 impl<T> KindMap<T> {
