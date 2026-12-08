@@ -447,7 +447,7 @@ impl<'a> Indexer<'a> {
       + 1
       + index.scopes[scope + 1..]
         .iter()
-        .take_while(|other| other.range.start < old_end)
+        .take_while(|other| other.parent.is_some_and(|parent| parent >= scope))
         .count();
 
     let split = |starts: &mut dyn Iterator<Item = usize>| {
