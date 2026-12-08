@@ -1,5 +1,7 @@
 use super::*;
 
+const WILDCARD: &str = "_";
+
 #[derive(Debug, PartialEq)]
 pub struct Match {
   pub bindings: BTreeMap<String, Range<usize>>,
@@ -23,7 +25,7 @@ impl<'a> Search<'a> {
   ) -> bool {
     let name = Self::name(hole.text());
 
-    if name == "_" {
+    if name == WILDCARD {
       return true;
     }
 
@@ -207,10 +209,7 @@ impl<'a> Search<'a> {
 
   fn ellipsis(element: &SyntaxElement) -> Option<&SyntaxToken> {
     match element {
-      NodeOrToken::Token(token)
-        if token.kind() == SyntaxKind::HOLE
-          && token.text().starts_with("$$$") =>
-      {
+      NodeOrToken::Token(token) if token.kind() == SyntaxKind::ELLIPSIS => {
         Some(token)
       }
       _ => None,
@@ -259,12 +258,13 @@ impl<'a> Search<'a> {
     }
   }
 
-  fn holes(language: &Language, text: &str) -> Vec<Range<usize>> {
+  fn holes(language: &Language, text: &str) -> Vec<Lexeme> {
     language
       .holes(text)
       .into_iter()
-      .filter(|lexeme| lexeme.kind == SyntaxKind::HOLE)
-      .map(|lexeme| lexeme.range)
+      .filter(|lexeme| {
+        matches!(lexeme.kind, SyntaxKind::HOLE | SyntaxKind::ELLIPSIS)
+      })
       .collect()
   }
 
@@ -290,7 +290,9 @@ impl<'a> Search<'a> {
     captures: &mut BTreeMap<String, Capture>,
   ) -> bool {
     match (pattern, target) {
-      (NodeOrToken::Token(hole), _) if hole.kind() == SyntaxKind::HOLE => {
+      (NodeOrToken::Token(hole), _)
+        if matches!(hole.kind(), SyntaxKind::HOLE | SyntaxKind::ELLIPSIS) =>
+      {
         let offset = usize::from(target.text_range().start());
         self.bind(hole, slice::from_ref(target), offset, captures)
       }
@@ -353,8 +355,8 @@ impl<'a> Search<'a> {
 
     let names = Self::holes(language, pattern)
       .into_iter()
-      .map(|range| Self::name(&pattern[range]).to_owned())
-      .filter(|name| name != "_")
+      .map(|lexeme| Self::name(&pattern[lexeme.range]).to_owned())
+      .filter(|name| name != WILDCARD)
       .collect();
 
     Ok(Self {
@@ -415,15 +417,14 @@ impl<'a> Search<'a> {
 
     let unknown = holes
       .iter()
+      .map(|lexeme| lexeme.range.clone())
       .filter(|range| {
-        !self
-          .names
-          .contains(Self::name(&replacement[(*range).clone()]))
+        !self.names.contains(Self::name(&replacement[range.clone()]))
       })
       .map(|range| {
         Diagnostic::new(
           format!("unknown metavariable `{}`", &replacement[range.clone()]),
-          range.clone(),
+          range,
         )
       })
       .collect::<Vec<Diagnostic>>();
@@ -550,7 +551,7 @@ impl<'a> Search<'a> {
     rewrite: &mut Rewrite,
     text: &str,
     replacement: &str,
-    holes: &[Range<usize>],
+    holes: &[Lexeme],
     found: Match,
   ) -> Substitution {
     let start = rewrite.output.len();
@@ -559,7 +560,7 @@ impl<'a> Search<'a> {
 
     let mut offset = 0;
 
-    for range in holes {
+    for Lexeme { kind, range } in holes {
       let hole = &replacement[range.clone()];
 
       let Some(binding) = found.bindings.get(Self::name(hole)).cloned() else {
@@ -576,7 +577,7 @@ impl<'a> Search<'a> {
 
       rewrite.push(&text[binding.clone()], binding, Origin::Capture);
 
-      if !hole.starts_with("$$$") && !output.is_empty() {
+      if *kind != SyntaxKind::ELLIPSIS && !output.is_empty() {
         captures.push(output);
       }
 

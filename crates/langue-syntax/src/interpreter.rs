@@ -138,9 +138,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
   }
 
   fn ellipsis(&self) -> bool {
-    self.peek().is_some_and(|lexeme| {
-      lexeme.kind == SyntaxKind::HOLE && self.slice(lexeme).starts_with("$$$")
-    })
+    self.nth(0) == Some(SyntaxKind::ELLIPSIS)
   }
 
   fn end(&mut self) {
@@ -238,9 +236,10 @@ impl<'a, T: Trace> Interpreter<'a, T> {
   }
 
   fn fills(&self, production: &Production) -> bool {
-    if self.lexemes.get(self.position).map(|lexeme| lexeme.kind)
-      != Some(SyntaxKind::HOLE)
-    {
+    if !matches!(
+      self.lexemes.get(self.position).map(|lexeme| lexeme.kind),
+      Some(SyntaxKind::HOLE | SyntaxKind::ELLIPSIS)
+    ) {
       return false;
     }
 
@@ -317,7 +316,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
     &self,
     options: &(impl Iterator<Item = &'b Prefixes> + Clone),
   ) -> Option<usize> {
-    if self.nth(0) != Some(SyntaxKind::HOLE) || self.ellipsis() {
+    if self.nth(0) != Some(SyntaxKind::HOLE) {
       return None;
     }
 
@@ -1066,7 +1065,10 @@ impl<'a, T: Trace> Interpreter<'a, T> {
           }
 
           self.advance(Some(base));
-        } else if self.nth(0) == Some(SyntaxKind::HOLE) {
+        } else if matches!(
+          self.nth(0),
+          Some(SyntaxKind::HOLE | SyntaxKind::ELLIPSIS)
+        ) {
           self.advance(None);
         } else if self.language.layout(*kind) == Some(Layout::Dedent)
           && self.missing_indents > 0
