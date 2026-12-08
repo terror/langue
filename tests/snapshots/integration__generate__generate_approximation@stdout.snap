@@ -1,5 +1,8 @@
 ---
 source: tests/test.rs
 ---
-start: r_bar
-r_bar: "baz" "qux"
+start: r_qux
+r_qux: T_BAZ "qux"
+T_BAR: / +/
+T_BAZ: /a /
+%ignore T_BAR

@@ -30,6 +30,86 @@ impl<'src> LarkGrammar<'_, 'src> {
     )])
   }
 
+  pub(crate) fn behind(language: &Language, token: Token) -> Option<String> {
+    let tables = language.tables()?;
+
+    let table = tables.first()?;
+
+    let next = |state: usize, byte: u8| {
+      table.transitions[state][usize::from(table.classes[usize::from(byte)])]
+    };
+
+    let firsts = if token.kind == TokenKind::Ident {
+      (0..=u8::MAX)
+        .filter(|byte| next(1, *byte) != 0)
+        .collect::<Vec<u8>>()
+    } else {
+      token.unescape().bytes().take(1).collect::<Vec<u8>>()
+    };
+
+    let kinds = table
+      .ends
+      .iter()
+      .enumerate()
+      .filter_map(|(state, end)| {
+        let kind = (*end)?;
+
+        firsts
+          .iter()
+          .any(|first| table.ends[next(state, *first)].is_none())
+          .then_some(kind)
+      })
+      .collect::<BTreeSet<SyntaxKind>>();
+
+    let mut trivia = hir::ClassUnicode::empty();
+
+    let mut other = hir::ClassUnicode::empty();
+
+    for (kind, pattern) in &language.patterns {
+      if !kinds.contains(kind) {
+        continue;
+      }
+
+      let lasts = Self::lasts(pattern)?;
+
+      if language.trivia(*kind) {
+        trivia.union(&lasts);
+      } else {
+        other.union(&lasts);
+      }
+    }
+
+    let mut overlap = trivia.clone();
+
+    overlap.intersect(&other);
+
+    if !overlap.ranges().is_empty() {
+      return None;
+    }
+
+    if trivia.ranges().is_empty() {
+      return Some(String::new());
+    }
+
+    let class = trivia
+      .ranges()
+      .iter()
+      .map(|range| {
+        if range.start() == range.end() {
+          Self::unicode(range.start())
+        } else {
+          format!(
+            "{}-{}",
+            Self::unicode(range.start()),
+            Self::unicode(range.end())
+          )
+        }
+      })
+      .collect::<String>();
+
+    Some(format!("(?<![{class}])"))
+  }
+
   fn bounded(&self, text: &str) -> Option<String> {
     Some(format!("{}{}", Self::escaped(text), self.lookahead(text)?))
   }
@@ -62,10 +142,16 @@ impl<'src> LarkGrammar<'_, 'src> {
     end: bool,
   ) -> LarkExpression {
     match expression {
-      Expression::Annotated { expression, .. }
-      | Expression::Field { expression, .. } => {
-        self.expression(expression, end)
-      }
+      Expression::Annotated {
+        expression: inner, ..
+      } => match expression
+        .immediate()
+        .and_then(|token| self.immediate(token))
+      {
+        Some(immediate) => LarkExpression::Text(immediate),
+        None => self.expression(inner, end),
+      },
+      Expression::Field { expression, .. } => self.expression(expression, end),
       Expression::Choice(expressions) => LarkExpression::choice(
         &expressions
           .iter()
@@ -91,6 +177,86 @@ impl<'src> LarkGrammar<'_, 'src> {
           })
           .collect(),
       ),
+    }
+  }
+
+  fn immediate(&self, token: Token) -> Option<String> {
+    let behind = Self::behind(self.language, token)?;
+
+    if behind.is_empty() {
+      return None;
+    }
+
+    if token.kind == TokenKind::Ident {
+      return Some(Self::immediate_terminal(token.text));
+    }
+
+    let text = token.unescape();
+
+    Some(format!(
+      "/{behind}{}{}/",
+      Self::escaped(&text),
+      self.lookahead(&text).unwrap_or_default(),
+    ))
+  }
+
+  fn immediate_terminal(name: &str) -> String {
+    format!("{}__IMMEDIATE", Self::terminal(name))
+  }
+
+  fn last(hir: &hir::Hir) -> hir::ClassUnicode {
+    match hir.kind() {
+      hir::HirKind::Alternation(alternatives) => {
+        let mut class = hir::ClassUnicode::empty();
+
+        for alternative in alternatives {
+          class.union(&Self::last(alternative));
+        }
+
+        class
+      }
+      hir::HirKind::Capture(capture) => Self::last(&capture.sub),
+      hir::HirKind::Class(hir::Class::Bytes(_)) => {
+        hir::ClassUnicode::new([hir::ClassUnicodeRange::new('\0', char::MAX)])
+      }
+      hir::HirKind::Class(hir::Class::Unicode(class)) => class.clone(),
+      hir::HirKind::Concat(elements) => {
+        let mut class = hir::ClassUnicode::empty();
+
+        for element in elements.iter().rev() {
+          class.union(&Self::last(element));
+
+          if !element.nullable() {
+            break;
+          }
+        }
+
+        class
+      }
+      hir::HirKind::Empty | hir::HirKind::Look(_) => hir::ClassUnicode::empty(),
+      hir::HirKind::Literal(literal) => str::from_utf8(&literal.0)
+        .ok()
+        .and_then(|text| text.chars().last())
+        .map_or_else(hir::ClassUnicode::empty, |character| {
+          hir::ClassUnicode::new([hir::ClassUnicodeRange::new(
+            character, character,
+          )])
+        }),
+      hir::HirKind::Repetition(repetition) => Self::last(&repetition.sub),
+    }
+  }
+
+  fn lasts(pattern: &Pattern) -> Option<hir::ClassUnicode> {
+    match pattern {
+      Pattern::Literal(text) => {
+        let character = text.chars().last()?;
+        Some(hir::ClassUnicode::new([hir::ClassUnicodeRange::new(
+          character, character,
+        )]))
+      }
+      Pattern::Regex(regex) => {
+        Some(Self::last(&regex_syntax::parse(regex.as_str()).ok()?))
+      }
     }
   }
 
@@ -309,6 +475,36 @@ impl Display for LarkGrammar<'_, '_> {
       }
     }
 
+    let mut immediates = BTreeMap::new();
+
+    for rule in &grammar.rules {
+      for alternative in &rule.alternatives {
+        alternative.expression.walk(&mut |expression| {
+          let Some(token) = expression
+            .immediate()
+            .filter(|token| token.kind == TokenKind::Ident)
+          else {
+            return;
+          };
+
+          if let Some(behind) = Self::behind(self.language, token)
+            .filter(|behind| !behind.is_empty())
+          {
+            immediates.insert(token.text, behind);
+          }
+        });
+      }
+    }
+
+    for (name, behind) in immediates {
+      writeln!(
+        f,
+        "{}: /{behind}/ {}",
+        Self::immediate_terminal(name),
+        Self::terminal(name),
+      )?;
+    }
+
     for token in grammar.tokens.iter().filter(|token| token.trivia) {
       writeln!(f, "%ignore {}", Self::terminal(token.name.text))?;
     }
@@ -369,6 +565,28 @@ mod tests {
         T_SPACE: /[\x09-\x0d\x20\x85\xa0\u1680\u2000-\u200a\u2028-\u2029\u202f\u205f\u3000]+/
         %ignore T_SPACE
       "#},
+    );
+  }
+
+  #[test]
+  fn immediate() {
+    let artifacts = Backend::Lark
+      .generate(
+        "grammar foo; token bar = /[a-z]+/; trivia baz = / +/; Qux = bar '(' @immediate bar @immediate;",
+        None,
+      )
+      .unwrap();
+
+    assert_eq!(
+      artifacts[0].contents,
+      indoc! {r"
+        start: r_qux
+        r_qux: T_BAR /(?<![\x20])\(/ T_BAR__IMMEDIATE
+        T_BAR: /[a-z]+/
+        T_BAZ: / +/
+        T_BAR__IMMEDIATE: /(?<![\x20])/ T_BAR
+        %ignore T_BAZ
+      "},
     );
   }
 

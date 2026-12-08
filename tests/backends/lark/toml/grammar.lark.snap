@@ -5,7 +5,7 @@ start: r_document
 r_document: (r_item)*
 r_item: r_pair | r_table | r_arraytable
 r_table: "[" r_key "]"
-r_arraytable: "[" "[" r_key "]" "]"
+r_arraytable: "[" /(?<![\x09-\x0d\x20\x85\xa0\u1680\u2000-\u200a\u2028-\u2029\u202f\u205f\u3000])\[/ r_key "]" /(?<![\x09-\x0d\x20\x85\xa0\u1680\u2000-\u200a\u2028-\u2029\u202f\u205f\u3000])\]/
 r_pair: r_key "=" r_value
 r_key: r_simple ("." r_simple)*
 r_simple: T_BARE | T_STRING | T_LITERAL | T_INTEGER
