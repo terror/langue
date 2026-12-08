@@ -30,7 +30,7 @@ Formats a file and prints the result.
 langue generate <backend> <grammar> [--output <directory>]
 ```
 
-Generates code from a grammar. The backend is `rust`, `tree-sitter` or `lark`. With `--output`, the generated files are written to that directory. Without it, the single generated file is printed, which works for `rust` and `lark`; `tree-sitter` produces two files and needs `--output`.
+Generates code from a grammar. The backend is `rust`, `tree-sitter` or `lark`. With `--output`, the generated files are written to that directory. Without it, the single generated file is printed, which works for `rust` and `lark`; `tree-sitter` produces several files and needs `--output`.
 
 ## serve
 
