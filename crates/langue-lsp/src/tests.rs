@@ -3295,6 +3295,36 @@ fn rename() {
 }
 
 #[test]
+fn rename_conflict_with_errors() {
+  Test::new(NAMES)
+    .initialize()
+    .open("def a def c use")
+    .diagnostics(
+      Some(1),
+      vec![lsp_types::Diagnostic {
+        message: "expected `name`, found end of file".into(),
+        range: Test::range(15, 15),
+        severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+        source: Some("langue".into()),
+        ..lsp_types::Diagnostic::default()
+      }],
+    )
+    .respond::<request::Rename>(
+      lsp_types::RenameParams {
+        new_name: "c".into(),
+        text_document_position: Test::position(4),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Err(lsp_server::ResponseError {
+        code: lsp_server::ErrorCode::InvalidParams as i32,
+        data: None,
+        message: "`c` would be defined twice".into(),
+      }),
+    )
+    .run();
+}
+
+#[test]
 fn selection_range() {
   Test::new(
     r"

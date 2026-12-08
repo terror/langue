@@ -30,7 +30,7 @@ use {
   },
   langue_syntax::{
     Binding, Diagnostic, Edit, FileId, Fix, Highlight, Kind, Label, Language,
-    Parse, Severity, SyntaxEditor, SyntaxKind, SyntaxToken, Tag,
+    Parse, Severity, SyntaxKind, SyntaxToken, Tag,
   },
   lsp_types::{
     notification::{self, Notification},

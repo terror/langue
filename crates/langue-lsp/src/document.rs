@@ -1227,24 +1227,16 @@ impl Document {
     language: &Language,
     edits: &[lsp_types::TextEdit],
   ) -> Option<String> {
-    let root = self.parse.syntax();
+    let mut edits = edits
+      .iter()
+      .map(|edit| Edit {
+        range: self.rope.lsp_position_to_byte(edit.range.start)
+          ..self.rope.lsp_position_to_byte(edit.range.end),
+        text: edit.new_text.clone(),
+      })
+      .collect::<Vec<Edit>>();
 
-    let mut editor = SyntaxEditor::new(root.clone());
-
-    for edit in edits {
-      let offset = self.rope.lsp_position_to_byte(edit.range.start);
-
-      let Some(token) = TextSize::try_from(offset)
-        .ok()
-        .and_then(|offset| root.token_at_offset(offset).right_biased())
-      else {
-        continue;
-      };
-
-      editor.replace(token, edit.new_text.as_str());
-    }
-
-    let edits = editor.finish(language)?;
+    edits.sort_by_key(|edit| edit.range.start);
 
     Semantics::from_index(language, &self.parse, &self.index)
       .conflicts(&edits)
