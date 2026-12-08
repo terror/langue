@@ -41,6 +41,9 @@ jobs:
     - name: Differential
       run: cargo test --test integration differential -- --ignored --nocapture
 
+    - name: Injections
+      run: cargo test --test integration injections::tree_sitter -- --exact --ignored --nocapture
+
   decoding:
     runs-on: ubuntu-latest
 
