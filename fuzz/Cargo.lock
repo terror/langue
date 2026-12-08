@@ -167,6 +167,7 @@ dependencies = [
  "indoc",
  "langue-syntax",
  "regex",
+ "regex-automata",
  "regex-syntax",
  "serde_json",
  "strum",
@@ -207,6 +208,8 @@ dependencies = [
  "regex-automata",
  "regex-syntax",
  "rowan",
+ "rustc-hash 2.1.4",
+ "similar",
  "strum",
 ]
 
