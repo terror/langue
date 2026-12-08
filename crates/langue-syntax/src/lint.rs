@@ -16,6 +16,7 @@ mod invalid_precedence;
 mod lazy_repetition;
 mod left_recursion;
 mod member_without_members;
+mod mixed_labels;
 mod nested_field;
 mod nullable_repetition;
 mod placement_without_scope;
@@ -49,6 +50,7 @@ pub enum Lint {
   LazyRepetition,
   LeftRecursion,
   MemberWithoutMembers,
+  MixedLabels,
   NestedField,
   NullableRepetition,
   PlacementWithoutScope,
@@ -90,6 +92,7 @@ impl Lint {
       Self::LazyRepetition => lazy_repetition::run(context),
       Self::LeftRecursion => left_recursion::run(context),
       Self::MemberWithoutMembers => member_without_members::run(context),
+      Self::MixedLabels => mixed_labels::run(context),
       Self::NestedField => nested_field::run(context),
       Self::NullableRepetition => nullable_repetition::run(context),
       Self::PlacementWithoutScope => placement_without_scope::run(context),
@@ -135,6 +138,7 @@ impl Lint {
       | Self::EmptyToken
       | Self::LazyRepetition
       | Self::MemberWithoutMembers
+      | Self::MixedLabels
       | Self::ShadowedToken
       | Self::TokenOrder
       | Self::UnusedRule => Severity::Warning,

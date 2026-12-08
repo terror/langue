@@ -21,6 +21,7 @@ fn lints() {
       lazy_repetition              warning
       left_recursion               error
       member_without_members       warning
+      mixed_labels                 warning
       nested_field                 error
       nullable_repetition          error
       placement_without_scope      error
