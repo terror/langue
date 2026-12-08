@@ -166,6 +166,58 @@ impl<'src> LarkGrammar<'_, 'src> {
     text.chars().map(Self::escape).collect()
   }
 
+  fn exact(&self, table: &DfaTable, kind: SyntaxKind) -> Option<String> {
+    if !Self::uniform(table) {
+      return None;
+    }
+
+    let same = |end: SyntaxKind| {
+      end == kind || self.language.contextual(end) == Some(kind)
+    };
+
+    let mut groups = BTreeMap::<LarkPattern, Vec<usize>>::new();
+
+    let mut foreign = Vec::new();
+
+    for state in
+      (2..table.ends.len()).filter(|state| table.ends[*state].is_some_and(same))
+    {
+      groups
+        .entry(Self::longer(table, state, |_| true)?)
+        .or_default()
+        .push(state);
+
+      foreign.push(Self::longer(table, state, |end| !same(end))?);
+    }
+
+    if foreign.iter().all(Self::short) {
+      return None;
+    }
+
+    let mut alternatives = Vec::new();
+
+    for (longer, states) in groups {
+      let body = LarkPattern::paths(
+        table,
+        &[(1, LarkPattern::Empty)],
+        |state| states.contains(&state),
+        |_| false,
+      )?;
+
+      if longer == LarkPattern::NEVER {
+        alternatives.push(body.to_string());
+      } else {
+        alternatives.push(format!("{body}(?!{longer})"));
+      }
+    }
+
+    if alternatives.len() == 1 {
+      return alternatives.pop();
+    }
+
+    Some(format!("(?:{})", alternatives.join("|")))
+  }
+
   fn exclusive(
     &self,
     tables: &[DfaTable],
@@ -338,9 +390,68 @@ impl<'src> LarkGrammar<'_, 'src> {
   }
 
   fn literal(&self, text: &str) -> String {
+    if let Some(pattern) = self.longest(text) {
+      return format!("/{pattern}/");
+    }
+
     self
       .bounded(text)
       .map_or_else(|| quote(text, '"'), |pattern| format!("/{pattern}/"))
+  }
+
+  fn longer(
+    table: &DfaTable,
+    state: usize,
+    accept: impl Fn(SyntaxKind) -> bool,
+  ) -> Option<LarkPattern> {
+    let mut starts = Vec::new();
+
+    for byte in 0..=u8::MAX {
+      let next =
+        table.transitions[state][usize::from(table.classes[usize::from(byte)])];
+
+      if next == 0 {
+        continue;
+      }
+
+      starts.push((next, LarkPattern::Class(BTreeSet::from([byte]))));
+    }
+
+    LarkPattern::paths(
+      table,
+      &starts,
+      |state| table.ends[state].is_some_and(&accept),
+      |state| table.ends[state].is_some(),
+    )
+  }
+
+  fn longest(&self, text: &str) -> Option<String> {
+    let kind = self.language.patterns.iter().find_map(|(kind, pattern)| {
+      matches!(pattern, Pattern::Literal(literal) if literal == text)
+        .then_some(*kind)
+    })?;
+
+    let tables = self.language.tables()?;
+
+    let table = tables.first().filter(|table| Self::uniform(table))?;
+
+    let state = text.bytes().fold(1, |state, byte| {
+      table.transitions[state][usize::from(table.classes[usize::from(byte)])]
+    });
+
+    if table.ends[state] != Some(kind) {
+      return None;
+    }
+
+    let escaped = Self::escaped(text);
+
+    let longer = Self::longer(table, state, |_| true)?;
+
+    if Self::short(&longer) {
+      return None;
+    }
+
+    Some(format!("{escaped}(?!{longer})"))
   }
 
   fn lookahead(&self, text: &str) -> Option<String> {
@@ -496,6 +607,10 @@ impl<'src> LarkGrammar<'_, 'src> {
     format!("r_{}", name.to_ascii_lowercase())
   }
 
+  fn short(longer: &LarkPattern) -> bool {
+    *longer == LarkPattern::NEVER || matches!(longer, LarkPattern::Class(_))
+  }
+
   fn terminal(name: &str) -> String {
     format!("T_{}", name.to_ascii_uppercase())
   }
@@ -509,6 +624,19 @@ impl<'src> LarkGrammar<'_, 'src> {
       0x100..0x10000 => format!("\\u{code:04x}"),
       _ => format!("\\U{code:08x}"),
     }
+  }
+
+  fn uniform(table: &DfaTable) -> bool {
+    table
+      .transitions
+      .iter()
+      .enumerate()
+      .skip(1)
+      .all(|(state, row)| {
+        row
+          .iter()
+          .all(|next| *next == 0 || table.accepts[*next] == table.ends[state])
+      })
   }
 }
 
@@ -561,6 +689,16 @@ impl Display for LarkGrammar<'_, '_> {
     let tables = self.language.tables().unwrap_or_default();
 
     for declaration in &grammar.tokens {
+      let exact = tables
+        .first()
+        .zip(self.language.kind(declaration.name.text))
+        .and_then(|(table, kind)| self.exact(table, kind));
+
+      if let Some(exact) = exact {
+        writeln!(f, "{}: /{exact}/", Self::terminal(declaration.name.text))?;
+        continue;
+      }
+
       let keywords = self
         .language
         .keywords(declaration)
@@ -694,6 +832,36 @@ mod tests {
         T_NAME: /(?!bar(?![\-a-z]))(?:[a-z-]+)/
         T_SPACE: /[\x09-\x0d\x20\x85\xa0\u1680\u2000-\u200a\u2028-\u2029\u202f\u205f\u3000]+/
         %ignore T_SPACE
+      "#},
+    );
+  }
+
+  #[test]
+  fn exact() {
+    #[track_caller]
+    fn case(grammar: &str, expected: &str) {
+      assert_eq!(
+        Backend::Lark.generate(grammar, None).unwrap()[0].contents,
+        expected,
+      );
+    }
+
+    case(
+      "grammar foo; token bar = /[0-9]+/; token baz = /[0-9]+\\.[0-9]+/; Qux = bar '.' | baz;",
+      indoc! {r#"
+        start: r_qux
+        r_qux: T_BAR "." | T_BAZ
+        T_BAR: /[0-9]+(?!(?:[0-9]|\.[0-9]))/
+        T_BAZ: /[0-9]+\.[0-9]+/
+      "#},
+    );
+
+    case(
+      "grammar foo; token bar = /a\\.b/; Baz = 'a' '.' | bar;",
+      indoc! {r#"
+        start: r_baz
+        r_baz: /a(?!\.b)/ "." | T_BAR
+        T_BAR: /a\.b/
       "#},
     );
   }

@@ -3,12 +3,12 @@ use {
     gbnf_compiler::GbnfCompiler, gbnf_dfa::GbnfDfa, gbnf_grammar::GbnfGrammar,
     gbnf_node::GbnfNode, gbnf_parts::GbnfParts, gbnf_summary::GbnfSummary,
     gbnf_terminal::GbnfTerminal, lark_expression::LarkExpression,
-    lark_grammar::LarkGrammar, portable_regex::PortableRegex,
-    rust_accessor::RustAccessor, rust_accessors::RustAccessors,
-    rust_child::RustChild, rust_constructor::RustConstructor,
-    rust_declaration::RustDeclaration, rust_kind_pattern::RustKindPattern,
-    rust_parameter::RustParameter, rust_part::RustPart,
-    rust_position::RustPosition, rust_syntax::RustSyntax,
+    lark_grammar::LarkGrammar, lark_pattern::LarkPattern,
+    portable_regex::PortableRegex, rust_accessor::RustAccessor,
+    rust_accessors::RustAccessors, rust_child::RustChild,
+    rust_constructor::RustConstructor, rust_declaration::RustDeclaration,
+    rust_kind_pattern::RustKindPattern, rust_parameter::RustParameter,
+    rust_part::RustPart, rust_position::RustPosition, rust_syntax::RustSyntax,
     tree_sitter_captures::TreeSitterCaptures,
     tree_sitter_config::TreeSitterConfig,
     tree_sitter_injections::TreeSitterInjections,
@@ -37,6 +37,7 @@ mod gbnf_terminal;
 mod language_configuration;
 mod lark_expression;
 mod lark_grammar;
+mod lark_pattern;
 mod portable_regex;
 mod rust_accessor;
 mod rust_accessors;
