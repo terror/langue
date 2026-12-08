@@ -34,6 +34,8 @@ module.exports = grammar({
     $.literal,
     $.whitespace,
     $.comment,
+    $._immediate_0,
+    $._immediate_1,
   ],
 
   rules: {
@@ -45,7 +47,7 @@ module.exports = grammar({
 
     Table: $ => seq('[', field('key', $.Key), ']'),
 
-    ArrayTable: $ => seq('[', '[', field('key', $.Key), ']', ']'),
+    ArrayTable: $ => seq('[', alias($._immediate_0, '['), field('key', $.Key), ']', alias($._immediate_1, ']')),
 
     Pair: $ => seq(field('key', $.Key), '=', field('value', $._Value)),
 

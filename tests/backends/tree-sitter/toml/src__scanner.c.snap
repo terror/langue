@@ -8,9 +8,10 @@ source: tests/backends.rs
 #include <stdlib.h>
 #include <string.h>
 
-#define MAX_MODES 512
+#define MAX_MODES 511
 
 typedef struct {
+  bool trivia;
   uint32_t depth;
   uint16_t modes[MAX_MODES];
 } Scanner;
@@ -359,6 +360,16 @@ static const int16_t CONTEXTUAL[] = {
   -1, -1, -1, -1,
 };
 
+static const int16_t IMMEDIATE[] = {
+  20, 21, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+  -1, -1, -1, -1,
+};
+
+static const bool TRIVIA[] = {
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 1, 1,
+};
+
 void *tree_sitter_toml_external_scanner_create(void) {
   return calloc(1, sizeof(Scanner));
 }
@@ -369,15 +380,23 @@ void tree_sitter_toml_external_scanner_destroy(void *payload) {
 
 unsigned tree_sitter_toml_external_scanner_serialize(void *payload, char *buffer) {
   Scanner *scanner = payload;
-  unsigned size = scanner->depth * sizeof(uint16_t);
-  memcpy(buffer, scanner->modes, size);
+  unsigned size = 0;
+  buffer[size++] = (char)scanner->trivia;
+  memcpy(buffer + size, scanner->modes, scanner->depth * sizeof(uint16_t));
+  size += scanner->depth * sizeof(uint16_t);
   return size;
 }
 
 void tree_sitter_toml_external_scanner_deserialize(void *payload, const char *buffer, unsigned length) {
   Scanner *scanner = payload;
-  scanner->depth = length / sizeof(uint16_t);
-  memcpy(scanner->modes, buffer, scanner->depth * sizeof(uint16_t));
+  memset(scanner, 0, sizeof(Scanner));
+
+  if (length == 0) return;
+
+  unsigned size = 0;
+  scanner->trivia = buffer[size++];
+  scanner->depth = (length - size) / sizeof(uint16_t);
+  memcpy(scanner->modes, buffer + size, scanner->depth * sizeof(uint16_t));
 }
 
 static unsigned encode(int32_t character, uint8_t *bytes) {
@@ -449,8 +468,23 @@ bool tree_sitter_toml_external_scanner_scan(void *payload, TSLexer *lexer, const
     scanner->modes[scanner->depth++] = (uint16_t)ACTIONS[token];
   }
 
-  if (!valid_symbols[token] && CONTEXTUAL[token] >= 0 && valid_symbols[CONTEXTUAL[token]]) {
-    token = CONTEXTUAL[token];
+  bool adjacent = !scanner->trivia;
+  scanner->trivia = TRIVIA[token];
+
+  int32_t contextual = CONTEXTUAL[token];
+
+  int32_t candidates[] = {
+    adjacent ? IMMEDIATE[token] : -1,
+    adjacent && contextual >= 0 ? IMMEDIATE[contextual] : -1,
+    token,
+    contextual,
+  };
+
+  for (unsigned i = 0; i < 4; i++) {
+    if (candidates[i] >= 0 && valid_symbols[candidates[i]]) {
+      token = candidates[i];
+      break;
+    }
   }
 
   lexer->result_symbol = (TSSymbol)token;

@@ -148,6 +148,11 @@ impl Language {
   }
 
   #[must_use]
+  pub fn immediate(&self, kind: SyntaxKind) -> Option<SyntaxKind> {
+    self.immediates.immediate(kind)
+  }
+
+  #[must_use]
   pub fn injection(&self, kind: SyntaxKind) -> Option<&str> {
     self.injections.token(kind)
   }

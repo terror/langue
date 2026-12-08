@@ -69,7 +69,7 @@ fn backends() {
 #[ignore = "runs the tree-sitter CLI"]
 fn scanner() {
   #[track_caller]
-  fn case(grammar: &str, sample: &str) {
+  fn case(grammar: &str, sample: &str, valid: bool) {
     let tempdir = TempDir::new().unwrap();
 
     for artifact in Backend::TreeSitter.generate(grammar, None).unwrap() {
@@ -80,15 +80,19 @@ fn scanner() {
 
     fs::write(tempdir.path().join("sample"), sample).unwrap();
 
-    for arguments in [&["generate"][..], &["parse", "--quiet", "sample"]] {
+    for (arguments, success) in [
+      (&["generate"][..], true),
+      (&["parse", "--quiet", "sample"], valid),
+    ] {
       let output = Command::new("tree-sitter")
         .args(arguments)
         .current_dir(tempdir.path())
         .output()
         .unwrap();
 
-      assert!(
+      assert_eq!(
         output.status.success(),
+        success,
         "{}{}",
         str::from_utf8(&output.stdout).unwrap(),
         str::from_utf8(&output.stderr).unwrap(),
@@ -99,11 +103,13 @@ fn scanner() {
   case(
     &fs::read_to_string("examples/python.langue").unwrap(),
     &fs::read_to_string("examples/python.py").unwrap(),
+    true,
   );
 
   case(
     &fs::read_to_string("examples/ini.langue").unwrap(),
     &fs::read_to_string("examples/ini.ini").unwrap(),
+    true,
   );
 
   case(
@@ -125,7 +131,7 @@ fn scanner() {
 
       File = Statement*;
       Statement @inline = Block | Line;
-      Block = name ':' newline indent Statement+ dedent;
+      Block = name ':' @immediate newline indent Statement+ dedent;
       Line = name String? newline;
       String = open text? close;
     "#},
@@ -137,5 +143,26 @@ fn scanner() {
         corge
       grault
     "#},
+    true,
   );
+
+  let immediate = indoc! {r#"
+    grammar foo;
+
+    mode bar;
+
+    token name = /[a-z]+/;
+    token open = /"/ @push(bar);
+    token close = /"/ @mode(bar) @pop;
+    trivia whitespace = /\s+/;
+
+    File = Item*;
+    Item @inline = Member | String;
+    Member = name ('.' @immediate name)*;
+    String = open close;
+  "#};
+
+  case(immediate, "foo.bar baz \"\"\n", true);
+
+  case(immediate, "foo .bar\n", false);
 }
