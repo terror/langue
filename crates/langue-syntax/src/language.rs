@@ -777,14 +777,6 @@ impl Language {
 
     let end = old_end + edit.text.len() - edit.range.len();
 
-    if parse
-      .errors
-      .iter()
-      .any(|error| error.range.start <= old_end && start <= error.range.end)
-    {
-      return None;
-    }
-
     let first = lexemes.partition_point(|lexeme| lexeme.range.start < start);
 
     let after = lexemes.partition_point(|lexeme| lexeme.range.start < end);
@@ -802,6 +794,20 @@ impl Language {
     let old_after = parse
       .lexemes
       .partition_point(|lexeme| lexeme.range.start < old_end);
+
+    let old_next = parse.lexemes[old_after..]
+      .iter()
+      .find(|lexeme| !self.trivia(lexeme.kind))?
+      .range
+      .start;
+
+    if parse
+      .errors
+      .iter()
+      .any(|error| error.range.start <= old_next && start <= error.range.end)
+    {
+      return None;
+    }
 
     let shifted = |lexeme: &Lexeme| Lexeme {
       kind: lexeme.kind,
@@ -831,6 +837,30 @@ impl Language {
     .0;
 
     if !block.errors.is_empty() {
+      return None;
+    }
+
+    let next = lexemes[after..]
+      .iter()
+      .enumerate()
+      .filter(|(_, lexeme)| !self.trivia(lexeme.kind))
+      .nth(1)
+      .map_or(lexemes.len(), |(index, _)| after + index + 1);
+
+    let extended = Interpreter::parse(
+      self,
+      text,
+      lexemes[first..next].to_vec(),
+      Some(production),
+      (),
+    )
+    .0;
+
+    if extended
+      .syntax()
+      .first_child()
+      .is_none_or(|child| usize::from(child.text_range().end()) != end - start)
+    {
       return None;
     }
 
@@ -1199,8 +1229,16 @@ mod tests {
       include_str!("../../../examples/graphql.graphql"),
     );
     case(
+      include_str!("../../../examples/graphql.langue"),
+      "     type] y:[[n] [",
+    );
+    case(
       include_str!("../../../examples/ini.langue"),
       include_str!("../../../examples/ini.ini"),
+    );
+    case(
+      include_str!("../../../examples/ini.langue"),
+      "foobar=\n[baz]",
     );
     case(
       include_str!("../../../examples/json.langue"),
@@ -1213,6 +1251,10 @@ mod tests {
     case(
       include_str!("../../../examples/lua.langue"),
       include_str!("../../../examples/lua.lua"),
+    );
+    case(
+      include_str!("../../../examples/lua.langue"),
+      "(6)return{} u",
     );
     case(
       include_str!("../../../examples/modules.langue"),
