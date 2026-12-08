@@ -1,11 +1,12 @@
 use {
-  super::*, check::Check, format::Format, generate::Generate, parse::Parse,
-  serve::Serve,
+  super::*, check::Check, format::Format, generate::Generate, package::Package,
+  parse::Parse, serve::Serve,
 };
 
 mod check;
 mod format;
 mod generate;
+mod package;
 mod parse;
 mod serve;
 
@@ -17,6 +18,8 @@ pub(crate) enum Subcommand {
   Format(Format),
   #[clap(about = "Generate code from a grammar")]
   Generate(Generate),
+  #[clap(about = "Package an editor extension for a grammar")]
+  Package(Package),
   #[clap(about = "Parse a file and print its syntax tree")]
   Parse(Parse),
   #[clap(about = "Run a language server for a grammar")]
@@ -29,6 +32,7 @@ impl Subcommand {
       Self::Check(check) => check.run(),
       Self::Format(format) => format.run(),
       Self::Generate(generate) => generate.run(),
+      Self::Package(package) => package.run(),
       Self::Parse(parse) => parse.run(),
       Self::Serve(serve) => serve.run(),
     }
@@ -105,6 +109,20 @@ pub(crate) fn report(
       .finish()
       .eprint((path.as_str(), Source::from(source)))
       .context(error::Print)?;
+  }
+
+  Ok(())
+}
+
+pub(crate) fn write(directory: &Path, artifacts: Vec<Artifact>) -> Result {
+  for artifact in artifacts {
+    let path = directory.join(artifact.path);
+
+    if let Some(parent) = path.parent() {
+      fs::create_dir_all(parent).context(error::Write { path: parent })?;
+    }
+
+    fs::write(&path, artifact.contents).context(error::Write { path })?;
   }
 
   Ok(())

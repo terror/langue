@@ -24,16 +24,6 @@ impl Generate {
       return print(&artifact.contents);
     };
 
-    for artifact in artifacts {
-      let path = output.join(artifact.path);
-
-      if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).context(error::Write { path: parent })?;
-      }
-
-      fs::write(&path, artifact.contents).context(error::Write { path })?;
-    }
-
-    Ok(())
+    write(&output, artifacts)
   }
 }

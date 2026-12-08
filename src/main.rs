@@ -2,10 +2,13 @@ use {
   self::{arguments::Arguments, subcommand::Subcommand},
   ariadne::{Color, Config, IndexType, Label, Report, ReportKind, Source},
   clap::{Parser, builder::styling},
-  langue::{Backend, Checker, Diagnostic, Language, Server, Severity},
+  langue::{
+    Artifact, Backend, Checker, Diagnostic, Editor, Language, Server, Severity,
+  },
   snafu::{ErrorCompat, IntoError, ResultExt, Snafu, ensure},
   std::{
     backtrace::{Backtrace, BacktraceStatus},
+    ffi::OsString,
     fmt::Display,
     fs,
     io::{self, Write},

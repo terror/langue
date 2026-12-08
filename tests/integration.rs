@@ -5,6 +5,7 @@ use {
   std::{
     fs,
     io::Write,
+    path::Path,
     process::{Command, Stdio},
     str,
   },
@@ -81,7 +82,7 @@ impl Test {
   fn run(self) {
     let tempdir = TempDir::new().unwrap();
 
-    for (path, contents) in self.files {
+    for (path, contents) in &self.files {
       fs::write(tempdir.path().join(path), contents).unwrap();
     }
 
@@ -115,6 +116,17 @@ impl Test {
     );
     assert_eq!(output.status.code(), Some(self.expected_status));
 
+    let mut paths = self
+      .files
+      .iter()
+      .chain(&self.expected_files)
+      .map(|(path, _)| (*path).to_owned())
+      .collect::<Vec<String>>();
+
+    paths.sort();
+
+    assert_eq!(files(tempdir.path(), tempdir.path()), paths);
+
     for (path, expected) in self.expected_files {
       assert_eq!(
         fs::read_to_string(tempdir.path().join(path)).unwrap(),
@@ -126,6 +138,31 @@ impl Test {
   fn stdin(self, stdin: &'static str) -> Self {
     Self { stdin, ..self }
   }
+}
+
+fn files(root: &Path, directory: &Path) -> Vec<String> {
+  let mut paths = Vec::new();
+
+  for entry in fs::read_dir(directory).unwrap() {
+    let path = entry.unwrap().path();
+
+    if path.is_dir() {
+      paths.extend(files(root, &path));
+    } else {
+      paths.push(
+        path
+          .strip_prefix(root)
+          .unwrap()
+          .to_str()
+          .unwrap()
+          .to_owned(),
+      );
+    }
+  }
+
+  paths.sort();
+
+  paths
 }
 
 #[test]
@@ -449,7 +486,135 @@ fn generate_output() {
           });
         "},
       ),
+      ("qux/queries/folds.scm", ""),
       ("qux/queries/highlights.scm", "\"baz\" @keyword\n"),
+      ("qux/queries/locals.scm", ""),
+      ("qux/queries/tags.scm", ""),
+      (
+        "qux/tree-sitter.json",
+        indoc! {r#"
+          {
+            "$schema": "https://tree-sitter.github.io/tree-sitter/assets/schemas/config.schema.json",
+            "grammars": [
+              {
+                "name": "foo",
+                "scope": "source.foo",
+                "file-types": [
+                  "foo"
+                ],
+                "injection-regex": "^foo$",
+                "highlights": "queries/highlights.scm",
+                "locals": "queries/locals.scm",
+                "tags": "queries/tags.scm"
+              }
+            ],
+            "metadata": {
+              "version": "0.1.0"
+            }
+          }
+        "#},
+      ),
+    ])
+    .run();
+}
+
+#[test]
+fn package() {
+  Test::new()
+    .file("foo.langue", "grammar foo; Bar = 'baz';")
+    .arguments(&["package", "vscode", "foo.langue"])
+    .expected_files(&[
+      (
+        "vscode-foo/extension.js",
+        indoc! {"
+          const { LanguageClient } = require('vscode-languageclient/node');
+
+          let client;
+
+          exports.activate = (context) => {
+            client = new LanguageClient(
+              'foo',
+              'foo',
+              {
+                command: 'langue',
+                args: ['serve', context.asAbsolutePath('foo.langue')],
+              },
+              { documentSelector: [{ language: 'foo' }] },
+            );
+
+            return client.start();
+          };
+
+          exports.deactivate = () => client?.stop();
+        "},
+      ),
+      ("vscode-foo/foo.langue", "grammar foo; Bar = 'baz';"),
+      (
+        "vscode-foo/language-configuration.json",
+        indoc! {r#"
+          {
+            "autoClosingPairs": [],
+            "brackets": [],
+            "comments": {},
+            "surroundingPairs": []
+          }
+        "#},
+      ),
+      (
+        "vscode-foo/package.json",
+        indoc! {r#"
+          {
+            "activationEvents": [
+              "onLanguage:foo"
+            ],
+            "contributes": {
+              "grammars": [
+                {
+                  "language": "foo",
+                  "path": "./syntaxes/foo.tmLanguage.json",
+                  "scopeName": "source.foo"
+                }
+              ],
+              "languages": [
+                {
+                  "configuration": "./language-configuration.json",
+                  "extensions": [
+                    ".foo"
+                  ],
+                  "id": "foo"
+                }
+              ]
+            },
+            "dependencies": {
+              "vscode-languageclient": "^9.0.1"
+            },
+            "displayName": "foo",
+            "engines": {
+              "vscode": "^1.82.0"
+            },
+            "main": "./extension.js",
+            "name": "foo",
+            "publisher": "langue",
+            "version": "0.0.0"
+          }
+        "#},
+      ),
+      (
+        "vscode-foo/syntaxes/foo.tmLanguage.json",
+        indoc! {r#"
+          {
+            "name": "foo",
+            "patterns": [
+              {
+                "match": "\\b(?:baz)\\b",
+                "name": "keyword.other.foo"
+              }
+            ],
+            "repository": {},
+            "scopeName": "source.foo"
+          }
+        "#},
+      ),
     ])
     .run();
 }
