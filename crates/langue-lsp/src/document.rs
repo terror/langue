@@ -220,19 +220,32 @@ impl Document {
             language.embedded(&embeddings.embeddings[*run].language)
           })?;
 
-      Some((language, &embeddings.embeddings[*run]))
+      Some((language, *embeddings, *run))
     });
 
-    if let Some((language, embedding)) = embedded {
+    if let Some((language, embeddings, run)) = embedded {
+      let embedding = &embeddings.embeddings[run];
+
       let start = Embeddings::base(&path) + embedding.range.start;
 
       let text = embedding.parse.syntax().to_string();
+
+      let others = || {
+        embeddings
+          .embeddings
+          .iter()
+          .enumerate()
+          .filter(|(other, _)| !language.imports && *other != run)
+          .filter(|(_, other)| other.language == embedding.language)
+          .flat_map(|(_, other)| other.index.exports(language))
+          .collect()
+      };
 
       return Self::complete(
         language,
         &embedding.index,
         &text[..offset - start],
-        &Vec::new,
+        &others,
         &|_| Vec::new(),
       );
     }

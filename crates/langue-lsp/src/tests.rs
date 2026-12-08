@@ -1536,6 +1536,55 @@ fn injection_completion() {
 }
 
 #[test]
+fn injection_completion_exports() {
+  #[track_caller]
+  fn case(text: &str, character: u32) {
+    let mut language = r"
+      grammar foo;
+      token bar = /<[^>]*>/ @inject(baz);
+      trivia space = / /;
+      Qux = bar*;
+    "
+    .parse::<Language>()
+    .unwrap();
+
+    language.embed(
+      "baz",
+      NAMES
+        .replace("hoisted", "hoisted @export")
+        .replace("Items = (Def | Use)*", "Items = '<' (Def | Use)* '>'")
+        .parse::<Language>()
+        .unwrap(),
+    );
+
+    Test::language(language, ())
+      .initialize()
+      .open(text)
+      .diagnostics(Some(1), Vec::new())
+      .request::<request::Completion>(
+        lsp_types::CompletionParams {
+          context: None,
+          partial_result_params: lsp_types::PartialResultParams::default(),
+          text_document_position: Test::position(character),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(lsp_types::CompletionResponse::Array(vec![
+          lsp_types::CompletionItem {
+            detail: Some("bar".into()),
+            label: "a".into(),
+            ..lsp_types::CompletionItem::default()
+          },
+        ])),
+      )
+      .run();
+  }
+
+  case("<use a> <def a>", 5);
+  case("<def a use a> <def a>", 11);
+}
+
+#[test]
 fn injection_navigation() {
   let mut language = r"
     grammar foo;
