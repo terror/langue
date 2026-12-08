@@ -65,7 +65,7 @@ module.exports = grammar({
 
     literal: $ => /'[^'\n]*'/,
 
-    whitespace: $ => /\s+/,
+    whitespace: $ => /\p{White_Space}+/,
 
     comment: $ => /#[^\n]*/,
   },

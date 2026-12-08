@@ -131,7 +131,7 @@ module.exports = grammar({
 
     string: $ => /"([^"\\]|\\.)*"/,
 
-    whitespace: $ => /\s+/,
+    whitespace: $ => /\p{White_Space}+/,
 
     comment: $ => /--[^\n]*/,
   },

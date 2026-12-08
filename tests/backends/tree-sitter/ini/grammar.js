@@ -18,7 +18,7 @@ module.exports = grammar({
 
     Property: $ => seq(field('key', $.name), $.equals, field('value', optional($.text)), optional($.end)),
 
-    name: $ => /[^\s=\[\];#]+/,
+    name: $ => /[^\p{White_Space}=\[\];#]+/,
 
     equals: $ => /=/,
 
@@ -26,7 +26,7 @@ module.exports = grammar({
 
     end: $ => /\n/,
 
-    whitespace: $ => /\s+/,
+    whitespace: $ => /\p{White_Space}+/,
 
     blank: $ => /[ \t]+/,
 
