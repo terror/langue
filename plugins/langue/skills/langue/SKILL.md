@@ -9,20 +9,24 @@ A langue grammar is one `.langue` file. langue compiles it at runtime into a los
 
 ## Workflow
 
-1. Write a few inputs first, covering the constructs that matter, as cases in a fixture file such as `tests/basic.test`. For the calculator grammar below:
+1. Write a few inputs first, covering the constructs that matter, as a Markdown test suite such as `tests/foo.md`. Each heading names a case, and each code block tagged with the grammar's name is an input. For the calculator grammar below:
 
-   ```text
-   === addition
+   ````markdown
+   ## Addition
+
+   ```calc
    let x = 1 + 2;
-
-   === missing value
-   let x = ;
-
-   --- diagnostics
-   1:9: error: expected one of `'('`, `'-'`, `number`, `name`, found `;`
    ```
 
-   A case starts with `=== name` and its source runs to the next `---` section or case. Sections are optional: `--- tree` is the expected output of `langue parse`, `--- format` is the expected output of `langue format`, and `--- diagnostics` lists expected diagnostics as `line:column: severity: message`. A case without `--- diagnostics` expects none.
+   ## Missing value
+
+   ```calc
+   let x = ;
+   #       ^ error
+   ```
+   ````
+
+   Comments under an input are assertions: carets point at a token in the line above, and `error` says a diagnostic starts there. An input that's followed by a `tree`, `diagnostics` or `calc formatted` block must match it. Any other diagnostic is a failure. See [references/testing.md](references/testing.md) for every block and assertion.
 
 2. Write the grammar: the header, tokens and trivia, then rules from the top down. Start with a small subset of the language and grow it.
 3. Check the grammar after every edit:
@@ -39,15 +43,15 @@ A langue grammar is one `.langue` file. langue compiles it at runtime into a los
    langue parse foo.langue input.txt
    ```
 
-   This prints the syntax tree and exits with status 1 if the input has syntax errors, which are reported with lines and columns. Check that each construct produces the node you expect, with the fields you expect. Parse errors name the token that was found, such as ``found `key` `12` ``, which shows how the lexer split the text. Once a tree is right, add an empty `--- tree` section to the case and fill it in with `langue test --bless foo.langue tests/*.test`, so it can't change by accident. `--bless` rewrites `tree`, `format` and `diagnostics` sections with the actual output, so review what it writes.
+   This prints the syntax tree and exits with status 1 if the input has syntax errors, which are reported with lines and columns. Check that each construct produces the node you expect, with the fields you expect. Parse errors name the token that was found, such as ``found `key` `12` ``, which shows how the lexer split the text. Once a tree is right, add an empty `tree` block after the input and fill it in with `langue test --bless foo.langue tests/*.md`, so it can't change by accident. `--bless` rewrites `tree`, `diagnostics` and `formatted` blocks with the actual output, and adds a `diagnostics` block to inputs with diagnostics no assertion claims, so review what it writes.
 
-5. Run the fixtures:
+5. Run the tests:
 
    ```sh
-   langue test foo.langue tests/*.test
+   langue test foo.langue tests/*.md
    ```
 
-   Besides the sections, every case is checked for properties that should hold for any grammar: the tree covers the source exactly, and formatting succeeds, is idempotent and keeps the same tokens. `langue test` prints nothing and exits with status 0 when everything passes.
+   Besides the blocks and assertions, every case is checked for properties that should hold for any grammar: the tree covers the source exactly, and formatting succeeds, is idempotent and keeps the same tokens. `langue test` prints nothing and exits with status 0 when everything passes.
 
 6. Generate random programs from the grammar and read them:
 
@@ -58,8 +62,8 @@ A langue grammar is one `.langue` file. langue compiles it at runtime into a los
    Each sample parses without errors, so a sample that isn't valid in the language means the grammar accepts too much. `--depth` limits nesting and `--seed` repeats a run.
 
 7. Look at `langue format foo.langue input.txt` for a few inputs. The formatter only changes whitespace trivia, so output that looks wrong usually means a missing trivia token or a token that should be trivia.
-8. Add cases with mistakes, such as a missing closing bracket, and check that the parser recovers with a useful error and a tree that is still mostly right.
-9. Add name resolution with `@def`, `@ref` and `@scope` once the syntax is stable, then try the language server with `langue serve foo.langue` in an editor.
+8. Add cases with mistakes, such as a missing closing bracket, and check that the parser recovers with a useful error, asserted with `error: message`, and a tree that is still mostly right.
+9. Add name resolution with `@def`, `@ref` and `@scope` once the syntax is stable, and test it with `def` and `ref` assertions. Then try the language server with `langue serve foo.langue` in an editor, and pin down its behavior with `hover`, `completion` and `highlight` assertions.
 
 To let an agent read and write programs in a finished language, run `langue mcp foo.langue` as an MCP server. Its tools check, parse, format and sample programs, list completions at an offset, resolve names, and describe the language.
 

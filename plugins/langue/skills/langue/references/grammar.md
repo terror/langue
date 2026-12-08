@@ -96,7 +96,7 @@ The operator can be several elements, so a call is `Call: callee:Expr '(' args:A
 | `langue check foo.langue` | Report grammar errors. `--format json` prints them as JSON. |
 | `langue parse foo.langue input` | Print the syntax tree. Exits with status 1 on syntax errors. `--format json` prints the tree and errors as JSON. |
 | `langue format foo.langue input` | Print the formatted input. `--format json` prints it and any errors as JSON. |
-| `langue test foo.langue tests/*.test` | Run fixture files. `--bless` rewrites their expected sections with the actual output. |
+| `langue test foo.langue tests/*.md` | Run Markdown test suites and `.test` fixture files. `--bless` rewrites their expected blocks with the actual output. |
 | `langue sample foo.langue` | Print random programs that parse without errors. `--count`, `--depth` and `--seed` control them. |
 | `langue mcp foo.langue` | Run an MCP server with tools to check, parse, format and sample programs. |
 | `langue new name` | Create a Rust project for a new language. |
