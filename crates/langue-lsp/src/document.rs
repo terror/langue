@@ -52,13 +52,23 @@ impl Document {
 
     let text = self.rope.to_string();
 
-    self.parse = match edits.as_slice() {
+    let (parse, index) = match edits.as_slice() {
       [] => return,
-      [edit] => language.reparse(&self.parse, edit, &text),
-      _ => language.parse(&text),
+      [edit] => {
+        let parse = language.reparse(&self.parse, edit, &text);
+        let index = self.index.update(language, &self.parse, &parse, edit);
+        (parse, index)
+      }
+      _ => {
+        let parse = language.parse(&text);
+        let index = Index::new(language, &parse);
+        (parse, index)
+      }
     };
 
-    self.index = Index::new(language, &self.parse);
+    self.parse = parse;
+
+    self.index = index;
   }
 
   pub(crate) fn code_actions(

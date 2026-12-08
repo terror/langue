@@ -356,6 +356,310 @@ impl<'a> Indexer<'a> {
     });
   }
 
+  pub(crate) fn reindex(
+    language: &'a Language,
+    index: &Index,
+    old: &Parse,
+    new: &Parse,
+    edit: &Edit,
+  ) -> Option<Index> {
+    let covering = match old
+      .syntax()
+      .covering_element(Self::text_range(&edit.range)?)
+    {
+      NodeOrToken::Node(node) => node,
+      NodeOrToken::Token(token) => token.parent()?,
+    };
+
+    let before = covering
+      .ancestors()
+      .find(|node| language.scope(node.kind()))?;
+
+    let start = usize::from(before.text_range().start());
+
+    let old_end = usize::from(before.text_range().end());
+
+    let end = old_end - edit.range.len() + edit.text.len();
+
+    let shift = |offset: usize| {
+      if offset >= old_end {
+        offset - old_end + end
+      } else {
+        offset
+      }
+    };
+
+    let root = new.syntax();
+
+    let after = root
+      .covering_element(Self::text_range(&(start..end))?)
+      .ancestors()
+      .find(|node| {
+        node.kind() == before.kind()
+          && Range::<usize>::from(node.text_range()) == (start..end)
+      })?;
+
+    if !Self::siblings_shared(&before, &after) {
+      return None;
+    }
+
+    let bindings = |parse: &Parse, start: usize, end: usize| {
+      (
+        parse
+          .bindings
+          .partition_point(|(offset, _)| *offset < start),
+        parse.bindings.partition_point(|(offset, _)| *offset < end),
+      )
+    };
+
+    let (old_first, old_after) = bindings(old, start, old_end);
+
+    let (new_first, new_after) = bindings(new, start, end);
+
+    if old.bindings[..old_first] != new.bindings[..new_first]
+      || old.bindings.len() - old_after != new.bindings.len() - new_after
+      || !old.bindings[old_after..]
+        .iter()
+        .zip(&new.bindings[new_after..])
+        .all(|((old, binding), (new, other))| {
+          shift(*old) == *new && binding == other
+        })
+    {
+      return None;
+    }
+
+    let scopes = index
+      .scopes
+      .iter()
+      .enumerate()
+      .filter(|(_, scope)| scope.range == (start..old_end))
+      .map(|(index, _)| index)
+      .collect::<Vec<usize>>();
+
+    let [scope] = scopes.as_slice() else {
+      return None;
+    };
+
+    let scope = *scope;
+
+    let scope_end = scope
+      + 1
+      + index.scopes[scope + 1..]
+        .iter()
+        .take_while(|other| other.range.start < old_end)
+        .count();
+
+    let split = |starts: &mut dyn Iterator<Item = usize>| {
+      let starts = starts.collect::<Vec<usize>>();
+      (
+        starts.partition_point(|offset| *offset < start),
+        starts.partition_point(|offset| *offset < old_end),
+      )
+    };
+
+    let (definition, definition_end) = split(
+      &mut index
+        .definitions
+        .iter()
+        .map(|definition| definition.range.start),
+    );
+
+    let (reference, reference_end) = split(
+      &mut index
+        .references
+        .iter()
+        .map(|reference| reference.range.start),
+    );
+
+    let (import, import_end) =
+      split(&mut index.imports.iter().map(|import| import.range.start));
+
+    if index.definitions[..definition].iter().any(|definition| {
+      scope < definition.scope && definition.scope < scope_end
+    }) {
+      return None;
+    }
+
+    let labels = Self::labels(new);
+
+    let mut indexer = Self {
+      anchored: Vec::new(),
+      deferred: Vec::new(),
+      index: Index {
+        definitions: index.definitions[..definition].to_vec(),
+        imports: index.imports[..import].to_vec(),
+        references: index.references[..reference].to_vec(),
+        scopes: index.scopes[..scope].to_vec(),
+      },
+      language,
+      owners: FxHashMap::default(),
+      stack: index.scopes[scope].parent.map_or_else(Vec::new, |parent| {
+        let mut stack =
+          Index::ancestors(&index.scopes, parent).collect::<Vec<usize>>();
+        stack.reverse();
+        stack
+      }),
+    };
+
+    for scope in &mut indexer.index.scopes {
+      scope.range.end = shift(scope.range.end);
+    }
+
+    for definition in &mut indexer.index.definitions {
+      definition.node.end = shift(definition.node.end);
+    }
+
+    let mut bindings = new.bindings[new_first..new_after].iter().peekable();
+
+    for event in after.preorder_with_tokens() {
+      match event {
+        WalkEvent::Enter(NodeOrToken::Node(node)) => indexer.enter(&node),
+        WalkEvent::Enter(NodeOrToken::Token(token)) => {
+          let offset = usize::from(token.text_range().start());
+
+          if let Some((_, binding)) =
+            bindings.next_if(|(other, _)| *other == offset)
+          {
+            indexer.bind(&token, binding, &labels);
+          }
+        }
+        WalkEvent::Leave(NodeOrToken::Node(node)) => indexer.leave(&node),
+        WalkEvent::Leave(NodeOrToken::Token(_)) => {}
+      }
+    }
+
+    if !indexer.deferred.is_empty() {
+      return None;
+    }
+
+    let new_scope_end = indexer.index.scopes.len();
+
+    let new_reference_end = indexer.index.references.len();
+
+    let scope_index = |index: usize| {
+      if index >= scope_end {
+        index - scope_end + new_scope_end
+      } else {
+        index
+      }
+    };
+
+    indexer
+      .index
+      .scopes
+      .extend(index.scopes[scope_end..].iter().map(|scope| Scope {
+        definitions: FxHashMap::default(),
+        parent: scope.parent.map(scope_index),
+        range: shift(scope.range.start)..shift(scope.range.end),
+      }));
+
+    indexer.index.definitions.extend(
+      index.definitions[definition_end..]
+        .iter()
+        .map(|definition| DefinitionData {
+          members: definition.members.map(scope_index),
+          node: shift(definition.node.start)..shift(definition.node.end),
+          range: shift(definition.range.start)..shift(definition.range.end),
+          scope: scope_index(definition.scope),
+          ..definition.clone()
+        }),
+    );
+
+    indexer.index.references.extend(
+      index.references[reference_end..]
+        .iter()
+        .map(|reference| Reference {
+          range: shift(reference.range.start)..shift(reference.range.end),
+          scope: scope_index(reference.scope),
+          ..reference.clone()
+        }),
+    );
+
+    indexer
+      .index
+      .imports
+      .extend(index.imports[import_end..].iter().map(|import| Import {
+        path: import.path.clone(),
+        range: shift(import.range.start)..shift(import.range.end),
+      }));
+
+    for reference in
+      (0..reference).chain(new_reference_end..indexer.index.references.len())
+    {
+      indexer.requalify(new, &root, reference)?;
+    }
+
+    indexer.anchor_references(&labels);
+
+    for scope in &mut indexer.index.scopes {
+      scope.definitions.clear();
+    }
+
+    for (index, definition) in indexer.index.definitions.iter().enumerate() {
+      indexer.index.scopes[definition.scope]
+        .definitions
+        .entry(definition.name.clone())
+        .or_default()
+        .push(index);
+    }
+
+    for definition in &mut indexer.index.definitions {
+      definition.typed = None;
+    }
+
+    if !new.types.is_empty() {
+      indexer.owners.clear();
+
+      for (index, definition) in indexer.index.definitions.iter().enumerate() {
+        let owner = root
+          .covering_element(Self::text_range(&definition.range)?)
+          .into_token()?
+          .parent()?;
+
+        indexer.owners.entry(owner).or_default().push(index);
+      }
+
+      indexer.type_definitions(new);
+    }
+
+    Some(indexer.resolve())
+  }
+
+  fn requalify(
+    &mut self,
+    parse: &Parse,
+    root: &SyntaxNode,
+    reference: usize,
+  ) -> Option<()> {
+    let range = self.index.references[reference].range.clone();
+
+    let Some(Binding::Reference { field, member, .. }) =
+      parse.binding(range.start)
+    else {
+      return Some(());
+    };
+
+    if field.is_none() && !member {
+      return Some(());
+    }
+
+    let token = root
+      .covering_element(Self::text_range(&range)?)
+      .into_token()?;
+
+    let lookup = match field {
+      Some(field) => {
+        self.anchored.push((reference, token, field.clone()));
+        Lookup::Opaque
+      }
+      None => self.qualify(&token),
+    };
+
+    self.index.references[reference].lookup = lookup;
+
+    Some(())
+  }
+
   fn resolve(mut self) -> Index {
     let mut slots = vec![Slot::Pending; self.index.references.len()];
 
@@ -404,6 +708,36 @@ impl<'a> Indexer<'a> {
 
   fn scope(&self, node: &SyntaxNode) -> bool {
     node.kind() == SyntaxKind::ROOT || self.language.scope(node.kind())
+  }
+
+  fn siblings_shared(before: &SyntaxNode, after: &SyntaxNode) -> bool {
+    let (Some(old), Some(new)) = (before.parent(), after.parent()) else {
+      return before.parent().is_none() && after.parent().is_none();
+    };
+
+    let skip = before.index();
+
+    old.kind() == new.kind()
+      && after.index() == skip
+      && old.green().children().len() == new.green().children().len()
+      && old
+        .green()
+        .children()
+        .zip(new.green().children())
+        .enumerate()
+        .all(|(index, pair)| {
+          index == skip
+            || match pair {
+              (NodeOrToken::Node(old), NodeOrToken::Node(new)) => {
+                std::ptr::eq(old, new)
+              }
+              (NodeOrToken::Token(old), NodeOrToken::Token(new)) => {
+                std::ptr::eq(old, new)
+              }
+              _ => false,
+            }
+        })
+      && Self::siblings_shared(&old, &new)
   }
 
   pub(crate) fn text_range(range: &Range<usize>) -> Option<TextRange> {
