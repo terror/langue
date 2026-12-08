@@ -3,8 +3,10 @@ import {
   LSPPlugin,
   type Transport,
   Workspace,
+  findReferencesKeymap,
   hoverTooltips,
   jumpToDefinitionKeymap,
+  renameKeymap,
   serverCompletion,
 } from '@codemirror/lsp-client';
 import type { Extension, Text } from '@codemirror/state';
@@ -177,7 +179,11 @@ export const connect = (
     extensions: [
       hoverTooltips(),
       serverCompletion(),
-      keymap.of(jumpToDefinitionKeymap),
+      keymap.of([
+        ...jumpToDefinitionKeymap,
+        ...findReferencesKeymap,
+        ...renameKeymap,
+      ]),
     ],
     workspace: (client) => new Files(client, display),
   }).connect(
