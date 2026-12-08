@@ -149,11 +149,20 @@ impl<'src> GbnfGrammar<'_, 'src> {
     LarkExpression::choice(&operators)
   }
 
-  fn pattern(token: &TokenDeclaration) -> Result<String, &'static str> {
+  fn pattern(
+    token: &TokenDeclaration,
+    keywords: &[&str],
+  ) -> Result<String, &'static str> {
     let hir = regex_syntax::parse(token.regex.contents())
       .map_err(|_| "invalid regexes")?;
 
-    Self::regex(&hir)
+    let pattern = Self::regex(&hir)?;
+
+    if keywords.is_empty() {
+      return Ok(pattern);
+    }
+
+    Self::subtract(&hir, keywords)?.ok_or("tokens that only match keywords")
   }
 
   fn regex(hir: &hir::Hir) -> Result<String, &'static str> {
@@ -217,6 +226,80 @@ impl<'src> GbnfGrammar<'_, 'src> {
     Ok(format!("{operand}{operator}"))
   }
 
+  fn step(head: &hir::Hir, tail: &hir::Hir) -> Result<String, &'static str> {
+    let head = Self::regex(head)?;
+
+    if matches!(tail.kind(), hir::HirKind::Empty) {
+      Ok(head)
+    } else {
+      Ok(format!("{head} {}", Self::regex(tail)?))
+    }
+  }
+
+  fn subtract(
+    hir: &hir::Hir,
+    keywords: &[&str],
+  ) -> Result<Option<String>, &'static str> {
+    if keywords.is_empty() {
+      return Self::regex(hir).map(Some);
+    }
+
+    let mut alternatives = Vec::new();
+
+    if hir.nullable() && !keywords.contains(&"") {
+      alternatives.push("\"\"".to_string());
+    }
+
+    let firsts = keywords
+      .iter()
+      .filter_map(|keyword| keyword.chars().next())
+      .collect::<BTreeSet<char>>();
+
+    for &first in &firsts {
+      let derivative = hir.derivative(first);
+
+      if derivative.fails() {
+        continue;
+      }
+
+      let rest = keywords
+        .iter()
+        .filter_map(|keyword| keyword.strip_prefix(first))
+        .collect::<Vec<&str>>();
+
+      if let Some(tail) = Self::subtract(&derivative, &rest)? {
+        alternatives.push(format!("{} {tail}", quote(&first.to_string(), '"')));
+      }
+    }
+
+    let firsts = hir::ClassUnicode::new(
+      firsts
+        .into_iter()
+        .map(|first| hir::ClassUnicodeRange::new(first, first)),
+    );
+
+    for mut block in hir.blocks() {
+      block.difference(&firsts);
+
+      let Some(range) = block.ranges().first() else {
+        continue;
+      };
+
+      let derivative = hir.derivative(range.start());
+
+      alternatives.push(Self::step(
+        &hir::Hir::class(hir::Class::Unicode(block)),
+        &derivative,
+      )?);
+    }
+
+    if alternatives.is_empty() {
+      Ok(None)
+    } else {
+      Ok(Some(format!("({})", alternatives.join(" | "))))
+    }
+  }
+
   fn terminal(&self, text: String) -> String {
     if self.trivia.is_empty() {
       text
@@ -229,7 +312,7 @@ impl<'src> GbnfGrammar<'_, 'src> {
 impl Emit for GbnfGrammar<'_, '_> {
   fn emit(
     context: &Context<'_, '_>,
-    _language: &Language,
+    language: &Language,
   ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
     let grammar = context.grammar();
 
@@ -245,7 +328,7 @@ impl Emit for GbnfGrammar<'_, '_> {
     let mut diagnostics = Vec::new();
 
     for token in &grammar.tokens {
-      match Self::pattern(token) {
+      match Self::pattern(token, &language.keywords(token)) {
         Ok(pattern) => patterns.push(pattern),
         Err(feature) => diagnostics.push(Diagnostic::new(
           format!("cannot export {feature} to GBNF"),
@@ -387,6 +470,32 @@ mod tests {
         "#},
       )]),
     );
+  }
+
+  #[test]
+  fn keywords() {
+    #[track_caller]
+    fn case(pattern: &str, keywords: &[&str], expected: Option<&str>) {
+      assert_eq!(
+        GbnfGrammar::subtract(&regex_syntax::parse(pattern).unwrap(), keywords),
+        Ok(expected.map(str::to_string)),
+      );
+    }
+
+    case(
+      "[a-z]+",
+      &["if"],
+      Some(
+        r#"("i" ("" | "f" ([a-z] [a-z]*) | [a-eg-z] [a-z]*) | [a-hj-z] [a-z]*)"#,
+      ),
+    );
+    case(
+      "[a-z]*",
+      &["a", "ab"],
+      Some(r#"("" | "a" ("b" ([a-z] [a-z]*) | [ac-z] [a-z]*) | [b-z] [a-z]*)"#),
+    );
+    case("a|bc", &["a"], Some(r#"("b" "c")"#));
+    case("a", &["a"], None);
   }
 
   #[test]
