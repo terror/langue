@@ -5,6 +5,7 @@ const ATTEMPTS: usize = 64;
 const REPEAT: u32 = 3;
 
 pub struct Sampler<'a> {
+  coverage: Option<Coverage>,
   depth: usize,
   heights: Vec<u32>,
   language: &'a Language,
@@ -73,35 +74,57 @@ impl<'a> Sampler<'a> {
     None
   }
 
-  fn choose(&mut self, terms: &[&Term], depth: usize) -> Option<usize> {
-    if terms.is_empty() {
+  fn choose(
+    &mut self,
+    branches: &[(&'a Term, usize)],
+    depth: usize,
+  ) -> Option<usize> {
+    if branches.is_empty() {
       return None;
     }
 
     if depth >= self.depth {
-      return terms
+      return branches
         .iter()
         .enumerate()
-        .min_by_key(|(_, term)| Self::height(&self.heights, term))
+        .min_by_key(|(_, (term, _))| Self::height(&self.heights, term))
         .map(|(index, _)| index);
     }
 
-    let open = (0..terms.len())
-      .filter(|index| !Self::ends(terms[*index]))
+    let open = (0..branches.len())
+      .filter(|index| !Self::ends(branches[*index].0))
       .collect::<Vec<usize>>();
 
-    if open.is_empty() {
-      Some(self.rng.usize(..terms.len()))
+    let open = if open.is_empty() {
+      (0..branches.len()).collect()
     } else {
+      open
+    };
+
+    let fresh = open
+      .iter()
+      .copied()
+      .filter(|index| self.fresh(branches[*index].1))
+      .collect::<Vec<usize>>();
+
+    if fresh.is_empty() {
       Some(open[self.rng.usize(..open.len())])
+    } else {
+      Some(fresh[self.rng.usize(..fresh.len())])
     }
   }
 
-  fn count(&mut self, operator: TokenKind, depth: usize) -> u32 {
+  fn count(&mut self, repetition: &Repetition, depth: usize) -> u32 {
+    let operator = repetition.operator;
+
     let min = u32::from(operator == TokenKind::Plus);
 
     if depth >= self.depth {
       return min;
+    }
+
+    if self.fresh(repetition.point) {
+      return min + 1;
     }
 
     let max = if operator == TokenKind::Question {
@@ -111,6 +134,44 @@ impl<'a> Sampler<'a> {
     };
 
     self.rng.u32(min..=max)
+  }
+
+  #[must_use]
+  pub fn cover(&mut self) -> (Vec<String>, Coverage) {
+    let language = self.language;
+
+    let mut samples = Vec::new();
+
+    let mut coverage = Coverage::new(language);
+
+    for _ in 0..ATTEMPTS.saturating_mul(language.points.len().max(1)) {
+      if coverage.covered() == coverage.total() {
+        break;
+      }
+
+      self.coverage = Some(coverage.clone());
+
+      let Some(sample) = self.sample() else {
+        continue;
+      };
+
+      if !language.parse(&sample).errors.is_empty() {
+        continue;
+      }
+
+      let mut next = coverage.clone();
+
+      next.record(language, &sample);
+
+      if next.covered() > coverage.covered() {
+        samples.push(sample);
+        coverage = next;
+      }
+    }
+
+    self.coverage = None;
+
+    (samples, coverage)
   }
 
   fn ends(term: &Term) -> bool {
@@ -126,8 +187,23 @@ impl<'a> Sampler<'a> {
     }
   }
 
-  fn extend(&mut self, depth: usize) -> bool {
-    depth < self.depth && self.rng.u8(..4) == 0
+  fn extend(&mut self, depth: usize, operators: &[Operator]) -> bool {
+    if depth >= self.depth {
+      return false;
+    }
+
+    let fresh = operators
+      .iter()
+      .any(|operator| self.fresh(operator.branch.point));
+
+    self.rng.u8(..4) == 0 || (fresh && self.rng.bool())
+  }
+
+  fn fresh(&self, point: usize) -> bool {
+    self
+      .coverage
+      .as_ref()
+      .is_some_and(|coverage| !coverage.covers(point))
   }
 
   fn generate(rng: &mut fastrand::Rng, hir: &hir::Hir, text: &mut String) {
@@ -256,6 +332,7 @@ impl<'a> Sampler<'a> {
   #[must_use]
   pub fn new(language: &'a Language, seed: u64, depth: usize) -> Self {
     Self {
+      coverage: None,
       depth,
       heights: Self::heights(language),
       language,
@@ -273,6 +350,19 @@ impl<'a> Sampler<'a> {
     }
   }
 
+  fn operator<'b>(&mut self, operators: &'b [Operator]) -> &'b Operator {
+    let fresh = operators
+      .iter()
+      .filter(|operator| self.fresh(operator.branch.point))
+      .collect::<Vec<&Operator>>();
+
+    if fresh.is_empty() {
+      &operators[self.rng.usize(..operators.len())]
+    } else {
+      fresh[self.rng.usize(..fresh.len())]
+    }
+  }
+
   fn production(
     &mut self,
     index: usize,
@@ -283,26 +373,26 @@ impl<'a> Sampler<'a> {
 
     let production = &language.productions[index];
 
-    if !production.prefix.is_empty() && self.extend(depth) {
-      let operator =
-        &production.prefix[self.rng.usize(..production.prefix.len())];
+    if !production.prefix.is_empty() && self.extend(depth, &production.prefix) {
+      let operator = self.operator(&production.prefix);
       self.term(&operator.branch.term, depth, kinds);
       self.production(index, depth + 1, kinds);
     } else {
       let branches = production
         .branches
         .iter()
-        .map(|(_, branch)| &branch.term)
-        .collect::<Vec<&Term>>();
+        .map(|(_, branch)| (&branch.term, branch.point))
+        .collect::<Vec<(&Term, usize)>>();
 
       if let Some(choice) = self.choose(&branches, depth) {
-        self.term(branches[choice], depth, kinds);
+        self.term(branches[choice].0, depth, kinds);
       }
     }
 
-    while !production.operators.is_empty() && self.extend(depth) {
-      let operator =
-        &production.operators[self.rng.usize(..production.operators.len())];
+    while !production.operators.is_empty()
+      && self.extend(depth, &production.operators)
+    {
+      let operator = self.operator(&production.operators);
 
       self.term(&operator.branch.term, depth, kinds);
 
@@ -364,18 +454,18 @@ impl<'a> Sampler<'a> {
     match term {
       Term::Bind { term, .. } => self.term(term, depth, kinds),
       Term::Choice { branches, .. } => {
-        let terms = branches
+        let branches = branches
           .iter()
-          .map(|branch| &branch.term)
-          .collect::<Vec<&Term>>();
+          .map(|branch| (&branch.term, branch.point))
+          .collect::<Vec<(&Term, usize)>>();
 
-        if let Some(choice) = self.choose(&terms, depth) {
-          self.term(terms[choice], depth, kinds);
+        if let Some(choice) = self.choose(&branches, depth) {
+          self.term(branches[choice].0, depth, kinds);
         }
       }
       Term::Eof { .. } => {}
       Term::Repetition(repetition) => {
-        for _ in 0..self.count(repetition.operator, depth) {
+        for _ in 0..self.count(repetition, depth) {
           self.term(&repetition.term, depth, kinds);
         }
       }
@@ -393,6 +483,25 @@ impl<'a> Sampler<'a> {
 #[cfg(test)]
 mod tests {
   use {super::*, pretty_assertions::assert_eq};
+
+  #[test]
+  fn cover() {
+    let language = "
+      grammar foo;
+      token bar = /[a-z]/;
+      trivia space = / +/;
+      Baz = Qux*;
+      Qux = Quux: bar '?'? | Corge: '(' (bar | '!') ')';
+    "
+    .parse::<Language>()
+    .unwrap();
+
+    let (samples, coverage) = Sampler::new(&language, 0, 8).cover();
+
+    assert_eq!(coverage.covered(), coverage.total());
+
+    assert_eq!(samples, ["p ?", "( ! )", "( d )"]);
+  }
 
   #[test]
   fn operators() {

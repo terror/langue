@@ -20,3 +20,12 @@ fn sample_unsatisfiable() {
     .stderr("error: failed to generate a valid sample from `foo.langue`\n")
     .failure();
 }
+
+#[test]
+fn sample_cover() {
+  Test::new()
+    .write("foo.langue", "grammar foo; Bar = 'baz' | 'qux';")
+    .args(["sample", "foo.langue", "--cover", "--seed", "0"])
+    .stdout("qux\nbaz\n")
+    .success();
+}
