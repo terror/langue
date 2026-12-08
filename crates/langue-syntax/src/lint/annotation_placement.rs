@@ -43,7 +43,7 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
 
       for annotation in annotations {
         if let Some(kind) = annotation.kind()
-          && kind.target() == AnnotationTarget::Item
+          && kind.binds_token()
         {
           diagnostics.push(Diagnostic::new(
             format!("`@{kind}` can only be applied to a token"),

@@ -39,6 +39,7 @@ pub enum Directive<'src> {
     member: Option<Token<'src>>,
   },
   Scope,
+  Type,
   Unused,
 }
 

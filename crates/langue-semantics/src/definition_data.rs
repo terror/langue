@@ -9,6 +9,7 @@ pub struct DefinitionData {
   pub range: Range<usize>,
   pub scope: usize,
   pub token: SyntaxKind,
+  pub(crate) typed: Option<usize>,
 }
 
 impl DefinitionData {

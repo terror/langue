@@ -15,6 +15,33 @@ pub(crate) struct Compiler<'a, 'src> {
 }
 
 impl<'a, 'src> Compiler<'a, 'src> {
+  fn annotated(
+    &self,
+    rule: &Rule<'src>,
+    annotations: &[Annotation<'src>],
+    inner: &Expression<'src>,
+    continuation: &Sequences,
+  ) -> Term {
+    let term = self.term(rule, inner, continuation);
+
+    let term = if annotations.has(AnnotationKind::Type) {
+      Term::Type(Box::new(term))
+    } else {
+      term
+    };
+
+    match annotations
+      .directives()
+      .find_map(|directive| self.binding(directive))
+    {
+      Some(binding) => Term::Bind {
+        binding,
+        term: Box::new(term),
+      },
+      None => term,
+    }
+  }
+
   fn binding(&self, directive: Directive<'src>) -> Option<Binding> {
     match directive {
       Directive::Def { kind, placement } => Some(Binding::Definition {
@@ -547,20 +574,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
       Expression::Annotated {
         annotations,
         expression: inner,
-      } => {
-        let term = self.term(rule, inner, continuation);
-
-        match annotations
-          .directives()
-          .find_map(|directive| self.binding(directive))
-        {
-          Some(binding) => Term::Bind {
-            binding,
-            term: Box::new(term),
-          },
-          None => term,
-        }
-      }
+      } => self.annotated(rule, annotations, inner, continuation),
       Expression::Field {
         expression: inner, ..
       } => self.term(rule, inner, continuation),

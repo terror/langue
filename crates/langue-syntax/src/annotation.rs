@@ -75,6 +75,7 @@ impl<'src> Annotation<'src> {
         member: Some(name(member).filter(|member| member.text == "member")?),
       }),
       (AnnotationKind::Scope, []) => Some(Directive::Scope),
+      (AnnotationKind::Type, []) => Some(Directive::Type),
       (AnnotationKind::Unused, []) => Some(Directive::Unused),
       _ => None,
     }

@@ -3,6 +3,7 @@ use super::*;
 pub struct Indexer<'a> {
   index: Index,
   language: &'a Language,
+  owners: FxHashMap<SyntaxNode, Vec<usize>>,
   stack: Vec<usize>,
 }
 
@@ -46,11 +47,17 @@ impl<'a> Indexer<'a> {
       Some(Placement::Outer) => (outer, None),
     };
 
+    let definition = self.index.definitions.len();
+
     self.index.scopes[scope]
       .definitions
       .entry(name.clone())
       .or_default()
-      .push(self.index.definitions.len());
+      .push(definition);
+
+    if let Some(parent) = token.parent() {
+      self.owners.entry(parent).or_default().push(definition);
+    }
 
     self.index.definitions.push(DefinitionData {
       kind,
@@ -62,6 +69,7 @@ impl<'a> Indexer<'a> {
       range,
       scope,
       token: token.kind(),
+      typed: None,
     });
   }
 
@@ -89,6 +97,7 @@ impl<'a> Indexer<'a> {
     let mut indexer = Self {
       index: Index::default(),
       language,
+      owners: FxHashMap::default(),
       stack: Vec::new(),
     };
 
@@ -113,6 +122,8 @@ impl<'a> Indexer<'a> {
       }
     }
 
+    indexer.type_definitions(parse);
+
     indexer.resolve()
   }
 
@@ -120,6 +131,17 @@ impl<'a> Indexer<'a> {
     if self.scope(node) {
       self.stack.pop();
     }
+  }
+
+  fn members(&self, slots: &mut [Slot], reference: usize) -> Option<usize> {
+    let definition = self.resolve_reference(slots, reference)?;
+
+    iter::successors(Some(definition), |definition| {
+      let typed = self.index.definitions[*definition].typed?;
+      self.resolve_reference(slots, typed)
+    })
+    .take(self.index.definitions.len())
+    .find_map(|definition| self.index.definitions[definition].members)
   }
 
   pub fn qualifier(
@@ -193,19 +215,103 @@ impl<'a> Indexer<'a> {
   }
 
   fn resolve(mut self) -> Index {
-    for reference in 0..self.index.references.len() {
-      let resolved = self
-        .index
-        .resolve(self.language, &self.index.references[reference]);
+    let mut slots = vec![Slot::Pending; self.index.references.len()];
 
-      self.index.references[reference].resolved = resolved;
+    for reference in 0..slots.len() {
+      self.resolve_reference(&mut slots, reference);
+    }
+
+    for (reference, slot) in self.index.references.iter_mut().zip(slots) {
+      reference.resolved = match slot {
+        Slot::Resolved(definition) => definition,
+        Slot::Pending | Slot::Resolving => None,
+      };
     }
 
     self.index
   }
 
+  fn resolve_reference(
+    &self,
+    slots: &mut [Slot],
+    reference: usize,
+  ) -> Option<usize> {
+    match slots[reference] {
+      Slot::Pending => {}
+      Slot::Resolved(definition) => return definition,
+      Slot::Resolving => return None,
+    }
+
+    slots[reference] = Slot::Resolving;
+
+    let data = &self.index.references[reference];
+
+    let definition = match data.lookup {
+      Lookup::Lexical => Index::ancestors(&self.index.scopes, data.scope)
+        .find_map(|scope| self.index.find(self.language, scope, data)),
+      Lookup::Member { qualifier } => self
+        .members(slots, qualifier)
+        .and_then(|scope| self.index.find(self.language, scope, data)),
+      Lookup::Opaque => None,
+    };
+
+    slots[reference] = Slot::Resolved(definition);
+
+    definition
+  }
+
   fn scope(&self, node: &SyntaxNode) -> bool {
     node.kind() == SyntaxKind::ROOT || self.language.scope(node.kind())
+  }
+
+  fn type_definitions(&mut self, parse: &Parse) {
+    let root = parse.syntax();
+
+    for range in &parse.types {
+      let Some(typed) = self.typed(&root, range) else {
+        continue;
+      };
+
+      let Some(reference) = self.type_reference(range) else {
+        continue;
+      };
+
+      for definition in &self.owners[&typed] {
+        self.index.definitions[*definition].typed = Some(reference);
+      }
+    }
+  }
+
+  fn type_reference(&self, range: &Range<usize>) -> Option<usize> {
+    let reference = self
+      .index
+      .references
+      .partition_point(|reference| reference.range.start < range.start);
+
+    self
+      .index
+      .references
+      .get(reference)
+      .filter(|reference| reference.range.end <= range.end)
+      .map(|_| reference)
+  }
+
+  fn typed(
+    &self,
+    root: &SyntaxNode,
+    range: &Range<usize>,
+  ) -> Option<SyntaxNode> {
+    let range = TextRange::new(
+      TextSize::try_from(range.start).ok()?,
+      TextSize::try_from(range.end).ok()?,
+    );
+
+    let node = match root.covering_element(range) {
+      NodeOrToken::Node(node) => node,
+      NodeOrToken::Token(token) => token.parent()?,
+    };
+
+    node.ancestors().find(|node| self.owners.contains_key(node))
   }
 
   fn unquote(text: &str) -> &str {

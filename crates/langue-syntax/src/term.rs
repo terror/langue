@@ -21,4 +21,5 @@ pub(crate) enum Term {
     kind: SyntaxKind,
     site: usize,
   },
+  Type(Box<Term>),
 }

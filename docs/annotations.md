@@ -26,6 +26,7 @@ Using an annotation on the wrong target, or with the wrong arguments, is reporte
 | `@def` | Item | A kind, and optionally `outer` or `members` |
 | `@ref` | Item | Kinds separated by `|`, and optionally `member` |
 | `@scope` | Rule | None |
+| `@type` | Item | None |
 | `@import` | Item | None |
 | `@export` | Kind | None |
 | `@builtin` | Kind | Names separated by `|` |
