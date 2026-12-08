@@ -1,6 +1,41 @@
 use super::*;
 
 #[derive(Serialize, JsonSchema)]
+struct Changed {
+  kind: String,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  new: Option<Excerpt>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  old: Option<Excerpt>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct Changes {
+  changes: Vec<Changed>,
+}
+
+impl Changes {
+  #[must_use]
+  pub fn new(
+    language: &Language,
+    old: &str,
+    new: &str,
+    changes: &[Change],
+  ) -> Self {
+    Self {
+      changes: changes
+        .iter()
+        .map(|change| Changed {
+          kind: language.name(change.kind()).to_owned(),
+          new: change.new_range().map(|range| Excerpt::new(new, &range)),
+          old: change.old_range().map(|range| Excerpt::new(old, &range)),
+        })
+        .collect(),
+    }
+  }
+}
+
+#[derive(Serialize, JsonSchema)]
 pub struct Coverage {
   covered: usize,
   total: usize,

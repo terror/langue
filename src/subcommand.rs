@@ -1,12 +1,13 @@
 use {
-  super::*, check::Check, decode::Decode, errors::Errors, format::Format,
-  generate::Generate, grep::Grep, mcp::Mcp, new::New, package::Package,
-  parse::Parse, reduce::Reduce, rewrite::Rewrite, sample::Sample,
-  semver::Semver, serve::Serve, test::Test,
+  super::*, check::Check, decode::Decode, diff::Diff, errors::Errors,
+  format::Format, generate::Generate, grep::Grep, mcp::Mcp, new::New,
+  package::Package, parse::Parse, reduce::Reduce, rewrite::Rewrite,
+  sample::Sample, semver::Semver, serve::Serve, test::Test,
 };
 
 mod check;
 mod decode;
+mod diff;
 mod errors;
 mod format;
 mod generate;
@@ -29,6 +30,8 @@ pub(crate) enum Subcommand {
   Check(Check),
   #[clap(about = "Check whether input can be extended to a valid program")]
   Decode(Decode),
+  #[clap(about = "List syntax changes between two files, ignoring trivia")]
+  Diff(Diff),
   #[clap(about = "List the parser's error states with example inputs")]
   Errors(Errors),
   #[clap(about = "Format a file")]
@@ -66,6 +69,7 @@ impl Subcommand {
     match self {
       Self::Check(check) => check.run(),
       Self::Decode(decode) => decode.run(),
+      Self::Diff(diff) => diff.run(),
       Self::Errors(errors) => errors.run(),
       Self::Format(format) => format.run(),
       Self::Generate(generate) => generate.run(),

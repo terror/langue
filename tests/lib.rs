@@ -42,6 +42,7 @@ mod backends;
 mod bless;
 mod check;
 mod decode;
+mod diff;
 mod differential;
 mod docs;
 mod errors;
