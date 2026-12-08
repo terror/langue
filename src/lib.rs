@@ -12,6 +12,8 @@ use {
     annotations_ext::AnnotationsExt,
     binding::Binding,
     branch::Branch,
+    builder::Builder,
+    checkpoint::Checkpoint,
     child::Child,
     compiler::Compiler,
     context::Context,
@@ -96,8 +98,8 @@ use {
     hir::literal::{ExtractKind, Extractor, Literal},
   },
   rowan::{
-    Checkpoint, GreenNode, GreenNodeBuilder, GreenToken, NodeOrToken,
-    TextRange, TextSize, WalkEvent,
+    GreenNode, GreenNodeBuilder, GreenToken, NodeOrToken, TextRange, TextSize,
+    WalkEvent,
   },
   serde_json::{Map, Value, json},
   similar::TextDiff,
@@ -203,10 +205,12 @@ mod backend;
 mod binding;
 mod branch;
 mod build;
+mod builder;
 mod case;
 mod check;
 mod check_context;
 mod checker;
+mod checkpoint;
 mod checks;
 mod child;
 mod compiler;

@@ -2,7 +2,6 @@ use super::*;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Task<'a> {
-  Ascend,
   Bind {
     binding: &'a Binding,
     start: usize,
