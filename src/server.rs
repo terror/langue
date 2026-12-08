@@ -817,6 +817,19 @@ mod tests {
     }
   }
 
+  const MEMBERS: &str = r"
+    grammar foo;
+    kind module: hoisted;
+    kind variable: sequential;
+    token name = /[a-z]+/;
+    trivia space = /\s+/;
+    Items = Item*;
+    Item @inline = Module | Let | Use;
+    Module @scope = 'mod' name @def(module, members) '{' Item* '}';
+    Let = 'let' name @def(variable) ';';
+    Use = 'use' name @ref(module | variable) ('.' name @ref(module | variable, member))* ';';
+  ";
+
   const NAMES: &str = r"
     grammar foo;
     kind bar: hoisted;
@@ -2035,6 +2048,56 @@ mod tests {
         json!({"id": 6, "error": {"code": -32600, "message": "Invalid request"}}),
       ],
     );
+  }
+
+  #[test]
+  fn members() {
+    Test::new(MEMBERS)
+      .initialize()
+      .open("mod a { let b; } let b; use a.b; use b;")
+      .diagnostics(Some(1), Vec::new())
+      .request::<request::GotoDefinition>(
+        lsp_types::GotoDefinitionParams {
+          partial_result_params: lsp_types::PartialResultParams::default(),
+          text_document_position_params: Test::position(30),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(lsp_types::GotoDefinitionResponse::Scalar(
+          lsp_types::Location::new(Test::uri(), Test::range(12, 13)),
+        )),
+      )
+      .request::<request::References>(
+        lsp_types::ReferenceParams {
+          context: lsp_types::ReferenceContext {
+            include_declaration: false,
+          },
+          partial_result_params: lsp_types::PartialResultParams::default(),
+          text_document_position: Test::position(12),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(vec![lsp_types::Location::new(
+          Test::uri(),
+          Test::range(30, 31),
+        )]),
+      )
+      .request::<request::Rename>(
+        lsp_types::RenameParams {
+          new_name: "c".into(),
+          text_document_position: Test::position(30),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(lsp_types::WorkspaceEdit::new(HashMap::from([(
+          Test::uri(),
+          vec![
+            lsp_types::TextEdit::new(Test::range(12, 13), "c".into()),
+            lsp_types::TextEdit::new(Test::range(30, 31), "c".into()),
+          ],
+        )]))),
+      )
+      .run();
   }
 
   #[hegel::test]
