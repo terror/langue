@@ -27,6 +27,13 @@ impl File {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(12);
 
   #[must_use]
+  pub fn build() -> FileBuilder {
+    FileBuilder {
+      items: Vec::new(),
+    }
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
   }
@@ -66,6 +73,44 @@ impl ::langue::AstNode for File {
 impl From<File> for ::langue::SyntaxElement {
   fn from(node: File) -> Self {
     node.syntax().clone().into()
+  }
+}
+
+#[derive(Clone, Debug)]
+pub struct FileBuilder {
+  items: Vec<::std::string::String>,
+}
+
+impl FileBuilder {
+  #[must_use]
+  pub fn finish(self) -> Option<File> {
+    let mut words = Vec::<::std::string::String>::new();
+
+    let mut splices =
+      Vec::<(::std::string::String, ::std::string::String)>::new();
+
+    for (index, value) in self.items.into_iter().enumerate() {
+      let name = format!("items{index}");
+
+      words.push(format!("${name}"));
+
+      splices.push((name, value));
+    }
+
+    let splices = splices
+      .iter()
+      .map(|(name, value)| (name.as_str(), value.clone()))
+      .collect::<Vec<(&str, ::std::string::String)>>();
+
+    File::quote(&::langue::spaced(&words), &splices)
+  }
+
+  #[must_use]
+  pub fn items(mut self, items: impl IntoIterator<Item = impl Into<Item>>) -> Self {
+    self
+      .items
+      .extend(items.into_iter().map(|value| ::langue::Splice::splice(&Into::<Item>::into(value))));
+    self
   }
 }
 
@@ -247,6 +292,19 @@ impl Property {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(15);
 
   #[must_use]
+  pub fn build(
+    key: impl ::langue::Splice,
+    equals: impl ::langue::Splice,
+  ) -> PropertyBuilder {
+    PropertyBuilder {
+      end: None,
+      equals: ::langue::Splice::splice(&equals),
+      key: ::langue::Splice::splice(&key),
+      value: None,
+    }
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
   }
@@ -318,6 +376,56 @@ impl ::langue::AstNode for Property {
 impl From<Property> for ::langue::SyntaxElement {
   fn from(node: Property) -> Self {
     node.syntax().clone().into()
+  }
+}
+
+#[derive(Clone, Debug)]
+pub struct PropertyBuilder {
+  end: Option<::std::string::String>,
+  equals: ::std::string::String,
+  key: ::std::string::String,
+  value: Option<::std::string::String>,
+}
+
+impl PropertyBuilder {
+  #[must_use]
+  pub fn end(mut self, end: impl ::langue::Splice) -> Self {
+    self.end = Some(::langue::Splice::splice(&end));
+    self
+  }
+
+  #[must_use]
+  pub fn finish(self) -> Option<Property> {
+    let mut words = Vec::<::std::string::String>::new();
+
+    let mut splices =
+      Vec::<(::std::string::String, ::std::string::String)>::new();
+
+    words.push("$key".into());
+    splices.push(("key".into(), self.key));
+    words.push("$equals".into());
+    splices.push(("equals".into(), self.equals));
+    if let Some(value) = self.value {
+      words.push("$value".into());
+      splices.push(("value".into(), value));
+    }
+    if let Some(value) = self.end {
+      words.push("$end".into());
+      splices.push(("end".into(), value));
+    }
+
+    let splices = splices
+      .iter()
+      .map(|(name, value)| (name.as_str(), value.clone()))
+      .collect::<Vec<(&str, ::std::string::String)>>();
+
+    Property::quote(&::langue::spaced(&words), &splices)
+  }
+
+  #[must_use]
+  pub fn value(mut self, value: impl ::langue::Splice) -> Self {
+    self.value = Some(::langue::Splice::splice(&value));
+    self
   }
 }
 

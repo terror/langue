@@ -26,6 +26,13 @@ impl File {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(12);
 
   #[must_use]
+  pub fn build() -> FileBuilder {
+    FileBuilder {
+      queries: Vec::new(),
+    }
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
   }
@@ -65,6 +72,44 @@ impl ::langue::AstNode for File {
 impl From<File> for ::langue::SyntaxElement {
   fn from(node: File) -> Self {
     node.syntax().clone().into()
+  }
+}
+
+#[derive(Clone, Debug)]
+pub struct FileBuilder {
+  queries: Vec<::std::string::String>,
+}
+
+impl FileBuilder {
+  #[must_use]
+  pub fn finish(self) -> Option<File> {
+    let mut words = Vec::<::std::string::String>::new();
+
+    let mut splices =
+      Vec::<(::std::string::String, ::std::string::String)>::new();
+
+    for (index, value) in self.queries.into_iter().enumerate() {
+      let name = format!("queries{index}");
+
+      words.push(format!("${name}"));
+
+      splices.push((name, value));
+    }
+
+    let splices = splices
+      .iter()
+      .map(|(name, value)| (name.as_str(), value.clone()))
+      .collect::<Vec<(&str, ::std::string::String)>>();
+
+    File::quote(&::langue::spaced(&words), &splices)
+  }
+
+  #[must_use]
+  pub fn queries(mut self, queries: impl IntoIterator<Item = impl Into<Query>>) -> Self {
+    self
+      .queries
+      .extend(queries.into_iter().map(|value| ::langue::Splice::splice(&Into::<Query>::into(value))));
+    self
   }
 }
 
@@ -171,6 +216,18 @@ impl Sql {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(14);
 
   #[must_use]
+  pub fn build(
+    open: impl ::langue::Splice,
+    close: impl ::langue::Splice,
+  ) -> SqlBuilder {
+    SqlBuilder {
+      close: ::langue::Splice::splice(&close),
+      open: ::langue::Splice::splice(&open),
+      text: None,
+    }
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
   }
@@ -233,6 +290,45 @@ impl ::langue::AstNode for Sql {
 impl From<Sql> for ::langue::SyntaxElement {
   fn from(node: Sql) -> Self {
     node.syntax().clone().into()
+  }
+}
+
+#[derive(Clone, Debug)]
+pub struct SqlBuilder {
+  close: ::std::string::String,
+  open: ::std::string::String,
+  text: Option<::std::string::String>,
+}
+
+impl SqlBuilder {
+  #[must_use]
+  pub fn finish(self) -> Option<Sql> {
+    let mut words = Vec::<::std::string::String>::new();
+
+    let mut splices =
+      Vec::<(::std::string::String, ::std::string::String)>::new();
+
+    words.push("$open".into());
+    splices.push(("open".into(), self.open));
+    if let Some(value) = self.text {
+      words.push("$text".into());
+      splices.push(("text".into(), value));
+    }
+    words.push("$close".into());
+    splices.push(("close".into(), self.close));
+
+    let splices = splices
+      .iter()
+      .map(|(name, value)| (name.as_str(), value.clone()))
+      .collect::<Vec<(&str, ::std::string::String)>>();
+
+    Sql::quote(&::langue::spaced(&words), &splices)
+  }
+
+  #[must_use]
+  pub fn text(mut self, text: impl ::langue::Splice) -> Self {
+    self.text = Some(::langue::Splice::splice(&text));
+    self
   }
 }
 

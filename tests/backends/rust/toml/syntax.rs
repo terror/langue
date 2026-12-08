@@ -31,6 +31,13 @@ impl Document {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(23);
 
   #[must_use]
+  pub fn build() -> DocumentBuilder {
+    DocumentBuilder {
+      items: Vec::new(),
+    }
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
   }
@@ -70,6 +77,44 @@ impl ::langue::AstNode for Document {
 impl From<Document> for ::langue::SyntaxElement {
   fn from(node: Document) -> Self {
     node.syntax().clone().into()
+  }
+}
+
+#[derive(Clone, Debug)]
+pub struct DocumentBuilder {
+  items: Vec<::std::string::String>,
+}
+
+impl DocumentBuilder {
+  #[must_use]
+  pub fn finish(self) -> Option<Document> {
+    let mut words = Vec::<::std::string::String>::new();
+
+    let mut splices =
+      Vec::<(::std::string::String, ::std::string::String)>::new();
+
+    for (index, value) in self.items.into_iter().enumerate() {
+      let name = format!("items{index}");
+
+      words.push(format!("${name}"));
+
+      splices.push((name, value));
+    }
+
+    let splices = splices
+      .iter()
+      .map(|(name, value)| (name.as_str(), value.clone()))
+      .collect::<Vec<(&str, ::std::string::String)>>();
+
+    Document::quote(&::langue::spaced(&words), &splices)
+  }
+
+  #[must_use]
+  pub fn items(mut self, items: impl IntoIterator<Item = impl Into<Item>>) -> Self {
+    self
+      .items
+      .extend(items.into_iter().map(|value| ::langue::Splice::splice(&Into::<Item>::into(value))));
+    self
   }
 }
 
@@ -1162,6 +1207,13 @@ impl InlineTable {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(38);
 
   #[must_use]
+  pub fn build() -> InlineTableBuilder {
+    InlineTableBuilder {
+      pairs: Vec::new(),
+    }
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
   }
@@ -1201,6 +1253,50 @@ impl ::langue::AstNode for InlineTable {
 impl From<InlineTable> for ::langue::SyntaxElement {
   fn from(node: InlineTable) -> Self {
     node.syntax().clone().into()
+  }
+}
+
+#[derive(Clone, Debug)]
+pub struct InlineTableBuilder {
+  pairs: Vec<::std::string::String>,
+}
+
+impl InlineTableBuilder {
+  #[must_use]
+  pub fn finish(self) -> Option<InlineTable> {
+    let mut words = Vec::<::std::string::String>::new();
+
+    let mut splices =
+      Vec::<(::std::string::String, ::std::string::String)>::new();
+
+    words.push("{".into());
+    for (index, value) in self.pairs.into_iter().enumerate() {
+      if index > 0 {
+        words.push(",".into());
+      }
+
+      let name = format!("pairs{index}");
+
+      words.push(format!("${name}"));
+
+      splices.push((name, value));
+    }
+    words.push("}".into());
+
+    let splices = splices
+      .iter()
+      .map(|(name, value)| (name.as_str(), value.clone()))
+      .collect::<Vec<(&str, ::std::string::String)>>();
+
+    InlineTable::quote(&::langue::spaced(&words), &splices)
+  }
+
+  #[must_use]
+  pub fn pairs(mut self, pairs: impl IntoIterator<Item = impl Into<Pair>>) -> Self {
+    self
+      .pairs
+      .extend(pairs.into_iter().map(|value| ::langue::Splice::splice(&Into::<Pair>::into(value))));
+    self
   }
 }
 

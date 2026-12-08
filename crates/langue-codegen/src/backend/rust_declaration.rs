@@ -264,7 +264,7 @@ impl Display for RustDeclaration<'_> {
         methods.push(("quote", Self::QUOTE.into()));
 
         if let Some(constructor) = constructor {
-          methods.push(("new", constructor.to_string()));
+          methods.push(constructor.method(name));
         }
 
         methods.sort_by_key(|(name, _)| *name);
@@ -278,6 +278,12 @@ impl Display for RustDeclaration<'_> {
         Self::ast_node(f, name)?;
 
         Self::element(f, name)?;
+
+        if let Some(constructor) = constructor
+          && !constructor.flat()
+        {
+          write!(f, "{}", constructor.builder(name))?;
+        }
 
         Self::splice(f, name, shorthand.as_deref())
       }
