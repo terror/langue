@@ -875,7 +875,7 @@ mod tests {
 
     let text = pieces.concat();
 
-    let grammar = Parser::parse(&text);
+    let grammar = Parser::parse_import(&text);
 
     let parse = LANGUE.parse(&text);
 
