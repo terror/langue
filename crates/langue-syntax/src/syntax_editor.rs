@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Debug)]
 pub struct SyntaxEditor {
+  anchors: Vec<Range<usize>>,
   deletions: Vec<SyntaxElement>,
   edits: Vec<Edit>,
   nodes: Vec<(Range<usize>, SyntaxNode)>,
@@ -23,6 +24,43 @@ impl SyntaxEditor {
       .all(|token| Self::whitespace(language, &token))
   }
 
+  #[must_use]
+  pub fn dedent(language: &Language, node: &SyntaxNode) -> String {
+    if language.layouts.is_empty() {
+      return node.to_string();
+    }
+
+    let root = node.ancestors().last().unwrap_or_else(|| node.clone());
+
+    let text = root.to_string();
+
+    let indentation =
+      Self::indentation(&text, usize::from(node.text_range().start()));
+
+    node
+      .descendants_with_tokens()
+      .filter_map(NodeOrToken::into_token)
+      .map(|token| {
+        if !language.trivia(token.kind()) {
+          return token.text().to_owned();
+        }
+
+        token
+          .text()
+          .split_inclusive('\n')
+          .enumerate()
+          .map(|(index, line)| {
+            if index == 0 {
+              line
+            } else {
+              line.strip_prefix(indentation).unwrap_or(line)
+            }
+          })
+          .collect()
+      })
+      .collect()
+  }
+
   pub fn delete(&mut self, element: impl Into<SyntaxElement>) {
     self.deletions.push(element.into());
   }
@@ -32,12 +70,13 @@ impl SyntaxEditor {
     first: &SyntaxToken,
     last: &SyntaxToken,
   ) -> Range<usize> {
-    let previous = first
-      .prev_token()
-      .filter(|token| Self::whitespace(language, token));
+    let previous =
+      iter::successors(first.prev_token(), SyntaxToken::prev_token)
+        .find(|token| !token.text().is_empty())
+        .filter(|token| Self::whitespace(language, token));
 
-    let next = last
-      .next_token()
+    let next = iter::successors(last.next_token(), SyntaxToken::next_token)
+      .find(|token| !token.text().is_empty())
       .filter(|token| Self::whitespace(language, token));
 
     let start = usize::from(first.text_range().start());
@@ -120,12 +159,12 @@ impl SyntaxEditor {
     if !language.layouts.is_empty() {
       let text = self.root.to_string();
 
-      for edit in &mut self.edits {
-        edit.text = Self::indent(
-          language,
-          &edit.text,
-          Self::indentation(&text, edit.range.start),
-        );
+      for (edit, anchor) in self.edits.iter_mut().zip(&self.anchors) {
+        let start =
+          Self::significant(language, &self.root, anchor.clone()).start;
+
+        edit.text =
+          Self::indent(language, &edit.text, Self::indentation(&text, start));
       }
     }
 
@@ -203,9 +242,9 @@ impl SyntaxEditor {
     element: impl Into<SyntaxElement>,
     text: impl Splice,
   ) {
-    let end = Self::range(&element.into()).end;
+    let range = Self::range(&element.into());
 
-    self.push(end..end, text);
+    self.push(range.end..range.end, range, text);
   }
 
   pub fn insert_before(
@@ -213,14 +252,15 @@ impl SyntaxEditor {
     element: impl Into<SyntaxElement>,
     text: impl Splice,
   ) {
-    let start = Self::range(&element.into()).start;
+    let range = Self::range(&element.into());
 
-    self.push(start..start, text);
+    self.push(range.start..range.start, range, text);
   }
 
   #[must_use]
   pub fn new(root: SyntaxNode) -> Self {
     Self {
+      anchors: Vec::new(),
       deletions: Vec::new(),
       edits: Vec::new(),
       nodes: Vec::new(),
@@ -310,7 +350,14 @@ impl SyntaxEditor {
     language.valid(&text).then_some(edits)
   }
 
-  fn push(&mut self, range: Range<usize>, text: impl Splice) {
+  fn push(
+    &mut self,
+    range: Range<usize>,
+    anchor: Range<usize>,
+    text: impl Splice,
+  ) {
+    self.anchors.push(anchor);
+
     self.edits.push(Edit {
       range,
       text: text.splice(),
@@ -334,7 +381,7 @@ impl SyntaxEditor {
       self.nodes.push((range.clone(), node.clone()));
     }
 
-    self.push(range, text);
+    self.push(range.clone(), range, text);
   }
 
   fn significant(
@@ -557,6 +604,7 @@ mod tests {
     #[track_caller]
     fn case(
       text: &str,
+      node: &str,
       edit: impl FnOnce(&mut SyntaxEditor, &SyntaxNode),
       expected: &str,
     ) {
@@ -576,7 +624,10 @@ mod tests {
 
       let root = language.parse(text).syntax();
 
-      let node = root.descendants().find(|node| node.text() == "b").unwrap();
+      let node = root
+        .descendants()
+        .find(|other| other.text() == node)
+        .unwrap();
 
       let mut editor = SyntaxEditor::new(root.clone());
 
@@ -593,18 +644,27 @@ mod tests {
 
     case(
       "a:\n  b\n  c\n",
+      "b",
       |editor, node| editor.replace(node.clone(), "d:\n  e\n\n  f"),
       "a:\n  d:\n    e\n\n    f\n  c\n",
     );
     case(
       "a:\n  b\n  c\n",
+      "b",
       |editor, node| editor.insert_after(node.clone(), "\nd:\n  e"),
       "a:\n  b\n  d:\n    e\n  c\n",
     );
     case(
       "a:\n  b\n  c\n",
+      "b",
       |editor, node| editor.replace(node.clone(), "\"d\ne\""),
       "a:\n  \"d\ne\"\n  c\n",
+    );
+    case(
+      "a:\n  b",
+      "a:\n  b",
+      |editor, node| editor.insert_after(node.clone(), "\nc"),
+      "a:\n  b\nc",
     );
   }
 }

@@ -183,7 +183,8 @@ impl<'a, P: Clone + Ord, T: AsRef<Index> + AsRef<Parse>> Relocation<'a, P, T> {
       .map(|imported| self.import(path, imported))
       .collect::<Option<Vec<String>>>()?;
 
-    let item = (*path == self.target).then(|| self.item.to_string());
+    let item = (*path == self.target)
+      .then(|| SyntaxEditor::dedent(self.language, &self.item));
 
     let unit = self
       .project
@@ -480,7 +481,7 @@ impl<'a, P: Clone + Ord, T: AsRef<Index> + AsRef<Parse>> Relocation<'a, P, T> {
 
     let range = self.range();
 
-    let item = self.item.to_string();
+    let item = SyntaxEditor::dedent(self.language, &self.item);
 
     let (edits, _) = drafts.get(&self.target)?;
 
@@ -691,6 +692,20 @@ mod tests {
       "baz",
       "b",
       Some(&[("a", "import \"b\"\nuse baz"), ("b", "def baz\n")]),
+    );
+    case(
+      include_str!("../../../examples/python.langue"),
+      &[
+        ("a", "def baz():\n    pass\n"),
+        ("b", "def qux():\n    pass"),
+      ],
+      "a",
+      "baz",
+      "b",
+      Some(&[
+        ("a", ""),
+        ("b", "def qux():\n    pass\ndef baz():\n    pass"),
+      ]),
     );
     case(
       GRAMMAR,
