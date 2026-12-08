@@ -25,16 +25,19 @@ use {
 #[cfg(feature = "server")]
 use langue_lsp::internal::Probe;
 
+#[cfg(feature = "json")]
+use {schemars::JsonSchema, serde::Serialize};
+
 #[cfg(feature = "mcp")]
 use {
+  self::json::{Diagnostics, Formatted, Span, SyntaxTree},
   rmcp::{
     Json, ServerHandler, ServiceExt,
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
     model::{Implementation, ServerCapabilities, ServerConfig},
     tool, tool_handler, tool_router,
   },
-  schemars::JsonSchema,
-  serde::{Deserialize, Serialize},
+  serde::Deserialize,
   std::{env, io},
 };
 
@@ -72,6 +75,8 @@ mod failure;
 mod fixture;
 mod header;
 mod inspector;
+#[cfg(feature = "json")]
+pub mod json;
 mod markdown;
 mod marker;
 #[cfg(feature = "mcp")]

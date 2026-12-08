@@ -27,12 +27,7 @@ impl Parse {
         }
       }
       OutputFormat::Json => {
-        let output = json!({
-          "diagnostics": json_diagnostics(&text, &parse.errors),
-          "tree": json_element(&language, parse.syntax().into()),
-        });
-
-        print(format!("{output:#}\n"))?;
+        print_json(&SyntaxTree::new(&language, &text, &parse))?;
       }
     }
 

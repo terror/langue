@@ -17,57 +17,9 @@ struct Description {
   tokens: Vec<TokenDescription>,
 }
 
-#[derive(Serialize, JsonSchema)]
-struct Diagnostics {
-  diagnostics: Vec<Problem>,
-}
-
-#[derive(Serialize, JsonSchema)]
-struct Formatted {
-  text: String,
-}
-
 #[derive(Deserialize, JsonSchema)]
 struct Input {
   text: String,
-}
-
-#[derive(Serialize, JsonSchema)]
-struct Node {
-  #[serde(skip_serializing_if = "Option::is_none")]
-  children: Option<Vec<Node>>,
-  kind: String,
-  range: Span,
-  #[serde(skip_serializing_if = "Option::is_none")]
-  text: Option<String>,
-}
-
-impl Node {
-  fn new(language: &Language, element: SyntaxElement) -> Self {
-    let kind = language.name(element.kind()).to_string();
-
-    let range = Range::<usize>::from(element.text_range()).into();
-
-    match element {
-      SyntaxElement::Node(node) => Self {
-        children: Some(
-          node
-            .children_with_tokens()
-            .map(|child| Self::new(language, child))
-            .collect(),
-        ),
-        kind,
-        range,
-        text: None,
-      },
-      SyntaxElement::Token(token) => Self {
-        children: None,
-        kind,
-        range,
-        text: Some(token.text().to_string()),
-      },
-    }
-  }
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -75,23 +27,6 @@ struct Position {
   #[schemars(description = "Byte offset into `text`")]
   offset: usize,
   text: String,
-}
-
-#[derive(Serialize, JsonSchema)]
-struct Problem {
-  message: String,
-  range: Span,
-  severity: &'static str,
-}
-
-impl From<&Diagnostic> for Problem {
-  fn from(diagnostic: &Diagnostic) -> Self {
-    Self {
-      message: diagnostic.message.clone(),
-      range: diagnostic.range.clone().into(),
-      severity: diagnostic.severity.into(),
-    }
-  }
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -119,31 +54,10 @@ struct Sampling {
 }
 
 #[derive(Serialize, JsonSchema)]
-struct Span {
-  end: usize,
-  start: usize,
-}
-
-impl From<Range<usize>> for Span {
-  fn from(range: Range<usize>) -> Self {
-    Self {
-      end: range.end,
-      start: range.start,
-    }
-  }
-}
-
-#[derive(Serialize, JsonSchema)]
 struct Symbol {
   kind: String,
   name: String,
   range: Span,
-}
-
-#[derive(Serialize, JsonSchema)]
-struct SyntaxTree {
-  diagnostics: Vec<Problem>,
-  tree: Node,
 }
 
 #[derive(Clone, Serialize, JsonSchema)]
@@ -166,7 +80,9 @@ impl McpServer {
     &self,
     Parameters(Input { text }): Parameters<Input>,
   ) -> Json<Diagnostics> {
-    Self::diagnostics(&Analysis::new(&self.language, &text).diagnostics)
+    let analysis = Analysis::new(&self.language, &text);
+
+    Json(Diagnostics::new(&text, &analysis.diagnostics))
   }
 
   #[tool(
@@ -240,20 +156,19 @@ impl McpServer {
     Json(self.description.clone())
   }
 
-  fn diagnostics(diagnostics: &[Diagnostic]) -> Json<Diagnostics> {
-    Json(Diagnostics {
-      diagnostics: diagnostics.iter().map(Problem::from).collect(),
-    })
-  }
-
   #[tool(description = "Format text")]
   fn format(
     &self,
     Parameters(Input { text }): Parameters<Input>,
-  ) -> Result<Json<Formatted>, Json<Diagnostics>> {
-    match langue_fmt::format(&self.language, &text) {
-      Ok(text) => Ok(Json(Formatted { text })),
-      Err(diagnostics) => Err(Self::diagnostics(&diagnostics)),
+  ) -> Result<Json<Formatted>, Json<Formatted>> {
+    let result = langue_fmt::format(&self.language, &text);
+
+    let formatted = Json(Formatted::new(&text, &result));
+
+    if result.is_ok() {
+      Ok(formatted)
+    } else {
+      Err(formatted)
     }
   }
 
@@ -278,10 +193,7 @@ impl McpServer {
   ) -> Json<SyntaxTree> {
     let parse = self.language.parse(&text);
 
-    Json(SyntaxTree {
-      diagnostics: parse.errors.iter().map(Problem::from).collect(),
-      tree: Node::new(&self.language, parse.syntax().into()),
-    })
+    Json(SyntaxTree::new(&self.language, &text, &parse))
   }
 
   #[tool(

@@ -1,0 +1,215 @@
+use super::*;
+
+#[derive(Serialize, JsonSchema)]
+pub struct Diagnostics {
+  diagnostics: Vec<Problem>,
+}
+
+impl Diagnostics {
+  #[must_use]
+  pub fn new(text: &str, diagnostics: &[Diagnostic]) -> Self {
+    Self {
+      diagnostics: Problem::all(text, diagnostics),
+    }
+  }
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Edit {
+  range: Region,
+  text: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Fix {
+  edits: Vec<Edit>,
+  title: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct Formatted {
+  diagnostics: Vec<Problem>,
+  formatted: Option<String>,
+}
+
+impl Formatted {
+  #[must_use]
+  pub fn new(text: &str, result: &Result<String, Vec<Diagnostic>>) -> Self {
+    match result {
+      Ok(formatted) => Self {
+        diagnostics: Vec::new(),
+        formatted: Some(formatted.clone()),
+      },
+      Err(diagnostics) => Self {
+        diagnostics: Problem::all(text, diagnostics),
+        formatted: None,
+      },
+    }
+  }
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Label {
+  message: String,
+  range: Region,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Location {
+  column: usize,
+  line: usize,
+  offset: usize,
+}
+
+impl Location {
+  fn new(text: &str, offset: usize) -> Self {
+    let position = Position::new(text, offset);
+
+    Self {
+      column: position.column(),
+      line: position.line(),
+      offset,
+    }
+  }
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Node {
+  #[serde(skip_serializing_if = "Option::is_none")]
+  children: Option<Vec<Node>>,
+  kind: String,
+  range: Span,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  text: Option<String>,
+}
+
+impl Node {
+  fn new(language: &Language, element: SyntaxElement) -> Self {
+    let kind = language.name(element.kind()).to_string();
+
+    let range = Range::<usize>::from(element.text_range()).into();
+
+    match element {
+      SyntaxElement::Node(node) => Self {
+        children: Some(
+          node
+            .children_with_tokens()
+            .map(|child| Self::new(language, child))
+            .collect(),
+        ),
+        kind,
+        range,
+        text: None,
+      },
+      SyntaxElement::Token(token) => Self {
+        children: None,
+        kind,
+        range,
+        text: Some(token.text().to_string()),
+      },
+    }
+  }
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Problem {
+  code: Option<&'static str>,
+  fixes: Vec<Fix>,
+  help: Option<String>,
+  labels: Vec<Label>,
+  message: String,
+  range: Region,
+  severity: &'static str,
+}
+
+impl Problem {
+  fn all(text: &str, diagnostics: &[Diagnostic]) -> Vec<Self> {
+    diagnostics
+      .iter()
+      .map(|diagnostic| Self::new(text, diagnostic))
+      .collect()
+  }
+
+  fn new(text: &str, diagnostic: &Diagnostic) -> Self {
+    let fixes = diagnostic
+      .fixes
+      .iter()
+      .map(|fix| Fix {
+        edits: fix
+          .edits
+          .iter()
+          .map(|edit| Edit {
+            range: Region::new(text, &edit.range),
+            text: edit.text.clone(),
+          })
+          .collect(),
+        title: fix.title.clone(),
+      })
+      .collect();
+
+    let labels = diagnostic
+      .labels
+      .iter()
+      .map(|label| Label {
+        message: label.message.clone(),
+        range: Region::new(text, &label.range),
+      })
+      .collect();
+
+    Self {
+      code: diagnostic.code,
+      fixes,
+      help: diagnostic.help.clone(),
+      labels,
+      message: diagnostic.message.clone(),
+      range: Region::new(text, &diagnostic.range),
+      severity: diagnostic.severity.into(),
+    }
+  }
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Region {
+  end: Location,
+  start: Location,
+}
+
+impl Region {
+  fn new(text: &str, range: &Range<usize>) -> Self {
+    Self {
+      end: Location::new(text, range.end),
+      start: Location::new(text, range.start),
+    }
+  }
+}
+
+#[derive(Serialize, JsonSchema)]
+pub(crate) struct Span {
+  end: usize,
+  start: usize,
+}
+
+impl From<Range<usize>> for Span {
+  fn from(range: Range<usize>) -> Self {
+    Self {
+      end: range.end,
+      start: range.start,
+    }
+  }
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct SyntaxTree {
+  diagnostics: Vec<Problem>,
+  tree: Node,
+}
+
+impl SyntaxTree {
+  #[must_use]
+  pub fn new(language: &Language, text: &str, parse: &Parse) -> Self {
+    Self {
+      diagnostics: Problem::all(text, &parse.errors),
+      tree: Node::new(language, parse.syntax().into()),
+    }
+  }
+}

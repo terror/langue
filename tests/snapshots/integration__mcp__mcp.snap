@@ -24,16 +24,28 @@ expression: "serde_json::to_string_pretty(&responses).unwrap()"
       "content": [
         {
           "type": "text",
-          "text": "{\"diagnostics\":[{\"message\":\"undefined bar `a`\",\"range\":{\"end\":5,\"start\":4},\"severity\":\"error\"}]}"
+          "text": "{\"diagnostics\":[{\"code\":null,\"fixes\":[],\"help\":null,\"labels\":[],\"message\":\"undefined bar `a`\",\"range\":{\"end\":{\"column\":6,\"line\":1,\"offset\":5},\"start\":{\"column\":5,\"line\":1,\"offset\":4}},\"severity\":\"error\"}]}"
         }
       ],
       "structuredContent": {
         "diagnostics": [
           {
+            "code": null,
+            "fixes": [],
+            "help": null,
+            "labels": [],
             "message": "undefined bar `a`",
             "range": {
-              "end": 5,
-              "start": 4
+              "end": {
+                "column": 6,
+                "line": 1,
+                "offset": 5
+              },
+              "start": {
+                "column": 5,
+                "line": 1,
+                "offset": 4
+              }
             },
             "severity": "error"
           }
@@ -114,11 +126,12 @@ expression: "serde_json::to_string_pretty(&responses).unwrap()"
       "content": [
         {
           "type": "text",
-          "text": "{\"text\":\"let a\"}"
+          "text": "{\"diagnostics\":[],\"formatted\":\"let a\"}"
         }
       ],
       "structuredContent": {
-        "text": "let a"
+        "diagnostics": [],
+        "formatted": "let a"
       },
       "isError": false
     }
@@ -130,20 +143,33 @@ expression: "serde_json::to_string_pretty(&responses).unwrap()"
       "content": [
         {
           "type": "text",
-          "text": "{\"diagnostics\":[{\"message\":\"expected `baz`, found end of file\",\"range\":{\"end\":3,\"start\":3},\"severity\":\"error\"}]}"
+          "text": "{\"diagnostics\":[{\"code\":null,\"fixes\":[],\"help\":null,\"labels\":[],\"message\":\"expected `baz`, found end of file\",\"range\":{\"end\":{\"column\":4,\"line\":1,\"offset\":3},\"start\":{\"column\":4,\"line\":1,\"offset\":3}},\"severity\":\"error\"}],\"formatted\":null}"
         }
       ],
       "structuredContent": {
         "diagnostics": [
           {
+            "code": null,
+            "fixes": [],
+            "help": null,
+            "labels": [],
             "message": "expected `baz`, found end of file",
             "range": {
-              "end": 3,
-              "start": 3
+              "end": {
+                "column": 4,
+                "line": 1,
+                "offset": 3
+              },
+              "start": {
+                "column": 4,
+                "line": 1,
+                "offset": 3
+              }
             },
             "severity": "error"
           }
-        ]
+        ],
+        "formatted": null
       },
       "isError": true
     }

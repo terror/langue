@@ -125,11 +125,13 @@ cli = [
   "dep:ariadne",
   "dep:clap",
   "dep:snafu",
+  "json",
   "langue-codegen/clap",
   "mcp",
   "server",
 ]
-mcp = ["dep:fastrand", "dep:rmcp", "dep:schemars", "dep:serde", "dep:tokio"]
+json = ["dep:schemars", "dep:serde"]
+mcp = ["dep:fastrand", "dep:rmcp", "dep:tokio", "json"]
 server = ["dep:langue-lsp"]
 
 [dev-dependencies]

@@ -8,6 +8,16 @@ pub struct Position {
 
 impl Position {
   #[must_use]
+  pub fn column(self) -> usize {
+    self.column
+  }
+
+  #[must_use]
+  pub fn line(self) -> usize {
+    self.line
+  }
+
+  #[must_use]
   pub fn new(text: &str, offset: usize) -> Self {
     let prefix = &text[..offset];
 
