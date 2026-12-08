@@ -4,11 +4,20 @@ version = "0.0.0"
 description = "A language workbench"
 authors = ["Liam <liam@scalzulli.com>"]
 license = "CC0-1.0"
+homepage = "https://terror.github.io/langue/"
 repository = "https://github.com/terror/langue"
 edition = "2024"
 categories = ["development-tools", "parser-implementations"]
 keywords = ["compilers", "grammar", "language-servers", "parsers"]
-include = ["/CHANGELOG.md", "/LICENSE", "/README.md", "/src", "/tests"]
+include = [
+  "/CHANGELOG.md",
+  "/LICENSE",
+  "/README.md",
+  "/benches",
+  "/examples",
+  "/src",
+  "/tests",
+]
 
 [[bin]]
 name = "langue"
