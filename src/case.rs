@@ -186,7 +186,7 @@ impl Case {
         continue;
       };
 
-      let (line, column) = position(&self.source, range.start);
+      let position = Position::new(&self.source, range.start);
 
       match marker.occurrence {
         Occurrence::Definition => {
@@ -196,7 +196,7 @@ impl Case {
             .position(|definition| definition.range == range)
           else {
             failures.push(Failure::Marker {
-              message: format!("expected definition at {line}:{column}"),
+              message: format!("expected definition at {position}"),
             });
             continue;
           };
@@ -216,19 +216,19 @@ impl Case {
             .find(|reference| reference.range == range)
           else {
             failures.push(Failure::Marker {
-              message: format!("expected reference at {line}:{column}"),
+              message: format!("expected reference at {position}"),
             });
             continue;
           };
 
           if let Some(label) = marker.label {
-            references.push((label, reference.resolved, line, column));
+            references.push((label, reference.resolved, position));
           }
         }
       }
     }
 
-    for (label, resolved, line, column) in references {
+    for (label, resolved, position) in references {
       let Some(definition) = labels.get(label) else {
         failures.push(Failure::Marker {
           message: format!("undefined label `{label}`"),
@@ -239,7 +239,7 @@ impl Case {
       if resolved != Some(*definition) {
         failures.push(Failure::Marker {
           message: format!(
-            "expected reference at {line}:{column} to resolve to `{label}`"
+            "expected reference at {position} to resolve to `{label}`"
           ),
         });
       }
@@ -348,30 +348,10 @@ fn lines(text: &str) -> Vec<Range<usize>> {
     .collect()
 }
 
-fn position(text: &str, offset: usize) -> (usize, usize) {
-  let prefix = &text[..offset];
-
-  let start = prefix.rfind('\n').map_or(0, |newline| newline + 1);
-
-  (
-    prefix.matches('\n').count() + 1,
-    prefix[start..].chars().count() + 1,
-  )
-}
-
 fn render(text: &str, diagnostics: &[Diagnostic]) -> String {
   diagnostics
     .iter()
-    .map(|diagnostic| {
-      let (line, column) = position(text, diagnostic.range.start);
-
-      let severity = match diagnostic.severity {
-        Severity::Error => "error",
-        Severity::Warning => "warning",
-      };
-
-      format!("{line}:{column}: {severity}: {}\n", diagnostic.message)
-    })
+    .map(|diagnostic| format!("{}\n", diagnostic.display(text)))
     .collect::<Vec<String>>()
     .concat()
 }

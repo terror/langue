@@ -23,20 +23,7 @@ fn emit(grammar: &Path, directory: &Path) -> io::Result<()> {
       io::ErrorKind::InvalidData,
       diagnostics
         .iter()
-        .map(|diagnostic| {
-          let prefix = &source[..diagnostic.range.start];
-
-          let line = prefix.matches('\n').count() + 1;
-
-          let column = prefix
-            .rfind('\n')
-            .map_or(prefix, |newline| &prefix[newline + 1..])
-            .chars()
-            .count()
-            + 1;
-
-          format!("{path}:{line}:{column}: {}", diagnostic.message)
-        })
+        .map(|diagnostic| format!("{path}:{}", diagnostic.display(&source)))
         .collect::<Vec<String>>()
         .join("\n"),
     )
@@ -97,7 +84,7 @@ mod tests {
         .unwrap_err()
         .to_string(),
       format!(
-        "{}:2:1: cannot generate `Bar`: rule mixes labeled and unlabeled alternatives",
+        "{}:2:1: error: cannot generate `Bar`: rule mixes labeled and unlabeled alternatives",
         grammar.display(),
       ),
     );

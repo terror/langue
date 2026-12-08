@@ -40,6 +40,16 @@ impl Diagnostic {
       .collect()
   }
 
+  pub(crate) fn display<'a>(
+    &'a self,
+    source: &'a str,
+  ) -> DisplayDiagnostic<'a> {
+    DisplayDiagnostic {
+      diagnostic: self,
+      source,
+    }
+  }
+
   #[must_use]
   pub fn fix(mut self, title: impl Into<String>, edits: Vec<Edit>) -> Self {
     self.fixes.push(Fix {
