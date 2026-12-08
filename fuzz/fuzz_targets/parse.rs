@@ -25,4 +25,8 @@ fuzz_target!(|input: (u8, &str)| {
   let language = &LANGUAGES[usize::from(index) % LANGUAGES.len()];
 
   assert_eq!(language.parse(text).green.to_string(), text);
+
+  if let Ok(formatted) = langue::format(language, text) {
+    assert!(language.parse(&formatted).errors.is_empty());
+  }
 });
