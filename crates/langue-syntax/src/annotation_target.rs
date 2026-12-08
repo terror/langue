@@ -1,7 +1,7 @@
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum AnnotationTarget {
+pub(crate) enum AnnotationTarget {
   Alternative,
   Item,
   Kind,

@@ -1,6 +1,6 @@
 use super::*;
 
-pub struct Analyzer;
+pub(crate) struct Analyzer;
 
 impl Analyzer {
   pub(crate) fn analyze(context: &Context) -> Vec<Diagnostic> {

@@ -1,7 +1,7 @@
 use super::*;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub enum Terminal<'src> {
+pub(crate) enum Terminal<'src> {
   End,
   Token(&'src str),
 }

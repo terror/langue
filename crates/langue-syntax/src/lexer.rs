@@ -1,6 +1,6 @@
 use super::*;
 
-pub struct Lexer<'src> {
+pub(crate) struct Lexer<'src> {
   position: usize,
   source: &'src str,
 }

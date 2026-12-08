@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Clone, Copy, Debug, Display, EnumString, PartialEq)]
 #[strum(serialize_all = "lowercase")]
-pub enum Keyword {
+pub(crate) enum Keyword {
   Kind,
   Mode,
   Token,

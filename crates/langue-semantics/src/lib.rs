@@ -1,8 +1,12 @@
 use {
+  self::{
+    definition::Definition, index::Index, indexer::Indexer, lookup::Lookup,
+    reference::Reference, scope::Scope,
+  },
   langue_syntax::{
-    AstNode, Binding, Diagnostic, Edit, Highlight, Kind, Language, Parse,
-    Placement, RangeExt, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken,
-    Tag, Visibility, check,
+    AstNode, Diagnostic, Edit, Highlight, Language, Parse, SyntaxElement,
+    SyntaxKind, SyntaxNode, SyntaxToken, Tag, check,
+    internal::{Binding, Kind, Placement, RangeExt, Visibility},
   },
   rowan::{NodeOrToken, WalkEvent},
   std::{
@@ -14,10 +18,16 @@ use {
 
 pub use self::{
   analysis::Analysis, check_context::CheckContext, checker::Checker,
-  checks::Checks, definition::Definition, hooks::Hooks, index::Index,
-  indexer::Indexer, lookup::Lookup, occurrence::Occurrence,
-  reference::Reference, scope::Scope,
+  checks::Checks, hooks::Hooks,
 };
+
+#[doc(hidden)]
+pub mod internal {
+  pub use crate::{
+    definition::Definition, index::Index, indexer::Indexer, lookup::Lookup,
+    occurrence::Occurrence, reference::Reference, scope::Scope,
+  };
+}
 
 mod analysis;
 mod check_context;

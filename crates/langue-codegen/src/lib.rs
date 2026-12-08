@@ -6,10 +6,13 @@ use {
   },
   indoc::formatdoc,
   langue_syntax::{
-    Action, Alternative, AnnotationKind, AnnotationsExt, Context, Diagnostic,
-    Directive, Expression, Fixity, Grammar, HirExt, Inlined, Language,
-    Lookahead, Parser, Pattern, Rule, Sequences, StandardHighlight, SyntaxKind,
-    TerminalId, TokenDeclaration, TokenKind, TokenRegex, quote,
+    Diagnostic, Language, SyntaxKind,
+    internal::{
+      Action, Alternative, AnnotationKind, AnnotationsExt, Context, Directive,
+      Expression, Fixity, Grammar, HirExt, Inlined, Lookahead, Parser, Pattern,
+      Rule, Sequences, StandardHighlight, TerminalId, TokenDeclaration,
+      TokenKind, TokenRegex, quote,
+    },
   },
   regex_syntax::{
     hir,
