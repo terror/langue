@@ -1,0 +1,15 @@
+start: r_file
+r_file: (r_item)*
+r_item: r_module | r_function | r_let
+r_module: /module(?![0-9A-Z\_a-z])/ T_NAME "{" (r_item)* "}"
+r_function: /fn(?![0-9A-Z\_a-z])/ T_NAME "(" (r_params)? ")" "=" r_expr ";"
+r_params: T_NAME ("," T_NAME)*
+r_let: /let(?![0-9A-Z\_a-z])/ T_NAME "=" r_expr ";"
+r_expr: r_expr ("+" | "-") r_expr | r_expr ("*" | "/") r_expr | r_expr "(" (r_args)? ")" | r_expr "." T_NAME | T_NAME | T_NUMBER | "(" r_expr ")"
+r_args: r_expr ("," r_expr)*
+T_NAME: /(?!module(?![0-9A-Z\_a-z])|fn(?![0-9A-Z\_a-z])|let(?![0-9A-Z\_a-z]))(?:[A-Za-z_][A-Za-z0-9_]*)/
+T_NUMBER: /[0-9]+/
+T_WHITESPACE: /\s+/
+T_COMMENT: /#[^\n]*/
+%ignore T_WHITESPACE
+%ignore T_COMMENT

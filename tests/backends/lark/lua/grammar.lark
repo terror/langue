@@ -1,0 +1,31 @@
+start: r_chunk
+r_chunk: r_block
+r_block: (r_stat)* (r_return)?
+r_stat: r_local | r_localfunction | r_function | r_if | r_while | r_repeat | r_for | r_do | r_break | r_exprstat | ";"
+r_local: /local(?![0-9A-Z\_a-z])/ r_namelist (/\=(?![\=])/ r_exprlist)?
+r_localfunction: /local(?![0-9A-Z\_a-z])/ /function(?![0-9A-Z\_a-z])/ T_NAME r_funcbody
+r_function: /function(?![0-9A-Z\_a-z])/ T_NAME (/\.(?![\.])/ T_NAME)* (":" T_NAME)? r_funcbody
+r_funcbody: "(" (r_paramlist)? ")" r_block /end(?![0-9A-Z\_a-z])/
+r_paramlist: r_namelist ("," "...")? | "..."
+r_if: /if(?![0-9A-Z\_a-z])/ r_expr /then(?![0-9A-Z\_a-z])/ r_block (r_elseif)* (r_else)? /end(?![0-9A-Z\_a-z])/
+r_elseif: /elseif(?![0-9A-Z\_a-z])/ r_expr /then(?![0-9A-Z\_a-z])/ r_block
+r_else: /else(?![0-9A-Z\_a-z])/ r_block
+r_while: /while(?![0-9A-Z\_a-z])/ r_expr /do(?![0-9A-Z\_a-z])/ r_block /end(?![0-9A-Z\_a-z])/
+r_repeat: /repeat(?![0-9A-Z\_a-z])/ r_block /until(?![0-9A-Z\_a-z])/ r_expr
+r_for: /for(?![0-9A-Z\_a-z])/ r_namelist (/\=(?![\=])/ r_expr "," r_expr ("," r_expr)? | /in(?![0-9A-Z\_a-z])/ r_exprlist) /do(?![0-9A-Z\_a-z])/ r_block /end(?![0-9A-Z\_a-z])/
+r_do: /do(?![0-9A-Z\_a-z])/ r_block /end(?![0-9A-Z\_a-z])/
+r_break: /break(?![0-9A-Z\_a-z])/
+r_exprstat: r_exprlist (/\=(?![\=])/ r_exprlist)?
+r_return: /return(?![0-9A-Z\_a-z])/ (r_exprlist)? (";")?
+r_namelist: T_NAME ("," T_NAME)*
+r_exprlist: r_expr ("," r_expr)*
+r_expr: r_expr /or(?![0-9A-Z\_a-z])/ r_expr | r_expr /and(?![0-9A-Z\_a-z])/ r_expr | r_expr (/\<(?![\=])/ | /\>(?![\=])/ | "<=" | ">=" | "==" | "~=") r_expr | r_expr /\.\.(?![\.])/ r_expr | r_expr ("+" | /\-(?![\-])/) r_expr | r_expr ("*" | "/" | "%") r_expr | (/not(?![0-9A-Z\_a-z])/ | /\-(?![\-])/ | "#") r_expr | r_expr "^" r_expr | r_expr "(" (r_exprlist)? ")" | r_expr ":" T_NAME "(" (r_exprlist)? ")" | r_expr "[" r_expr "]" | r_expr /\.(?![\.])/ T_NAME | T_NAME | T_NUMBER | T_STRING | /nil(?![0-9A-Z\_a-z])/ | /true(?![0-9A-Z\_a-z])/ | /false(?![0-9A-Z\_a-z])/ | "..." | /function(?![0-9A-Z\_a-z])/ r_funcbody | "{" (r_fieldlist)? "}" | "(" r_expr ")"
+r_fieldlist: r_field ("," r_field)*
+r_field: "[" r_expr "]" /\=(?![\=])/ r_expr | T_NAME /\=(?![\=])/ r_expr | r_expr
+T_NAME: /(?!local(?![0-9A-Z\_a-z])|function(?![0-9A-Z\_a-z])|end(?![0-9A-Z\_a-z])|if(?![0-9A-Z\_a-z])|then(?![0-9A-Z\_a-z])|elseif(?![0-9A-Z\_a-z])|else(?![0-9A-Z\_a-z])|while(?![0-9A-Z\_a-z])|do(?![0-9A-Z\_a-z])|repeat(?![0-9A-Z\_a-z])|until(?![0-9A-Z\_a-z])|for(?![0-9A-Z\_a-z])|in(?![0-9A-Z\_a-z])|break(?![0-9A-Z\_a-z])|return(?![0-9A-Z\_a-z])|or(?![0-9A-Z\_a-z])|and(?![0-9A-Z\_a-z])|not(?![0-9A-Z\_a-z])|nil(?![0-9A-Z\_a-z])|true(?![0-9A-Z\_a-z])|false(?![0-9A-Z\_a-z]))(?:[A-Za-z_][A-Za-z0-9_]*)/
+T_NUMBER: /[0-9]+(\.[0-9]+)?/
+T_STRING: /"([^"\\]|\\.)*"/
+T_WHITESPACE: /\s+/
+T_COMMENT: /--[^\n]*/
+%ignore T_WHITESPACE
+%ignore T_COMMENT

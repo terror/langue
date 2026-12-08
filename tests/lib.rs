@@ -1,5 +1,6 @@
 use {
   self::{
+    bless::{assert_absent, assert_directory, assert_file},
     example::{EXAMPLES, Example},
     test::Test,
   },
@@ -7,7 +8,7 @@ use {
   indoc::indoc,
   langue::{
     Artifact, Backend, Checks, Diagnostic, Edit, Failure, Fixture, Hooks,
-    Language, Sampler, SyntaxNode,
+    Language, Sampler, Severity, SyntaxNode,
   },
   pretty_assertions::{Comparison, StrComparison},
   regex::Regex,
@@ -15,6 +16,7 @@ use {
   serde_json::{Value, json},
   std::{
     collections::{BTreeMap, BTreeSet},
+    env,
     fmt::Debug,
     fs,
     io::Write,
@@ -24,17 +26,19 @@ use {
     str,
     sync::LazyLock,
   },
+  strum::IntoEnumIterator,
   tempfile::TempDir,
 };
 
 mod accessors;
+mod backends;
+mod bless;
 mod check;
 mod docs;
 mod evals;
 mod example;
 mod examples;
 mod format;
-mod gbnf;
 mod generate;
 mod lints;
 mod mcp;
@@ -47,8 +51,6 @@ mod serve;
 mod skills;
 mod subcommand_test;
 mod test;
-mod textmate;
-mod tree_sitter;
 
 fn files(root: &Path, directory: &Path) -> Vec<String> {
   let mut paths = Vec::new();

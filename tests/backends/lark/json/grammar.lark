@@ -1,0 +1,9 @@
+start: r_value
+r_value: "{" (r_memberlist)? "}" | "[" (r_elementlist)? "]" | T_STRING | T_NUMBER | "true" | "false" | "null"
+r_memberlist: r_member ("," r_member)*
+r_member: T_STRING ":" r_value
+r_elementlist: r_value ("," r_value)*
+T_STRING: /"([^"\\]|\\.)*"/
+T_NUMBER: /-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/
+T_WHITESPACE: /\s+/
+%ignore T_WHITESPACE
