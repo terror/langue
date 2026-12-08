@@ -116,9 +116,7 @@ impl Import {
 
   #[must_use]
   pub fn sampled(language: &Language) -> Option<(String, Range<usize>)> {
-    let (samples, _) = Sampler::new(language, 0, 8).cover();
-
-    samples.iter().find_map(|sample| {
+    language.samples().iter().find_map(|sample| {
       let parse = language.parse(sample);
 
       Index::new(language, &parse)

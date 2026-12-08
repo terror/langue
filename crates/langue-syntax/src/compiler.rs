@@ -367,6 +367,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
       messages: HashMap::new(),
       points: self.points.into_inner(),
       productions,
+      samples: OnceLock::new(),
       scanner,
       scopes,
       sites: self.sites.into_inner(),
