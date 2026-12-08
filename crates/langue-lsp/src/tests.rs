@@ -1180,6 +1180,54 @@ fn checker_imports() {
 }
 
 #[test]
+fn diagnostics_injection() {
+  let mut language = r"
+    grammar foo;
+    token bar = /<[^>]*>/ @inject(baz);
+    trivia space = / /;
+    Qux = bar*;
+  "
+  .parse::<Language>()
+  .unwrap();
+
+  language.embed(
+    "baz",
+    NAMES
+      .replace("Items = (Def | Use)*", "Items = '<' (Def | Use)* '>'")
+      .parse::<Language>()
+      .unwrap(),
+  );
+
+  let diagnostics = |offset: u32| {
+    vec![
+      lsp_types::Diagnostic {
+        code: Some(lsp_types::NumberOrString::String("undefined_name".into())),
+        message: "undefined bar `a`".into(),
+        range: Test::range(5 + offset, 6 + offset),
+        severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+        source: Some("langue".into()),
+        ..lsp_types::Diagnostic::default()
+      },
+      lsp_types::Diagnostic {
+        message: "expected `name`, found `>`".into(),
+        range: Test::range(12 + offset, 13 + offset),
+        severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+        source: Some("langue".into()),
+        ..lsp_types::Diagnostic::default()
+      },
+    ]
+  };
+
+  Test::language(language, ())
+    .initialize()
+    .open("<use a> <def>")
+    .diagnostics(Some(1), diagnostics(0))
+    .change(2, Test::range(0, 0), " ")
+    .diagnostics(Some(2), diagnostics(1))
+    .run();
+}
+
+#[test]
 fn exports() {
   let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
 
