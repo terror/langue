@@ -1,7 +1,7 @@
 use {
   self::{
-    definition::Definition, index::Index, indexer::Indexer, lookup::Lookup,
-    range_ext::RangeExt, reference::Reference, scope::Scope,
+    definition_data::DefinitionData, index::Index, indexer::Indexer,
+    lookup::Lookup, range_ext::RangeExt, reference::Reference, scope::Scope,
   },
   langue_syntax::{
     AstNode, Binding, Diagnostic, Edit, Highlight, Kind, Language, Parse,
@@ -10,19 +10,27 @@ use {
   },
   rowan::{NodeOrToken, WalkEvent},
   rustc_hash::{FxHashMap, FxHashSet},
-  std::{cmp::Reverse, collections::HashSet, iter, ops::Range},
+  std::{
+    cmp::Reverse,
+    collections::HashSet,
+    fmt::{self, Debug, Formatter},
+    iter,
+    ops::Range,
+    ptr,
+  },
 };
 
 pub use self::{
   analysis::Analysis, check_context::CheckContext, checker::Checker,
-  checks::Checks, hooks::Hooks, hygiene::hygiene,
+  checks::Checks, definition::Definition, hooks::Hooks, hygiene::hygiene,
+  resolution::Resolution, semantics::Semantics,
 };
 
 #[doc(hidden)]
 pub mod internal {
   pub use crate::{
-    definition::Definition, index::Index, indexer::Indexer, lookup::Lookup,
-    occurrence::Occurrence, reference::Reference, scope::Scope,
+    definition_data::DefinitionData, index::Index, indexer::Indexer,
+    lookup::Lookup, occurrence::Occurrence, reference::Reference, scope::Scope,
   };
 }
 
@@ -31,6 +39,7 @@ mod check_context;
 mod checker;
 mod checks;
 mod definition;
+mod definition_data;
 mod hooks;
 mod hygiene;
 mod index;
@@ -39,4 +48,6 @@ mod lookup;
 mod occurrence;
 mod range_ext;
 mod reference;
+mod resolution;
 mod scope;
+mod semantics;

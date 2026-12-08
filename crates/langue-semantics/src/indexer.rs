@@ -52,7 +52,7 @@ impl<'a> Indexer<'a> {
       .or_default()
       .push(self.index.definitions.len());
 
-    self.index.definitions.push(Definition {
+    self.index.definitions.push(DefinitionData {
       kind,
       members,
       name,

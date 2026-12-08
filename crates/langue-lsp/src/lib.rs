@@ -21,7 +21,7 @@ use {
   langue_fmt::format,
   langue_semantics::{
     Hooks,
-    internal::{Definition, Index, Indexer, Lookup, Reference},
+    internal::{DefinitionData, Index, Indexer, Lookup, Reference},
   },
   langue_syntax::{
     Binding, Diagnostic, Edit, Fix, Kind, Language, Parse, Severity,

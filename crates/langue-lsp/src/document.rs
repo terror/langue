@@ -349,7 +349,7 @@ impl Document {
     language: &Language,
     parse: &Parse,
     offset: usize,
-  ) -> Vec<&Definition> {
+  ) -> Vec<&DefinitionData> {
     if !Self::member(parse) {
       return self.index.visible(language, offset);
     }
@@ -596,7 +596,7 @@ impl Document {
 
   pub(crate) fn symbol_of(
     &self,
-    definition: &Definition,
+    definition: &DefinitionData,
     uri: &lsp_types::Url,
   ) -> Symbol {
     Symbol {
