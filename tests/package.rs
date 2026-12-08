@@ -115,6 +115,10 @@ fn package() {
                 "language": "foo",
                 "path": "./syntaxes/foo.tmLanguage.json",
                 "scopeName": "source.foo"
+              },
+              {
+                "path": "./syntaxes/qux.tmLanguage.json",
+                "scopeName": "source.qux"
               }
             ],
             "languages": [
@@ -154,6 +158,17 @@ fn package() {
           ],
           "repository": {},
           "scopeName": "source.foo"
+        }
+      "#},
+    )
+    .expect_file(
+      "vscode-foo/syntaxes/qux.tmLanguage.json",
+      indoc! {r#"
+        {
+          "name": "qux",
+          "patterns": [],
+          "repository": {},
+          "scopeName": "source.qux"
         }
       "#},
     )

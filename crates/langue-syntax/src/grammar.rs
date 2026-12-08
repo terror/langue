@@ -6,7 +6,7 @@ pub struct Grammar<'src> {
   pub(crate) imports: Vec<ImportDeclaration<'src>>,
   pub indent: Option<Token<'src>>,
   pub(crate) kinds: Vec<KindDeclaration<'src>>,
-  pub(crate) languages: Vec<LanguageDeclaration<'src>>,
+  pub languages: Vec<LanguageDeclaration<'src>>,
   pub layouts: Vec<LayoutDeclaration<'src>>,
   pub modes: Vec<ModeDeclaration<'src>>,
   pub name: Token<'src>,
