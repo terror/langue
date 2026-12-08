@@ -1,0 +1,61 @@
+---
+source: tests/test.rs
+---
+{
+  "diagnostics": [
+    {
+      "code": null,
+      "fixes": [],
+      "help": null,
+      "labels": [],
+      "message": "expected `'baz'`, found `q`",
+      "range": {
+        "end": {
+          "column": 2,
+          "line": 1,
+          "offset": 1
+        },
+        "start": {
+          "column": 1,
+          "line": 1,
+          "offset": 0
+        }
+      },
+      "severity": "error"
+    }
+  ],
+  "tree": {
+    "children": [
+      {
+        "children": [],
+        "kind": "Bar",
+        "range": {
+          "end": 0,
+          "start": 0
+        }
+      },
+      {
+        "children": [
+          {
+            "kind": "ERROR_TOKEN",
+            "range": {
+              "end": 1,
+              "start": 0
+            },
+            "text": "q"
+          }
+        ],
+        "kind": "ERROR",
+        "range": {
+          "end": 1,
+          "start": 0
+        }
+      }
+    ],
+    "kind": "ROOT",
+    "range": {
+      "end": 1,
+      "start": 0
+    }
+  }
+}

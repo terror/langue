@@ -1,0 +1,43 @@
+---
+source: tests/test.rs
+---
+{
+  "diagnostics": [
+    {
+      "code": "ambiguous_alternatives",
+      "fixes": [],
+      "help": "merge the shared beginning into one alternative, such as `a (b | c)` instead of `a b | a c`, or remove one of them",
+      "labels": [
+        {
+          "message": "conflicting alternative",
+          "range": {
+            "end": {
+              "column": 12,
+              "line": 2,
+              "offset": 24
+            },
+            "start": {
+              "column": 7,
+              "line": 2,
+              "offset": 19
+            }
+          }
+        }
+      ],
+      "message": "ambiguous alternatives: both can begin with `'qux' end of file`",
+      "range": {
+        "end": {
+          "column": 20,
+          "line": 2,
+          "offset": 32
+        },
+        "start": {
+          "column": 15,
+          "line": 2,
+          "offset": 27
+        }
+      },
+      "severity": "error"
+    }
+  ]
+}

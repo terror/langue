@@ -56,15 +56,6 @@ fn test_invalid_fixture() {
     )
     .write("qux.test", "qux\n")
     .args(["test", "foo.langue", "qux.test"])
-    .stderr(indoc! {"
-      error: expected `=== <name>`
-         ╭─[ qux.test:1:1 ]
-         │
-       1 │ qux
-         │ ─┬─
-         │  ╰─── expected `=== <name>`
-      ───╯
-      error: invalid fixture `qux.test`
-    "})
+    .stderr_snapshot()
     .failure();
 }

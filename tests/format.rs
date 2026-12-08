@@ -71,15 +71,6 @@ fn format_invalid() {
     .write("foo.langue", "grammar foo; Bar = 'baz';")
     .args(["format", "foo.langue"])
     .stdin("qux")
-    .stderr(indoc! {"
-      error: expected `'baz'`, found `q`
-         ╭─[ <stdin>:1:1 ]
-         │
-       1 │ qux
-         │ ┬
-         │ ╰── expected `'baz'`, found `q`
-      ───╯
-      error: failed to format `<stdin>`
-    "})
+    .stderr_snapshot()
     .failure();
 }

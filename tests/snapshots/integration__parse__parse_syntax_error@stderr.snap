@@ -1,0 +1,11 @@
+---
+source: tests/test.rs
+---
+error: expected `'baz'`, found `q`
+   ╭─[ <stdin>:1:1 ]
+   │
+ 1 │ qux
+   │ ┬
+   │ ╰── expected `'baz'`, found `q`
+───╯
+error: failed to parse `<stdin>`

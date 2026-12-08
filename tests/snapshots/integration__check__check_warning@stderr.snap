@@ -1,0 +1,10 @@
+---
+source: tests/test.rs
+---
+warning[unused_rule]: unused rule `Quux`
+   ╭─[ foo.langue:3:1 ]
+   │
+ 3 │ Quux = 'corge';
+   │ ──┬─
+   │   ╰─── unused rule `Quux`
+───╯

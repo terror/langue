@@ -26,6 +26,7 @@ use {
     process::{Command, Stdio},
     str,
     sync::LazyLock,
+    thread,
   },
   strum::IntoEnumIterator,
   tempfile::TempDir,

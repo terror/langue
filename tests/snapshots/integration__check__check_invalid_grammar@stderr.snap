@@ -1,0 +1,11 @@
+---
+source: tests/test.rs
+---
+error[syntax]: expected regex, found `qux`
+   ╭─[ foo.langue:2:13 ]
+   │
+ 2 │ token baz = qux;
+   │             ─┬─
+   │              ╰─── expected regex, found `qux`
+───╯
+error: invalid grammar `foo.langue`
