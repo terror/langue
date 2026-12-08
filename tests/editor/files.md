@@ -7,10 +7,12 @@ token name = /[a-z]+/;
 token path = /"[^"]*"/;
 trivia space = /\s+/;
 trivia comment = /#[^\n]*/;
-Items = (Import | Def | Use)*;
+Items = Item*;
+Item @inline = Import | Def | Mod | Use;
 Import = 'import' path @import;
 Def = 'def' name @def(bar);
-Use = 'use' name @ref(bar);
+Mod @scope = 'mod' name @def(bar, members) '{' Item* '}';
+Use = 'use' name @ref(bar) ('.' name @ref(bar, member))*;
 ```
 
 ## Imported
@@ -86,4 +88,30 @@ import "a.foo"
 import "b.foo"
 use baz
 #   ^^^ warning[ambiguous_name]
+```
+
+## Members
+
+```foo a.foo
+mod baz { def qux }
+#             ^ def qux
+```
+
+```foo b.foo
+import "a.foo"
+use baz.qux
+#       ^ ref qux
+#       ^ definition qux
+```
+
+## Missing member
+
+```foo a.foo
+mod baz { }
+```
+
+```foo b.foo
+import "a.foo"
+use baz.qux
+#       ^^^ error[undefined_member]: `baz` has no bar `qux`
 ```
