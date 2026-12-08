@@ -112,7 +112,18 @@ impl<'a> Viability<'a> {
 
   #[must_use]
   pub fn viable(&self, prefix: &str) -> bool {
-    let lexemes = self.language.lex(prefix);
+    let mut lexemes = self.language.lex(prefix);
+
+    while lexemes.last().is_some_and(|lexeme| {
+      lexeme.range == (prefix.len()..prefix.len())
+        && self
+          .language
+          .layouts
+          .values()
+          .any(|kind| *kind == lexeme.kind)
+    }) {
+      lexemes.pop();
+    }
 
     let Some(anchor) = lexemes
       .iter()
@@ -181,5 +192,36 @@ mod tests {
     case("do { let a = b; ", true);
     case("do { } }", false);
     case("let a = \"F", false);
+  }
+
+  #[test]
+  fn layout() {
+    #[track_caller]
+    fn case(prefix: &str, expected: bool) {
+      let language = r"
+        grammar foo;
+        layout indent: indent;
+        layout dedent: dedent;
+        layout newline: newline;
+        token bar = /[a-z]+/;
+        trivia space = /[ \n]+/;
+        Baz = Qux*;
+        Qux =
+          | bar ':' newline indent Qux+ dedent
+          | bar '==' bar newline
+          | 'let' bar '=' bar newline;
+      "
+      .parse::<Language>()
+      .unwrap();
+
+      assert_eq!(
+        Viability::new(&language).viable(prefix),
+        expected,
+        "{prefix:?}",
+      );
+    }
+
+    case("a:\n  b:\n    c =", true);
+    case("a:\n  b:\n    c = d", false);
   }
 }
