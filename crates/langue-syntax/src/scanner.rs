@@ -3,7 +3,7 @@ use super::*;
 #[derive(Debug)]
 pub(crate) struct Scanner {
   active: Vec<Vec<Vec<usize>>>,
-  dfas: Vec<Option<ModeDfa>>,
+  pub(crate) dfas: Vec<Option<ModeDfa>>,
   kinds: Vec<SyntaxKind>,
   literal_bytes: [bool; 256],
   literal_modes: Vec<bool>,
