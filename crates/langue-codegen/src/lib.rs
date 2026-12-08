@@ -8,6 +8,7 @@ use {
     helix_config::HelixConfig,
     neovim_plugin::NeovimPlugin,
     vscode_extension::VscodeExtension,
+    vscode_wasm_extension::VscodeWasmExtension,
     zed_extension::ZedExtension,
   },
   indoc::formatdoc,
@@ -50,4 +51,5 @@ mod editor;
 mod helix_config;
 mod neovim_plugin;
 mod vscode_extension;
+mod vscode_wasm_extension;
 mod zed_extension;

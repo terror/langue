@@ -7,6 +7,7 @@ pub enum Editor {
   Helix,
   Neovim,
   Vscode,
+  VscodeWasm,
   Zed,
 }
 
@@ -21,6 +22,7 @@ impl Editor {
       Self::Helix => HelixConfig::package(compilation, root, server),
       Self::Neovim => NeovimPlugin::package(compilation, server),
       Self::Vscode => VscodeExtension::package(compilation, server),
+      Self::VscodeWasm => VscodeWasmExtension::package(compilation, server),
       Self::Zed => ZedExtension::package(compilation, root, server),
     })
   }

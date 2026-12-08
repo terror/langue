@@ -99,6 +99,147 @@ fn package() {
     .success();
 }
 
+#[test]
+fn package_vscode_wasm() {
+  let version = env!("CARGO_PKG_VERSION");
+
+  Test::new()
+    .write("foo.langue", "grammar foo; Bar = 'baz';")
+    .args(["package", "vscode-wasm", "foo.langue"])
+    .expect_file("vscode-wasm-foo/.vscodeignore", "node_modules\nsrc\n")
+    .expect_file("vscode-wasm-foo/foo.langue", "grammar foo; Bar = 'baz';")
+    .expect_file(
+      "vscode-wasm-foo/language-configuration.json",
+      indoc! {r#"
+        {
+          "autoClosingPairs": [],
+          "brackets": [],
+          "comments": {},
+          "surroundingPairs": []
+        }
+      "#},
+    )
+    .expect_file(
+      "vscode-wasm-foo/package.json",
+      formatdoc! {r#"
+        {{
+          "activationEvents": [
+            "onLanguage:foo"
+          ],
+          "browser": "./dist/extension.js",
+          "contributes": {{
+            "grammars": [
+              {{
+                "language": "foo",
+                "path": "./syntaxes/foo.tmLanguage.json",
+                "scopeName": "source.foo"
+              }}
+            ],
+            "languages": [
+              {{
+                "configuration": "./language-configuration.json",
+                "extensions": [
+                  ".foo"
+                ],
+                "id": "foo"
+              }}
+            ]
+          }},
+          "devDependencies": {{
+            "@vscode/wasm-wasi": "^1.0.2",
+            "@vscode/wasm-wasi-lsp": "0.1.0-pre.9",
+            "esbuild": "^0.28.2",
+            "vscode-languageclient": "10.0.0-next.21"
+          }},
+          "displayName": "foo",
+          "engines": {{
+            "vscode": "^1.100.0"
+          }},
+          "extensionDependencies": [
+            "ms-vscode.wasm-wasi-core"
+          ],
+          "name": "foo",
+          "publisher": "langue",
+          "scripts": {{
+            "build": "esbuild src/extension.js --bundle --outfile=dist/extension.js --format=cjs --platform=browser --external:vscode",
+            "server": "curl --fail --location --output langue.wasm https://github.com/terror/langue/releases/download/{version}/langue-{version}-wasm32-wasip1.wasm",
+            "vscode:prepublish": "npm run server && npm run build"
+          }},
+          "version": "0.0.0"
+        }}
+      "#},
+    )
+    .expect_file(
+      "vscode-wasm-foo/src/extension.js",
+      indoc! {"
+        const { Uri, workspace } = require('vscode');
+        const { LanguageClient } = require('vscode-languageclient/browser');
+        const { Wasm } = require('@vscode/wasm-wasi/v1');
+        const {
+          createStdioOptions,
+          createUriConverters,
+          startServer,
+        } = require('@vscode/wasm-wasi-lsp');
+
+        let client;
+
+        exports.activate = async (context) => {
+          const wasm = await Wasm.load();
+
+          const read = (path) =>
+            workspace.fs.readFile(Uri.joinPath(context.extensionUri, path));
+
+          const server = async () => {
+            const grammar = await wasm.createMemoryFileSystem();
+
+            grammar.createFile('foo.langue', await read('foo.langue'));
+
+            const process = await wasm.createProcess(
+              'foo',
+              WebAssembly.compile(await read('langue.wasm')),
+              {
+                args: ['/grammar/foo.langue'],
+                mountPoints: [
+                  { kind: 'workspaceFolder' },
+                  { kind: 'memoryFileSystem', fileSystem: grammar, mountPoint: '/grammar' },
+                ],
+                stdio: createStdioOptions(),
+              },
+            );
+
+            return startServer(process);
+          };
+
+          client = new LanguageClient('foo', 'foo', server, {
+            documentSelector: [{ language: 'foo' }],
+            uriConverters: createUriConverters(),
+          });
+
+          await client.start();
+        };
+
+        exports.deactivate = () => client?.stop();
+      "},
+    )
+    .expect_file(
+      "vscode-wasm-foo/syntaxes/foo.tmLanguage.json",
+      indoc! {r#"
+        {
+          "name": "foo",
+          "patterns": [
+            {
+              "match": "\\b(?:baz)\\b",
+              "name": "keyword.other.foo"
+            }
+          ],
+          "repository": {},
+          "scopeName": "source.foo"
+        }
+      "#},
+    )
+    .success();
+}
+
 #[track_caller]
 fn assert_package(editor: Editor, source: &str, expected: &[(&str, &str)]) {
   let grammar = Backend::TreeSitter
@@ -298,6 +439,60 @@ fn server() {
 
       exports.deactivate = () => client?.stop();
     "#},
+  );
+
+  case(
+    Editor::VscodeWasm,
+    "src/extension.js",
+    indoc! {"
+      const { Uri, workspace } = require('vscode');
+      const { LanguageClient } = require('vscode-languageclient/browser');
+      const { Wasm } = require('@vscode/wasm-wasi/v1');
+      const {
+        createStdioOptions,
+        createUriConverters,
+        startServer,
+      } = require('@vscode/wasm-wasi-lsp');
+
+      let client;
+
+      exports.activate = async (context) => {
+        const wasm = await Wasm.load();
+
+        const read = (path) =>
+          workspace.fs.readFile(Uri.joinPath(context.extensionUri, path));
+
+        const server = async () => {
+          const grammar = await wasm.createMemoryFileSystem();
+
+          grammar.createFile('foo.langue', await read('foo.langue'));
+
+          const process = await wasm.createProcess(
+            'foo',
+            WebAssembly.compile(await read(\"bar\")),
+            {
+              args: ['serve'],
+              mountPoints: [
+                { kind: 'workspaceFolder' },
+                { kind: 'memoryFileSystem', fileSystem: grammar, mountPoint: '/grammar' },
+              ],
+              stdio: createStdioOptions(),
+            },
+          );
+
+          return startServer(process);
+        };
+
+        client = new LanguageClient('foo', 'foo', server, {
+          documentSelector: [{ language: 'foo' }],
+          uriConverters: createUriConverters(),
+        });
+
+        await client.start();
+      };
+
+      exports.deactivate = () => client?.stop();
+    "},
   );
 
   case(

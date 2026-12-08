@@ -24,6 +24,24 @@ code --install-extension calc-0.0.0.vsix
 
 Set `publisher`, `version` and the file extensions in `package.json` before publishing.
 
+## VS Code for the Web
+
+```sh
+langue package vscode-wasm calc.langue
+```
+
+This writes a universal extension to `vscode-wasm-calc` that works in VS Code, on [vscode.dev](https://vscode.dev) and on github.dev. Instead of starting `langue serve`, `src/extension.js` runs `langue.wasm`, the [WebAssembly build](/docs/editors) of the language server, with [`@vscode/wasm-wasi-lsp`](https://www.npmjs.com/package/@vscode/wasm-wasi-lsp). Packaging downloads `langue.wasm` from the release that matches your `langue`, and bundles the extension into `dist/extension.js`:
+
+```sh
+cd vscode-wasm-calc
+npm install
+npx @vscode/vsce package --allow-missing-repository --skip-license
+```
+
+The extension depends on the [WASI](https://marketplace.visualstudio.com/items?itemName=ms-vscode.wasm-wasi-core) extension, which VS Code installs with it.
+
+With `--server foo.wasm`, the extension runs `foo.wasm serve` instead, a WASI build of your own server binary that you copy into the extension directory, and packaging skips the download.
+
 ## Zed
 
 ```sh
