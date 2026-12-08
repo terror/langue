@@ -1,0 +1,31 @@
+root ::= ws r-Chunk
+r-Chunk ::= r-Block
+r-Block ::= (r-Stat)* (r-Return)?
+r-Stat ::= r-Local | r-LocalFunction | r-Function | r-If | r-While | r-Repeat | r-For | r-Do | r-Break | r-ExprStat | ";" ws
+r-Local ::= "local" ws r-NameList ("=" ws r-ExprList)?
+r-LocalFunction ::= "local" ws "function" ws t-name ws r-FuncBody
+r-Function ::= "function" ws t-name ws ("." ws t-name ws)* (":" ws t-name ws)? r-FuncBody
+r-FuncBody ::= "(" ws (r-ParamList)? ")" ws r-Block "end" ws
+r-ParamList ::= r-NameList ("," ws "..." ws)? | "..." ws
+r-If ::= "if" ws r-Expr "then" ws r-Block (r-ElseIf)* (r-Else)? "end" ws
+r-ElseIf ::= "elseif" ws r-Expr "then" ws r-Block
+r-Else ::= "else" ws r-Block
+r-While ::= "while" ws r-Expr "do" ws r-Block "end" ws
+r-Repeat ::= "repeat" ws r-Block "until" ws r-Expr
+r-For ::= "for" ws r-NameList ("=" ws r-Expr "," ws r-Expr ("," ws r-Expr)? | "in" ws r-ExprList) "do" ws r-Block "end" ws
+r-Do ::= "do" ws r-Block "end" ws
+r-Break ::= "break" ws
+r-ExprStat ::= r-ExprList ("=" ws r-ExprList)?
+r-Return ::= "return" ws (r-ExprList)? (";" ws)?
+r-NameList ::= t-name ws ("," ws t-name ws)*
+r-ExprList ::= r-Expr ("," ws r-Expr)*
+r-Expr ::= o-Expr (("or" ws | "and" ws | ("<" ws | ">" ws | "<=" ws | ">=" ws | "==" ws | "~=" ws) | ".." ws | ("+" ws | "-" ws) | ("*" ws | "/" ws | "%" ws) | "^" ws) o-Expr)*
+o-Expr ::= ((("not" ws | "-" ws | "#" ws)))* (t-name ws | t-number ws | t-string ws | "nil" ws | "true" ws | "false" ws | "..." ws | "function" ws r-FuncBody | "{" ws (r-FieldList)? "}" ws | "(" ws r-Expr ")" ws) (("(" ws (r-ExprList)? ")" ws | ":" ws t-name ws "(" ws (r-ExprList)? ")" ws | "[" ws r-Expr "]" ws | "." ws t-name ws))*
+r-FieldList ::= r-Field ("," ws r-Field)*
+r-Field ::= "[" ws r-Expr "]" ws "=" ws r-Expr | t-name ws "=" ws r-Expr | r-Expr
+t-name ::= [A-Z_a-z] [0-9A-Z_a-z]*
+t-number ::= [0-9]+ ("." [0-9]+)?
+t-string ::= "\"" ([^"\x5C] | "\\" [^\n])* "\""
+t-whitespace ::= [\t-\r \x85\xA0\u1680\u2000-\u200A\u2028-\u2029\u202F\u205F\u3000]+
+t-comment ::= "--" [^\n]*
+ws ::= (t-whitespace | t-comment)*
