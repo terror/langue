@@ -162,14 +162,13 @@ impl<'a, 'src> Compiler<'a, 'src> {
         return None;
       };
 
-      Some((
-        *kind,
-        if pattern.keyword().is_some() {
-          "keyword"
-        } else {
-          "operator"
-        },
-      ))
+      let highlight = if pattern.keyword().is_some() {
+        StandardHighlight::Keyword
+      } else {
+        StandardHighlight::Operator
+      };
+
+      Some((*kind, highlight.into()))
     });
 
     let tokens = self.grammar.tokens.iter().filter_map(|token| {
@@ -179,7 +178,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
         .map(|name| name.text)
         .or_else(|| {
           (token.trivia && token.name.text.contains("comment"))
-            .then_some("comment")
+            .then_some(StandardHighlight::Comment.into())
         })?;
 
       Some((self.kinds[token.name.text], highlight))

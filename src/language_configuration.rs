@@ -56,7 +56,7 @@ impl LanguageConfiguration<'_, '_> {
   fn comments(&self) -> Map<String, Value> {
     let mut comments = Map::new();
 
-    for token in self.tokens("comment") {
+    for token in self.tokens(StandardHighlight::Comment) {
       if let Some((key, value)) = Self::comment(token.regex.contents()) {
         comments.entry(key).or_insert(value);
       }
@@ -91,7 +91,7 @@ impl LanguageConfiguration<'_, '_> {
   fn quotes(&self) -> Vec<[String; 2]> {
     let mut quotes = Vec::new();
 
-    for token in self.tokens("string") {
+    for token in self.tokens(StandardHighlight::String) {
       let contents = token.regex.contents();
 
       let suffixes = Self::affixes(contents, ExtractKind::Suffix);
@@ -119,13 +119,14 @@ impl LanguageConfiguration<'_, '_> {
 
   fn tokens(
     &self,
-    highlight: &str,
+    highlight: StandardHighlight,
   ) -> impl Iterator<Item = &TokenDeclaration<'_>> {
     self.grammar.tokens.iter().filter(move |token| {
       self
         .language
         .kind(token.name.text)
         .and_then(|kind| self.language.highlights.name(kind))
+        .and_then(|name| name.parse::<StandardHighlight>().ok())
         == Some(highlight)
     })
   }

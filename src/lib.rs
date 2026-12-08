@@ -67,6 +67,7 @@ use {
     scope::Scope,
     section::Section,
     sequence::Sequence,
+    standard_highlight::StandardHighlight,
     target::Target,
     task::Task,
     term::Term,
@@ -118,7 +119,7 @@ use {
     ptr, slice,
     str::FromStr,
   },
-  strum::{Display, EnumString},
+  strum::{Display, EnumString, IntoStaticStr},
 };
 
 #[cfg(feature = "server")]
@@ -310,6 +311,7 @@ mod severity;
 mod snapshot;
 #[cfg(feature = "server")]
 mod source;
+mod standard_highlight;
 #[cfg(feature = "server")]
 mod symbol;
 mod syntax;
