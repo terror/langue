@@ -860,10 +860,6 @@ impl Document {
     exports: Exports,
     range: Option<lsp_types::Range>,
   ) -> Vec<lsp_types::SemanticToken> {
-    let names = self.index.kinds(|reference| {
-      exports.resolve(uri, reference).map(|symbol| symbol.kind)
-    });
-
     let legend = language
       .legend()
       .into_iter()
@@ -877,18 +873,10 @@ impl Document {
     Self::spans(
       language,
       &self.parse,
-      &text,
+      &self.index,
+      &self.embeddings,
+      &|reference| exports.resolve(uri, reference).map(|symbol| symbol.kind),
       0,
-      &|token| match names.get(&usize::from(token.text_range().start())) {
-        Some((kind, declaration)) => {
-          let name = language.kinds[*kind].name.as_str();
-          language
-            .highlights
-            .index(name)
-            .map(|_| (name, u32::from(*declaration)))
-        }
-        None => language.highlights.name(token.kind()).map(|name| (name, 0)),
-      },
       &mut spans,
     );
 
@@ -946,21 +934,15 @@ impl Document {
   fn spans<'a>(
     language: &'a Language,
     parse: &Parse,
-    text: &str,
+    index: &Index,
+    embeddings: &[Embedding],
+    external: &dyn Fn(&Reference) -> Option<usize>,
     offset: usize,
-    highlight: &dyn Fn(&SyntaxToken) -> Option<(&'a str, u32)>,
     spans: &mut Vec<(Range<usize>, &'a str, u32)>,
   ) {
-    let injections = language
-      .injections(parse)
-      .into_iter()
-      .filter(|injection| !injection.range.is_empty())
-      .filter_map(|injection| {
-        Some((injection.range, language.embedded(&injection.language)?))
-      })
-      .collect::<Vec<(Range<usize>, &Language)>>();
+    let names = index.kinds(external);
 
-    let mut pending = injections.iter().peekable();
+    let mut pending = embeddings.iter().peekable();
 
     for token in parse
       .syntax()
@@ -969,28 +951,42 @@ impl Document {
     {
       let range = Range::<usize>::from(token.text_range());
 
-      while let Some((injection, embedded)) =
-        pending.next_if(|(injection, _)| injection.start <= range.start)
+      while let Some(embedding) =
+        pending.next_if(|embedding| embedding.range.start <= range.start)
       {
-        let text = &text[injection.clone()];
+        let Some(embedded) = language.embedded(&embedding.language) else {
+          continue;
+        };
 
         Self::spans(
           embedded,
-          &embedded.parse(text),
-          text,
-          offset + injection.start,
-          &|token| embedded.highlights.name(token.kind()).map(|name| (name, 0)),
+          &embedding.parse,
+          &embedding.index,
+          &embedding.embeddings,
+          &|_| None,
+          offset + embedding.range.start,
           spans,
         );
       }
 
-      if injections.iter().any(|(injection, _)| {
-        injection.start <= range.start && range.end <= injection.end
+      if embeddings.iter().any(|embedding| {
+        embedding.range.start <= range.start && range.end <= embedding.range.end
       }) {
         continue;
       }
 
-      if let Some((name, modifiers)) = highlight(&token) {
+      let highlight = match names.get(&range.start) {
+        Some((kind, declaration)) => {
+          let name = language.kinds[*kind].name.as_str();
+          language
+            .highlights
+            .index(name)
+            .map(|_| (name, u32::from(*declaration)))
+        }
+        None => language.highlights.name(token.kind()).map(|name| (name, 0)),
+      };
+
+      if let Some((name, modifiers)) = highlight {
         spans.push((offset + range.start..offset + range.end, name, modifiers));
       }
     }

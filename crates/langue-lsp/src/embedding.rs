@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Embedding {
+  pub(crate) embeddings: Vec<Embedding>,
   pub(crate) index: Index,
   pub(crate) language: String,
   pub(crate) parse: Parse,
@@ -39,6 +40,7 @@ impl Embedding {
         let parse = embedded.parse(text);
 
         Some(Self {
+          embeddings: Self::all(embedded, &parse, text, &[]),
           index: Index::new(embedded, &parse),
           language: injection.language,
           parse,
@@ -59,6 +61,12 @@ impl Embedding {
       .iter()
       .cloned()
       .chain(self.index.diagnostics(embedded, &self.parse, |_| false))
+      .chain(
+        self
+          .embeddings
+          .iter()
+          .flat_map(|embedding| embedding.diagnostics(embedded)),
+      )
       .map(|diagnostic| self.shift(diagnostic))
       .collect()
   }
