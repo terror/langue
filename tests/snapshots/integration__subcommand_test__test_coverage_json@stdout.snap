@@ -1,0 +1,26 @@
+---
+source: tests/test.rs
+---
+{
+  "covered": 4,
+  "total": 5,
+  "uncovered": [
+    {
+      "kind": "alternative",
+      "range": {
+        "end": {
+          "column": 80,
+          "line": 1,
+          "offset": 79
+        },
+        "start": {
+          "column": 77,
+          "line": 1,
+          "offset": 76
+        }
+      },
+      "rule": "Qux",
+      "text": "'!'"
+    }
+  ]
+}

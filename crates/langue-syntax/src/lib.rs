@@ -44,6 +44,7 @@ use {
     token_declaration::TokenDeclaration,
     token_kind::TokenKind,
     token_regex::TokenRegex,
+    trace::Trace,
   },
   aho_corasick::AhoCorasick,
   regex_automata::{
@@ -90,6 +91,7 @@ pub use self::{
   catalogue::Catalogue,
   check::{check, check_and_compile},
   comparison::Comparison,
+  coverage::Coverage,
   dfa_table::DfaTable,
   diagnostic::Diagnostic,
   display_diagnostic::DisplayDiagnostic,
@@ -105,6 +107,8 @@ pub use self::{
   origin::Origin,
   parse::Parse,
   placement::Placement,
+  point::Point,
+  point_kind::PointKind,
   position::Position,
   reducer::Reducer,
   rewrite::Rewrite,
@@ -175,6 +179,7 @@ mod checkpoint;
 mod comparison;
 mod compiler;
 mod context;
+mod coverage;
 mod dfa_table;
 mod diagnostic;
 mod directive;
@@ -211,6 +216,8 @@ mod parse;
 mod parser;
 mod pattern;
 mod placement;
+mod point;
+mod point_kind;
 mod position;
 mod prefixes;
 mod production;
@@ -246,6 +253,7 @@ mod token_declaration;
 mod token_kind;
 mod token_regex;
 mod token_summary;
+mod trace;
 #[cfg(test)]
 mod tree;
 mod visibility;

@@ -1,6 +1,36 @@
 use super::*;
 
 #[derive(Serialize, JsonSchema)]
+pub struct Coverage {
+  covered: usize,
+  total: usize,
+  uncovered: Vec<Uncovered>,
+}
+
+impl Coverage {
+  #[must_use]
+  pub fn new(
+    source: &str,
+    coverage: &crate::Coverage,
+    uncovered: &[&Point],
+  ) -> Self {
+    Self {
+      covered: coverage.covered(),
+      total: coverage.total(),
+      uncovered: uncovered
+        .iter()
+        .map(|point| Uncovered {
+          kind: point.kind.to_string(),
+          range: Region::new(source, &point.range),
+          rule: point.rule.clone(),
+          text: point.text(source),
+        })
+        .collect(),
+    }
+  }
+}
+
+#[derive(Serialize, JsonSchema)]
 pub struct Diagnostics {
   diagnostics: Vec<Problem>,
   #[serde(skip_serializing_if = "Option::is_none")]
@@ -272,4 +302,12 @@ impl SyntaxTree {
       tree: Node::new(language, parse.syntax().into()),
     }
   }
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Uncovered {
+  kind: String,
+  range: Region,
+  rule: String,
+  text: String,
 }

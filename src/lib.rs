@@ -48,12 +48,13 @@ pub use self::mcp_server::McpServer;
 pub use langue_lsp::Server;
 
 pub use langue_syntax::{
-  AstNode, Binding, Bump, Catalogue, Comparison, Diagnostic, DisplayDiagnostic,
-  DisplayTree, Edit, Fix, Highlight, Kind, Label, Language, Lexeme, Lint,
-  Match, Origin, Parse, Placement, Position, Reducer, Rewrite, RewriteError,
-  RuleSummary, Sampler, Search, Segment, Severity, Splice, State, Summary,
-  Syntax, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, Tag,
-  TokenSummary, Visibility, check, check_and_compile,
+  AstNode, Binding, Bump, Catalogue, Comparison, Coverage, Diagnostic,
+  DisplayDiagnostic, DisplayTree, Edit, Fix, Highlight, Kind, Label, Language,
+  Lexeme, Lint, Match, Origin, Parse, Placement, Point, PointKind, Position,
+  Reducer, Rewrite, RewriteError, RuleSummary, Sampler, Search, Segment,
+  Severity, Splice, State, Summary, Syntax, SyntaxElement, SyntaxKind,
+  SyntaxNode, SyntaxToken, Tag, TokenSummary, Visibility, check,
+  check_and_compile,
 };
 
 pub use langue_codegen::{Artifact, Backend, Editor, build};

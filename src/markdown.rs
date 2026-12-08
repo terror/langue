@@ -169,6 +169,20 @@ impl Markdown {
       .collect()
   }
 
+  #[must_use]
+  pub fn default_cases(&self, default: &str) -> Vec<&Case> {
+    let name = Parser::parse(default).ok().map(|grammar| grammar.name.text);
+
+    self
+      .inputs
+      .iter()
+      .filter(|input| {
+        input.grammar.is_none() && name == Some(input.tag.as_str())
+      })
+      .map(|input| &input.case)
+      .collect()
+  }
+
   fn fence(line: &str) -> Option<(&str, &str, bool)> {
     let trimmed = line.trim_start_matches(' ');
 

@@ -106,3 +106,42 @@ fn test_markdown() {
     )
     .success();
 }
+
+#[test]
+fn test_coverage() {
+  Test::new()
+    .write(
+      "foo.langue",
+      r"grammar foo; token bar = /[a-z]+/; trivia baz = /\s+/; Qux = Quux | Corge; Quux = bar; Corge = '(' ')';",
+    )
+    .write("qux.test", "=== qux\nquux\n")
+    .args(["test", "--coverage", "foo.langue", "qux.test"])
+    .stdout(indoc! {"
+      2 of 4 grammar branches covered
+      foo.langue:1:69: uncovered alternative in `Qux`: `Corge`
+      foo.langue:1:88: uncovered rule in `Corge`: `Corge`
+    "})
+    .success();
+}
+
+#[test]
+fn test_coverage_json() {
+  Test::new()
+    .write(
+      "foo.langue",
+      r"grammar foo; token bar = /[a-z]+/; trivia baz = /\s+/; Qux = Quux | Corge | '!'; Quux = bar; Corge = '(' ')';",
+    )
+    .write("qux.test", "=== qux\nquux\n")
+    .write("quux.md", "```foo\n()\n```\n")
+    .args([
+      "test",
+      "--coverage",
+      "--format",
+      "json",
+      "foo.langue",
+      "qux.test",
+      "quux.md",
+    ])
+    .stdout_snapshot()
+    .success();
+}
