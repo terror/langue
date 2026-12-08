@@ -1077,6 +1077,40 @@ mod tests {
   }
 
   #[test]
+  fn completion_member() {
+    Test::new(MEMBERS)
+      .initialize()
+      .open("mod a { let b; } let c; use a.")
+      .diagnostics(
+        Some(1),
+        vec![lsp_types::Diagnostic {
+          message: "expected `name`, found end of file".into(),
+          range: Test::range(30, 30),
+          severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+          source: Some("langue".into()),
+          ..lsp_types::Diagnostic::default()
+        }],
+      )
+      .request::<request::Completion>(
+        lsp_types::CompletionParams {
+          context: None,
+          partial_result_params: lsp_types::PartialResultParams::default(),
+          text_document_position: Test::position(30),
+          work_done_progress_params: lsp_types::WorkDoneProgressParams::default(
+          ),
+        },
+        Some(lsp_types::CompletionResponse::Array(vec![
+          lsp_types::CompletionItem {
+            detail: Some("variable".into()),
+            label: "b".into(),
+            ..lsp_types::CompletionItem::default()
+          },
+        ])),
+      )
+      .run();
+  }
+
+  #[test]
   fn completion_scope() {
     fn params(character: u32) -> lsp_types::CompletionParams {
       lsp_types::CompletionParams {

@@ -6,6 +6,7 @@ pub(crate) struct Interpreter<'a> {
   aborted: bool,
   bindings: HashMap<usize, Binding>,
   builder: Builder,
+  completion_bindings: Vec<Binding>,
   completions: BTreeSet<SyntaxKind>,
   errors: Vec<Diagnostic>,
   language: &'a Language,
@@ -49,17 +50,20 @@ impl<'a> Interpreter<'a> {
   }
 
   fn complete(&mut self, kinds: impl IntoIterator<Item = SyntaxKind>) {
+    if self.completing() {
+      self.completions.extend(kinds);
+    }
+  }
+
+  fn completing(&self) -> bool {
     let end = self.text.len();
 
-    if !self.aborted
+    !self.aborted
       && self.nth(0).is_none()
       && self
         .errors
         .last()
         .is_none_or(|error| error.range.start < end)
-    {
-      self.completions.extend(kinds);
-    }
   }
 
   fn describe(&self, lexeme: &Lexeme) -> String {
@@ -210,6 +214,7 @@ impl<'a> Interpreter<'a> {
       bindings: HashMap::new(),
       builder: Builder::default(),
       errors: Vec::new(),
+      completion_bindings: Vec::new(),
       completions: BTreeSet::new(),
       language,
       lexemes,
@@ -240,6 +245,7 @@ impl<'a> Interpreter<'a> {
 
     Parse {
       bindings: interpreter.bindings,
+      completion_bindings: interpreter.completion_bindings,
       errors: interpreter.errors,
       completions: interpreter.completions,
       green: interpreter.builder.finish(),
@@ -462,6 +468,10 @@ impl<'a> Interpreter<'a> {
   fn term(&mut self, term: &'a Term) {
     match term {
       Term::Bind { binding, term } => {
+        if self.completing() {
+          self.completion_bindings.push(binding.clone());
+        }
+
         self.tasks.push(Task::Bind {
           binding,
           start: self.position,
