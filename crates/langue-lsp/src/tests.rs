@@ -628,6 +628,53 @@ fn completion() {
 }
 
 #[test]
+fn completion_anchored() {
+  Test::new(
+    r"
+    grammar foo;
+    kind field: hoisted;
+    kind type: hoisted;
+    token name = /[a-z]+/;
+    trivia space = /\s+/;
+    Items = Item*;
+    Item @inline = Struct | New;
+    Struct @scope = 'struct' name @def(type, members) '{' Field* '}';
+    Field = name @def(field) ';';
+    New = 'new' ty:name @ref(type) '{' Init* '}';
+    Init = name @ref(field, in: ty) ';';
+  ",
+  )
+  .initialize()
+  .open("struct a { b; } new a { ")
+  .diagnostics(
+    Some(1),
+    vec![lsp_types::Diagnostic {
+      message: "expected `'}'`, found end of file".into(),
+      range: Test::range(24, 24),
+      severity: Some(lsp_types::DiagnosticSeverity::ERROR),
+      source: Some("langue".into()),
+      ..lsp_types::Diagnostic::default()
+    }],
+  )
+  .request::<request::Completion>(
+    lsp_types::CompletionParams {
+      context: None,
+      partial_result_params: lsp_types::PartialResultParams::default(),
+      text_document_position: Test::position(24),
+      work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+    },
+    Some(lsp_types::CompletionResponse::Array(vec![
+      lsp_types::CompletionItem {
+        detail: Some("field".into()),
+        label: "b".into(),
+        ..lsp_types::CompletionItem::default()
+      },
+    ])),
+  )
+  .run();
+}
+
+#[test]
 fn completion_builtins() {
   let item = |label: &str| lsp_types::CompletionItem {
     detail: Some("bar".into()),
