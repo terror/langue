@@ -40,18 +40,25 @@ impl Index {
       .iter()
       .flat_map(|scope| scope.definitions.values())
       .flat_map(|definitions| {
-        definitions.iter().enumerate().filter(|(i, definition)| {
-          definitions[..*i].iter().any(|other| {
-            self.definitions[*other].kind == self.definitions[**definition].kind
+        definitions
+          .iter()
+          .enumerate()
+          .filter_map(|(i, definition)| {
+            let definition = &self.definitions[*definition];
+
+            let first = definitions[..i]
+              .iter()
+              .map(|other| &self.definitions[*other])
+              .find(|other| other.kind == definition.kind)?;
+
+            Some(
+              Diagnostic::new(
+                format!("duplicate definition of `{}`", definition.name),
+                definition.range.clone(),
+              )
+              .label("first defined here", first.range.clone()),
+            )
           })
-        })
-      })
-      .map(|(_, definition)| {
-        let definition = &self.definitions[*definition];
-        Diagnostic::new(
-          format!("duplicate definition of `{}`", definition.name),
-          definition.range.clone(),
-        )
       });
 
     let undefined = self
@@ -294,7 +301,8 @@ mod tests {
     assert_eq!(
       Index::new(&language, &parse).diagnostics(&language, &parse, |_| false),
       vec![
-        Diagnostic::new("duplicate definition of `a`", 11..12),
+        Diagnostic::new("duplicate definition of `a`", 11..12)
+          .label("first defined here", 4..5),
         Diagnostic::new("undefined function or variable `b`", 26..27),
       ],
     );
