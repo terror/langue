@@ -73,16 +73,8 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
       )
     });
 
-    let injections = TreeSitterInjections {
-      grammar: context.grammar(),
-      language,
-    };
-
-    let injections = if injections.injections().is_empty() {
-      None
-    } else {
-      Some(Artifact::new("queries/injections.scm", injections))
-    };
+    let injections =
+      TreeSitterInjections::artifact(compilation, "queries/injections.scm");
 
     Ok(
       vec![

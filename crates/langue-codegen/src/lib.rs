@@ -2,7 +2,8 @@ use {
   self::{
     backend::{
       LanguageConfiguration, TextmateGrammar, TreeSitterFolds,
-      TreeSitterGrammar, TreeSitterHighlights, TreeSitterLocals,
+      TreeSitterGrammar, TreeSitterHighlights, TreeSitterInjections,
+      TreeSitterLocals,
     },
     compilation::{Compilation, CompileResult},
     helix_config::HelixConfig,

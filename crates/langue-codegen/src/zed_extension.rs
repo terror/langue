@@ -213,16 +213,20 @@ impl ZedExtension {
           &Self::config(compilation),
         ),
         Artifact::new(&format!("{language}/highlights.scm"), highlights),
-        Artifact::new(
-          "src/lib.rs",
-          Self::library(
-            name,
-            compilation.messages.is_some(),
-            compilation.languages,
-            server,
-          ),
-        ),
       ])
+      .chain(TreeSitterInjections::artifact(
+        compilation,
+        &format!("{language}/injections.scm"),
+      ))
+      .chain([Artifact::new(
+        "src/lib.rs",
+        Self::library(
+          name,
+          compilation.messages.is_some(),
+          compilation.languages,
+          server,
+        ),
+      )])
       .collect(),
     )
   }

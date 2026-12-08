@@ -92,6 +92,10 @@ impl NeovimPlugin {
           TreeSitterLocals { context },
         ),
       ])
+      .chain(TreeSitterInjections::artifact(
+        compilation,
+        &format!("{queries}/injections.scm"),
+      ))
       .collect(),
     )
   }
