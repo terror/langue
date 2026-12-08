@@ -1,59 +1,107 @@
 ---- MODULE Server ----
-EXTENDS Naturals, Sequences
+EXTENDS Naturals, Sequences, FiniteSets
 
-CONSTANTS MaxMessages, Fixed
+CONSTANTS MaxMessages
 
-VARIABLES messages, open, applied, tasks, document, published
+VARIABLES
+  messages, open, applied, document, published, pending, tasks, done, responses
 
-vars == <<messages, open, applied, tasks, document, published>>
+client == <<messages, open>>
 
-Closed == [open |-> FALSE, version |-> 0]
+server == <<applied, document, published, pending, tasks, done, responses>>
+
+vars == <<client, server>>
+
+Edit == {"open", "change", "close"}
+
+Edits(n) == Cardinality({i \in 1..n : messages[i].type \in Edit})
+
+Requests == {i \in 1..Len(messages) : messages[i].type = "request"}
+
+Answers(id) == {i \in 1..Len(responses) : responses[i].id = id}
 
 Init ==
   /\ messages = <<>>
   /\ open = FALSE
   /\ applied = 0
-  /\ tasks = {}
-  /\ document = Closed
+  /\ document = [open |-> FALSE, version |-> 0]
   /\ published = 0
+  /\ pending = {}
+  /\ tasks = {}
+  /\ done = {}
+  /\ responses = <<>>
 
-Send(kind) ==
+Send(type, id) ==
   /\ Len(messages) < MaxMessages
-  /\ messages' = Append(messages, kind)
-  /\ UNCHANGED <<applied, tasks, document, published>>
+  /\ messages' = Append(messages, [type |-> type, id |-> id])
+  /\ UNCHANGED server
 
-DidOpen == ~open /\ Send("open") /\ open' = TRUE
+DidOpen == ~open /\ Send("open", 0) /\ open' = TRUE
 
-DidChange == open /\ Send("change") /\ UNCHANGED open
+DidChange == open /\ Send("change", 0) /\ UNCHANGED open
 
-DidClose == open /\ Send("close") /\ open' = FALSE
+DidClose == open /\ Send("close", 0) /\ open' = FALSE
 
-Received(version) ==
-  [open |-> messages[version] /= "close", version |-> version]
+Request == Send("request", Len(messages) + 1) /\ UNCHANGED open
 
-Apply ==
+Cancel ==
+  \E id \in Requests : Send("cancel", id) /\ UNCHANGED open
+
+Respond(id, canceled, version) ==
+  responses' =
+    Append(responses, [id |-> id, canceled |-> canceled, version |-> version])
+
+ReceiveEdit(message) ==
+  /\ message.type \in Edit
+  /\ document' =
+       [open |-> message.type /= "close", version |-> Edits(applied + 1)]
+  /\ published' = IF document'.open THEN document'.version ELSE 0
+  /\ UNCHANGED <<pending, tasks, done, responses>>
+
+ReceiveRequest(message) ==
+  /\ message.type = "request"
+  /\ pending' = pending \cup {message.id}
+  /\ tasks' = tasks \cup {[id |-> message.id, version |-> document.version]}
+  /\ UNCHANGED <<document, published, done, responses>>
+
+ReceiveCancel(message) ==
+  /\ message.type = "cancel"
+  /\ IF message.id \in pending
+       THEN /\ pending' = pending \ {message.id}
+            /\ Respond(message.id, TRUE, 0)
+       ELSE UNCHANGED <<pending, responses>>
+  /\ UNCHANGED <<document, published, tasks, done>>
+
+Receive ==
   /\ applied < Len(messages)
   /\ applied' = applied + 1
-  /\ document' = Received(applied + 1)
-  /\ tasks' = tasks \cup
-       {[version |-> applied + 1, diagnostics |->
-          IF Received(applied + 1).open THEN applied + 1 ELSE 0]}
-  /\ UNCHANGED <<messages, open, published>>
+  /\ \/ ReceiveEdit(messages[applied + 1])
+     \/ ReceiveRequest(messages[applied + 1])
+     \/ ReceiveCancel(messages[applied + 1])
+  /\ UNCHANGED client
 
-Publish(task) ==
+Run(task) ==
   /\ tasks' = tasks \ {task}
-  /\ published' =
-       IF Fixed
-         THEN IF document.open THEN document.version ELSE 0
-         ELSE task.diagnostics
-  /\ UNCHANGED <<messages, open, applied, document>>
+  /\ done' = done \cup {task}
+  /\ UNCHANGED <<client, applied, document, published, pending, responses>>
+
+Complete(task) ==
+  /\ done' = done \ {task}
+  /\ IF task.id \in pending
+       THEN /\ pending' = pending \ {task.id}
+            /\ Respond(task.id, FALSE, task.version)
+       ELSE UNCHANGED <<pending, responses>>
+  /\ UNCHANGED <<client, applied, document, published, tasks>>
 
 Next ==
   \/ DidOpen
   \/ DidChange
   \/ DidClose
-  \/ Apply
-  \/ \E task \in tasks : Publish(task)
+  \/ Request
+  \/ Cancel
+  \/ Receive
+  \/ \E task \in tasks : Run(task)
+  \/ \E task \in done : Complete(task)
 
 Spec == Init /\ [][Next]_vars
 
@@ -62,11 +110,22 @@ TypeOK ==
   /\ applied \in 0..Len(messages)
   /\ document.version \in 0..MaxMessages
   /\ published \in 0..MaxMessages
+  /\ pending \subseteq Requests
 
-Quiescent == applied = Len(messages) /\ tasks = {}
+Fresh == published = IF document.open THEN document.version ELSE 0
+
+AnsweredOnce == \A id \in Requests : Cardinality(Answers(id)) <= 1
+
+Causal ==
+  \A i \in 1..Len(responses) :
+    ~responses[i].canceled => responses[i].version = Edits(responses[i].id)
+
+Quiescent == applied = Len(messages) /\ tasks = {} /\ done = {}
 
 Converges ==
-  Quiescent => published = IF open THEN Len(messages) ELSE 0
+  Quiescent =>
+    /\ published = IF open THEN Edits(Len(messages)) ELSE 0
+    /\ \A id \in Requests : Cardinality(Answers(id)) = 1
 
 Monotonic == [][document'.version >= document.version]_vars
 
