@@ -39,6 +39,13 @@ fn examples() {
           .unwrap(),
           path: "queries/folds.scm".into(),
         },
+        Artifact {
+          contents: fs::read_to_string(format!(
+            "tests/tree-sitter/{name}-tags.scm"
+          ))
+          .unwrap(),
+          path: "queries/tags.scm".into(),
+        },
       ],
     );
   }
