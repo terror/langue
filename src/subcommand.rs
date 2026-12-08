@@ -1,10 +1,11 @@
 use {
-  super::*, check::Check, decode::Decode, diff::Diff, errors::Errors,
-  format::Format, generate::Generate, grep::Grep, mcp::Mcp, merge::Merge,
-  new::New, package::Package, parse::Parse, reduce::Reduce, rewrite::Rewrite,
-  sample::Sample, semver::Semver, serve::Serve, test::Test,
+  super::*, analyze::Analyze, check::Check, decode::Decode, diff::Diff,
+  errors::Errors, format::Format, generate::Generate, grep::Grep, mcp::Mcp,
+  merge::Merge, new::New, package::Package, parse::Parse, reduce::Reduce,
+  rewrite::Rewrite, sample::Sample, semver::Semver, serve::Serve, test::Test,
 };
 
+mod analyze;
 mod check;
 mod decode;
 mod diff;
@@ -27,6 +28,8 @@ mod test;
 
 #[derive(Debug, Parser)]
 pub(crate) enum Subcommand {
+  #[clap(about = "Analyze files written in the language")]
+  Analyze(Analyze),
   #[clap(about = "Check a grammar for errors")]
   Check(Check),
   #[clap(about = "Check whether input can be extended to a valid program")]
@@ -70,6 +73,7 @@ pub(crate) enum Subcommand {
 impl Subcommand {
   pub(crate) fn run(self) -> Result {
     match self {
+      Self::Analyze(analyze) => analyze.run(),
       Self::Check(check) => check.run(),
       Self::Decode(decode) => decode.run(),
       Self::Diff(diff) => diff.run(),
@@ -225,12 +229,26 @@ pub(crate) fn report(
   source: &str,
   diagnostics: &[Diagnostic],
 ) -> Result {
+  report_files(path, source, diagnostics, &[])
+}
+
+pub(crate) fn report_files(
+  path: &Path,
+  source: &str,
+  diagnostics: &[Diagnostic],
+  files: &[(FileId, &Path, &str)],
+) -> Result {
   let path = path.display().to_string();
+
+  let files = files
+    .iter()
+    .map(|(file, path, source)| (*file, path.display().to_string(), *source))
+    .collect::<Vec<(FileId, String, &str)>>();
 
   let mut stderr = io::stderr().lock();
 
   for diagnostic in diagnostics {
-    let span = (path.as_str(), diagnostic.range.clone());
+    let span = (path.clone(), diagnostic.range.clone());
 
     let color = match diagnostic.severity {
       Severity::Error => Color::Red,
@@ -251,10 +269,19 @@ pub(crate) fn report(
             .with_color(color)
             .with_message(&diagnostic.message),
         )
-        .with_labels(diagnostic.labels.iter().map(|label| {
-          Label::new((path.as_str(), label.range.clone()))
-            .with_color(Color::Blue)
-            .with_message(&label.message)
+        .with_labels(diagnostic.labels.iter().filter_map(|label| {
+          let id = match label.file {
+            Some(file) => {
+              files.iter().find(|(other, _, _)| *other == file)?.1.clone()
+            }
+            None => path.clone(),
+          };
+
+          Some(
+            Label::new((id, label.range.clone()))
+              .with_color(Color::Blue)
+              .with_message(&label.message),
+          )
         }));
 
     builder.with_helps(
@@ -268,7 +295,16 @@ pub(crate) fn report(
 
     builder
       .finish()
-      .write((path.as_str(), Source::from(source)), &mut report)
+      .write(
+        sources(
+          iter::once((path.clone(), source)).chain(
+            files
+              .iter()
+              .map(|(_, path, source)| (path.clone(), *source)),
+          ),
+        ),
+        &mut report,
+      )
       .context(error::Print)?;
 
     for line in report.split_inclusive(|byte| *byte == b'\n') {

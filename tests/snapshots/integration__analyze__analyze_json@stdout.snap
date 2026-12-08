@@ -1,0 +1,61 @@
+---
+source: tests/test.rs
+---
+{
+  "diagnostics": [
+    {
+      "code": "ambiguous_name",
+      "fixes": [],
+      "help": null,
+      "labels": [
+        {
+          "message": "exported here",
+          "path": "bar.foo",
+          "range": {
+            "end": {
+              "column": 6,
+              "line": 1,
+              "offset": 5
+            },
+            "start": {
+              "column": 5,
+              "line": 1,
+              "offset": 4
+            }
+          }
+        },
+        {
+          "message": "exported here",
+          "path": "baz.foo",
+          "range": {
+            "end": {
+              "column": 6,
+              "line": 1,
+              "offset": 5
+            },
+            "start": {
+              "column": 5,
+              "line": 1,
+              "offset": 4
+            }
+          }
+        }
+      ],
+      "message": "ambiguous bar `a`",
+      "path": "qux.foo",
+      "range": {
+        "end": {
+          "column": 40,
+          "line": 1,
+          "offset": 39
+        },
+        "start": {
+          "column": 39,
+          "line": 1,
+          "offset": 38
+        }
+      },
+      "severity": "warning"
+    }
+  ]
+}

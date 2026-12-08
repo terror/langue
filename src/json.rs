@@ -138,14 +138,17 @@ pub struct Diagnostics {
 
 impl Diagnostics {
   #[must_use]
-  pub fn files(files: &[(&Path, &str, Vec<Diagnostic>)]) -> Self {
+  pub fn files(
+    files: &[(&Path, &str, Vec<Diagnostic>)],
+    sources: &[(FileId, &Path, &str)],
+  ) -> Self {
     Self {
       diagnostics: files
         .iter()
         .flat_map(|(path, text, diagnostics)| {
           diagnostics.iter().map(|diagnostic| Problem {
             path: Some(path.display().to_string()),
-            ..Problem::new(text, diagnostic)
+            ..Problem::new(text, diagnostic, sources)
           })
         })
         .collect(),
@@ -231,6 +234,8 @@ struct Found {
 #[derive(Serialize, JsonSchema)]
 struct Label {
   message: String,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  path: Option<String>,
   range: Region,
 }
 
@@ -348,11 +353,15 @@ impl Problem {
   fn all(text: &str, diagnostics: &[Diagnostic]) -> Vec<Self> {
     diagnostics
       .iter()
-      .map(|diagnostic| Self::new(text, diagnostic))
+      .map(|diagnostic| Self::new(text, diagnostic, &[]))
       .collect()
   }
 
-  fn new(text: &str, diagnostic: &Diagnostic) -> Self {
+  fn new(
+    text: &str,
+    diagnostic: &Diagnostic,
+    sources: &[(FileId, &Path, &str)],
+  ) -> Self {
     let fixes = diagnostic
       .fixes
       .iter()
@@ -372,9 +381,22 @@ impl Problem {
     let labels = diagnostic
       .labels
       .iter()
-      .map(|label| Label {
-        message: label.message.clone(),
-        range: Region::new(text, &label.range),
+      .filter_map(|label| {
+        let (path, text) = match label.file {
+          Some(file) => {
+            let (_, path, text) =
+              sources.iter().find(|(other, _, _)| *other == file)?;
+
+            (Some(path.display().to_string()), *text)
+          }
+          None => (None, text),
+        };
+
+        Some(Label {
+          message: label.message.clone(),
+          path,
+          range: Region::new(text, &label.range),
+        })
       })
       .collect();
 

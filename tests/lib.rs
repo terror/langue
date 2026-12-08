@@ -38,6 +38,7 @@ use {
 };
 
 mod accessors;
+mod analyze;
 mod backends;
 mod bless;
 mod check;

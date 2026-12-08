@@ -20,6 +20,7 @@ use {
     fmt::{self, Display, Formatter},
     iter, mem,
     ops::Range,
+    path::{Component, Path, PathBuf},
     str::FromStr,
     sync::LazyLock,
   },
@@ -30,11 +31,7 @@ use {
 use langue_lsp::internal::Probe;
 
 #[cfg(feature = "json")]
-use {
-  schemars::JsonSchema,
-  serde::Serialize,
-  std::{collections::BTreeMap, path::Path},
-};
+use {schemars::JsonSchema, serde::Serialize, std::collections::BTreeMap};
 
 #[cfg(feature = "mcp")]
 use {
@@ -83,6 +80,7 @@ pub use self::{
   failure::Failure,
   fixture::Fixture,
   markdown::{Input, Markdown},
+  workspace::Workspace,
 };
 
 mod assertions;
@@ -102,3 +100,4 @@ mod outcome;
 mod section;
 mod target;
 mod unit;
+mod workspace;
