@@ -18,6 +18,37 @@ impl Case {
     (actual != expected).then_some(Failure::Diagnostics { actual, expected })
   }
 
+  fn find_markers(
+    &self,
+    language: &Language,
+    root: &SyntaxNode,
+    lines: &[Range<usize>],
+  ) -> Vec<(usize, Marker<'_>)> {
+    root
+      .descendants_with_tokens()
+      .filter_map(NodeOrToken::into_token)
+      .filter(|token| language.trivia(token.kind()))
+      .filter_map(|token| {
+        let range = Range::<usize>::from(token.text_range());
+
+        let line = lines.partition_point(|line| line.end < range.start);
+
+        let bounds = lines.get(line)?;
+
+        let before = &self.source[bounds.start..range.start];
+
+        let after = self.source.get(range.end..bounds.end)?;
+
+        if !before.trim().is_empty() || !after.trim().is_empty() {
+          return None;
+        }
+
+        Marker::parse(&self.source[range], before.chars().count())
+          .map(|marker| (line, marker))
+      })
+      .collect()
+  }
+
   fn format(&self, language: &Language, parse: &Parse) -> Vec<Failure> {
     let formatted = match language.format(&self.source) {
       Ok(formatted) => formatted,
@@ -69,6 +100,107 @@ impl Case {
     })
   }
 
+  fn markers(&self, language: &Language, parse: &Parse) -> Vec<Failure> {
+    let lines = lines(&self.source);
+
+    let root = parse.syntax();
+
+    let markers = self.find_markers(language, &root, &lines);
+
+    let marked = markers
+      .iter()
+      .map(|(line, _)| *line)
+      .collect::<HashSet<usize>>();
+
+    let index = Index::new(language, parse);
+
+    let mut failures = Vec::new();
+
+    let mut labels = HashMap::new();
+
+    let mut references = Vec::new();
+
+    for (line, marker) in &markers {
+      let target = (0..*line)
+        .rev()
+        .find(|line| !marked.contains(line))
+        .and_then(|target| {
+          self.target(language, &root, &lines[target], marker)
+        });
+
+      let Some(range) = target else {
+        failures.push(Failure::Marker {
+          message: format!(
+            "marker at {}:{} does not point at a token",
+            line + 1,
+            marker.column + 1,
+          ),
+        });
+        continue;
+      };
+
+      let (line, column) = position(&self.source, range.start);
+
+      match marker.occurrence {
+        Occurrence::Definition => {
+          let Some(definition) = index
+            .definitions
+            .iter()
+            .position(|definition| definition.range == range)
+          else {
+            failures.push(Failure::Marker {
+              message: format!("expected definition at {line}:{column}"),
+            });
+            continue;
+          };
+
+          if let Some(label) = marker.label
+            && labels.insert(label, definition).is_some()
+          {
+            failures.push(Failure::Marker {
+              message: format!("duplicate label `{label}`"),
+            });
+          }
+        }
+        Occurrence::Reference => {
+          let Some(reference) = index
+            .references
+            .iter()
+            .find(|reference| reference.range == range)
+          else {
+            failures.push(Failure::Marker {
+              message: format!("expected reference at {line}:{column}"),
+            });
+            continue;
+          };
+
+          if let Some(label) = marker.label {
+            references.push((label, reference.resolved, line, column));
+          }
+        }
+      }
+    }
+
+    for (label, resolved, line, column) in references {
+      let Some(definition) = labels.get(label) else {
+        failures.push(Failure::Marker {
+          message: format!("undefined label `{label}`"),
+        });
+        continue;
+      };
+
+      if resolved != Some(*definition) {
+        failures.push(Failure::Marker {
+          message: format!(
+            "expected reference at {line}:{column} to resolve to `{label}`"
+          ),
+        });
+      }
+    }
+
+    failures
+  }
+
   #[must_use]
   pub fn run(&self, language: &Language) -> Vec<Failure> {
     let analysis = language.analyze(&self.source);
@@ -79,6 +211,7 @@ impl Case {
     failures.extend(self.tree(language, &analysis.parse));
     failures.extend(self.diagnostics(&analysis));
     failures.extend(self.format(language, &analysis.parse));
+    failures.extend(self.markers(language, &analysis.parse));
 
     failures
   }
@@ -89,6 +222,31 @@ impl Case {
       Section::Format => &mut self.format,
       Section::Tree => &mut self.tree,
     }
+  }
+
+  fn target(
+    &self,
+    language: &Language,
+    root: &SyntaxNode,
+    line: &Range<usize>,
+    marker: &Marker,
+  ) -> Option<Range<usize>> {
+    let offsets = self.source[line.clone()]
+      .char_indices()
+      .map(|(offset, _)| line.start + offset)
+      .collect::<Vec<usize>>();
+
+    let start = *offsets.get(marker.column)?;
+
+    let end = *offsets.get(marker.column + marker.carets - 1)?;
+
+    let token = root
+      .token_at_offset(TextSize::try_from(start).ok()?)
+      .right_biased()?;
+
+    let range = Range::<usize>::from(token.text_range());
+
+    (!language.trivia(token.kind()) && end < range.end).then_some(range)
   }
 
   fn tokens(&self, language: &Language, formatted: &str) -> Option<Failure> {
@@ -130,17 +288,35 @@ impl Case {
   }
 }
 
+fn lines(text: &str) -> Vec<Range<usize>> {
+  let mut start = 0;
+
+  text
+    .split_inclusive('\n')
+    .map(|line| {
+      let range = start..start + line.trim_end_matches(['\n', '\r']).len();
+      start += line.len();
+      range
+    })
+    .collect()
+}
+
+fn position(text: &str, offset: usize) -> (usize, usize) {
+  let prefix = &text[..offset];
+
+  let start = prefix.rfind('\n').map_or(0, |newline| newline + 1);
+
+  (
+    prefix.matches('\n').count() + 1,
+    prefix[start..].chars().count() + 1,
+  )
+}
+
 fn render(text: &str, diagnostics: &[Diagnostic]) -> String {
   diagnostics
     .iter()
     .map(|diagnostic| {
-      let prefix = &text[..diagnostic.range.start];
-
-      let start = prefix.rfind('\n').map_or(0, |newline| newline + 1);
-
-      let line = prefix.matches('\n').count() + 1;
-
-      let column = prefix[start..].chars().count() + 1;
+      let (line, column) = position(text, diagnostic.range.start);
 
       let severity = match diagnostic.severity {
         Severity::Error => "error",
@@ -167,6 +343,80 @@ fn tokens(language: &Language, text: &str) -> String {
 #[cfg(test)]
 mod tests {
   use {super::*, indoc::indoc, pretty_assertions::assert_eq};
+
+  #[test]
+  fn markers() {
+    #[track_caller]
+    fn case(fixture: &str, expected: &[&str]) {
+      let language = r"
+        grammar foo;
+        kind bar: sequential;
+        token baz = /[a-z]+/;
+        trivia space = /\s+/;
+        trivia comment = /#[^\n]*/;
+        Qux = (Let | Use)*;
+        Let = 'let' baz @def(bar) ';';
+        Use = 'use' baz @ref(bar) ';';
+      "
+      .parse::<Language>()
+      .unwrap();
+
+      let fixture = fixture.parse::<Fixture>().unwrap();
+
+      assert_eq!(
+        fixture.cases[0].run(&language),
+        expected
+          .iter()
+          .map(|message| Failure::Marker {
+            message: (*message).into(),
+          })
+          .collect::<Vec<Failure>>(),
+      );
+    }
+
+    case(
+      indoc! {"
+        === foo
+        let a;
+        #   ^ def a
+        let b;
+        #   ^ def b
+        use a;
+        #   ^ ref a
+        #   ^ ref
+      "},
+      &[],
+    );
+
+    case(
+      indoc! {"
+        === foo
+        let a;
+        #   ^ ref
+        #  ^ def
+        use a;
+        #   ^ ref b
+        #   ^ def
+        let c;
+        #   ^ def c
+        #   ^ def c
+        let d;
+        use d;
+        #   ^ ref c
+        let e;
+        #   ^^ def
+      "},
+      &[
+        "expected reference at 1:5",
+        "marker at 3:4 does not point at a token",
+        "expected definition at 4:5",
+        "duplicate label `c`",
+        "marker at 14:5 does not point at a token",
+        "undefined label `b`",
+        "expected reference at 11:5 to resolve to `c`",
+      ],
+    );
+  }
 
   #[test]
   fn run() {

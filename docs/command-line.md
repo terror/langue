@@ -56,6 +56,14 @@ langue test <grammar> <fixtures>...
 
 Runs test fixtures against a grammar. See [Testing](/docs/testing).
 
+## test
+
+```sh
+langue test <grammar> <fixtures>...
+```
+
+Runs test fixtures against a grammar. See [Testing](/docs/testing).
+
 ## serve
 
 ```sh
