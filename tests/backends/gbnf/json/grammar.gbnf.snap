@@ -2,7 +2,7 @@
 source: tests/backends.rs
 ---
 root ::= ws r-Value
-r-Value ::= "{" ws (r-MemberList)? "}" ws | "[" ws (r-ElementList)? "]" ws | t-string ws | t-number ws | "true" ws | "false" ws | "null" ws
+r-Value ::= "{" ws (r-MemberList "}" ws | "}" ws) | "[" ws (r-ElementList "]" ws | "]" ws) | t-string ws | t-number ws | "true" ws | "false" ws | "null" ws
 r-MemberList ::= r-Member ("," ws r-Member)*
 r-Member ::= t-string ws ":" ws r-Value
 r-ElementList ::= r-Value ("," ws r-Value)*

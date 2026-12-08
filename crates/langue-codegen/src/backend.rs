@@ -1,6 +1,8 @@
 use {
   self::{
-    gbnf_grammar::GbnfGrammar, lark_expression::LarkExpression,
+    gbnf_compiler::GbnfCompiler, gbnf_dfa::GbnfDfa, gbnf_grammar::GbnfGrammar,
+    gbnf_node::GbnfNode, gbnf_parts::GbnfParts, gbnf_summary::GbnfSummary,
+    gbnf_terminal::GbnfTerminal, lark_expression::LarkExpression,
     lark_grammar::LarkGrammar, portable_regex::PortableRegex,
     rust_accessor::RustAccessor, rust_accessors::RustAccessors,
     rust_child::RustChild, rust_constructor::RustConstructor,
@@ -23,7 +25,13 @@ pub(crate) use self::{
   tree_sitter_locals::TreeSitterLocals,
 };
 
+mod gbnf_compiler;
+mod gbnf_dfa;
 mod gbnf_grammar;
+mod gbnf_node;
+mod gbnf_parts;
+mod gbnf_summary;
+mod gbnf_terminal;
 mod language_configuration;
 mod lark_expression;
 mod lark_grammar;

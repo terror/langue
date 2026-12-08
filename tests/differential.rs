@@ -6,10 +6,8 @@ use {
   },
 };
 
-const EXPECTED: &[(Option<&str>, Engine, Expected)] = &[
-  (None, Engine::Gbnf, Expected::Scannerless),
-  (None, Engine::Lark, Expected::Contextual),
-];
+const EXPECTED: &[(Option<&str>, Engine, Expected)] =
+  &[(None, Engine::Lark, Expected::Contextual)];
 
 const LARK: &str = indoc! {r#"
   import signal, sys
@@ -194,7 +192,6 @@ impl Engine {
 #[derive(Clone, Copy, Debug)]
 enum Expected {
   Contextual,
-  Scannerless,
 }
 
 #[derive(Debug)]
