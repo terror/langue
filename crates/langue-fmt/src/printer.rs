@@ -22,6 +22,10 @@ impl<'a> Printer<'a> {
       return None;
     }
 
+    if Self::bracketed(language, node) {
+      return None;
+    }
+
     let previous = iter::successors(
       node.prev_sibling_or_token(),
       SyntaxElement::prev_sibling_or_token,
@@ -42,6 +46,30 @@ impl<'a> Printer<'a> {
     let range = node.text_range();
 
     Some(usize::from(range.start())..usize::from(range.end()))
+  }
+
+  fn bracketed(language: &Language, node: &SyntaxNode) -> bool {
+    let (Some(first), Some(last)) = (node.first_token(), node.last_token())
+    else {
+      return false;
+    };
+
+    let Some(parent) = first.parent() else {
+      return false;
+    };
+
+    if last.parent().as_ref() != Some(&parent) {
+      return false;
+    }
+
+    let mut regions = Vec::new();
+
+    Self::brackets(language, &parent, &mut regions);
+
+    regions.contains(
+      &(usize::from(first.text_range().end())
+        ..usize::from(last.text_range().start())),
+    )
   }
 
   fn brackets(
@@ -379,7 +407,9 @@ mod tests {
           | Call: call Item ')'
           | Index: index Items ']'
           | Name: name
-          | Phrase: phrase;
+          | Phrase: phrase
+          | Let: 'let' Value;
+        Value = Item;
       "
       .parse::<Language>()
       .unwrap();
@@ -407,6 +437,7 @@ mod tests {
     case("\n# a\r\nb\nc", Ok("# a\r\nb\r\nc"));
     case("f(\na\n)", Ok("f(\n  a\n)"));
     case("f[\na\n]", Ok("f[\n  a\n]"));
+    case("let {\na\n}", Ok("let {\n  a\n}"));
     case(
       "<a  b",
       Err(vec![Diagnostic::new(
