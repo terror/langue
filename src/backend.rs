@@ -4,6 +4,7 @@ use super::*;
 #[cfg_attr(feature = "cli", derive(clap::ValueEnum))]
 #[strum(serialize_all = "kebab-case")]
 pub enum Backend {
+  LanguageConfiguration,
   Lark,
   Rust,
   Textmate,
@@ -22,6 +23,9 @@ impl Backend {
     let language = Language::new(&context)?;
 
     match self {
+      Self::LanguageConfiguration => {
+        LanguageConfiguration::emit(&context, &language)
+      }
       Self::Lark => LarkGrammar::emit(&context, &language),
       Self::Rust => Generator::emit(&context, &language),
       Self::Textmate => TextmateGrammar::emit(&context, &language),

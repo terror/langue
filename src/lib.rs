@@ -33,6 +33,7 @@ use {
     kind_declaration::KindDeclaration,
     kind_map::KindMap,
     kind_pattern::KindPattern,
+    language_configuration::LanguageConfiguration,
     lark_expression::LarkExpression,
     lark_grammar::LarkGrammar,
     lexer::Lexer,
@@ -74,7 +75,10 @@ use {
   },
   aho_corasick::AhoCorasick,
   regex::Regex,
-  regex_syntax::{ast, hir},
+  regex_syntax::{
+    ast, hir,
+    hir::literal::{ExtractKind, Extractor, Literal},
+  },
   rowan::{
     GreenNode, GreenNodeBuilder, GreenToken, NodeOrToken, TextRange, TextSize,
     WalkEvent,
@@ -190,6 +194,7 @@ mod kind_map;
 mod kind_pattern;
 mod label;
 mod language;
+mod language_configuration;
 mod lark_expression;
 mod lark_grammar;
 mod lexeme;
