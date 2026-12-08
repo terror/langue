@@ -38,6 +38,11 @@ impl New {
         .context(error::Write { path })?;
     }
 
+    eprint!(
+      "{}",
+      include_str!("new/next").replace("{{name}}", &self.name)
+    );
+
     Ok(())
   }
 }

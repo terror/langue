@@ -1,0 +1,7 @@
+Created `{{name}}`.
+
+Next steps:
+  cd {{name}}
+  cargo test
+  langue test {{name}}.langue tests/{{name}}.test
+  langue package vscode {{name}}.langue

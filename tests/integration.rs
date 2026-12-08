@@ -185,6 +185,21 @@ fn scaffold() -> TempDir {
     str::from_utf8(&output.stderr).unwrap(),
   );
 
+  assert_eq!(str::from_utf8(&output.stdout).unwrap(), "");
+
+  assert_eq!(
+    str::from_utf8(&output.stderr).unwrap(),
+    indoc! {"
+      Created `foo`.
+
+      Next steps:
+        cd foo
+        cargo test
+        langue test foo.langue tests/foo.test
+        langue package vscode foo.langue
+    "},
+  );
+
   tempdir
 }
 

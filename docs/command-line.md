@@ -6,7 +6,7 @@ Every command except `new` takes a grammar. Commands that read an input file rea
 langue new <name>
 ```
 
-Creates a directory named `<name>` with a starter language project: a grammar for a small calculator language, an example file, a Rust crate that uses the [typed syntax tree API](/docs/rust-api) to parse files and print diagnostics, [test fixtures](/docs/testing), and a GitHub Actions workflow that runs the tests. The name must be lowercase letters, digits and underscores, starting with a letter.
+Creates a directory named `<name>` with a starter language project: a grammar for a small calculator language, an example file, a Rust crate that uses the [typed syntax tree API](/docs/rust-api) to parse files and print diagnostics, [test fixtures](/docs/testing), and a GitHub Actions workflow that runs the tests. The name must be lowercase letters, digits and underscores, starting with a letter. Afterwards, it prints the commands to run next, including `langue package vscode` to build an editor extension for the language (see [Packaging](/docs/packaging)). The project's `.gitignore` ignores the extension's output directory.
 
 ## check
 
