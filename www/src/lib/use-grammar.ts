@@ -13,21 +13,19 @@ export const useGrammar = (session: Session, initial: string) => {
     hasErrors(diagnostics) ? undefined : initial
   );
 
-  const change = (text: string) => {
+  const compile = (text: string, fallback: string | undefined) => {
     const diagnostics = session.compile(text);
 
     setGrammar(text);
     setDiagnostics(diagnostics);
-
-    if (!hasErrors(diagnostics)) {
-      setValid(text);
-    }
+    setValid(hasErrors(diagnostics) ? fallback : text);
   };
 
   return {
-    change,
+    change: (text: string) => compile(text, valid),
     diagnostics,
     grammar,
+    load: (text: string) => compile(text, undefined),
     stale: valid !== undefined && hasErrors(diagnostics),
     valid,
   };

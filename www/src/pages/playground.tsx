@@ -104,6 +104,7 @@ export const PlaygroundPage = () => {
 
   const {
     change: changeGrammar,
+    load: loadGrammar,
     diagnostics: grammarDiagnostics,
     grammar,
     stale,
@@ -147,7 +148,7 @@ export const PlaygroundPage = () => {
   );
 
   const loadExample = (example: Example) => {
-    changeGrammar(example.grammar);
+    loadGrammar(example.grammar);
     setInput(example.input);
     setSelected(undefined);
   };

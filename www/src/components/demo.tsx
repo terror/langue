@@ -28,6 +28,7 @@ export const Demo = () => {
 
   const {
     change: changeGrammar,
+    load: loadGrammar,
     diagnostics: grammarDiagnostics,
     grammar,
     stale,
@@ -81,7 +82,7 @@ export const Demo = () => {
   const current = choices.find((example) => example.grammar === grammar)?.name;
 
   const loadExample = (example: Example) => {
-    changeGrammar(example.grammar);
+    loadGrammar(example.grammar);
     setInput(example.input);
     setSelected(undefined);
   };
@@ -96,6 +97,14 @@ export const Demo = () => {
     grammarEditor.current?.select(from, to);
 
   const result = (() => {
+    if (valid === undefined) {
+      return (
+        <p className='text-text-3 px-5 pt-2 text-xs'>
+          Fix the errors in the grammar to see its output.
+        </p>
+      );
+    }
+
     switch (output) {
       case 'tree':
         return (
