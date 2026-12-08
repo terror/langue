@@ -17,6 +17,7 @@ module.exports = grammar({
   externals: $ => [
     'grammar',
     ';',
+    'import',
     'indent',
     'kind',
     ':',
@@ -53,7 +54,9 @@ module.exports = grammar({
 
     Header: $ => seq('grammar', $.name, ';'),
 
-    _Item: $ => choice($.Indent, $.Kind, $.Layout, $.Mode, $.Token, $.Rule),
+    _Item: $ => choice($.Import, $.Indent, $.Kind, $.Layout, $.Mode, $.Token, $.Rule),
+
+    Import: $ => seq('import', field('path', $.literal), ';'),
 
     Indent: $ => seq('indent', field('width', $.number), ';'),
 

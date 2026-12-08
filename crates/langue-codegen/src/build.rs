@@ -6,9 +6,9 @@ pub fn build(grammar: impl AsRef<Path>) -> io::Result<()> {
   let directory = env::var_os("OUT_DIR")
     .ok_or_else(|| io::Error::other("`OUT_DIR` is not set"))?;
 
-  emit(grammar, Path::new(&directory))?;
-
-  println!("cargo:rerun-if-changed={}", utf8(grammar)?);
+  for path in emit(grammar, Path::new(&directory))?.paths() {
+    println!("cargo:rerun-if-changed={}", utf8(path)?);
+  }
 
   let messages = grammar.with_extension("messages");
 
@@ -19,19 +19,25 @@ pub fn build(grammar: impl AsRef<Path>) -> io::Result<()> {
   Ok(())
 }
 
-fn emit(grammar: &Path, directory: &Path) -> io::Result<()> {
-  let source = fs::read_to_string(grammar)?;
+fn emit(grammar: &Path, directory: &Path) -> io::Result<Bundle> {
+  let bundle = Bundle::load(grammar)?;
 
   let messages = messages(grammar)?;
 
-  let artifacts = Backend::Rust
-    .generate(&source, messages.as_deref())
-    .map_err(|diagnostics| invalid(grammar, &source, &diagnostics))?;
+  let result = if bundle.diagnostics().is_empty() {
+    Backend::Rust.generate(bundle.text(), messages.as_deref())
+  } else {
+    Err(bundle.diagnostics().to_vec())
+  };
+
+  let artifacts =
+    result.map_err(|diagnostics| invalid_bundle(&bundle, diagnostics))?;
 
   if let Some(messages) = &messages {
-    let mut language = source
+    let mut language = bundle
+      .text()
       .parse::<Language>()
-      .map_err(|diagnostics| invalid(grammar, &source, &diagnostics))?;
+      .map_err(|diagnostics| invalid_bundle(&bundle, diagnostics))?;
 
     let diagnostics = language.messages(messages);
 
@@ -54,7 +60,9 @@ fn emit(grammar: &Path, directory: &Path) -> io::Result<()> {
       .into_iter()
       .map(|artifact| artifact.contents)
       .collect::<String>(),
-  )
+  )?;
+
+  Ok(bundle)
 }
 
 fn invalid(path: &Path, text: &str, diagnostics: &[Diagnostic]) -> io::Error {
@@ -65,6 +73,25 @@ fn invalid(path: &Path, text: &str, diagnostics: &[Diagnostic]) -> io::Error {
     diagnostics
       .iter()
       .map(|diagnostic| format!("{path}:{}", diagnostic.display(text)))
+      .collect::<Vec<String>>()
+      .join("\n"),
+  )
+}
+
+fn invalid_bundle(bundle: &Bundle, diagnostics: Vec<Diagnostic>) -> io::Error {
+  io::Error::new(
+    io::ErrorKind::InvalidData,
+    bundle
+      .files(diagnostics)
+      .into_iter()
+      .flat_map(|(path, source, diagnostics)| {
+        diagnostics
+          .iter()
+          .map(|diagnostic| {
+            format!("{}:{}", path.display(), diagnostic.display(source))
+          })
+          .collect::<Vec<String>>()
+      })
       .collect::<Vec<String>>()
       .join("\n"),
   )
@@ -151,6 +178,29 @@ mod tests {
         "{}:1:1: error: `baz` does not reach an error",
         messages.display(),
       ),
+    );
+  }
+
+  #[test]
+  fn import() {
+    let directory = TempDir::new().unwrap();
+
+    let grammar = directory.path().join("foo.langue");
+
+    fs::write(&grammar, "grammar foo; import 'bar.langue';").unwrap();
+
+    fs::write(
+      directory.path().join("bar.langue"),
+      "grammar bar; Baz = 'qux';",
+    )
+    .unwrap();
+
+    assert_eq!(
+      super::emit(&grammar, directory.path())
+        .unwrap()
+        .paths()
+        .collect::<Vec<&Path>>(),
+      [grammar.clone(), directory.path().join("bar.langue")],
     );
   }
 

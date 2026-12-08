@@ -2,6 +2,8 @@ use super::*;
 
 #[derive(Debug)]
 pub struct Grammar<'src> {
+  pub(crate) header: Range<usize>,
+  pub(crate) imports: Vec<ImportDeclaration<'src>>,
   pub indent: Option<Token<'src>>,
   pub(crate) kinds: Vec<KindDeclaration<'src>>,
   pub layouts: Vec<LayoutDeclaration<'src>>,

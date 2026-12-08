@@ -1,12 +1,12 @@
 pub mod token {
-  pub const NAME: ::langue::SyntaxKind = ::langue::SyntaxKind(24);
-  pub const ANNOTATION: ::langue::SyntaxKind = ::langue::SyntaxKind(25);
-  pub const ANNOTATION_CALL: ::langue::SyntaxKind = ::langue::SyntaxKind(26);
-  pub const LITERAL: ::langue::SyntaxKind = ::langue::SyntaxKind(27);
-  pub const REGEX: ::langue::SyntaxKind = ::langue::SyntaxKind(28);
-  pub const NUMBER: ::langue::SyntaxKind = ::langue::SyntaxKind(29);
-  pub const WHITESPACE: ::langue::SyntaxKind = ::langue::SyntaxKind(30);
-  pub const COMMENT: ::langue::SyntaxKind = ::langue::SyntaxKind(31);
+  pub const NAME: ::langue::SyntaxKind = ::langue::SyntaxKind(25);
+  pub const ANNOTATION: ::langue::SyntaxKind = ::langue::SyntaxKind(26);
+  pub const ANNOTATION_CALL: ::langue::SyntaxKind = ::langue::SyntaxKind(27);
+  pub const LITERAL: ::langue::SyntaxKind = ::langue::SyntaxKind(28);
+  pub const REGEX: ::langue::SyntaxKind = ::langue::SyntaxKind(29);
+  pub const NUMBER: ::langue::SyntaxKind = ::langue::SyntaxKind(30);
+  pub const WHITESPACE: ::langue::SyntaxKind = ::langue::SyntaxKind(31);
+  pub const COMMENT: ::langue::SyntaxKind = ::langue::SyntaxKind(32);
 }
 
 #[must_use]
@@ -15,7 +15,7 @@ pub fn language() -> &'static ::langue::Language {
     ::std::sync::OnceLock::new();
 
   LANGUAGE.get_or_init(|| {
-    "grammar langue;\n\nkind type: hoisted;\nkind variable: hoisted @builtin(eof);\nkind namespace: hoisted;\n\ntoken name = /[A-Za-z_][A-Za-z0-9_]*/ @contextual;\ntoken annotation = /@[A-Za-z_][A-Za-z0-9_]*/ @highlight(decorator);\ntoken annotation_call = /@[A-Za-z_][A-Za-z0-9_]*\\(/ @highlight(decorator);\ntoken literal = /'([^'\\\\\\n]|\\\\.)*'/ @highlight(string);\ntoken regex = /\\/([^\\/\\\\\\n]|\\\\.)+\\// @highlight(regexp);\ntoken number = /[0-9]+/ @highlight(number);\ntrivia whitespace = /\\s+/;\ntrivia comment = /\\/\\/[^\\n]*/ @highlight(comment);\n\nFile = Header Item*;\n\nHeader = 'grammar' name ';';\n\nItem @inline = Indent | Kind | Layout | Mode | Token | Rule;\n\nIndent = 'indent' width:number ';';\n\nKind =\n  'kind' name:name @def(namespace) ':' visibility:('hoisted' | 'sequential')\n  annotations:Annotation* ';';\n\nLayout =\n  'layout' name:name @def(variable) ':' layout:('indent' | 'dedent' | 'newline')\n  ';';\n\nMode = 'mode' name:name @def(namespace) annotations:Annotation* ';';\n\nToken =\n  ('token' | 'trivia') name:name @def(variable) '=' regex:regex\n  annotations:Annotation* ';';\n\nRule @scope =\n  name:name @def(type, outer) annotations:Annotation* '='\n  '|'? Alternative ('|' Alternative)* ';';\n\nAlternative = Element+;\n\nElement =\n  (name ':')* item:Primary operator:('*' | '+' | '?')?\n  annotations:Annotation*;\n\nPrimary =\n  | Reference: name @ref(type | variable)\n  | Literal: literal\n  | Group: '(' '|'? Alternative ('|' Alternative)* ')';\n\nAnnotation = annotation | annotation_call Argument (',' Argument)* ')';\n\nArgument = (name ':')? (name | number) ('|' (name | number))*;\n"
+    "grammar langue;\n\nkind type: hoisted;\nkind variable: hoisted @builtin(eof);\nkind namespace: hoisted;\n\ntoken name = /[A-Za-z_][A-Za-z0-9_]*/ @contextual;\ntoken annotation = /@[A-Za-z_][A-Za-z0-9_]*/ @highlight(decorator);\ntoken annotation_call = /@[A-Za-z_][A-Za-z0-9_]*\\(/ @highlight(decorator);\ntoken literal = /'([^'\\\\\\n]|\\\\.)*'/ @highlight(string);\ntoken regex = /\\/([^\\/\\\\\\n]|\\\\.)+\\// @highlight(regexp);\ntoken number = /[0-9]+/ @highlight(number);\ntrivia whitespace = /\\s+/;\ntrivia comment = /\\/\\/[^\\n]*/ @highlight(comment);\n\nFile = Header Item*;\n\nHeader = 'grammar' name ';';\n\nItem @inline = Import | Indent | Kind | Layout | Mode | Token | Rule;\n\nImport = 'import' path:literal ';';\n\nIndent = 'indent' width:number ';';\n\nKind =\n  'kind' name:name @def(namespace) ':' visibility:('hoisted' | 'sequential')\n  annotations:Annotation* ';';\n\nLayout =\n  'layout' name:name @def(variable) ':' layout:('indent' | 'dedent' | 'newline')\n  ';';\n\nMode = 'mode' name:name @def(namespace) annotations:Annotation* ';';\n\nToken =\n  ('token' | 'trivia') name:name @def(variable) '=' regex:regex\n  annotations:Annotation* ';';\n\nRule @scope =\n  name:name @def(type, outer) annotations:Annotation* '='\n  '|'? Alternative ('|' Alternative)* ';';\n\nAlternative = Element+;\n\nElement =\n  (name ':')* item:Primary operator:('*' | '+' | '?')?\n  annotations:Annotation*;\n\nPrimary =\n  | Reference: name @ref(type | variable)\n  | Literal: literal\n  | Group: '(' '|'? Alternative ('|' Alternative)* ')';\n\nAnnotation = annotation | annotation_call Argument (',' Argument)* ')';\n\nArgument = (name ':')? (name | number) ('|' (name | number))*;\n"
       .parse::<::langue::Language>()
       .expect("grammar is valid")
   })
@@ -25,7 +25,7 @@ pub fn language() -> &'static ::langue::Language {
 pub struct File(::langue::SyntaxNode);
 
 impl File {
-  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(32);
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(33);
 
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
@@ -81,7 +81,7 @@ impl ::langue::Splice for File {
 pub struct Header(::langue::SyntaxNode);
 
 impl Header {
-  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(33);
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(34);
 
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
@@ -94,7 +94,7 @@ impl Header {
       .0
       .children_with_tokens()
       .filter_map(::langue::SyntaxElement::into_token)
-      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(24)))
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(25)))
   }
 
   #[must_use]
@@ -158,6 +158,7 @@ macro_rules! header {
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum Item {
+  Import(Import),
   Indent(Indent),
   Kind(Kind),
   Layout(Layout),
@@ -170,6 +171,7 @@ impl Item {
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     match node.kind() {
+      Import::KIND => Import::cast(node).map(Self::Import),
       Indent::KIND => Indent::cast(node).map(Self::Indent),
       Kind::KIND => Kind::cast(node).map(Self::Kind),
       Layout::KIND => Layout::cast(node).map(Self::Layout),
@@ -191,6 +193,7 @@ impl Item {
   #[must_use]
   pub fn syntax(&self) -> &::langue::SyntaxNode {
     match self {
+      Self::Import(node) => node.syntax(),
       Self::Indent(node) => node.syntax(),
       Self::Kind(node) => node.syntax(),
       Self::Layout(node) => node.syntax(),
@@ -214,6 +217,12 @@ impl ::langue::AstNode for Item {
 impl From<Item> for ::langue::SyntaxElement {
   fn from(node: Item) -> Self {
     node.syntax().clone().into()
+  }
+}
+
+impl From<Import> for Item {
+  fn from(node: Import) -> Self {
+    Self::Import(node)
   }
 }
 
@@ -271,10 +280,89 @@ macro_rules! item {
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Import(::langue::SyntaxNode);
+
+impl Import {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(36);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn new(
+    path: impl ::langue::Splice,
+  ) -> Option<Self> {
+    Self::quote(
+      "import $path ;",
+      &[
+        ("path", ::langue::Splice::splice(&path)),
+      ],
+    )
+  }
+
+  #[must_use]
+  pub fn path(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(28)))
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Import {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl From<Import> for ::langue::SyntaxElement {
+  fn from(node: Import) -> Self {
+    node.syntax().clone().into()
+  }
+}
+
+impl ::langue::Splice for Import {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! import {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Import::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Import`"))
+  };
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct Indent(::langue::SyntaxNode);
 
 impl Indent {
-  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(35);
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(37);
 
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
@@ -312,7 +400,7 @@ impl Indent {
       .0
       .children_with_tokens()
       .filter_map(::langue::SyntaxElement::into_token)
-      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(29)))
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(30)))
   }
 }
 
@@ -353,7 +441,7 @@ macro_rules! indent {
 pub struct Kind(::langue::SyntaxNode);
 
 impl Kind {
-  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(36);
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(38);
 
   pub fn annotations(&self) -> impl Iterator<Item = Annotation> {
     self.0.children().filter_map(Annotation::cast)
@@ -370,7 +458,7 @@ impl Kind {
       .0
       .children_with_tokens()
       .filter_map(::langue::SyntaxElement::into_token)
-      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(24)))
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(25)))
   }
 
   #[must_use]
@@ -392,7 +480,7 @@ impl Kind {
       .0
       .children_with_tokens()
       .filter_map(::langue::SyntaxElement::into_token)
-      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(8..=9)))
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(9..=10)))
   }
 }
 
@@ -433,7 +521,7 @@ macro_rules! kind {
 pub struct Layout(::langue::SyntaxNode);
 
 impl Layout {
-  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(37);
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(39);
 
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
@@ -446,7 +534,7 @@ impl Layout {
       .0
       .children_with_tokens()
       .filter_map(::langue::SyntaxElement::into_token)
-      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(5 | 11..=12)))
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(6 | 12..=13)))
   }
 
   #[must_use]
@@ -455,7 +543,7 @@ impl Layout {
       .0
       .children_with_tokens()
       .filter_map(::langue::SyntaxElement::into_token)
-      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(24)))
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(25)))
   }
 
   #[must_use]
@@ -523,7 +611,7 @@ macro_rules! layout {
 pub struct Mode(::langue::SyntaxNode);
 
 impl Mode {
-  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(38);
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(40);
 
   pub fn annotations(&self) -> impl Iterator<Item = Annotation> {
     self.0.children().filter_map(Annotation::cast)
@@ -540,7 +628,7 @@ impl Mode {
       .0
       .children_with_tokens()
       .filter_map(::langue::SyntaxElement::into_token)
-      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(24)))
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(25)))
   }
 
   #[must_use]
@@ -594,7 +682,7 @@ macro_rules! mode {
 pub struct Token(::langue::SyntaxNode);
 
 impl Token {
-  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(39);
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(41);
 
   pub fn annotations(&self) -> impl Iterator<Item = Annotation> {
     self.0.children().filter_map(Annotation::cast)
@@ -611,7 +699,7 @@ impl Token {
       .0
       .children_with_tokens()
       .filter_map(::langue::SyntaxElement::into_token)
-      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(24)))
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(25)))
   }
 
   #[must_use]
@@ -628,7 +716,7 @@ impl Token {
       .0
       .children_with_tokens()
       .filter_map(::langue::SyntaxElement::into_token)
-      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(28)))
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(29)))
   }
 
   #[must_use]
@@ -674,7 +762,7 @@ macro_rules! token {
 pub struct Rule(::langue::SyntaxNode);
 
 impl Rule {
-  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(40);
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(42);
 
   pub fn alternatives(&self) -> impl Iterator<Item = Alternative> {
     self.0.children().filter_map(Alternative::cast)
@@ -695,7 +783,7 @@ impl Rule {
       .0
       .children_with_tokens()
       .filter_map(::langue::SyntaxElement::into_token)
-      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(24)))
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(25)))
   }
 
   #[must_use]
@@ -749,7 +837,7 @@ macro_rules! rule {
 pub struct Alternative(::langue::SyntaxNode);
 
 impl Alternative {
-  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(41);
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(43);
 
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
@@ -811,7 +899,7 @@ macro_rules! alternative {
 pub struct Element(::langue::SyntaxNode);
 
 impl Element {
-  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(42);
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(44);
 
   pub fn annotations(&self) -> impl Iterator<Item = Annotation> {
     self.0.children().filter_map(Annotation::cast)
@@ -832,7 +920,7 @@ impl Element {
       .0
       .children_with_tokens()
       .filter_map(::langue::SyntaxElement::into_token)
-      .filter(|token| matches!(token.kind(), ::langue::SyntaxKind(24)))
+      .filter(|token| matches!(token.kind(), ::langue::SyntaxKind(25)))
   }
 
   #[must_use]
@@ -841,7 +929,7 @@ impl Element {
       .0
       .children_with_tokens()
       .filter_map(::langue::SyntaxElement::into_token)
-      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(18..=20)))
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(19..=21)))
   }
 
   #[must_use]
@@ -982,7 +1070,7 @@ macro_rules! primary {
 pub struct Reference(::langue::SyntaxNode);
 
 impl Reference {
-  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(44);
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(46);
 
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
@@ -995,7 +1083,7 @@ impl Reference {
       .0
       .children_with_tokens()
       .filter_map(::langue::SyntaxElement::into_token)
-      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(24)))
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(25)))
   }
 
   #[must_use]
@@ -1061,7 +1149,7 @@ macro_rules! reference {
 pub struct Literal(::langue::SyntaxNode);
 
 impl Literal {
-  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(45);
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(47);
 
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
@@ -1074,7 +1162,7 @@ impl Literal {
       .0
       .children_with_tokens()
       .filter_map(::langue::SyntaxElement::into_token)
-      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(27)))
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(28)))
   }
 
   #[must_use]
@@ -1140,7 +1228,7 @@ macro_rules! literal {
 pub struct Group(::langue::SyntaxNode);
 
 impl Group {
-  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(46);
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(48);
 
   pub fn alternatives(&self) -> impl Iterator<Item = Alternative> {
     self.0.children().filter_map(Alternative::cast)
@@ -1202,7 +1290,7 @@ macro_rules! group {
 pub struct Annotation(::langue::SyntaxNode);
 
 impl Annotation {
-  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(47);
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(49);
 
   #[must_use]
   pub fn annotation(&self) -> Option<::langue::SyntaxToken> {
@@ -1210,7 +1298,7 @@ impl Annotation {
       .0
       .children_with_tokens()
       .filter_map(::langue::SyntaxElement::into_token)
-      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(25)))
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(26)))
   }
 
   #[must_use]
@@ -1219,7 +1307,7 @@ impl Annotation {
       .0
       .children_with_tokens()
       .filter_map(::langue::SyntaxElement::into_token)
-      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(26)))
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(27)))
   }
 
   pub fn arguments(&self) -> impl Iterator<Item = Argument> {
@@ -1282,7 +1370,7 @@ macro_rules! annotation {
 pub struct Argument(::langue::SyntaxNode);
 
 impl Argument {
-  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(48);
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(50);
 
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {

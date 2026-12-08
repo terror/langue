@@ -1055,6 +1055,7 @@ dependencies = [
  "regex-syntax",
  "rowan",
  "strum",
+ "tempfile",
 ]
 
 [[package]]

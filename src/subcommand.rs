@@ -99,9 +99,24 @@ pub(crate) fn grammar<T>(
   path: &Path,
   f: impl FnOnce(&str) -> Result<T, Vec<Diagnostic>>,
 ) -> Result<T> {
-  let source = fs::read_to_string(path).context(error::Read { path })?;
+  let bundle = Bundle::load(path).context(error::Read { path })?;
 
-  compile(path, &source, f)
+  let result = if bundle.diagnostics().is_empty() {
+    f(bundle.text())
+  } else {
+    Err(bundle.diagnostics().to_vec())
+  };
+
+  match result {
+    Ok(value) => Ok(value),
+    Err(diagnostics) => {
+      for (path, source, diagnostics) in bundle.files(diagnostics) {
+        report(path, source, &diagnostics)?;
+      }
+
+      error::Invalid { path }.fail()
+    }
+  }
 }
 
 pub(crate) fn input(path: Option<&Path>) -> Result<String> {

@@ -6,7 +6,7 @@ use {
   ariadne::{Color, Config, IndexType, Label, Report, ReportKind, Source},
   clap::{Parser, ValueEnum, builder::styling},
   langue::{
-    Artifact, Backend, Bump, Catalogue, Checker, Comparison, Coverage,
+    Artifact, Backend, Bump, Bundle, Catalogue, Checker, Comparison, Coverage,
     Diagnostic, Editor, Failure, Fixture, Language, Lint, Markdown, McpServer,
     Point, Position, Reducer, RewriteError, Sampler, Search, Server, Severity,
     hygiene,

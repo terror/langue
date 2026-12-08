@@ -8,6 +8,7 @@ source: tests/backends.rs
 (Rule name: (name) @type)
 "grammar" @keyword
 ";" @operator
+"import" @keyword
 "indent" @keyword
 "kind" @keyword
 ":" @operator

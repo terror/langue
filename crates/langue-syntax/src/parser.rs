@@ -7,6 +7,8 @@ pub struct Parser<'src> {
   depth: usize,
   diagnostics: Vec<Diagnostic>,
   end: usize,
+  header: Range<usize>,
+  imports: Vec<ImportDeclaration<'src>>,
   indent: Option<Token<'src>>,
   kinds: Vec<KindDeclaration<'src>>,
   layouts: Vec<LayoutDeclaration<'src>>,
@@ -290,9 +292,30 @@ impl<'src> Parser<'src> {
   }
 
   fn header(&mut self) -> Option<()> {
-    self.expect_with("`grammar`", |token| token.ident() == Some("grammar"))?;
+    let keyword = self
+      .expect_with("`grammar`", |token| token.ident() == Some("grammar"))?;
     self.name = Some(self.expect(TokenKind::Ident)?);
-    self.expect(TokenKind::Semicolon)?;
+    let semicolon = self.expect(TokenKind::Semicolon)?;
+    self.header = keyword.offset..semicolon.range().end;
+    Some(())
+  }
+
+  fn import_declaration(&mut self) -> Option<()> {
+    let keyword = self.tokens[self.position];
+
+    self.position += 1;
+
+    let path = self.expect_with("literal", |token| {
+      matches!(token.kind, TokenKind::Literal { .. })
+    })?;
+
+    let semicolon = self.expect(TokenKind::Semicolon)?;
+
+    self.imports.push(ImportDeclaration {
+      path,
+      range: keyword.offset..semicolon.range().end,
+    });
+
     Some(())
   }
 
@@ -333,6 +356,7 @@ impl<'src> Parser<'src> {
     }
 
     match self.keyword() {
+      Some(Keyword::Import) => self.import_declaration(),
       Some(Keyword::Indent) => self.indent_declaration(),
       Some(Keyword::Kind) => self.kind_declaration(),
       Some(Keyword::Layout) => self.layout_declaration(),
@@ -343,14 +367,26 @@ impl<'src> Parser<'src> {
   }
 
   fn keyword(&self) -> Option<Keyword> {
-    match self.tokens.get(self.position..self.position + 2)? {
-      [keyword, name]
-        if matches!(name.kind, TokenKind::Ident | TokenKind::Number) =>
-      {
-        keyword.ident()?.parse().ok()
+    let [keyword, next] = self.tokens.get(self.position..self.position + 2)?
+    else {
+      return None;
+    };
+
+    let keyword = keyword.ident()?.parse::<Keyword>().ok()?;
+
+    let expected = match keyword {
+      Keyword::Import => matches!(next.kind, TokenKind::Literal { .. }),
+      Keyword::Indent
+      | Keyword::Kind
+      | Keyword::Layout
+      | Keyword::Mode
+      | Keyword::Token
+      | Keyword::Trivia => {
+        matches!(next.kind, TokenKind::Ident | TokenKind::Number)
       }
-      _ => None,
-    }
+    };
+
+    expected.then_some(keyword)
   }
 
   fn kind_declaration(&mut self) -> Option<()> {
@@ -431,6 +467,8 @@ impl<'src> Parser<'src> {
         .filter_map(Token::diagnostic)
         .collect(),
       end: source.len(),
+      header: 0..0,
+      imports: Vec::new(),
       indent: None,
       kinds: Vec::new(),
       layouts: Vec::new(),
@@ -454,6 +492,8 @@ impl<'src> Parser<'src> {
 
     match parser.name {
       Some(name) if parser.diagnostics.is_empty() => Ok(Grammar {
+        header: parser.header,
+        imports: parser.imports,
         indent: parser.indent,
         kinds: parser.kinds,
         layouts: parser.layouts,
@@ -824,6 +864,12 @@ mod tests {
     name: layout,
     text: "grammar foo; layout bar: indent; layout baz: newline;",
     tree: "(grammar (layout bar indent) (layout baz newline))",
+  }
+
+  test! {
+    name: import,
+    text: "grammar foo; import 'bar.langue'; import = baz;",
+    tree: "(grammar (import 'bar.langue') (rule import baz))",
   }
 
   test! {

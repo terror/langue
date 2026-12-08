@@ -24,6 +24,25 @@ fn check_ambiguous_grammar() {
 }
 
 #[test]
+fn check_import() {
+  Test::new()
+    .write("foo.langue", "grammar foo; import 'bar.langue'; Baz = qux;")
+    .write("bar.langue", "grammar bar;\ntoken qux = quux;")
+    .args(["check", "foo.langue"])
+    .stderr(indoc! {"
+      error[syntax]: expected regex, found `quux`
+         ╭─[ bar.langue:2:13 ]
+         │
+       2 │ token qux = quux;
+         │             ──┬─
+         │               ╰─── expected regex, found `quux`
+      ───╯
+      error: invalid grammar `foo.langue`
+    "})
+    .failure();
+}
+
+#[test]
 fn check_invalid_grammar() {
   Test::new()
     .write(
