@@ -260,7 +260,7 @@ fn run(command: &mut Command) -> Option<Output> {
   Some(child.wait_with_output().unwrap())
 }
 
-fn mutate(rng: &mut fastrand::Rng, text: &str) -> String {
+pub(crate) fn mutate(rng: &mut fastrand::Rng, text: &str) -> String {
   let mut chars = text.chars().collect::<Vec<char>>();
 
   let start = rng.usize(..chars.len());
