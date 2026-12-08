@@ -15,12 +15,15 @@ impl Case {
   pub(crate) fn bless(
     &self,
     language: &Language,
-  ) -> Vec<(Range<usize>, String)> {
+  ) -> (Vec<(Range<usize>, String)>, Option<String>) {
     let analysis = Analysis::new(language, &self.source);
 
-    let diagnostics = render(&self.source, &analysis.diagnostics);
+    let (_, unclaimed) =
+      self.markers(language, &analysis.parse, &analysis.diagnostics);
 
-    let mut edits = self
+    let diagnostics = render(&self.source, &unclaimed);
+
+    let edits = self
       .spans
       .iter()
       .map(|(section, range)| {
@@ -37,18 +40,51 @@ impl Case {
       })
       .collect::<Vec<(Range<usize>, String)>>();
 
-    if self.diagnostics.is_none() && !diagnostics.is_empty() {
-      edits.push((
-        self.end..self.end,
-        format!("\n--- diagnostics\n{diagnostics}"),
-      ));
-    }
+    let missing = (self.diagnostics.is_none() && !diagnostics.is_empty())
+      .then_some(diagnostics);
 
-    edits
+    (edits, missing)
   }
 
-  fn diagnostics(&self, analysis: &Analysis) -> Option<Failure> {
-    let actual = render(&self.source, &analysis.diagnostics);
+  pub(crate) fn bless_check(
+    &self,
+    meta: &Language,
+    diagnostics: &[Diagnostic],
+  ) -> (Vec<(Range<usize>, String)>, Option<String>) {
+    let (_, unclaimed) =
+      self.markers(meta, &meta.parse(&self.source), diagnostics);
+
+    let diagnostics = render(&self.source, &unclaimed);
+
+    let edits = self
+      .spans
+      .iter()
+      .map(|(_, range)| (range.clone(), diagnostics.clone()))
+      .collect();
+
+    let missing = (self.diagnostics.is_none() && !diagnostics.is_empty())
+      .then_some(diagnostics);
+
+    (edits, missing)
+  }
+
+  pub(crate) fn check(
+    &self,
+    meta: &Language,
+    diagnostics: &[Diagnostic],
+  ) -> Vec<Failure> {
+    let (markers, unclaimed) =
+      self.markers(meta, &meta.parse(&self.source), diagnostics);
+
+    self
+      .diagnostics(&unclaimed)
+      .into_iter()
+      .chain(markers)
+      .collect()
+  }
+
+  fn diagnostics(&self, diagnostics: &[Diagnostic]) -> Option<Failure> {
+    let actual = render(&self.source, diagnostics);
 
     let expected = self.diagnostics.clone().unwrap_or_default();
 
@@ -60,7 +96,7 @@ impl Case {
     language: &Language,
     root: &SyntaxNode,
     lines: &[Range<usize>],
-  ) -> Vec<(usize, Result<Marker<'_>, String>)> {
+  ) -> Vec<(usize, bool, Result<Marker<'_>, String>)> {
     root
       .descendants_with_tokens()
       .filter_map(NodeOrToken::into_token)
@@ -76,12 +112,20 @@ impl Case {
 
         let after = self.source.get(range.end..bounds.end)?;
 
-        if !before.trim().is_empty() || !after.trim().is_empty() {
+        if !after.trim().is_empty() {
           return None;
         }
 
-        Marker::parse(&self.source[range], line, before.chars().count())
-          .map(|marker| (line, marker))
+        let trailing = !before.trim().is_empty();
+
+        let marker =
+          Marker::parse(&self.source[range], line, before.chars().count())?;
+
+        if trailing && marker.as_ref().is_ok_and(|marker| marker.carets > 0) {
+          return None;
+        }
+
+        Some((line, trailing, marker))
       })
       .collect()
   }
@@ -137,7 +181,12 @@ impl Case {
     })
   }
 
-  fn markers(&self, language: &Language, parse: &Parse) -> Vec<Failure> {
+  fn markers(
+    &self,
+    language: &Language,
+    parse: &Parse,
+    diagnostics: &[Diagnostic],
+  ) -> (Vec<Failure>, Vec<Diagnostic>) {
     let lines = lines(&self.source);
 
     let root = parse.syntax();
@@ -146,119 +195,109 @@ impl Case {
 
     let annotated = markers
       .iter()
-      .map(|(line, _)| *line)
+      .filter(|(_, trailing, _)| !trailing)
+      .map(|(line, _, _)| *line)
       .collect::<HashSet<usize>>();
 
     let index = Index::new(language, parse);
 
-    let mut failures = Vec::new();
+    let mut assertions = Assertions::default();
 
-    let mut labels = HashMap::new();
-
-    let mut references = Vec::new();
-
-    for (line, marker) in &markers {
+    for (line, trailing, marker) in &markers {
       let marker = match marker {
         Ok(marker) => marker,
         Err(message) => {
-          failures.push(Failure::Marker {
-            message: message.clone(),
-          });
+          assertions.fail(message.clone());
           continue;
         }
       };
 
-      let target = (0..*line)
-        .rev()
-        .find(|line| !annotated.contains(line))
-        .and_then(|target| {
-          self.target(language, &root, &lines[target], marker)
-        });
+      let position = format!("{}:{}", line + 1, marker.column + 1);
 
-      let Some(range) = target else {
-        failures.push(Failure::Marker {
-          message: format!(
-            "marker at {}:{} does not point at a token",
-            line + 1,
-            marker.column + 1,
-          ),
-        });
-        continue;
+      let target = if *trailing {
+        Some(&lines[*line])
+      } else {
+        (0..*line)
+          .rev()
+          .find(|line| !annotated.contains(line))
+          .map(|target| &lines[target])
       };
 
-      let position = Position::new(&self.source, range.start);
+      let span = target.and_then(|target| self.span(target, marker));
 
-      match marker.occurrence {
-        Occurrence::Definition => {
-          let Some(definition) = index
-            .definitions
-            .iter()
-            .position(|definition| definition.range == range)
+      if marker.carets > 0 && span.is_none() {
+        assertions.fail(format!(
+          "marker at {position} does not point at the line above it"
+        ));
+        continue;
+      }
+
+      match marker.assertion {
+        Assertion::Definition(label) | Assertion::Reference(label) => {
+          let Some(range) =
+            span.and_then(|span| Self::token(language, &root, &span))
           else {
-            failures.push(Failure::Marker {
-              message: format!("expected definition at {position}"),
-            });
+            assertions
+              .fail(format!("marker at {position} does not point at a token"));
             continue;
           };
 
-          if let Some(label) = marker.label
-            && labels.insert(label, definition).is_some()
-          {
-            failures.push(Failure::Marker {
-              message: format!("duplicate label `{label}`"),
-            });
+          let at = Position::new(&self.source, range.start);
+
+          if let Assertion::Definition(_) = marker.assertion {
+            assertions.definition(&index, &range, at, label);
+          } else {
+            assertions.reference(&index, &range, at, label);
           }
         }
-        Occurrence::Reference => {
-          let Some(reference) = index
-            .references
-            .iter()
-            .find(|reference| reference.range == range)
-          else {
-            failures.push(Failure::Marker {
-              message: format!("expected reference at {position}"),
-            });
+        Assertion::Diagnostic {
+          code,
+          message,
+          severity,
+        } => {
+          let Some(line) = target else {
+            assertions
+              .fail(format!("marker at {position} has no line above it"));
             continue;
           };
 
-          if let Some(label) = marker.label {
-            references.push((label, reference.resolved, position));
-          }
+          assertions.diagnostic(
+            severity,
+            code,
+            message,
+            line.clone(),
+            span,
+            position,
+          );
         }
+        Assertion::Help(help) => assertions.help(help, &position),
+        Assertion::Label(message) => assertions.label(
+          Label {
+            message: message.into(),
+            range: span.unwrap_or_default(),
+          },
+          position,
+        ),
       }
     }
 
-    for (label, resolved, position) in references {
-      let Some(definition) = labels.get(label) else {
-        failures.push(Failure::Marker {
-          message: format!("undefined label `{label}`"),
-        });
-        continue;
-      };
-
-      if resolved != Some(*definition) {
-        failures.push(Failure::Marker {
-          message: format!(
-            "expected reference at {position} to resolve to `{label}`"
-          ),
-        });
-      }
-    }
-
-    failures
+    assertions.finish(diagnostics)
   }
 
   #[must_use]
   pub fn run(&self, language: &Language) -> Vec<Failure> {
     let analysis = Analysis::new(language, &self.source);
 
+    let (markers, unclaimed) =
+      self.markers(language, &analysis.parse, &analysis.diagnostics);
+
     let mut failures = Vec::new();
 
     failures.extend(self.lossless(&analysis.parse));
     failures.extend(self.tree(language, &analysis.parse));
-    failures.extend(self.diagnostics(&analysis));
+    failures.extend(self.diagnostics(&unclaimed));
     failures.extend(self.format(language, &analysis.parse));
-    failures.extend(self.markers(language, &analysis.parse));
+    failures.extend(markers);
 
     failures
   }
@@ -271,29 +310,47 @@ impl Case {
     }
   }
 
-  fn target(
-    &self,
+  pub(crate) fn snapshot(&self, language: &Language) -> String {
+    let analysis = Analysis::new(language, &self.source);
+
+    format!(
+      "{}{}",
+      language.tree(&analysis.parse),
+      render(&self.source, &analysis.diagnostics),
+    )
+  }
+
+  fn span(&self, line: &Range<usize>, marker: &Marker) -> Option<Range<usize>> {
+    if marker.carets == 0 {
+      return None;
+    }
+
+    let characters = self.source[line.clone()]
+      .char_indices()
+      .map(|(offset, character)| {
+        line.start + offset..line.start + offset + character.len_utf8()
+      })
+      .collect::<Vec<Range<usize>>>();
+
+    let start = characters.get(marker.column)?.start;
+
+    let end = characters.get(marker.column + marker.carets - 1)?.end;
+
+    Some(start..end)
+  }
+
+  fn token(
     language: &Language,
     root: &SyntaxNode,
-    line: &Range<usize>,
-    marker: &Marker,
+    span: &Range<usize>,
   ) -> Option<Range<usize>> {
-    let offsets = self.source[line.clone()]
-      .char_indices()
-      .map(|(offset, _)| line.start + offset)
-      .collect::<Vec<usize>>();
-
-    let start = *offsets.get(marker.column)?;
-
-    let end = *offsets.get(marker.column + marker.carets - 1)?;
-
     let token = root
-      .token_at_offset(TextSize::try_from(start).ok()?)
+      .token_at_offset(TextSize::try_from(span.start).ok()?)
       .right_biased()?;
 
     let range = Range::<usize>::from(token.text_range());
 
-    (!language.trivia(token.kind()) && end < range.end).then_some(range)
+    (!language.trivia(token.kind()) && span.end <= range.end).then_some(range)
   }
 
   fn tokens(&self, language: &Language, formatted: &str) -> Option<Failure> {
@@ -372,6 +429,87 @@ mod tests {
   use {super::*, indoc::indoc, pretty_assertions::assert_eq};
 
   #[test]
+  fn assertions() {
+    #[track_caller]
+    fn case(fixture: &str, expected: &[Failure]) {
+      let language = r"
+        grammar foo;
+        kind bar: sequential;
+        token baz = /[a-z]+/;
+        trivia space = /\s+/;
+        trivia comment = /#[^\n]*/;
+        Qux = (Let | Use)*;
+        Let = 'let' baz @def(bar) ';';
+        Use = 'use' baz @ref(bar) ';';
+      "
+      .parse::<Language>()
+      .unwrap();
+
+      let fixture = fixture.parse::<Fixture>().unwrap();
+
+      assert_eq!(fixture.cases[0].run(&language), expected);
+    }
+
+    case(
+      indoc! {"
+        === foo
+        use a;
+        #   ^ error: undefined bar `a`
+        use b; # error
+        use c;
+        # error: undefined bar `c`
+      "},
+      &[],
+    );
+
+    case(
+      indoc! {"
+        === foo
+        # help: foo
+        use a;
+        #   ^ label: bar
+      "},
+      &[
+        Failure::Diagnostics {
+          actual: "2:5: error: undefined bar `a`\n".into(),
+          expected: String::new(),
+        },
+        Failure::Marker {
+          message: "help at 1:3 has no error or warning before it".into(),
+        },
+        Failure::Marker {
+          message: "label at 3:5 has no error or warning after it".into(),
+        },
+      ],
+    );
+
+    case(
+      indoc! {"
+        === foo
+        # error
+        use a;
+        # ^ error
+        #   ^^^^^^^^^^ warning
+      "},
+      &[
+        Failure::Diagnostics {
+          actual: "2:5: error: undefined bar `a`\n".into(),
+          expected: String::new(),
+        },
+        Failure::Marker {
+          message: "marker at 1:3 has no line above it".into(),
+        },
+        Failure::Marker {
+          message: "marker at 4:5 does not point at the line above it".into(),
+        },
+        Failure::Marker {
+          message: "no error matches marker at 3:3".into(),
+        },
+      ],
+    );
+  }
+
+  #[test]
   fn markers() {
     #[track_caller]
     fn case(fixture: &str, expected: &[&str]) {
@@ -440,7 +578,7 @@ mod tests {
         "expected definition at 4:5",
         "duplicate label `c`",
         "marker at 14:5 does not point at a token",
-        "malformed marker at 15:5: expected `def` or `ref`, found `deff`",
+        "malformed marker at 15:5: expected `def`, `ref`, `error`, `warning`, `label` or `help`, found `deff`",
         "undefined label `b`",
         "expected reference at 11:5 to resolve to `c`",
       ],

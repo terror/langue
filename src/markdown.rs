@@ -1,0 +1,923 @@
+use super::*;
+
+static LANGUE: LazyLock<Language> = LazyLock::new(|| {
+  include_str!("../examples/langue.langue")
+    .parse::<Language>()
+    .unwrap()
+});
+
+struct Block<'a> {
+  content: Range<usize>,
+  end: usize,
+  info: &'a str,
+  line: usize,
+  section: usize,
+}
+
+struct Compiled {
+  diagnostics: Vec<Diagnostic>,
+  language: Option<Language>,
+  name: Option<String>,
+}
+
+impl Compiled {
+  fn new(source: &str) -> Self {
+    let (diagnostics, language) = check_and_compile(source);
+
+    Self {
+      diagnostics,
+      language,
+      name: Parser::parse(source)
+        .ok()
+        .map(|grammar| grammar.name.text.to_owned()),
+    }
+  }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Input {
+  pub case: Case,
+  pub grammar: Option<usize>,
+  pub snapshot: bool,
+  pub tag: String,
+}
+
+#[derive(Clone, Copy)]
+enum Owner {
+  Grammar(usize),
+  Input(usize),
+}
+
+struct Heading {
+  grammar: Option<usize>,
+  level: usize,
+  name: String,
+  parent: Option<usize>,
+  snapshot: bool,
+}
+
+enum State<'a> {
+  Fence {
+    fence: &'a str,
+    info: &'a str,
+    line: usize,
+    opening: Range<usize>,
+  },
+  Prose,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Markdown {
+  pub grammar: Option<String>,
+  pub grammars: Vec<Case>,
+  pub inputs: Vec<Input>,
+  text: String,
+}
+
+impl Markdown {
+  #[must_use]
+  pub fn bless(&self, default: Option<&str>) -> String {
+    let compiled = self.compile();
+
+    let default = default.map(Compiled::new);
+
+    let mut blessed = Vec::new();
+
+    for (case, grammar) in self.grammars.iter().zip(&compiled) {
+      blessed.push((case, case.bless_check(&LANGUE, &grammar.diagnostics)));
+    }
+
+    for input in &self.inputs {
+      if let Ok(Some(language)) =
+        Self::language(input, &compiled, default.as_ref())
+      {
+        blessed.push((&input.case, input.case.bless(language)));
+      }
+    }
+
+    let mut edits = blessed
+      .into_iter()
+      .flat_map(|(case, (mut edits, missing))| {
+        if let Some(diagnostics) = missing {
+          edits.push((
+            case.end..case.end,
+            format!("\n```diagnostics\n{diagnostics}```\n"),
+          ));
+        }
+
+        edits
+      })
+      .collect::<Vec<(Range<usize>, String)>>();
+
+    edits.sort_by_key(|(range, _)| range.start);
+
+    let mut text = self.text.clone();
+
+    for (range, replacement) in edits.into_iter().rev() {
+      if range.start == self.text.len() && !self.text.ends_with('\n') {
+        text.replace_range(range, &format!("\n{replacement}"));
+      } else {
+        text.replace_range(range, &replacement);
+      }
+    }
+
+    text
+  }
+
+  fn closes(line: &str, fence: &str) -> bool {
+    let trimmed = line.trim();
+
+    let character = fence.chars().next().unwrap_or_default();
+
+    trimmed.len() >= fence.len() && trimmed.chars().all(|c| c == character)
+  }
+
+  fn compile(&self) -> Vec<Compiled> {
+    self
+      .grammars
+      .iter()
+      .map(|case| Compiled::new(&case.source))
+      .collect()
+  }
+
+  fn fence(line: &str) -> Option<(&str, &str)> {
+    let trimmed = line.trim_start_matches(' ');
+
+    if line.len() - trimmed.len() > 3 {
+      return None;
+    }
+
+    let character =
+      trimmed.chars().next().filter(|c| matches!(c, '`' | '~'))?;
+
+    let rest = trimmed.trim_start_matches(character);
+
+    let fence = &trimmed[..trimmed.len() - rest.len()];
+
+    if fence.len() < 3 || (character == '`' && rest.contains('`')) {
+      return None;
+    }
+
+    let info = rest.split_whitespace().next().unwrap_or_default();
+
+    Some((fence, info))
+  }
+
+  fn front_matter(
+    text: &str,
+    diagnostics: &mut Vec<Diagnostic>,
+  ) -> (Option<String>, usize) {
+    let Some(rest) = text.strip_prefix("---\n") else {
+      return (None, 0);
+    };
+
+    let Some(end) = rest.find("\n---\n") else {
+      diagnostics.push(Diagnostic::new("unclosed front matter", 0..3));
+      return (None, 0);
+    };
+
+    let mut grammar = None;
+
+    let mut offset = 4;
+
+    for line in rest[..=end].split_inclusive('\n') {
+      let range = offset..offset + line.trim_end().len();
+
+      offset += line.len();
+
+      match line.split_once(':') {
+        Some(("grammar", path)) => grammar = Some(path.trim().to_owned()),
+        Some((key, _)) => diagnostics.push(Diagnostic::new(
+          format!(
+            "unknown front matter key `{}`, expected `grammar`",
+            key.trim()
+          ),
+          range,
+        )),
+        None if line.trim().is_empty() => {}
+        None => {
+          diagnostics
+            .push(Diagnostic::new("expected `grammar: <path>`", range));
+        }
+      }
+    }
+
+    (grammar, end + 9)
+  }
+
+  fn heading(line: &str) -> Option<(usize, &str)> {
+    let trimmed = line.trim_start_matches(' ');
+
+    if line.len() - trimmed.len() > 3 {
+      return None;
+    }
+
+    let title = trimmed.trim_start_matches('#');
+
+    let level = trimmed.len() - title.len();
+
+    if !(1..=6).contains(&level)
+      || !(title.is_empty() || title.starts_with([' ', '\t']))
+    {
+      return None;
+    }
+
+    Some((level, title.trim().trim_end_matches('#').trim_end()))
+  }
+
+  fn language<'a>(
+    input: &Input,
+    compiled: &'a [Compiled],
+    default: Option<&'a Compiled>,
+  ) -> Result<Option<&'a Language>, Failure> {
+    let grammar = match input.grammar {
+      Some(grammar) => Some(&compiled[grammar]),
+      None => default,
+    };
+
+    let expectations = !input.case.spans.is_empty();
+
+    let Some(grammar) = grammar else {
+      return if expectations {
+        Err(Failure::Grammar {
+          message: "no grammar for input".into(),
+        })
+      } else {
+        Ok(None)
+      };
+    };
+
+    if grammar.name.as_deref() != Some(input.tag.as_str()) {
+      return if expectations {
+        Err(Failure::Grammar {
+          message: format!(
+            "`{}` block does not match grammar `{}`",
+            input.tag,
+            grammar.name.as_deref().unwrap_or_default(),
+          ),
+        })
+      } else {
+        Ok(None)
+      };
+    }
+
+    match &grammar.language {
+      Some(language) => Ok(Some(language)),
+      None => Err(Failure::Grammar {
+        message: "grammar has errors".into(),
+      }),
+    }
+  }
+
+  #[must_use]
+  pub fn run(&self, default: Option<&str>) -> Vec<(&Case, Vec<Failure>)> {
+    let compiled = self.compile();
+
+    let default = default.map(Compiled::new);
+
+    let mut results = Vec::new();
+
+    for (case, grammar) in self.grammars.iter().zip(&compiled) {
+      results.push((case, case.check(&LANGUE, &grammar.diagnostics)));
+    }
+
+    for input in &self.inputs {
+      match Self::language(input, &compiled, default.as_ref()) {
+        Ok(Some(language)) => {
+          results.push((&input.case, input.case.run(language)));
+        }
+        Ok(None) => {}
+        Err(failure) => results.push((&input.case, vec![failure])),
+      }
+    }
+
+    results
+  }
+
+  fn scan<'a>(
+    text: &'a str,
+    start: usize,
+    diagnostics: &mut Vec<Diagnostic>,
+  ) -> (Vec<Heading>, Vec<Block<'a>>) {
+    let mut headings = vec![Heading {
+      grammar: None,
+      level: 0,
+      name: String::new(),
+      parent: None,
+      snapshot: false,
+    }];
+
+    let mut current = 0;
+
+    let mut blocks = Vec::new();
+
+    let mut state = State::Prose;
+
+    let mut offset = start;
+
+    let first = text[..start].matches('\n').count() + 1;
+
+    for (number, raw) in (first..).zip(text[start..].split_inclusive('\n')) {
+      let range = offset..offset + raw.len();
+
+      offset += raw.len();
+
+      let line = raw.trim_end_matches(['\n', '\r']);
+
+      match state {
+        State::Fence {
+          fence,
+          info,
+          line: open,
+          ref opening,
+        } => {
+          if Self::closes(line, fence) {
+            blocks.push(Block {
+              content: opening.end..range.start,
+              end: range.end,
+              info,
+              line: open,
+              section: current,
+            });
+
+            state = State::Prose;
+          }
+        }
+        State::Prose => {
+          if let Some((fence, info)) = Self::fence(line) {
+            state = State::Fence {
+              fence,
+              info,
+              line: number,
+              opening: range,
+            };
+          } else if let Some((level, title)) = Self::heading(line) {
+            let mut parent = current;
+
+            while headings[parent].level >= level {
+              parent = headings[parent].parent.unwrap_or_default();
+            }
+
+            let name = if headings[parent].name.is_empty() {
+              title.to_owned()
+            } else {
+              format!("{} - {title}", headings[parent].name)
+            };
+
+            headings.push(Heading {
+              grammar: None,
+              level,
+              name,
+              parent: Some(parent),
+              snapshot: false,
+            });
+
+            current = headings.len() - 1;
+          } else if line.trim() == "<!-- snapshot -->" {
+            headings[current].snapshot = true;
+          }
+        }
+      }
+    }
+
+    if let State::Fence { opening, .. } = state {
+      diagnostics.push(Diagnostic::new(
+        "unclosed code block",
+        opening.start..opening.start + text[opening.clone()].trim_end().len(),
+      ));
+    }
+
+    (headings, blocks)
+  }
+
+  #[must_use]
+  pub fn snapshots(&self, default: Option<&str>) -> Vec<(&Case, String)> {
+    let compiled = self.compile();
+
+    let default = default.map(Compiled::new);
+
+    self
+      .inputs
+      .iter()
+      .filter(|input| input.snapshot)
+      .filter_map(|input| {
+        let language =
+          Self::language(input, &compiled, default.as_ref()).ok()??;
+
+        Some((&input.case, input.case.snapshot(language)))
+      })
+      .collect()
+  }
+}
+
+impl FromStr for Markdown {
+  type Err = Vec<Diagnostic>;
+
+  fn from_str(text: &str) -> Result<Self, Self::Err> {
+    let mut diagnostics = Vec::new();
+
+    let (grammar, start) = Self::front_matter(text, &mut diagnostics);
+
+    let (mut headings, blocks) = Self::scan(text, start, &mut diagnostics);
+
+    let mut counts = vec![0_usize; headings.len()];
+
+    for block in &blocks {
+      if !block.info.is_empty() && block.info.parse::<Section>().is_err() {
+        counts[block.section] += 1;
+      }
+    }
+
+    let mut grammars = Vec::new();
+
+    let mut inputs = Vec::<Input>::new();
+
+    let mut last = None;
+
+    for block in &blocks {
+      let name =
+        match (headings[block.section].name.as_str(), counts[block.section]) {
+          ("", _) => format!("line {}", block.line),
+          (name, 1) => name.to_owned(),
+          (name, _) => format!("{name} (line {})", block.line),
+        };
+
+      let case = Case {
+        diagnostics: None,
+        end: block.end,
+        format: None,
+        name,
+        source: text[block.content.clone()].into(),
+        spans: Vec::new(),
+        tree: None,
+      };
+
+      if let Ok(section) = block.info.parse::<Section>() {
+        let owner = match last {
+          Some((Owner::Grammar(grammar), owner))
+            if owner == block.section && section == Section::Diagnostics =>
+          {
+            &mut grammars[grammar]
+          }
+          Some((Owner::Input(input), owner)) if owner == block.section => {
+            &mut inputs[input].case
+          }
+          _ => {
+            diagnostics.push(Diagnostic::new(
+              format!("`{}` block must follow an input block", block.info),
+              block.content.clone(),
+            ));
+            continue;
+          }
+        };
+
+        let slot = owner.section(section);
+
+        if slot.is_some() {
+          diagnostics.push(Diagnostic::new(
+            format!("duplicate `{}` block", block.info),
+            block.content.clone(),
+          ));
+          continue;
+        }
+
+        *slot = Some(case.source);
+
+        owner.spans.push((section, block.content.clone()));
+
+        owner.end = block.end;
+
+        continue;
+      }
+
+      match block.info {
+        "" => {}
+        "langue" => {
+          headings[block.section].grammar = Some(grammars.len());
+
+          last = Some((Owner::Grammar(grammars.len()), block.section));
+
+          grammars.push(case);
+        }
+        tag => {
+          last = Some((Owner::Input(inputs.len()), block.section));
+
+          inputs.push(Input {
+            case,
+            grammar: iter::successors(Some(block.section), |section| {
+              headings[*section].parent
+            })
+            .find_map(|section| headings[section].grammar),
+            snapshot: headings[block.section].snapshot,
+            tag: tag.into(),
+          });
+        }
+      }
+    }
+
+    if !diagnostics.is_empty() {
+      return Err(diagnostics);
+    }
+
+    Ok(Self {
+      grammar,
+      grammars,
+      inputs,
+      text: text.into(),
+    })
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use {super::*, indoc::indoc, pretty_assertions::assert_eq};
+
+  const GRAMMAR: &str = r"grammar foo; token bar = /[a-z]+/; trivia baz = /\s+/; trivia qux = /#[^\n]*/; Quux = bar*;";
+
+  #[track_caller]
+  fn case(name: &str, source: &str, end: usize) -> Case {
+    Case {
+      diagnostics: None,
+      end,
+      format: None,
+      name: name.into(),
+      source: source.into(),
+      spans: Vec::new(),
+      tree: None,
+    }
+  }
+
+  #[test]
+  fn bless() {
+    let text = indoc! {"
+      # foo
+
+      ```foo
+      a
+      ```
+
+      ```tree
+      ```
+
+      # bar
+
+      ```foo
+      A
+      ```
+    "};
+
+    assert_eq!(
+      text.parse::<Markdown>().unwrap().bless(Some(GRAMMAR)),
+      indoc! {r#"
+        # foo
+
+        ```foo
+        a
+        ```
+
+        ```tree
+        ROOT@0..2
+          Quux@0..1
+            bar@0..1 "a"
+          baz@1..2 "\n"
+        ```
+
+        # bar
+
+        ```foo
+        A
+        ```
+
+        ```diagnostics
+        1:1: error: expected one of `bar`, end of file, found `A`
+        ```
+      "#},
+    );
+  }
+
+  #[test]
+  fn errors() {
+    #[track_caller]
+    fn case(text: &str, expected: &[Diagnostic]) {
+      assert_eq!(text.parse::<Markdown>().unwrap_err(), expected);
+    }
+
+    case(
+      "---\nfoo",
+      &[Diagnostic::new("unclosed front matter", 0..3)],
+    );
+    case(
+      "---\nfoo: bar\nbaz\n---\n",
+      &[
+        Diagnostic::new(
+          "unknown front matter key `foo`, expected `grammar`",
+          4..12,
+        ),
+        Diagnostic::new("expected `grammar: <path>`", 13..16),
+      ],
+    );
+    case(
+      "```foo\nbar\n",
+      &[Diagnostic::new("unclosed code block", 0..6)],
+    );
+    case(
+      "```tree\n```\n",
+      &[Diagnostic::new(
+        "`tree` block must follow an input block",
+        8..8,
+      )],
+    );
+    case(
+      "```foo\n```\n# bar\n```tree\n```\n",
+      &[Diagnostic::new(
+        "`tree` block must follow an input block",
+        25..25,
+      )],
+    );
+    case(
+      "```langue\n```\n```tree\n```\n",
+      &[Diagnostic::new(
+        "`tree` block must follow an input block",
+        22..22,
+      )],
+    );
+    case(
+      "```foo\n```\n```tree\n```\n```tree\n```\n",
+      &[Diagnostic::new("duplicate `tree` block", 31..31)],
+    );
+  }
+
+  #[test]
+  fn parse() {
+    let text = indoc! {"
+      ---
+      grammar: foo.langue
+      ---
+      ```langue
+      grammar foo;
+      ```
+
+      # bar
+
+      ````foo
+      baz
+      ````
+
+      ```diagnostics
+      qux
+      ```
+
+      ## quux
+
+      <!-- snapshot -->
+
+      ```sh
+      corge
+      ```
+
+      ```foo
+      grault
+      ```
+
+      # garply
+
+      ```langue
+      grammar waldo;
+      ```
+
+      ~~~waldo
+      fred
+      ~~~
+    "};
+
+    assert_eq!(
+      text.parse::<Markdown>().unwrap(),
+      Markdown {
+        grammar: Some("foo.langue".into()),
+        grammars: vec![
+          case("line 4", "grammar foo;\n", 55),
+          case("garply (line 32)", "grammar waldo;\n", 208),
+        ],
+        inputs: vec![
+          Input {
+            case: Case {
+              diagnostics: Some("qux\n".into()),
+              spans: vec![(Section::Diagnostics, 96..100)],
+              ..case("bar", "baz\n", 104)
+            },
+            grammar: Some(0),
+            snapshot: false,
+            tag: "foo".into(),
+          },
+          Input {
+            case: case("bar - quux (line 22)", "corge\n", 149),
+            grammar: Some(0),
+            snapshot: true,
+            tag: "sh".into(),
+          },
+          Input {
+            case: case("bar - quux (line 26)", "grault\n", 168),
+            grammar: Some(0),
+            snapshot: true,
+            tag: "foo".into(),
+          },
+          Input {
+            case: case("garply (line 36)", "fred\n", 227),
+            grammar: Some(1),
+            snapshot: false,
+            tag: "waldo".into(),
+          },
+        ],
+        text: text.into(),
+      },
+    );
+  }
+
+  #[test]
+  fn run() {
+    #[track_caller]
+    fn case(
+      text: &str,
+      default: Option<&str>,
+      expected: &[(&str, &[Failure])],
+    ) {
+      let markdown = text.parse::<Markdown>().unwrap();
+
+      assert_eq!(
+        markdown
+          .run(default)
+          .into_iter()
+          .map(|(case, failures)| (case.name.as_str(), failures))
+          .collect::<Vec<(&str, Vec<Failure>)>>(),
+        expected
+          .iter()
+          .map(|(name, failures)| (*name, failures.to_vec()))
+          .collect::<Vec<(&str, Vec<Failure>)>>(),
+      );
+    }
+
+    case(
+      indoc! {"
+        # foo
+
+        ```langue
+        grammar foo;
+        token bar = /a/;
+        //    ^^^ label: first defined here
+        token bar = /b/;
+        //    ^^^ error[duplicate_definition]: duplicate definition of `bar`
+        Baz = qux;
+        //    ^^^ error[undefined_name]: undefined rule or token `qux`
+        // help: define a rule, such as `qux = 'foo';`, or a token, such as `token qux = /foo/;`
+        ```
+      "},
+      None,
+      &[("foo", &[])],
+    );
+
+    case(
+      indoc! {"
+        ```langue
+        grammar foo;
+        Bar = 'baz';
+        Qux = 'quux';
+        // warning: unused rule `Bar`
+        ```
+      "},
+      None,
+      &[(
+        "line 1",
+        &[
+          Failure::Diagnostics {
+            actual: "3:1: warning: unused rule `Qux`\n".into(),
+            expected: String::new(),
+          },
+          Failure::Marker {
+            message: "no warning matches marker at 4:4".into(),
+          },
+        ],
+      )],
+    );
+
+    case(
+      indoc! {"
+        # foo
+
+        ```langue
+        grammar foo;
+        Bar = baz;
+        //    ^^^ error
+        ```
+
+        ```foo
+        ```
+
+        # qux
+
+        ```foo
+        ```
+
+        ```bar
+        ```
+
+        ```baz
+        ```
+
+        ```tree
+        ```
+      "},
+      Some(GRAMMAR),
+      &[
+        ("foo (line 3)", &[]),
+        (
+          "foo (line 9)",
+          &[Failure::Grammar {
+            message: "grammar has errors".into(),
+          }],
+        ),
+        ("qux (line 14)", &[]),
+        (
+          "qux (line 20)",
+          &[Failure::Grammar {
+            message: "`baz` block does not match grammar `foo`".into(),
+          }],
+        ),
+      ],
+    );
+
+    case(
+      indoc! {"
+        ```langue
+        grammar foo;
+        Bar = baz;
+        //    ^^^ error
+        ```
+
+        ```langue
+        grammar bar;
+        trivia space = /\\s+/;
+        Baz = 'qux';
+        ```
+
+        ```bar
+        qux
+        ```
+      "},
+      None,
+      &[("line 1", &[]), ("line 7", &[]), ("line 13", &[])],
+    );
+
+    case(
+      "```foo\n```\n```tree\n```\n",
+      None,
+      &[(
+        "line 1",
+        &[Failure::Grammar {
+          message: "no grammar for input".into(),
+        }],
+      )],
+    );
+  }
+
+  #[test]
+  fn snapshots() {
+    let markdown = indoc! {"
+      # foo
+
+      <!-- snapshot -->
+
+      ```foo
+      A
+      ```
+
+      # bar
+
+      ```foo
+      a
+      ```
+    "}
+    .parse::<Markdown>()
+    .unwrap();
+
+    assert_eq!(
+      markdown
+        .snapshots(Some(GRAMMAR))
+        .into_iter()
+        .map(|(case, snapshot)| (case.name.as_str(), snapshot))
+        .collect::<Vec<(&str, String)>>(),
+      [(
+        "foo",
+        indoc! {r#"
+          ROOT@0..2
+            Quux@0..1
+              ERROR@0..1
+                ERROR_TOKEN@0..1 "A"
+            baz@1..2 "\n"
+          error@0..1: expected one of `bar`, end of file, found `A`
+          1:1: error: expected one of `bar`, end of file, found `A`
+        "#}
+        .into(),
+      )],
+    );
+  }
+}

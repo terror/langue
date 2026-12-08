@@ -10,19 +10,70 @@ pub(crate) struct Test {
 }
 
 impl Test {
-  fn bless(path: &Path, text: &str, language: &Language) -> Result<Fixture> {
-    let blessed = Self::fixture(path, text)?.bless(language);
+  fn fixture(
+    &self,
+    path: &Path,
+    text: &str,
+    language: &Language,
+  ) -> Result<Vec<(String, Vec<Failure>)>> {
+    let fixture = Self::parse::<Fixture>(path, text)?;
 
-    if blessed != text {
-      fs::write(path, &blessed).context(error::Write { path })?;
-    }
+    let fixture = if self.bless {
+      let blessed = fixture.bless(language);
+      Self::write(path, text, &blessed)?;
+      Self::parse::<Fixture>(path, &blessed)?
+    } else {
+      fixture
+    };
 
-    Self::fixture(path, &blessed)
+    Ok(
+      fixture
+        .cases
+        .iter()
+        .map(|case| (case.name.clone(), case.run(language)))
+        .collect(),
+    )
   }
 
-  fn fixture(path: &Path, text: &str) -> Result<Fixture> {
-    match text.parse::<Fixture>() {
-      Ok(fixture) => Ok(fixture),
+  fn markdown(
+    &self,
+    path: &Path,
+    text: &str,
+    default: &str,
+  ) -> Result<Vec<(String, Vec<Failure>)>> {
+    let markdown = Self::parse::<Markdown>(path, text)?;
+
+    let default = match &markdown.grammar {
+      Some(grammar) => {
+        let grammar = path.parent().unwrap_or(Path::new("")).join(grammar);
+        Self::source(&grammar)?
+      }
+      None => default.to_owned(),
+    };
+
+    let markdown = if self.bless {
+      let blessed = markdown.bless(Some(&default));
+      Self::write(path, text, &blessed)?;
+      Self::parse::<Markdown>(path, &blessed)?
+    } else {
+      markdown
+    };
+
+    Ok(
+      markdown
+        .run(Some(&default))
+        .into_iter()
+        .map(|(case, failures)| (case.name.clone(), failures))
+        .collect(),
+    )
+  }
+
+  fn parse<T: FromStr<Err = Vec<Diagnostic>>>(
+    path: &Path,
+    text: &str,
+  ) -> Result<T> {
+    match text.parse::<T>() {
+      Ok(value) => Ok(value),
       Err(diagnostics) => {
         report(path, text, &diagnostics)?;
         error::Fixture { path }.fail()
@@ -31,7 +82,9 @@ impl Test {
   }
 
   pub(crate) fn run(self) -> Result {
-    let language = grammar(&self.grammar, str::parse::<Language>)?;
+    let source = Self::source(&self.grammar)?;
+
+    let language = source.parse::<Language>().unwrap();
 
     let mut cases = 0_usize;
 
@@ -40,32 +93,41 @@ impl Test {
     for path in &self.paths {
       let text = fs::read_to_string(path).context(error::Input { path })?;
 
-      let fixture = if self.bless {
-        Self::bless(path, &text, &language)?
-      } else {
-        Self::fixture(path, &text)?
-      };
+      let results =
+        if path.extension().is_some_and(|extension| extension == "md") {
+          self.markdown(path, &text, &source)?
+        } else {
+          self.fixture(path, &text, &language)?
+        };
 
-      for case in fixture.cases {
+      for (name, failures) in results {
         cases += 1;
-
-        let failures = case.run(&language);
 
         if !failures.is_empty() {
           failed += 1;
         }
 
         for failure in failures {
-          eprintln!(
-            "error: case `{}` in `{}`: {failure}",
-            case.name,
-            path.display(),
-          );
+          eprintln!("error: case `{name}` in `{}`: {failure}", path.display());
         }
       }
     }
 
     ensure!(failed == 0, error::Failed { cases, failed });
+
+    Ok(())
+  }
+
+  fn source(path: &Path) -> Result<String> {
+    grammar(path, |source| {
+      source.parse::<Language>().map(|_| source.to_owned())
+    })
+  }
+
+  fn write(path: &Path, text: &str, blessed: &str) -> Result {
+    if blessed != text {
+      fs::write(path, blessed).context(error::Write { path })?;
+    }
 
     Ok(())
   }

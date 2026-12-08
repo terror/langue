@@ -4,6 +4,7 @@ use super::*;
 pub enum Failure {
   Diagnostics { actual: String, expected: String },
   Format { actual: String, expected: String },
+  Grammar { message: String },
   Idempotence { actual: String, expected: String },
   Lossless { actual: String, expected: String },
   Marker { message: String },
@@ -27,7 +28,9 @@ impl Display for Failure {
       Self::Lossless { actual, expected } => {
         ("syntax tree text does not match source", expected, actual)
       }
-      Self::Marker { message } => return write!(f, "{message}"),
+      Self::Grammar { message } | Self::Marker { message } => {
+        return write!(f, "{message}");
+      }
       Self::Tokens { actual, expected } => {
         ("formatting changes tokens", expected, actual)
       }
