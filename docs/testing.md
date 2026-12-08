@@ -60,6 +60,24 @@ A line starting with `--- ` that isn't followed by a section name is ordinary te
 
 `diagnostics` lists every diagnostic for the source, such as parse errors and undefined names, one per line as `line:column: severity: message`. Lines and columns count from 1. A case without a `diagnostics` section expects no diagnostics.
 
+## Names
+
+Comments in the source can mark names as definitions or references. A marker is a comment on a line of its own, with carets under a name on the closest line above it that isn't a marker:
+
+```text
+=== variables
+let x = 1;
+#   ^ def x
+let y = x + x;
+#   ^ def
+#       ^ ref x
+#           ^ ref x
+```
+
+`def` checks that the name is a definition, and `ref` that it's a reference. A label after `def` names the definition, and a label after `ref` checks that the reference resolves to the definition with that label.
+
+Markers are written in the grammar's own comment syntax: any trivia token works, as long as it starts with a delimiter such as `#`, `//` or `--`, followed by carets, `def` or `ref`, and an optional label. All the carets must be under the same token. Since the delimiter takes up the start of the line, a name in the first column can't be marked. Other comments, including comments with carets followed by anything else, are ordinary comments.
+
 ## Properties
 
 Every case is also checked for properties that should hold for any grammar:

@@ -40,7 +40,9 @@ use {
     lexer::Lexer,
     lint::Lint,
     lookahead::{EOF, Lookahead, Sequences},
+    marker::Marker,
     modes::{DEFAULT_MODE, Modes},
+    occurrence::Occurrence,
     operator::Operator,
     parser::Parser,
     pattern::Pattern,
@@ -223,7 +225,9 @@ mod lexeme;
 mod lexer;
 mod lint;
 mod lookahead;
+mod marker;
 mod modes;
+mod occurrence;
 mod operator;
 #[cfg(feature = "server")]
 mod outline;
