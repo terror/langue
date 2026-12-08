@@ -405,3 +405,112 @@ impl Workspace {
       })
   }
 }
+
+#[cfg(test)]
+mod tests {
+  use {
+    super::*, hegel::generators, pretty_assertions::assert_eq,
+    std::sync::LazyLock,
+  };
+
+  #[hegel::test]
+  fn renaming_preserves_resolution(tc: hegel::TestCase) {
+    const EXAMPLES: [(&str, &str); 5] = [
+      (
+        include_str!("../examples/graphql.langue"),
+        include_str!("../examples/graphql.graphql"),
+      ),
+      (
+        include_str!("../examples/just.langue"),
+        include_str!("../examples/just.just"),
+      ),
+      (
+        include_str!("../examples/langue.langue"),
+        include_str!("../examples/lua.langue"),
+      ),
+      (
+        include_str!("../examples/lua.langue"),
+        include_str!("../examples/lua.lua"),
+      ),
+      (
+        include_str!("../examples/modules.langue"),
+        include_str!("../examples/modules.mod"),
+      ),
+    ];
+
+    static LANGUAGES: LazyLock<Vec<Language>> = LazyLock::new(|| {
+      EXAMPLES
+        .iter()
+        .map(|(grammar, _)| grammar.parse().unwrap())
+        .collect()
+    });
+
+    fn resolutions(
+      language: &Language,
+      text: &str,
+    ) -> Vec<(Option<usize>, Option<usize>)> {
+      Index::new(language, &language.parse(text))
+        .references
+        .iter()
+        .map(|reference| (reference.resolved, reference.builtin))
+        .collect()
+    }
+
+    let example =
+      tc.draw(generators::integers::<usize>().max_value(EXAMPLES.len() - 1));
+
+    let language = &LANGUAGES[example];
+
+    let source = EXAMPLES[example].1;
+
+    let uri = "file:///foo".parse::<lsp_types::Url>().unwrap();
+
+    let mut workspace = Workspace::new(language);
+
+    workspace.open(language, &(), &uri, source, 1);
+
+    let document = &workspace.entry(&uri).unwrap().document;
+
+    let definitions = &document.index().definitions;
+
+    let definition = &definitions[tc
+      .draw(generators::integers::<usize>().max_value(definitions.len() - 1))];
+
+    let name = tc.draw(
+      generators::text()
+        .alphabet("abcdefghijklmnopqrstuvwxyz")
+        .min_size(4)
+        .max_size(8),
+    );
+
+    tc.assume(!source.contains(&name));
+
+    let position = document.lsp_range(definition.range.clone()).start;
+
+    let Ok(Some(edit)) = workspace.rename(language, &uri, position, &name)
+    else {
+      tc.reject();
+    };
+
+    let mut edits = edit.changes.unwrap().remove(&uri).unwrap();
+
+    edits.sort_by_key(|edit| Reverse(edit.range.start));
+
+    let mut rope = Rope::from_str(source);
+
+    for edit in edits {
+      let edit = rope.edit(lsp_types::TextDocumentContentChangeEvent {
+        range: Some(edit.range),
+        range_length: None,
+        text: edit.new_text,
+      });
+
+      rope.apply(&edit);
+    }
+
+    assert_eq!(
+      resolutions(language, &rope.to_string()),
+      resolutions(language, source),
+    );
+  }
+}
