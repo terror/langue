@@ -25,6 +25,16 @@ vim.lsp.config('calc', {
 vim.lsp.enable('calc')
 ```
 
+## WebAssembly
+
+Releases include `langue-<version>-wasm32-wasip1.wasm`, a build of the language server that runs in any WASI runtime, like Wasmtime:
+
+```sh
+wasmtime run --dir . langue-<version>-wasm32-wasip1.wasm calc.langue
+```
+
+It takes the grammar as its only argument, and runs on one thread.
+
 ## Editing grammars
 
 Run `langue serve` without a grammar to get diagnostics, highlighting and navigation while editing `.langue` files.
