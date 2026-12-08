@@ -1,8 +1,6 @@
-import { Code } from '@/components/code';
 import { CopyButton } from '@/components/copy-button';
 import { Header } from '@/components/header';
-import { examples } from '@/lib/examples';
-import type { ReactNode } from 'react';
+import { Suspense, lazy } from 'react';
 import { Link } from 'react-router';
 
 const headline = 'Languages from a single grammar.';
@@ -11,11 +9,6 @@ const install = 'cargo install langue';
 
 const subline =
   'Write one grammar. langue derives the parser, formatter, language server and editor support.';
-
-const input = '{"a": [1, true]}';
-
-const tree =
-  'ROOT@0..16\n  Object@0..16\n    \'{\'@0..1 "{"\n    MemberList@1..15\n      Member@1..15\n        string@1..4 "\\"a\\""\n        \':\'@4..5 ":"\n        whitespace@5..6 " "\n        Array@6..15\n          \'[\'@6..7 "["\n          ElementList@7..14\n            Number@7..8\n              number@7..8 "1"\n            \',\'@8..9 ","\n            whitespace@9..10 " "\n            True@10..14\n              \'true\'@10..14 "true"\n          \']\'@14..15 "]"\n    \'}\'@15..16 "}"';
 
 const PlaygroundButton = () => (
   <Link
@@ -36,41 +29,8 @@ const InstallChip = () => (
   </div>
 );
 
-const Panel = ({
-  caption,
-  children,
-  className = '',
-}: {
-  caption: string;
-  children: ReactNode;
-  className?: string;
-}) => (
-  <div
-    className={`border-border min-w-0 overflow-hidden rounded-xl border ${className}`}
-  >
-    <div className='border-border text-text-3 flex h-10 items-center border-b px-5 font-mono text-xs'>
-      {caption}
-    </div>
-    {children}
-  </div>
-);
-
-const TreeOutput = () => (
-  <pre className='overflow-x-auto p-5 font-mono text-[13px] leading-[1.7]'>
-    {tree.split('\n').map((line, index) => {
-      const [, indent, kind, range, text] =
-        /^(\s*)(.+?)@(\d+\.\.\d+)(?: (.*))?$/.exec(line) ?? [];
-
-      return (
-        <div key={index}>
-          {indent}
-          <span>{kind}</span>
-          <span className='text-text-3'>@{range}</span>
-          {text && <span className='text-accent'> {text}</span>}
-        </div>
-      );
-    })}
-  </pre>
+const Demo = lazy(() =>
+  import('@/components/demo').then(({ Demo }) => ({ default: Demo }))
 );
 
 export const HomePage = () => (
@@ -90,16 +50,16 @@ export const HomePage = () => (
         </div>
       </section>
 
-      <section className='flex flex-wrap gap-6 pb-[clamp(72px,8vw,112px)]'>
-        <Panel caption='json.langue' className='flex-[999_1_560px]'>
-          <Code text={examples[0].grammar} />
-        </Panel>
-        <Panel caption='langue parse json.langue' className='flex-[1_1_340px]'>
-          <div className='bg-surface border-border border-b px-5 py-3 font-mono text-[13px]'>
-            {input}
-          </div>
-          <TreeOutput />
-        </Panel>
+      <section className='box-content h-[880px] pb-[clamp(72px,8vw,112px)] md:h-[600px]'>
+        <Suspense
+          fallback={
+            <div className='border-border text-text-3 flex h-full items-center justify-center rounded-xl border text-[13px]'>
+              Loading…
+            </div>
+          }
+        >
+          <Demo />
+        </Suspense>
       </section>
     </main>
     <footer>
