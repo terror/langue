@@ -47,86 +47,13 @@ impl<'a, 'src> Compiler<'a, 'src> {
   pub(crate) fn compile(
     context: &'a Context<'_, 'src>,
   ) -> Result<Language, Vec<Diagnostic>> {
-    let grammar = context.grammar();
-
-    let mut compiler = Self {
-      grammar,
-      kinds: HashMap::new(),
-      lookahead: context.lookahead(),
-      name_kinds: grammar
-        .kinds
-        .iter()
-        .enumerate()
-        .map(|(index, kind)| (kind.name.text, index))
-        .collect(),
-      names: vec!["ROOT".into(), "ERROR".into(), "ERROR_TOKEN".into()],
-      patterns: Vec::new(),
-      rules: grammar
-        .rules
-        .iter()
-        .enumerate()
-        .map(|(index, rule)| (rule.name.text, index))
-        .collect(),
-      trivia: HashSet::new(),
-    };
+    let mut compiler = Self::new(context);
 
     compiler.literals();
     compiler.tokens()?;
     compiler.nodes();
 
-    let contextual = compiler.contextual();
-
-    let productions = grammar
-      .rules
-      .iter()
-      .map(|rule| compiler.production(rule))
-      .collect();
-
-    let scopes = compiler.scopes();
-
-    let highlights = compiler.highlights();
-
-    let modes = compiler.modes();
-
-    let scanner =
-      Scanner::new(&compiler.patterns, &modes, grammar.modes.len() + 1)
-        .map_err(|error| {
-          vec![Diagnostic::new(
-            format!("failed to build literal matcher: {error}"),
-            0..0,
-          )]
-        })?;
-
-    Ok(Language {
-      contextual: contextual.into_iter().collect(),
-      entry: grammar.entry().map(|rule| compiler.rules[rule.name.text]),
-      highlights,
-      imports: grammar.annotations().iter().any(|(_, annotation)| {
-        annotation.kind() == Some(AnnotationKind::Import)
-      }),
-      kinds: grammar
-        .kinds
-        .iter()
-        .map(|kind| Kind {
-          builtins: kind
-            .annotations
-            .builtins()
-            .map(|name| name.text.into())
-            .collect(),
-          exported: kind.annotations.has(AnnotationKind::Export),
-          name: kind.name.text.into(),
-          visibility: kind.visibility,
-          warn_unused: kind.annotations.has(AnnotationKind::Unused),
-        })
-        .collect(),
-      modes,
-      names: compiler.names,
-      patterns: compiler.patterns,
-      productions,
-      scanner,
-      scopes,
-      trivia: compiler.trivia.into_iter().map(|kind| (kind, ())).collect(),
-    })
+    compiler.language()
   }
 
   fn contextual(&self) -> HashMap<SyntaxKind, SyntaxKind> {
@@ -190,6 +117,14 @@ impl<'a, 'src> Compiler<'a, 'src> {
     )
   }
 
+  fn imports(&self) -> bool {
+    self
+      .grammar
+      .annotations()
+      .iter()
+      .any(|(_, annotation)| annotation.kind() == Some(AnnotationKind::Import))
+  }
+
   fn kind(&mut self, name: &'src str) -> SyntaxKind {
     *self.kinds.entry(name).or_insert_with(|| {
       let kind =
@@ -199,12 +134,68 @@ impl<'a, 'src> Compiler<'a, 'src> {
     })
   }
 
+  fn kinds(&self) -> Vec<Kind> {
+    self
+      .grammar
+      .kinds
+      .iter()
+      .map(|kind| Kind {
+        builtins: kind
+          .annotations
+          .builtins()
+          .map(|name| name.text.into())
+          .collect(),
+        exported: kind.annotations.has(AnnotationKind::Export),
+        name: kind.name.text.into(),
+        visibility: kind.visibility,
+        warn_unused: kind.annotations.has(AnnotationKind::Unused),
+      })
+      .collect()
+  }
+
   fn label(
     &self,
     rule: &Rule<'src>,
     alternative: &Alternative<'src>,
   ) -> SyntaxKind {
     self.kinds[alternative.node(rule).text]
+  }
+
+  fn language(self) -> Result<Language, Vec<Diagnostic>> {
+    let grammar = self.grammar;
+
+    let modes = self.modes();
+
+    let scanner = Scanner::new(&self.patterns, &modes, grammar.modes.len() + 1)
+      .map_err(|error| {
+        vec![Diagnostic::new(
+          format!("failed to build literal matcher: {error}"),
+          0..0,
+        )]
+      })?;
+
+    let productions = grammar
+      .rules
+      .iter()
+      .map(|rule| self.production(rule))
+      .collect();
+
+    let scopes = self.scopes();
+
+    Ok(Language {
+      contextual: self.contextual().into_iter().collect(),
+      entry: grammar.entry().map(|rule| self.rules[rule.name.text]),
+      highlights: self.highlights(),
+      imports: self.imports(),
+      kinds: self.kinds(),
+      modes,
+      names: self.names,
+      patterns: self.patterns,
+      productions,
+      scanner,
+      scopes,
+      trivia: self.trivia.into_iter().map(|kind| (kind, ())).collect(),
+    })
   }
 
   fn literals(&mut self) {
@@ -260,6 +251,31 @@ impl<'a, 'src> Compiler<'a, 'src> {
     }
 
     modes
+  }
+
+  fn new(context: &'a Context<'_, 'src>) -> Self {
+    let grammar = context.grammar();
+
+    Self {
+      grammar,
+      kinds: HashMap::new(),
+      lookahead: context.lookahead(),
+      name_kinds: grammar
+        .kinds
+        .iter()
+        .enumerate()
+        .map(|(index, kind)| (kind.name.text, index))
+        .collect(),
+      names: vec!["ROOT".into(), "ERROR".into(), "ERROR_TOKEN".into()],
+      patterns: Vec::new(),
+      rules: grammar
+        .rules
+        .iter()
+        .enumerate()
+        .map(|(index, rule)| (rule.name.text, index))
+        .collect(),
+      trivia: HashSet::new(),
+    }
   }
 
   fn nodes(&mut self) {
