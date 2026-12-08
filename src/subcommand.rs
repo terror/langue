@@ -1,6 +1,6 @@
 use {
   super::*, check::Check, format::Format, generate::Generate, new::New,
-  package::Package, parse::Parse, serve::Serve,
+  package::Package, parse::Parse, serve::Serve, test::Test,
 };
 
 mod check;
@@ -10,6 +10,7 @@ mod new;
 mod package;
 mod parse;
 mod serve;
+mod test;
 
 #[derive(Debug, Parser)]
 pub(crate) enum Subcommand {
@@ -27,6 +28,8 @@ pub(crate) enum Subcommand {
   Parse(Parse),
   #[clap(about = "Run a language server for a grammar")]
   Serve(Serve),
+  #[clap(about = "Run test fixtures against a grammar")]
+  Test(Test),
 }
 
 impl Subcommand {
@@ -39,6 +42,7 @@ impl Subcommand {
       Self::Package(package) => package.run(),
       Self::Parse(parse) => parse.run(),
       Self::Serve(serve) => serve.run(),
+      Self::Test(test) => test.run(),
     }
   }
 }

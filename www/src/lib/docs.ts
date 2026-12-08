@@ -29,6 +29,7 @@ const sections: [string, [string, string][]][] = [
       ['editors', 'Editors'],
       ['packaging', 'Packaging'],
       ['rust-api', 'Rust API'],
+      ['testing', 'Testing'],
       ['tree-sitter-and-lark', 'Tree-sitter and Lark'],
     ],
   ],

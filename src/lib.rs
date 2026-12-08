@@ -24,6 +24,7 @@ use {
     gap::Gap,
     generator::Generator,
     grammar::Grammar,
+    header::Header,
     highlights::Highlights,
     index::Index,
     indexer::Indexer,
@@ -54,6 +55,7 @@ use {
     rule::Rule,
     scanner::Scanner,
     scope::Scope,
+    section::Section,
     sequence::Sequence,
     target::Target,
     term::Term,
@@ -127,6 +129,7 @@ pub use self::{
   ast_node::AstNode,
   backend::Backend,
   build::build,
+  case::Case,
   check::check,
   check_context::CheckContext,
   checker::Checker,
@@ -135,7 +138,9 @@ pub use self::{
   display_tree::DisplayTree,
   edit::Edit,
   editor::Editor,
+  failure::Failure,
   fix::Fix,
+  fixture::Fixture,
   highlight::Highlight,
   hooks::Hooks,
   label::Label,
@@ -165,6 +170,7 @@ mod backend;
 mod binding;
 mod branch;
 mod build;
+mod case;
 mod check;
 mod check_context;
 mod checker;
@@ -189,11 +195,14 @@ mod entry;
 #[cfg(feature = "server")]
 mod exports;
 mod expression;
+mod failure;
 mod fix;
 mod fixity;
+mod fixture;
 mod gap;
 mod generator;
 mod grammar;
+mod header;
 mod highlight;
 mod highlights;
 mod hooks;
@@ -234,6 +243,7 @@ mod rope_ext;
 mod rule;
 mod scanner;
 mod scope;
+mod section;
 mod sequence;
 #[cfg(feature = "server")]
 mod server;
