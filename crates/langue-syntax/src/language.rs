@@ -145,15 +145,28 @@ impl Language {
 
   #[must_use]
   pub fn lex(&self, text: &str) -> Vec<Lexeme> {
-    self.lex_mode(text, 0)
+    let Some(rest) = text.strip_prefix('\u{feff}') else {
+      return self.lex_mode(text, 0, 0);
+    };
+
+    let bom = text.len() - rest.len();
+
+    let mut lexemes = vec![Lexeme {
+      kind: SyntaxKind::BOM,
+      range: 0..bom,
+    }];
+
+    lexemes.extend(self.lex_mode(text, 0, bom));
+
+    lexemes
   }
 
-  fn lex_mode(&self, text: &str, mode: usize) -> Vec<Lexeme> {
+  fn lex_mode(&self, text: &str, mode: usize, start: usize) -> Vec<Lexeme> {
     let mut lexemes = Vec::new();
 
     let mut modes = vec![mode];
 
-    let mut position = 0;
+    let mut position = start;
 
     while let Some(character) = text[position..].chars().next() {
       let rest = &text[position..];
@@ -189,7 +202,7 @@ impl Language {
 
     modes.iter().any(|mode| {
       matches!(
-        self.lex_mode(text, *mode).as_slice(),
+        self.lex_mode(text, *mode, 0).as_slice(),
         [lexeme] if self.accepts(lexeme.kind, kind)
       )
     })
@@ -214,11 +227,11 @@ impl Language {
 
   #[must_use]
   pub fn name(&self, kind: SyntaxKind) -> &str {
-    if kind == SyntaxKind::HOLE {
-      return "HOLE";
+    match kind {
+      SyntaxKind::BOM => "BOM",
+      SyntaxKind::HOLE => "HOLE",
+      _ => &self.names[usize::from(kind.0)],
     }
-
-    &self.names[usize::from(kind.0)]
   }
 
   pub(crate) fn named(&self, kind: SyntaxKind) -> bool {
@@ -270,7 +283,7 @@ impl Language {
 
   #[must_use]
   pub fn trivia(&self, kind: SyntaxKind) -> bool {
-    self.trivia.contains(kind)
+    kind == SyntaxKind::BOM || self.trivia.contains(kind)
   }
 }
 
@@ -562,6 +575,7 @@ mod tests {
     case("a b", &["bar@0..1", "quux~@1..2", "bar@2..3"]);
     case("'", &[r"'\''@0..1"]);
     case("é", &["ERROR_TOKEN@0..2"]);
+    case("\u{feff}fn", &["BOM~@0..3", "'fn'@3..5"]);
   }
 
   #[test]
