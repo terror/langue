@@ -150,7 +150,13 @@ fn checking_reports_valid_ranges(tc: TestCase) {
 fn formatting_is_idempotent(tc: TestCase) {
   let (_, language, sample) = example(&tc);
 
-  let text = mutate(&tc, sample);
+  let sample = if tc.draw(generators::booleans()) {
+    sample.replace('\n', "\r\n")
+  } else {
+    sample.clone()
+  };
+
+  let text = mutate(&tc, &sample);
 
   if let Ok(formatted) = language.format(&text) {
     assert_eq!(language.format(&formatted), Ok(formatted));

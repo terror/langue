@@ -5,6 +5,7 @@ pub(crate) struct Printer<'a> {
   gap: Gap,
   indents: HashMap<usize, usize>,
   language: &'a Language,
+  newline: &'static str,
   output: String,
   starts: Vec<usize>,
   text: &'a str,
@@ -13,7 +14,7 @@ pub(crate) struct Printer<'a> {
 impl<'a> Printer<'a> {
   fn finish(mut self, lexemes: &[Lexeme]) -> Result<String, Vec<Diagnostic>> {
     if matches!(self.gap, Gap::Lines(_)) && !self.output.is_empty() {
-      self.output.push('\n');
+      self.newlines(1);
     }
 
     let formatted = self.language.parse(&self.output);
@@ -59,11 +60,17 @@ impl<'a> Printer<'a> {
 
     ends.sort_unstable();
 
+    let newline = match text.find('\n') {
+      Some(newline) if text[..newline].ends_with('\r') => "\r\n",
+      _ => "\n",
+    };
+
     let mut printer = Self {
       ends,
       gap: Gap::None,
       indents: HashMap::new(),
       language,
+      newline,
       output: String::new(),
       starts,
       text,
@@ -111,6 +118,14 @@ impl<'a> Printer<'a> {
 
   fn line(text: &str, offset: usize) -> usize {
     text[..offset].rfind('\n').map_or(0, |newline| newline + 1)
+  }
+
+  fn newlines(&mut self, count: usize) {
+    if self.newline == "\r\n" && self.output.ends_with('\r') {
+      self.output.pop();
+    }
+
+    self.output.push_str(&self.newline.repeat(count));
   }
 
   fn regions(language: &Language, root: &SyntaxNode) -> Vec<Range<usize>> {
@@ -197,7 +212,7 @@ impl<'a> Printer<'a> {
 
     match self.gap {
       Gap::Lines(lines) if !self.output.is_empty() => {
-        self.output.push_str(if lines > 1 { "\n\n" } else { "\n" });
+        self.newlines(lines.min(2));
         let indent = self.indent(token);
         self.output.extend(iter::repeat_n(' ', indent));
       }
@@ -234,6 +249,7 @@ mod tests {
         token name = /[a-z]+/;
         token phrase = /<[a-z]+( [a-z]+)*/;
         trivia space = /\s+/;
+        trivia comment = /#[^\n]*/;
         Items = Item*;
         Item =
           | Group: '{' Items '}'
@@ -258,6 +274,10 @@ mod tests {
     case("{\n{\na\n}\n}", Ok("{\n  {\n    a\n  }\n}"));
     case("do\na\nend", Ok("do\n  a\nend"));
     case("[\na\n]", Ok("[\n  a\n]"));
+    case("a\r\n\r\n\r\nb\r\n", Ok("a\r\n\r\nb\r\n"));
+    case("{\r\na\n}", Ok("{\r\n  a\r\n}"));
+    case("{\na\r\n}", Ok("{\n  a\n}"));
+    case("# a\r\nb", Ok("# a\r\nb"));
     case(
       "<a  b",
       Err(vec![Diagnostic::new(
