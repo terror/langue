@@ -24,7 +24,7 @@ Part = Text: text | Interpolation: open name close;
 
 ## Choosing modes for tokens
 
-A token is matched only in the modes listed by `@mode`. A token without `@mode` is matched only in `default`.
+A token is matched only in the modes listed by `@mode`. A token without `@mode` is matched only in `default`. This includes trivia, so whitespace is part of the text in other modes unless the whitespace trivia lists them, as in `@mode(default | string)`.
 
 ## Changing modes
 
