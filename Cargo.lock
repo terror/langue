@@ -968,7 +968,6 @@ dependencies = [
  "langue-syntax",
  "pretty_assertions",
  "regex",
- "regex-syntax",
  "rmcp",
  "rowan",
  "schemars",
@@ -998,7 +997,6 @@ dependencies = [
  "pretty_assertions",
  "regex",
  "regex-syntax",
- "rowan",
  "serde_json",
  "strum",
  "tempfile",
@@ -1009,7 +1007,6 @@ dependencies = [
 name = "langue-fmt"
 version = "0.0.0"
 dependencies = [
- "indoc",
  "langue-syntax",
  "pretty_assertions",
  "rowan",
@@ -1022,7 +1019,6 @@ dependencies = [
  "crossbeam-channel",
  "hegeltest",
  "ignore",
- "indoc",
  "langue-fmt",
  "langue-semantics",
  "langue-syntax",
@@ -1041,10 +1037,8 @@ version = "0.0.0"
 dependencies = [
  "langue-syntax",
  "pretty_assertions",
- "regex-syntax",
  "rowan",
  "rustc-hash 2.1.4",
- "strum",
 ]
 
 [[package]]

@@ -154,8 +154,6 @@ dependencies = [
  "langue-fmt",
  "langue-semantics",
  "langue-syntax",
- "regex",
- "regex-syntax",
  "rowan",
  "serde_json",
  "similar",
@@ -170,7 +168,6 @@ dependencies = [
  "langue-syntax",
  "regex",
  "regex-syntax",
- "rowan",
  "serde_json",
  "strum",
  "toml",
@@ -197,10 +194,8 @@ name = "langue-semantics"
 version = "0.0.0"
 dependencies = [
  "langue-syntax",
- "regex-syntax",
  "rowan",
  "rustc-hash 2.1.4",
- "strum",
 ]
 
 [[package]]

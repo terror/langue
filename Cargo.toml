@@ -107,8 +107,6 @@ langue-fmt.workspace = true
 langue-lsp = { workspace = true, optional = true }
 langue-semantics.workspace = true
 langue-syntax.workspace = true
-regex.workspace = true
-regex-syntax.workspace = true
 rmcp = { workspace = true, optional = true }
 rowan.workspace = true
 schemars = { workspace = true, optional = true }
@@ -139,6 +137,7 @@ criterion.workspace = true
 hegeltest.workspace = true
 insta.workspace = true
 pretty_assertions.workspace = true
+regex.workspace = true
 tempfile.workspace = true
 
 [[bench]]
