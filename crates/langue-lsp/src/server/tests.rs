@@ -1,5 +1,7 @@
 use {
   super::*,
+  langue_semantics::Checker,
+  langue_syntax::SyntaxNode,
   pretty_assertions::assert_eq,
   serde_json::{Value, json},
 };
@@ -108,7 +110,7 @@ impl Test {
       lsp_types::InitializeResult {
         capabilities,
         server_info: Some(lsp_types::ServerInfo {
-          name: env!("CARGO_PKG_NAME").into(),
+          name: "langue".into(),
           version: Some(env!("CARGO_PKG_VERSION").into()),
         }),
       },
@@ -381,7 +383,7 @@ fn capabilities() {
 
 #[test]
 fn checker() {
-  Test::hooks(include_str!("../../examples/langue.langue"), Checker)
+  Test::hooks(include_str!("../../../../examples/langue.langue"), Checker)
     .initialize()
     .open("grammar foo; Bar = 'baz' | 'baz';")
     .diagnostics(
@@ -402,7 +404,7 @@ fn checker() {
           },
         ]),
         severity: Some(lsp_types::DiagnosticSeverity::ERROR),
-        source: Some(env!("CARGO_PKG_NAME").into()),
+        source: Some("langue".into()),
         ..lsp_types::Diagnostic::default()
       }],
     )
@@ -429,7 +431,7 @@ fn code_action() {
     message: "bar".into(),
     range: Test::range(4, 5),
     severity: Some(lsp_types::DiagnosticSeverity::ERROR),
-    source: Some(env!("CARGO_PKG_NAME").into()),
+    source: Some("langue".into()),
     ..lsp_types::Diagnostic::default()
   };
 
@@ -1361,7 +1363,7 @@ fn hooks() {
         message: "def a".into(),
         range: Test::range(0, 1),
         severity: Some(lsp_types::DiagnosticSeverity::WARNING),
-        source: Some(env!("CARGO_PKG_NAME").into()),
+        source: Some("langue".into()),
         ..lsp_types::Diagnostic::default()
       }],
     )
@@ -1482,7 +1484,7 @@ fn lifecycle() {
         "result": {
           "capabilities": capabilities,
           "serverInfo": {
-            "name": env!("CARGO_PKG_NAME"),
+            "name": "langue",
             "version": env!("CARGO_PKG_VERSION"),
           },
         },

@@ -419,24 +419,24 @@ mod tests {
   fn renaming_preserves_resolution(tc: hegel::TestCase) {
     const EXAMPLES: [(&str, &str); 5] = [
       (
-        include_str!("../../examples/graphql.langue"),
-        include_str!("../../examples/graphql.graphql"),
+        include_str!("../../../../examples/graphql.langue"),
+        include_str!("../../../../examples/graphql.graphql"),
       ),
       (
-        include_str!("../../examples/just.langue"),
-        include_str!("../../examples/just.just"),
+        include_str!("../../../../examples/just.langue"),
+        include_str!("../../../../examples/just.just"),
       ),
       (
-        include_str!("../../examples/langue.langue"),
-        include_str!("../../examples/lua.langue"),
+        include_str!("../../../../examples/langue.langue"),
+        include_str!("../../../../examples/lua.langue"),
       ),
       (
-        include_str!("../../examples/lua.langue"),
-        include_str!("../../examples/lua.lua"),
+        include_str!("../../../../examples/lua.langue"),
+        include_str!("../../../../examples/lua.lua"),
       ),
       (
-        include_str!("../../examples/modules.langue"),
-        include_str!("../../examples/modules.mod"),
+        include_str!("../../../../examples/modules.langue"),
+        include_str!("../../../../examples/modules.mod"),
       ),
     ];
 

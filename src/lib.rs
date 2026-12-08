@@ -15,22 +15,6 @@ use {
   strum::{Display, EnumString},
 };
 
-#[cfg(any(feature = "mcp", feature = "server"))]
-use std::{env, io};
-
-#[cfg(feature = "server")]
-use {
-  self::rope_ext::RopeExt,
-  langue_semantics::{Definition, Indexer, Lookup, Reference},
-  langue_syntax::{Binding, Kind},
-  ropey::Rope,
-  std::{
-    collections::{BTreeMap, BTreeSet},
-    fs, iter,
-    path::{Path, PathBuf},
-  },
-};
-
 #[cfg(feature = "mcp")]
 use {
   langue_syntax::{Context, Parser, Pattern},
@@ -42,13 +26,14 @@ use {
   },
   schemars::JsonSchema,
   serde::{Deserialize, Serialize},
+  std::{env, io},
 };
 
 #[cfg(feature = "mcp")]
 pub use self::mcp_server::McpServer;
 
 #[cfg(feature = "server")]
-pub use self::server::Server;
+pub use langue_lsp::Server;
 
 pub use langue_syntax::{
   AstNode, Diagnostic, DisplayTree, Edit, Fix, Highlight, Label, Language,
@@ -71,8 +56,4 @@ mod header;
 mod marker;
 #[cfg(feature = "mcp")]
 mod mcp_server;
-#[cfg(feature = "server")]
-mod rope_ext;
 mod section;
-#[cfg(feature = "server")]
-mod server;

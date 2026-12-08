@@ -928,22 +928,18 @@ dependencies = [
  "ariadne",
  "clap",
  "criterion",
- "crossbeam-channel",
  "fastrand",
  "hegeltest",
- "ignore",
  "indoc",
  "langue-codegen",
  "langue-fmt",
+ "langue-lsp",
  "langue-semantics",
  "langue-syntax",
- "lsp-server",
- "lsp-types",
  "pretty_assertions",
  "regex",
  "regex-syntax",
  "rmcp",
- "ropey",
  "rowan",
  "schemars",
  "serde",
@@ -986,6 +982,26 @@ dependencies = [
  "langue-syntax",
  "pretty_assertions",
  "rowan",
+]
+
+[[package]]
+name = "langue-lsp"
+version = "0.0.0"
+dependencies = [
+ "crossbeam-channel",
+ "hegeltest",
+ "ignore",
+ "indoc",
+ "langue-fmt",
+ "langue-semantics",
+ "langue-syntax",
+ "lsp-server",
+ "lsp-types",
+ "pretty_assertions",
+ "ropey",
+ "rowan",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

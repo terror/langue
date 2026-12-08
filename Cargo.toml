@@ -52,6 +52,7 @@ ignore = "0.4.35"
 indoc = "2.0.8"
 langue-codegen = { version = "0.0.0", path = "crates/langue-codegen" }
 langue-fmt = { version = "0.0.0", path = "crates/langue-fmt" }
+langue-lsp = { version = "0.0.0", path = "crates/langue-lsp" }
 langue-semantics = { version = "0.0.0", path = "crates/langue-semantics" }
 langue-syntax = { version = "0.0.0", path = "crates/langue-syntax" }
 lsp-server = "0.10.0"
@@ -96,20 +97,16 @@ lto = true
 [dependencies]
 ariadne = { workspace = true, optional = true }
 clap = { workspace = true, optional = true }
-crossbeam-channel = { workspace = true, optional = true }
 fastrand.workspace = true
-ignore = { workspace = true, optional = true }
 indoc.workspace = true
 langue-codegen.workspace = true
 langue-fmt.workspace = true
+langue-lsp = { workspace = true, optional = true }
 langue-semantics.workspace = true
 langue-syntax.workspace = true
-lsp-server = { workspace = true, optional = true }
-lsp-types = { workspace = true, optional = true }
 regex.workspace = true
 regex-syntax.workspace = true
 rmcp = { workspace = true, optional = true }
-ropey = { workspace = true, optional = true }
 rowan.workspace = true
 schemars = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
@@ -123,13 +120,7 @@ tokio = { workspace = true, optional = true }
 default = ["cli", "server"]
 cli = ["dep:ariadne", "dep:clap", "langue-codegen/clap", "mcp", "server"]
 mcp = ["dep:rmcp", "dep:schemars", "dep:serde", "dep:tokio"]
-server = [
-  "dep:crossbeam-channel",
-  "dep:ignore",
-  "dep:lsp-server",
-  "dep:lsp-types",
-  "dep:ropey",
-]
+server = ["dep:langue-lsp"]
 
 [dev-dependencies]
 criterion.workspace = true

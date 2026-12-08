@@ -58,7 +58,7 @@ impl DiagnosticExt for Diagnostic {
           .collect()
       }),
       severity: Some(severity(self.severity)),
-      source: Some(env!("CARGO_PKG_NAME").into()),
+      source: Some("langue".into()),
       tags: (!self.tags.is_empty())
         .then(|| self.tags.iter().copied().map(tag).collect()),
       ..lsp_types::Diagnostic::default()

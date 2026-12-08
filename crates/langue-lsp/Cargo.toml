@@ -1,0 +1,30 @@
+[package]
+name = "langue-lsp"
+description = "Language server for languages defined with langue"
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+crossbeam-channel.workspace = true
+ignore.workspace = true
+langue-fmt.workspace = true
+langue-semantics.workspace = true
+langue-syntax.workspace = true
+lsp-server.workspace = true
+lsp-types.workspace = true
+ropey.workspace = true
+rowan.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+hegeltest.workspace = true
+indoc.workspace = true
+pretty_assertions.workspace = true
+tempfile.workspace = true
