@@ -311,14 +311,8 @@ impl Index {
   }
 
   #[must_use]
-  pub fn update(
-    &self,
-    language: &Language,
-    old: &Parse,
-    new: &Parse,
-    edit: &Edit,
-  ) -> Self {
-    Indexer::reindex(language, self, old, new, edit)
+  pub fn update(self, language: &Language, old: &Parse, new: &Parse) -> Self {
+    Indexer::reindex(language, self, old, new)
       .unwrap_or_else(|| Self::new(language, new))
   }
 
@@ -420,6 +414,7 @@ mod tests {
           (offset..offset, " "),
           (offset..offset, "a"),
           (offset..offset, "x;"),
+          (offset..offset, "x."),
           (offset..end, ""),
         ] {
           let edit = Edit {
@@ -434,7 +429,7 @@ mod tests {
           let reparsed = language.reparse(&parse, &edit, &edited);
 
           assert_eq!(
-            normalize(&index.update(&language, &parse, &reparsed, &edit)),
+            normalize(&index.clone().update(&language, &parse, &reparsed)),
             normalize(&Index::new(&language, &reparsed)),
             "{edit:?}",
           );
@@ -459,6 +454,7 @@ mod tests {
       include_str!("../../../examples/struk.struk"),
     );
     case(include_str!("../../../examples/struk.langue"), " fn  l");
+    case(include_str!("../../../examples/struk.langue"), "fn U ;t");
     case(include_str!("../../../examples/python.langue"), "def\n e\n");
   }
 
