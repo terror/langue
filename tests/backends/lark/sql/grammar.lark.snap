@@ -18,28 +18,28 @@ r_ordering: r_expr ((T_ASC | T_DESC))?
 r_limit: T_LIMIT T_NUMBER
 r_identifier: T_NAME | T_QUOTED
 r_expr: r_identifier ("." r_identifier)? | T_NUMBER | T_STRING | T_NULL | T_NAME "(" ((r_expr ("," r_expr)* | "*"))? ")" | "(" r_expr ")" | r_expr T_OR r_expr | r_expr T_AND r_expr | T_NOT r_expr | r_expr T_IS (T_NOT)? T_NULL | r_expr ("=" | "<>" | "!=" | /\<(?![\=-\>])/ | /\>(?![\=])/ | "<=" | ">=") r_expr | r_expr ("+" | /\-(?![\-])/) r_expr | r_expr ("*" | "/" | "%") r_expr | /\-(?![\-])/ r_expr
-T_SELECT: /(?:(?=[Ss])(?>(?i:select)(?![0-9A-Z\_a-z]))(?![0-9A-Z\x5fa-z])|(?![Ss])(?:(?i:select)(?![0-9A-Z\_a-z])))/
+T_SELECT: /(?:(?=[Ss])(?>(?i:select)(?![0-9A-Z\_a-z]))(?![0-9A-Z\_a-z])|(?![Ss])(?:(?i:select)(?![0-9A-Z\_a-z])))/
 T_DISTINCT: /(?i:distinct)(?![0-9A-Z\_a-z])/
-T_FROM: /(?:(?=[Ff])(?>(?i:from)(?![0-9A-Z\_a-z]))(?![0-9A-Z\x5fa-z])|(?![Ff])(?:(?i:from)(?![0-9A-Z\_a-z])))/
-T_WHERE: /(?:(?=[Ww])(?>(?i:where)(?![0-9A-Z\_a-z]))(?![0-9A-Z\x5fa-z])|(?![Ww])(?:(?i:where)(?![0-9A-Z\_a-z])))/
-T_JOIN: /(?:(?=[Jj])(?>(?i:join)(?![0-9A-Z\_a-z]))(?![0-9A-Z\x5fa-z])|(?![Jj])(?:(?i:join)(?![0-9A-Z\_a-z])))/
-T_INNER: /(?:(?=[Ii])(?>(?i:inner)(?![0-9A-Z\_a-z]))(?![0-9A-Z\x5fa-z])|(?![Ii])(?:(?i:inner)(?![0-9A-Z\_a-z])))/
-T_LEFT: /(?:(?=[Ll])(?>(?i:left)(?![0-9A-Z\_a-z]))(?![0-9A-Z\x5fa-z])|(?![Ll])(?:(?i:left)(?![0-9A-Z\_a-z])))/
-T_ON: /(?:(?=[Oo])(?>(?i:on)(?![0-9A-Z\_a-z]))(?![0-9A-Z\x5fa-z])|(?![Oo])(?:(?i:on)(?![0-9A-Z\_a-z])))/
-T_GROUP: /(?:(?=[Gg])(?>(?i:group)(?![0-9A-Z\_a-z]))(?![0-9A-Z\x5fa-z])|(?![Gg])(?:(?i:group)(?![0-9A-Z\_a-z])))/
-T_ORDER: /(?:(?=[Oo])(?>(?i:order)(?![0-9A-Z\_a-z]))(?![0-9A-Z\x5fa-z])|(?![Oo])(?:(?i:order)(?![0-9A-Z\_a-z])))/
-T_BY: /(?:(?=[Bb])(?>(?i:by)(?![0-9A-Z\_a-z]))(?![0-9A-Z\x5fa-z])|(?![Bb])(?:(?i:by)(?![0-9A-Z\_a-z])))/
-T_HAVING: /(?:(?=[Hh])(?>(?i:having)(?![0-9A-Z\_a-z]))(?![0-9A-Z\x5fa-z])|(?![Hh])(?:(?i:having)(?![0-9A-Z\_a-z])))/
+T_FROM: /(?:(?=[Ff])(?>(?i:from)(?![0-9A-Z\_a-z]))(?![0-9A-Z\_a-z])|(?![Ff])(?:(?i:from)(?![0-9A-Z\_a-z])))/
+T_WHERE: /(?:(?=[Ww])(?>(?i:where)(?![0-9A-Z\_a-z]))(?![0-9A-Z\_a-z])|(?![Ww])(?:(?i:where)(?![0-9A-Z\_a-z])))/
+T_JOIN: /(?:(?=[Jj])(?>(?i:join)(?![0-9A-Z\_a-z]))(?![0-9A-Z\_a-z])|(?![Jj])(?:(?i:join)(?![0-9A-Z\_a-z])))/
+T_INNER: /(?:(?=[Ii])(?>(?i:inner)(?![0-9A-Z\_a-z]))(?![0-9A-Z\_a-z])|(?![Ii])(?:(?i:inner)(?![0-9A-Z\_a-z])))/
+T_LEFT: /(?:(?=[Ll])(?>(?i:left)(?![0-9A-Z\_a-z]))(?![0-9A-Z\_a-z])|(?![Ll])(?:(?i:left)(?![0-9A-Z\_a-z])))/
+T_ON: /(?:(?=[Oo])(?>(?i:on)(?![0-9A-Z\_a-z]))(?![0-9A-Z\_a-z])|(?![Oo])(?:(?i:on)(?![0-9A-Z\_a-z])))/
+T_GROUP: /(?:(?=[Gg])(?>(?i:group)(?![0-9A-Z\_a-z]))(?![0-9A-Z\_a-z])|(?![Gg])(?:(?i:group)(?![0-9A-Z\_a-z])))/
+T_ORDER: /(?:(?=[Oo])(?>(?i:order)(?![0-9A-Z\_a-z]))(?![0-9A-Z\_a-z])|(?![Oo])(?:(?i:order)(?![0-9A-Z\_a-z])))/
+T_BY: /(?:(?=[Bb])(?>(?i:by)(?![0-9A-Z\_a-z]))(?![0-9A-Z\_a-z])|(?![Bb])(?:(?i:by)(?![0-9A-Z\_a-z])))/
+T_HAVING: /(?:(?=[Hh])(?>(?i:having)(?![0-9A-Z\_a-z]))(?![0-9A-Z\_a-z])|(?![Hh])(?:(?i:having)(?![0-9A-Z\_a-z])))/
 T_ASC: /(?i:asc)(?![0-9A-Z\_a-z])/
 T_DESC: /(?i:desc)(?![0-9A-Z\_a-z])/
-T_LIMIT: /(?:(?=[Ll])(?>(?i:limit)(?![0-9A-Z\_a-z]))(?![0-9A-Z\x5fa-z])|(?![Ll])(?:(?i:limit)(?![0-9A-Z\_a-z])))/
+T_LIMIT: /(?:(?=[Ll])(?>(?i:limit)(?![0-9A-Z\_a-z]))(?![0-9A-Z\_a-z])|(?![Ll])(?:(?i:limit)(?![0-9A-Z\_a-z])))/
 T_AS: /(?!(?:(?>(?i:asc)))(?![Ss\x80-\U0010ffff]))(?:(?=[Aa])(?>(?i:as)(?![0-9A-Z\_a-z]))(?![Cc])|(?![Aa])(?:(?i:as)(?![0-9A-Z\_a-z])))/
-T_AND: /(?:(?=[Aa])(?>(?i:and)(?![0-9A-Z\_a-z]))(?![0-9A-Z\x5fa-z])|(?![Aa])(?:(?i:and)(?![0-9A-Z\_a-z])))/
-T_OR: /(?!(?:(?>(?i:order)))(?![Rr]))(?:(?=[Oo])(?>(?i:or)(?![0-9A-Z\_a-z]))(?![0-9A-Z\x5fa-z])|(?![Oo])(?:(?i:or)(?![0-9A-Z\_a-z])))/
-T_NOT: /(?:(?=[Nn])(?>(?i:not)(?![0-9A-Z\_a-z]))(?![0-9A-Z\x5fa-z])|(?![Nn])(?:(?i:not)(?![0-9A-Z\_a-z])))/
+T_AND: /(?:(?=[Aa])(?>(?i:and)(?![0-9A-Z\_a-z]))(?![0-9A-Z\_a-z])|(?![Aa])(?:(?i:and)(?![0-9A-Z\_a-z])))/
+T_OR: /(?!(?:(?>(?i:order)))(?![Rr]))(?:(?=[Oo])(?>(?i:or)(?![0-9A-Z\_a-z]))(?![0-9A-Z\_a-z])|(?![Oo])(?:(?i:or)(?![0-9A-Z\_a-z])))/
+T_NOT: /(?:(?=[Nn])(?>(?i:not)(?![0-9A-Z\_a-z]))(?![0-9A-Z\_a-z])|(?![Nn])(?:(?i:not)(?![0-9A-Z\_a-z])))/
 T_IS: /(?i:is)(?![0-9A-Z\_a-z])/
-T_NULL: /(?:(?=[Nn])(?>(?i:null)(?![0-9A-Z\_a-z]))(?![0-9A-Z\x5fa-z])|(?![Nn])(?:(?i:null)(?![0-9A-Z\_a-z])))/
-T_NAME: /(?!(?i:select)(?![0-9A-Z\_a-z])|(?i:distinct)(?![0-9A-Z\_a-z])|(?i:from)(?![0-9A-Z\_a-z])|(?i:where)(?![0-9A-Z\_a-z])|(?i:join)(?![0-9A-Z\_a-z])|(?i:inner)(?![0-9A-Z\_a-z])|(?i:left)(?![0-9A-Z\_a-z])|(?i:on)(?![0-9A-Z\_a-z])|(?i:group)(?![0-9A-Z\_a-z])|(?i:order)(?![0-9A-Z\_a-z])|(?i:by)(?![0-9A-Z\_a-z])|(?i:having)(?![0-9A-Z\_a-z])|(?i:asc)(?![0-9A-Z\_a-z])|(?i:desc)(?![0-9A-Z\_a-z])|(?i:limit)(?![0-9A-Z\_a-z])|(?i:as)(?![0-9A-Z\_a-z])|(?i:and)(?![0-9A-Z\_a-z])|(?i:or)(?![0-9A-Z\_a-z])|(?i:not)(?![0-9A-Z\_a-z])|(?i:is)(?![0-9A-Z\_a-z])|(?i:null)(?![0-9A-Z\_a-z]))(?:(?!(?:(?>(?i:select))|(?>(?i:distinct))|(?>(?i:from))|(?>(?i:where))|(?>(?i:join))|(?>(?i:inner))|(?>(?i:left))|(?>(?i:on))|(?>(?i:group))|(?>(?i:order))|(?>(?i:by))|(?>(?i:having))|(?>(?i:asc))|(?>(?i:desc))|(?>(?i:limit))|(?>(?i:as))|(?>(?i:and))|(?>(?i:or))|(?>(?i:not))|(?>(?i:is))|(?>(?i:null)))(?![0-9A-Z\x5fa-z]))[A-Za-z_][A-Za-z0-9_]*)/
+T_NULL: /(?:(?=[Nn])(?>(?i:null)(?![0-9A-Z\_a-z]))(?![0-9A-Z\_a-z])|(?![Nn])(?:(?i:null)(?![0-9A-Z\_a-z])))/
+T_NAME: /(?!(?i:select)(?![0-9A-Z\_a-z])|(?i:distinct)(?![0-9A-Z\_a-z])|(?i:from)(?![0-9A-Z\_a-z])|(?i:where)(?![0-9A-Z\_a-z])|(?i:join)(?![0-9A-Z\_a-z])|(?i:inner)(?![0-9A-Z\_a-z])|(?i:left)(?![0-9A-Z\_a-z])|(?i:on)(?![0-9A-Z\_a-z])|(?i:group)(?![0-9A-Z\_a-z])|(?i:order)(?![0-9A-Z\_a-z])|(?i:by)(?![0-9A-Z\_a-z])|(?i:having)(?![0-9A-Z\_a-z])|(?i:asc)(?![0-9A-Z\_a-z])|(?i:desc)(?![0-9A-Z\_a-z])|(?i:limit)(?![0-9A-Z\_a-z])|(?i:as)(?![0-9A-Z\_a-z])|(?i:and)(?![0-9A-Z\_a-z])|(?i:or)(?![0-9A-Z\_a-z])|(?i:not)(?![0-9A-Z\_a-z])|(?i:is)(?![0-9A-Z\_a-z])|(?i:null)(?![0-9A-Z\_a-z]))(?:(?!(?:(?>(?i:select))|(?>(?i:distinct))|(?>(?i:from))|(?>(?i:where))|(?>(?i:join))|(?>(?i:inner))|(?>(?i:left))|(?>(?i:on))|(?>(?i:group))|(?>(?i:order))|(?>(?i:by))|(?>(?i:having))|(?>(?i:asc))|(?>(?i:desc))|(?>(?i:limit))|(?>(?i:as))|(?>(?i:and))|(?>(?i:or))|(?>(?i:not))|(?>(?i:is))|(?>(?i:null)))(?![0-9A-Z\_a-z]))[A-Za-z_][A-Za-z0-9_]*)/
 T_QUOTED: /"([^"]|"")*"/
 T_NUMBER: /[0-9]+(\.[0-9]+)?/
 T_STRING: /'([^']|'')*'/
