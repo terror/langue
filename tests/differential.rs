@@ -235,10 +235,10 @@ struct Disagreement {
   text: String,
 }
 
-struct Subject {
+pub(crate) struct Subject {
   grammar: &'static str,
-  language: Language,
-  name: &'static str,
+  pub(crate) language: Language,
+  pub(crate) name: &'static str,
   samples: Vec<String>,
 }
 
@@ -285,7 +285,7 @@ pub(crate) fn mutate(rng: &mut fastrand::Rng, text: &str) -> String {
   chars.into_iter().collect()
 }
 
-fn subjects() -> Vec<Subject> {
+pub(crate) fn subjects() -> Vec<Subject> {
   let examples = EXAMPLES.iter().map(|example| Subject {
     grammar: example.grammar(),
     language: example.grammar().parse::<Language>().unwrap(),
@@ -303,7 +303,7 @@ fn subjects() -> Vec<Subject> {
   examples.chain(fixtures).collect()
 }
 
-fn texts(
+pub(crate) fn texts(
   subject: &Subject,
   seed: u64,
   count: usize,
