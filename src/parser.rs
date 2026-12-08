@@ -268,7 +268,12 @@ impl<'src> Parser<'src> {
   }
 
   fn keyword(&self) -> Option<Keyword> {
-    self.peek()?.ident()?.parse().ok()
+    match self.tokens.get(self.position..self.position + 2)? {
+      [keyword, name] if name.kind == TokenKind::Ident => {
+        keyword.ident()?.parse().ok()
+      }
+      _ => None,
+    }
   }
 
   fn kind_declaration(&mut self) -> Option<()> {
@@ -559,6 +564,12 @@ mod tests {
     name: mode,
     text: "grammar foo; mode bar;",
     tree: "(grammar (mode bar))",
+  }
+
+  test! {
+    name: keyword_rule_names,
+    text: "grammar foo; kind = mode; trivia @bar = baz;",
+    tree: "(grammar (rule kind mode) (rule trivia @bar baz))",
   }
 
   test! {
