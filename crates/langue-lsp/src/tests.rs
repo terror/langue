@@ -379,6 +379,9 @@ fn capabilities() {
         lsp_types::FoldingRangeProviderCapability::Simple(true),
       ),
       hover_provider: Some(lsp_types::HoverProviderCapability::Simple(true)),
+      linked_editing_range_provider: Some(
+        lsp_types::LinkedEditingRangeServerCapabilities::Simple(true),
+      ),
       references_provider: Some(lsp_types::OneOf::Left(true)),
       rename_provider: Some(lsp_types::OneOf::Right(
         lsp_types::RenameOptions {
@@ -2772,6 +2775,33 @@ fn lifecycle() {
       json!({"id": 6, "error": {"code": -32600, "message": "Invalid request"}}),
     ],
   );
+}
+
+#[test]
+fn linked_editing_range() {
+  let bar = "file:///bar".parse::<lsp_types::Url>().unwrap();
+
+  let params = |character: u32| lsp_types::LinkedEditingRangeParams {
+    text_document_position_params: Test::position(character),
+    work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+  };
+
+  Test::new(&NAMES.replace("hoisted", "hoisted @export"))
+    .initialize()
+    .open("def a use a def b use b")
+    .diagnostics(Some(1), Vec::new())
+    .open_at(bar.clone(), "use a")
+    .diagnostics_at(bar, Some(1), Vec::new())
+    .request::<request::LinkedEditingRange>(
+      params(22),
+      Some(lsp_types::LinkedEditingRanges {
+        ranges: vec![Test::range(16, 17), Test::range(22, 23)],
+        word_pattern: None,
+      }),
+    )
+    .request::<request::LinkedEditingRange>(params(4), None)
+    .request::<request::LinkedEditingRange>(params(0), None)
+    .run();
 }
 
 #[test]

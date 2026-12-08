@@ -162,6 +162,25 @@ impl Workspace {
       .collect()
   }
 
+  pub(crate) fn linked_editing_ranges(
+    &self,
+    uri: &lsp_types::Url,
+    position: lsp_types::Position,
+  ) -> Option<lsp_types::LinkedEditingRanges> {
+    let uri = &Self::normalize(uri);
+
+    let ranges = self
+      .occurrences(uri, position, true)
+      .into_iter()
+      .map(|location| (location.uri == *uri).then_some(location.range))
+      .collect::<Option<Vec<lsp_types::Range>>>()?;
+
+    (!ranges.is_empty()).then_some(lsp_types::LinkedEditingRanges {
+      ranges,
+      word_pattern: None,
+    })
+  }
+
   fn load(
     &self,
     language: &Language,
