@@ -4,7 +4,7 @@ use super::*;
 pub struct SyntaxEditor {
   deletions: Vec<SyntaxElement>,
   edits: Vec<Edit>,
-  nodes: Vec<Range<usize>>,
+  nodes: Vec<(Range<usize>, Option<SyntaxKind>)>,
   root: SyntaxNode,
 }
 
@@ -106,6 +106,17 @@ impl SyntaxEditor {
 
   #[must_use]
   pub fn finish(mut self, language: &Language) -> Option<Vec<Edit>> {
+    for edit in &mut self.edits {
+      if let Some((range, _)) = self
+        .nodes
+        .iter_mut()
+        .find(|(range, _)| *range == edit.range)
+      {
+        *range = Self::significant(language, &self.root, edit.range.clone());
+        edit.range = range.clone();
+      }
+    }
+
     let deletions = self.deletions(language);
 
     self.edits.extend(deletions);
@@ -186,16 +197,34 @@ impl SyntaxEditor {
       })
       .collect::<Vec<usize>>();
 
-    let brackets = Search::brackets(language);
+    let brackets = [(" ", ""), ("", " "), (" ", " ")]
+      .into_iter()
+      .map(|(open, close)| (open.to_owned(), close.to_owned()))
+      .chain(Search::brackets(language))
+      .collect::<Vec<(String, String)>>();
 
     for (edit, start) in edits.iter_mut().zip(starts).rev() {
-      if edit.text.is_empty() || !self.nodes.contains(&edit.range) {
+      let Some((_, parent)) = self
+        .nodes
+        .iter()
+        .find(|(range, _)| *range == edit.range)
+        .filter(|_| !edit.text.is_empty())
+      else {
         continue;
-      }
+      };
 
       let range = start..start + edit.text.len();
 
-      if Search::node(language, &language.parse(&text), range.clone()) {
+      let placed = |text: &str, range: Range<usize>| {
+        let parse = language.parse(text);
+
+        parse.errors.is_empty()
+          && Search::element(language, &parse.syntax(), range).is_some_and(
+            |element| element.parent().map(|parent| parent.kind()) == *parent,
+          )
+      };
+
+      if placed(&text, range.clone()) {
         continue;
       }
 
@@ -207,11 +236,7 @@ impl SyntaxEditor {
           &text[range.end..],
         );
 
-        Search::node(
-          language,
-          &language.parse(&wrapped),
-          range.start..range.end + open.len() + close.len(),
-        )
+        placed(&wrapped, range.start..range.end + open.len() + close.len())
       })?;
 
       text.insert_str(range.end, close);
@@ -243,11 +268,40 @@ impl SyntaxEditor {
 
     let range = Self::range(&element);
 
-    if element.as_node().is_some() {
-      self.nodes.push(range.clone());
+    if let Some(node) = element.as_node() {
+      let parent = node
+        .ancestors()
+        .find(|ancestor| ancestor.text_range() != node.text_range())
+        .map(|ancestor| ancestor.kind());
+
+      self.nodes.push((range.clone(), parent));
     }
 
     self.push(range, text);
+  }
+
+  fn significant(
+    language: &Language,
+    root: &SyntaxNode,
+    range: Range<usize>,
+  ) -> Range<usize> {
+    let mut tokens = root
+      .descendants_with_tokens()
+      .filter_map(NodeOrToken::into_token)
+      .filter(|token| {
+        let token = Range::<usize>::from(token.text_range());
+        range.start <= token.start && token.end <= range.end
+      })
+      .filter(|token| !Self::whitespace(language, token));
+
+    let Some(first) = tokens.next() else {
+      return range;
+    };
+
+    let last = tokens.last().unwrap_or_else(|| first.clone());
+
+    usize::from(first.text_range().start())
+      ..usize::from(last.text_range().end())
   }
 
   fn whitespace(language: &Language, token: &SyntaxToken) -> bool {
@@ -290,6 +344,51 @@ mod tests {
         text: "(c + d)".into(),
       }]),
     );
+  }
+
+  #[test]
+  fn replace() {
+    #[track_caller]
+    fn case(text: &str, node: &str, replacement: &str, expected: Option<&str>) {
+      let language = r"
+        grammar foo;
+        token bar = /[a-z]+/;
+        trivia space = /\s+/;
+        Baz = Qux*;
+        Qux = Corge: bar Grault | Garply: bar Waldo;
+        Grault = '(' bar ')';
+        Waldo = '!'?;
+      "
+      .parse::<Language>()
+      .unwrap();
+
+      let root = language.parse(text).syntax();
+
+      let node = root
+        .descendants()
+        .find(|other| other.text() == node)
+        .unwrap();
+
+      let mut editor = SyntaxEditor::new(root.clone());
+
+      editor.replace(node, replacement);
+
+      let actual = editor.finish(&language).map(|edits| {
+        let mut text = root.to_string();
+
+        for edit in edits.iter().rev() {
+          edit.apply(&mut text);
+        }
+
+        text
+      });
+
+      assert_eq!(actual.as_deref(), expected);
+    }
+
+    case("a b", "a ", "c", Some("c b"));
+    case("a!b", "a!", "c", Some("c b"));
+    case("a b", "b", "(c)", None);
   }
 
   #[test]
