@@ -25,9 +25,12 @@ fn examples() {
   }
 
   case("graphql");
+  case("ini");
   case("json");
   case("just");
   case("langue");
   case("lua");
   case("modules");
+  case("sql");
+  case("toml");
 }

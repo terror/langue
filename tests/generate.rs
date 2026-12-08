@@ -10,6 +10,11 @@ pub mod graphql {
 }
 
 #[allow(dead_code)]
+pub mod ini {
+  include!("generated/ini.rs");
+}
+
+#[allow(dead_code)]
 pub mod json {
   include!("generated/json.rs");
 }
@@ -32,6 +37,16 @@ pub mod lua {
 #[allow(dead_code)]
 pub mod modules {
   include!("generated/modules.rs");
+}
+
+#[allow(dead_code)]
+pub mod sql {
+  include!("generated/sql.rs");
+}
+
+#[allow(dead_code)]
+pub mod toml {
+  include!("generated/toml.rs");
 }
 
 #[test]
@@ -123,9 +138,12 @@ fn generated() {
   }
 
   case("graphql");
+  case("ini");
   case("json");
   case("just");
   case("langue");
   case("lua");
   case("modules");
+  case("sql");
+  case("toml");
 }

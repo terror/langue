@@ -155,12 +155,13 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
     let name = rule.name.text;
 
     if rule.inline() {
-      return Ok(self.variants(rule).map(
-        |variants| match variants.as_slice() {
-          [target] => RustDeclaration::Alias { name, target },
-          _ => self.enumeration(name, variants),
-        },
-      ));
+      return Ok(self.variants(rule).and_then(|variants| {
+        match variants.as_slice() {
+          [] => None,
+          [target] => Some(RustDeclaration::Alias { name, target }),
+          _ => Some(self.enumeration(name, variants)),
+        }
+      }));
     }
 
     let labels = rule.labels();

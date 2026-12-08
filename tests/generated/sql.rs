@@ -1,0 +1,1299 @@
+pub mod token {
+  pub const SELECT: ::langue::SyntaxKind = ::langue::SyntaxKind(20);
+  pub const DISTINCT: ::langue::SyntaxKind = ::langue::SyntaxKind(21);
+  pub const FROM: ::langue::SyntaxKind = ::langue::SyntaxKind(22);
+  pub const WHERE: ::langue::SyntaxKind = ::langue::SyntaxKind(23);
+  pub const JOIN: ::langue::SyntaxKind = ::langue::SyntaxKind(24);
+  pub const INNER: ::langue::SyntaxKind = ::langue::SyntaxKind(25);
+  pub const LEFT: ::langue::SyntaxKind = ::langue::SyntaxKind(26);
+  pub const ON: ::langue::SyntaxKind = ::langue::SyntaxKind(27);
+  pub const GROUP: ::langue::SyntaxKind = ::langue::SyntaxKind(28);
+  pub const ORDER: ::langue::SyntaxKind = ::langue::SyntaxKind(29);
+  pub const BY: ::langue::SyntaxKind = ::langue::SyntaxKind(30);
+  pub const HAVING: ::langue::SyntaxKind = ::langue::SyntaxKind(31);
+  pub const ASC: ::langue::SyntaxKind = ::langue::SyntaxKind(32);
+  pub const DESC: ::langue::SyntaxKind = ::langue::SyntaxKind(33);
+  pub const LIMIT: ::langue::SyntaxKind = ::langue::SyntaxKind(34);
+  pub const AS: ::langue::SyntaxKind = ::langue::SyntaxKind(35);
+  pub const AND: ::langue::SyntaxKind = ::langue::SyntaxKind(36);
+  pub const OR: ::langue::SyntaxKind = ::langue::SyntaxKind(37);
+  pub const NOT: ::langue::SyntaxKind = ::langue::SyntaxKind(38);
+  pub const IS: ::langue::SyntaxKind = ::langue::SyntaxKind(39);
+  pub const NULL: ::langue::SyntaxKind = ::langue::SyntaxKind(40);
+  pub const NAME: ::langue::SyntaxKind = ::langue::SyntaxKind(41);
+  pub const QUOTED: ::langue::SyntaxKind = ::langue::SyntaxKind(42);
+  pub const NUMBER: ::langue::SyntaxKind = ::langue::SyntaxKind(43);
+  pub const STRING: ::langue::SyntaxKind = ::langue::SyntaxKind(44);
+  pub const WHITESPACE: ::langue::SyntaxKind = ::langue::SyntaxKind(45);
+  pub const COMMENT: ::langue::SyntaxKind = ::langue::SyntaxKind(46);
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Statements(::langue::SyntaxNode);
+
+impl Statements {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(47);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  pub fn selects(&self) -> impl Iterator<Item = Select> {
+    self.0.children().filter_map(Select::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Statements {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Select(::langue::SyntaxNode);
+
+impl Select {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(48);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn columns(&self) -> Option<Columns> {
+    self.0.children().find_map(Columns::cast)
+  }
+
+  #[must_use]
+  pub fn distinct(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(21)))
+  }
+
+  #[must_use]
+  pub fn from(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(22)))
+  }
+
+  #[must_use]
+  pub fn group(&self) -> Option<Group> {
+    self.0.children().find_map(Group::cast)
+  }
+
+  #[must_use]
+  pub fn limit(&self) -> Option<Limit> {
+    self.0.children().find_map(Limit::cast)
+  }
+
+  #[must_use]
+  pub fn order(&self) -> Option<Order> {
+    self.0.children().find_map(Order::cast)
+  }
+
+  #[must_use]
+  pub fn select(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(20)))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+
+  #[must_use]
+  pub fn tables(&self) -> Option<Tables> {
+    self.0.children().find_map(Tables::cast)
+  }
+
+  #[must_use]
+  pub fn r#where(&self) -> Option<Where> {
+    self.0.children().find_map(Where::cast)
+  }
+}
+
+impl ::langue::AstNode for Select {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Columns(::langue::SyntaxNode);
+
+impl Columns {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(49);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  pub fn columns(&self) -> impl Iterator<Item = Column> {
+    self.0.children().filter_map(Column::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Columns {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Column(::langue::SyntaxNode);
+
+impl Column {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(50);
+
+  #[must_use]
+  pub fn alias(&self) -> Option<Alias> {
+    self.0.children().find_map(Alias::cast)
+  }
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+
+  #[must_use]
+  pub fn value(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+}
+
+impl ::langue::AstNode for Column {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Alias(::langue::SyntaxNode);
+
+impl Alias {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(51);
+
+  #[must_use]
+  pub fn r#as(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(35)))
+  }
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Alias {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Tables(::langue::SyntaxNode);
+
+impl Tables {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(52);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  pub fn joins(&self) -> impl Iterator<Item = Join> {
+    self.0.children().filter_map(Join::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+
+  pub fn tables(&self) -> impl Iterator<Item = Table> {
+    self.0.children().filter_map(Table::cast)
+  }
+}
+
+impl ::langue::AstNode for Tables {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Table(::langue::SyntaxNode);
+
+impl Table {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(53);
+
+  #[must_use]
+  pub fn alias(&self) -> Option<Alias> {
+    self.0.children().find_map(Alias::cast)
+  }
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Table {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Join(::langue::SyntaxNode);
+
+impl Join {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(54);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn condition(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+
+  #[must_use]
+  pub fn inner(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(25)))
+  }
+
+  #[must_use]
+  pub fn join(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(24)))
+  }
+
+  #[must_use]
+  pub fn left(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(26)))
+  }
+
+  #[must_use]
+  pub fn on(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(27)))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+
+  #[must_use]
+  pub fn table(&self) -> Option<Table> {
+    self.0.children().find_map(Table::cast)
+  }
+}
+
+impl ::langue::AstNode for Join {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Where(::langue::SyntaxNode);
+
+impl Where {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(55);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn condition(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+
+  #[must_use]
+  pub fn r#where(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(23)))
+  }
+}
+
+impl ::langue::AstNode for Where {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Group(::langue::SyntaxNode);
+
+impl Group {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(56);
+
+  #[must_use]
+  pub fn by(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(30)))
+  }
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  pub fn exprs(&self) -> impl Iterator<Item = Expr> {
+    self.0.children().filter_map(Expr::cast)
+  }
+
+  #[must_use]
+  pub fn group(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(28)))
+  }
+
+  #[must_use]
+  pub fn having(&self) -> Option<Having> {
+    self.0.children().find_map(Having::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Group {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Having(::langue::SyntaxNode);
+
+impl Having {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(57);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn condition(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+
+  #[must_use]
+  pub fn having(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(31)))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Having {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Order(::langue::SyntaxNode);
+
+impl Order {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(58);
+
+  #[must_use]
+  pub fn by(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(30)))
+  }
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn order(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(29)))
+  }
+
+  pub fn orderings(&self) -> impl Iterator<Item = Ordering> {
+    self.0.children().filter_map(Ordering::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Order {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Ordering(::langue::SyntaxNode);
+
+impl Ordering {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(59);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn direction(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(32..=33)))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+
+  #[must_use]
+  pub fn value(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+}
+
+impl ::langue::AstNode for Ordering {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Limit(::langue::SyntaxNode);
+
+impl Limit {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(60);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn count(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(43)))
+  }
+
+  #[must_use]
+  pub fn limit(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(34)))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Limit {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum Expr {
+  Add(Add),
+  And(And),
+  Call(Call),
+  Compare(Compare),
+  Is(Is),
+  Multiply(Multiply),
+  Negate(Negate),
+  Not(Not),
+  Null(Null),
+  Number(Number),
+  Or(Or),
+  Paren(Paren),
+  Reference(Reference),
+  String(String),
+}
+
+impl Expr {
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    match node.kind() {
+      Add::KIND => Add::cast(node).map(Self::Add),
+      And::KIND => And::cast(node).map(Self::And),
+      Call::KIND => Call::cast(node).map(Self::Call),
+      Compare::KIND => Compare::cast(node).map(Self::Compare),
+      Is::KIND => Is::cast(node).map(Self::Is),
+      Multiply::KIND => Multiply::cast(node).map(Self::Multiply),
+      Negate::KIND => Negate::cast(node).map(Self::Negate),
+      Not::KIND => Not::cast(node).map(Self::Not),
+      Null::KIND => Null::cast(node).map(Self::Null),
+      Number::KIND => Number::cast(node).map(Self::Number),
+      Or::KIND => Or::cast(node).map(Self::Or),
+      Paren::KIND => Paren::cast(node).map(Self::Paren),
+      Reference::KIND => Reference::cast(node).map(Self::Reference),
+      String::KIND => String::cast(node).map(Self::String),
+      _ => None,
+    }
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    match self {
+      Self::Add(node) => node.syntax(),
+      Self::And(node) => node.syntax(),
+      Self::Call(node) => node.syntax(),
+      Self::Compare(node) => node.syntax(),
+      Self::Is(node) => node.syntax(),
+      Self::Multiply(node) => node.syntax(),
+      Self::Negate(node) => node.syntax(),
+      Self::Not(node) => node.syntax(),
+      Self::Null(node) => node.syntax(),
+      Self::Number(node) => node.syntax(),
+      Self::Or(node) => node.syntax(),
+      Self::Paren(node) => node.syntax(),
+      Self::Reference(node) => node.syntax(),
+      Self::String(node) => node.syntax(),
+    }
+  }
+}
+
+impl ::langue::AstNode for Expr {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Reference(::langue::SyntaxNode);
+
+impl Reference {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(63);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Reference {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Number(::langue::SyntaxNode);
+
+impl Number {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(64);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn number(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(43)))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Number {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct String(::langue::SyntaxNode);
+
+impl String {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(65);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn string(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(44)))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for String {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Null(::langue::SyntaxNode);
+
+impl Null {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(66);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn null(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(40)))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Null {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Call(::langue::SyntaxNode);
+
+impl Call {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(67);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  pub fn exprs(&self) -> impl Iterator<Item = Expr> {
+    self.0.children().filter_map(Expr::cast)
+  }
+
+  #[must_use]
+  pub fn function(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(41)))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Call {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Paren(::langue::SyntaxNode);
+
+impl Paren {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(68);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn inner(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Paren {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Or(::langue::SyntaxNode);
+
+impl Or {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(69);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn lhs(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+
+  #[must_use]
+  pub fn or(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(37)))
+  }
+
+  #[must_use]
+  pub fn rhs(&self) -> Option<Expr> {
+    self.0.children().filter_map(Expr::cast).nth(1)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Or {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct And(::langue::SyntaxNode);
+
+impl And {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(70);
+
+  #[must_use]
+  pub fn and(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(36)))
+  }
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn lhs(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+
+  #[must_use]
+  pub fn rhs(&self) -> Option<Expr> {
+    self.0.children().filter_map(Expr::cast).nth(1)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for And {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Not(::langue::SyntaxNode);
+
+impl Not {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(71);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn not(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(38)))
+  }
+
+  #[must_use]
+  pub fn operand(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Not {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Is(::langue::SyntaxNode);
+
+impl Is {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(72);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn is(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(39)))
+  }
+
+  #[must_use]
+  pub fn not(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(38)))
+  }
+
+  #[must_use]
+  pub fn null(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(40)))
+  }
+
+  #[must_use]
+  pub fn operand(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Is {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Compare(::langue::SyntaxNode);
+
+impl Compare {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(73);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn lhs(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+
+  #[must_use]
+  pub fn op(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(9..=15)))
+  }
+
+  #[must_use]
+  pub fn rhs(&self) -> Option<Expr> {
+    self.0.children().filter_map(Expr::cast).nth(1)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Compare {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Add(::langue::SyntaxNode);
+
+impl Add {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(74);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn lhs(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+
+  #[must_use]
+  pub fn op(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(16..=17)))
+  }
+
+  #[must_use]
+  pub fn rhs(&self) -> Option<Expr> {
+    self.0.children().filter_map(Expr::cast).nth(1)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Add {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Multiply(::langue::SyntaxNode);
+
+impl Multiply {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(75);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn lhs(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+
+  #[must_use]
+  pub fn op(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(4 | 18..=19)))
+  }
+
+  #[must_use]
+  pub fn rhs(&self) -> Option<Expr> {
+    self.0.children().filter_map(Expr::cast).nth(1)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Multiply {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Negate(::langue::SyntaxNode);
+
+impl Negate {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(76);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn operand(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Negate {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}

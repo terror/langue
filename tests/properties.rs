@@ -5,17 +5,20 @@ use {
   std::{fs, iter, sync::LazyLock},
 };
 
-const EXAMPLES: [(&str, &str, &str); 6] = [
+const EXAMPLES: [(&str, &str, &str); 9] = [
   (
     "examples/graphql.langue",
     "examples/graphql.graphql",
     "# foo",
   ),
+  ("examples/ini.langue", "examples/ini.ini", "; foo"),
   ("examples/json.langue", "examples/json.json", ""),
   ("examples/just.langue", "examples/just.just", "# foo"),
   ("examples/langue.langue", "examples/lua.langue", "// foo"),
   ("examples/lua.langue", "examples/lua.lua", "-- foo"),
   ("examples/modules.langue", "examples/modules.mod", "# foo"),
+  ("examples/sql.langue", "examples/sql.sql", "-- foo"),
+  ("examples/toml.langue", "examples/toml.toml", "# foo"),
 ];
 
 const GENERATED: [&str; 2] =
