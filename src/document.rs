@@ -13,13 +13,22 @@ impl Document {
     language: &Language,
     changes: Vec<lsp_types::TextDocumentContentChangeEvent>,
   ) {
-    for change in changes {
-      let edit = self.rope.edit(change);
+    let edits = changes
+      .into_iter()
+      .map(|change| {
+        let edit = self.rope.edit(change);
+        self.rope.apply(&edit);
+        edit
+      })
+      .collect::<Vec<Edit>>();
 
-      self.rope.apply(&edit);
+    let text = self.rope.to_string();
 
-      self.parse = language.reparse(&self.parse, &edit, &self.rope.to_string());
-    }
+    self.parse = match edits.as_slice() {
+      [] => return,
+      [edit] => language.reparse(&self.parse, edit, &text),
+      _ => language.parse(&text),
+    };
 
     self.index = Index::new(language, &self.parse);
   }
@@ -407,5 +416,48 @@ impl Document {
     language: &Language,
   ) -> Vec<lsp_types::DocumentSymbol> {
     Outline::new(language, self).symbols(0)
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use {super::*, pretty_assertions::assert_eq};
+
+  #[test]
+  fn change() {
+    let language = r"
+      grammar foo;
+      token bar = /[a-z]+/;
+      trivia space = /\s+/;
+      Baz = bar*;
+    "
+    .parse::<Language>()
+    .unwrap();
+
+    let mut document = Document::new(&language, "foo");
+
+    document.change(
+      &language,
+      vec![
+        lsp_types::TextDocumentContentChangeEvent {
+          range: Some(lsp_types::Range::new(
+            lsp_types::Position::new(0, 0),
+            lsp_types::Position::new(0, 0),
+          )),
+          range_length: None,
+          text: "bar ".into(),
+        },
+        lsp_types::TextDocumentContentChangeEvent {
+          range: Some(lsp_types::Range::new(
+            lsp_types::Position::new(0, 0),
+            lsp_types::Position::new(0, 3),
+          )),
+          range_length: None,
+          text: "baz".into(),
+        },
+      ],
+    );
+
+    assert_eq!(document.parse, language.parse("baz foo"));
   }
 }
