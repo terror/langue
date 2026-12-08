@@ -6,4 +6,5 @@ pub(crate) struct Production {
   pub(crate) follow: Prefixes,
   pub(crate) kind: Option<SyntaxKind>,
   pub(crate) operators: Vec<Operator>,
+  pub(crate) prefix: Vec<Operator>,
 }

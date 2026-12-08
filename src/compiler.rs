@@ -322,6 +322,13 @@ impl<'a, 'src> Compiler<'a, 'src> {
 
     let kind = (!rule.inline()).then(|| self.kinds[rule.name.text]);
 
+    let (prefix, operators) = operators
+      .into_iter()
+      .filter_map(|alternative| self.operator(rule, alternative, &continuation))
+      .partition::<Vec<Operator>, _>(|operator| {
+        operator.fixity == Fixity::Prefix
+      });
+
     Production {
       branches: branches
         .into_iter()
@@ -336,12 +343,8 @@ impl<'a, 'src> Compiler<'a, 'src> {
         .collect(),
       follow: self.prefixes(&continuation),
       kind,
-      operators: operators
-        .into_iter()
-        .filter_map(|alternative| {
-          self.operator(rule, alternative, &continuation)
-        })
-        .collect(),
+      operators,
+      prefix,
     }
   }
 
