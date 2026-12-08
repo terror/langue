@@ -459,6 +459,7 @@ mod tests {
       include_str!("../../../examples/struk.struk"),
     );
     case(include_str!("../../../examples/struk.langue"), " fn  l");
+    case(include_str!("../../../examples/python.langue"), "def\n e\n");
   }
 
   const GRAMMAR: &str = r"
