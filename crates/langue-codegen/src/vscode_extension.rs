@@ -53,8 +53,16 @@ impl VscodeExtension {
     "}
   }
 
-  pub(crate) fn contributes(name: &str) -> Value {
+  pub(crate) fn contributes(compilation: &Compilation) -> Value {
+    let name = compilation.name();
+
     json!({
+      "configurationDefaults": {
+        format!("[{name}]"): {
+          "editor.insertSpaces": true,
+          "editor.tabSize": compilation.language.indent,
+        },
+      },
       "grammars": [{
         "language": name,
         "path": format!("./syntaxes/{name}.tmLanguage.json"),
@@ -73,7 +81,7 @@ impl VscodeExtension {
 
     json!({
       "activationEvents": [format!("onLanguage:{name}")],
-      "contributes": Self::contributes(name),
+      "contributes": Self::contributes(compilation),
       "dependencies": { "vscode-languageclient": "^9.0.1" },
       "displayName": name,
       "engines": { "vscode": "^1.82.0" },

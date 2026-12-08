@@ -49,6 +49,12 @@ fn package() {
             "onLanguage:foo"
           ],
           "contributes": {
+            "configurationDefaults": {
+              "[foo]": {
+                "editor.insertSpaces": true,
+                "editor.tabSize": 2
+              }
+            },
             "grammars": [
               {
                 "language": "foo",
@@ -128,6 +134,12 @@ fn package_vscode_wasm() {
           ],
           "browser": "./dist/extension.js",
           "contributes": {{
+            "configurationDefaults": {{
+              "[foo]": {{
+                "editor.insertSpaces": true,
+                "editor.tabSize": 2
+              }}
+            }},
             "grammars": [
               {{
                 "language": "foo",
@@ -293,6 +305,10 @@ fn helix() {
           comment-tokens = ["#"]
           language-servers = ["langue-foo"]
 
+          [language.indent]
+          tab-width = 2
+          unit = "  "
+
           [language-server.langue-foo]
           command = "langue"
           args = ["serve", "/foo/foo.langue"]
@@ -317,6 +333,27 @@ fn helix() {
 }
 
 #[test]
+fn indent() {
+  let artifacts = Editor::Neovim
+    .package("grammar foo; indent 4; Bar = 'baz';", "/foo", None)
+    .unwrap();
+
+  let artifact = artifacts
+    .iter()
+    .find(|artifact| artifact.path == Path::new("ftplugin/foo.lua"))
+    .unwrap();
+
+  assert_eq!(
+    artifact.contents,
+    indoc! {"
+      vim.bo.expandtab = true
+      vim.bo.shiftwidth = 4
+      vim.bo.softtabstop = 4
+    "},
+  );
+}
+
+#[test]
 fn neovim() {
   let source = "grammar foo; Bar = 'baz';";
 
@@ -327,6 +364,14 @@ fn neovim() {
       (
         "ftdetect/foo.lua",
         "vim.filetype.add({ extension = { foo = 'foo' } })\n",
+      ),
+      (
+        "ftplugin/foo.lua",
+        indoc! {"
+          vim.bo.expandtab = true
+          vim.bo.shiftwidth = 2
+          vim.bo.softtabstop = 2
+        "},
       ),
       ("langue/foo.langue", source),
       (
@@ -388,6 +433,10 @@ fn server() {
       file-types = ["foo"]
       comment-tokens = []
       language-servers = ["langue-foo"]
+
+      [language.indent]
+      tab-width = 2
+      unit = "  "
 
       [language-server.langue-foo]
       command = "bar"
@@ -589,6 +638,7 @@ fn zed() {
           grammar = "foo"
           path_suffixes = ["foo"]
           line_comments = ["# "]
+          tab_size = 2
 
           [[brackets]]
           start = "("

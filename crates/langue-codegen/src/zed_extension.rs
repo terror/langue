@@ -30,6 +30,7 @@ impl ZedExtension {
       "grammar": name,
       "path_suffixes": [name],
       "line_comments": line_comments,
+      "tab_size": compilation.language.indent,
       "brackets": brackets.chain(quotes).collect::<Vec<Value>>(),
     })
   }

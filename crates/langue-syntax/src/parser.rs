@@ -287,7 +287,7 @@ impl<'src> Parser<'src> {
         "duplicate `indent` declaration",
         width.range(),
       ));
-    } else if width.text.parse::<usize>().is_err() {
+    } else if !width.text.parse::<usize>().is_ok_and(|width| width > 0) {
       self.diagnostics.push(Diagnostic::new(
         format!("invalid indent width `{}`", width.text),
         width.range(),
@@ -786,6 +786,12 @@ mod tests {
     name: indent_invalid,
     text: "grammar foo; indent 99999999999999999999;",
     diagnostics: [("invalid indent width `99999999999999999999`", 20..40)],
+  }
+
+  error! {
+    name: indent_zero,
+    text: "grammar foo; indent 0;",
+    diagnostics: [("invalid indent width `0`", 20..21)],
   }
 
   test! {
