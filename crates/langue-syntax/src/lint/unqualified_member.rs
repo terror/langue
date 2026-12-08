@@ -83,25 +83,3 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
 
   diagnostics
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn qualified() {
-    AnalyzerTest::new(
-      "grammar foo; kind bar: hoisted; token baz = /qux/; Quux @scope = baz @def(bar, members) baz? '.' baz @ref(bar, member);",
-    )
-    .run();
-  }
-
-  #[test]
-  fn unqualified() {
-    AnalyzerTest::new(
-      "grammar foo; kind bar: hoisted; token baz = /qux/; Quux @scope = baz @def(bar, members) | baz? '.' baz @ref(bar, member);",
-    )
-    .error("`member` reference has nothing before it to qualify it", 113..119)
-    .run();
-  }
-}

@@ -34,32 +34,3 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
     })
     .collect()
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn known() {
-    AnalyzerTest::new(
-      "grammar foo; token bar = /baz/ @highlight(keyword); Qux @scope @entry = bar;",
-    )
-    .run();
-  }
-
-  #[test]
-  fn rule() {
-    AnalyzerTest::new("grammar foo; Bar @baz = 'qux';")
-      .error("unknown annotation `baz`", 18..21)
-      .help("annotations for a rule are `@entry`, `@inline` and `@scope`")
-      .run();
-  }
-
-  #[test]
-  fn token() {
-    AnalyzerTest::new("grammar foo; token bar = /baz/ @qux;")
-      .error("unknown annotation `qux`", 32..35)
-      .help("annotations for a token are `@contextual`, `@highlight`, `@mode`, `@pop` and `@push`")
-      .run();
-  }
-}

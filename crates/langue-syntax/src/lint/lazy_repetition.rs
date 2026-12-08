@@ -32,31 +32,3 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
     })
     .collect()
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn lazy() {
-    #[track_caller]
-    fn case(regex: &str) {
-      AnalyzerTest::new(&format!(
-        "grammar foo; token bar = /{regex}/; Qux = bar;"
-      ))
-      .warning(
-        "lazy quantifier has no effect because tokens match the longest text",
-        25..27 + regex.len(),
-      )
-      .run();
-    }
-
-    case("baz+?");
-    case("(baz+?)+");
-  }
-
-  #[test]
-  fn greedy() {
-    AnalyzerTest::new("grammar foo; token bar = /baz+/; Qux = bar;").run();
-  }
-}

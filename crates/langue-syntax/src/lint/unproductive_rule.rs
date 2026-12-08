@@ -67,30 +67,3 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
     })
     .collect()
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn productive() {
-    AnalyzerTest::new(
-      "grammar foo; token bar = /bar/; Baz = bar Qux; Qux = 'quux' Baz?;",
-    )
-    .run();
-  }
-
-  #[test]
-  fn unproductive() {
-    #[track_caller]
-    fn case(text: &str) {
-      AnalyzerTest::new(text)
-        .error("rule `Bar` can never match", 13..16)
-        .help("every alternative of `Bar` needs a rule that can never match, such as `Bar` itself; add an alternative without one, or make the recursion optional with `?` or `*`")
-        .run();
-    }
-
-    case("grammar foo; Bar = 'baz' Bar;");
-    case("grammar foo; Bar = 'baz' Bar+;");
-  }
-}

@@ -83,12 +83,6 @@ impl AnalyzerTest {
     self
   }
 
-  pub(crate) fn label(mut self, message: &str, range: Range<usize>) -> Self {
-    let diagnostic = self.expected.pop().unwrap().label(message, range);
-    self.expected.push(diagnostic);
-    self
-  }
-
   pub(crate) fn new(text: &str) -> Self {
     let (text, carets) = carets(text);
 

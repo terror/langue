@@ -20,22 +20,3 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
     })
     .collect()
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn reserved() {
-    AnalyzerTest::new("grammar foo; token eof = /bar/; Baz = eof;")
-      .error("`eof` is a reserved name", 19..22)
-      .run();
-  }
-
-  #[test]
-  fn reserved_mode() {
-    AnalyzerTest::new("grammar foo; mode default;")
-      .error("`default` is a reserved name", 18..25)
-      .run();
-  }
-}

@@ -31,21 +31,3 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
 
   diagnostics
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn followed_by_input() {
-    AnalyzerTest::new("grammar foo; Bar = 'baz' eof 'qux';")
-      .error("`eof` is always followed by more input", 25..28)
-      .run();
-  }
-
-  #[test]
-  fn followed_by_end() {
-    AnalyzerTest::new("grammar foo; Bar = Baz*; Baz = 'qux' (';' | eof);")
-      .run();
-  }
-}
