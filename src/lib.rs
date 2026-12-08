@@ -68,6 +68,7 @@ use {
     tree_sitter_locals::TreeSitterLocals,
     tree_sitter_occurrence::TreeSitterOccurrence,
     tree_sitter_pattern::TreeSitterPattern,
+    tree_sitter_tags::TreeSitterTags,
     visibility::Visibility,
   },
   aho_corasick::AhoCorasick,
@@ -240,6 +241,7 @@ mod tree_sitter_highlights;
 mod tree_sitter_locals;
 mod tree_sitter_occurrence;
 mod tree_sitter_pattern;
+mod tree_sitter_tags;
 mod visibility;
 #[cfg(feature = "server")]
 mod workspace;
