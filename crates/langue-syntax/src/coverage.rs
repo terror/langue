@@ -11,6 +11,10 @@ impl Coverage {
     self.hits.iter().filter(|hit| **hit).count()
   }
 
+  pub(crate) fn covers(&self, point: usize) -> bool {
+    self.hits.get(point).copied().unwrap_or_default()
+  }
+
   #[must_use]
   pub fn new(language: &Language) -> Self {
     Self {
