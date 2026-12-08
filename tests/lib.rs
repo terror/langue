@@ -8,8 +8,8 @@ use {
   indoc::{formatdoc, indoc},
   insta::assert_snapshot,
   langue::{
-    Analysis, Artifact, AstPtr, Backend, Checks, Diagnostic, Edit, Editor,
-    Failure, Fixture, Hooks, Language, Markdown, Resolution, Sampler,
+    Analysis, Artifact, AstNode, AstPtr, Backend, Checks, Diagnostic, Edit,
+    Editor, Failure, Fixture, Hooks, Language, Markdown, Resolution, Sampler,
     Semantics, Severity, SyntaxNode,
   },
   pretty_assertions::{Comparison, StrComparison},

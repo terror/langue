@@ -224,3 +224,26 @@ fn pointer() {
   );
   assert_eq!(pointer.to_node(&language.parse("{}").syntax()), None);
 }
+
+#[test]
+fn parse_as() {
+  #[track_caller]
+  fn case<N: AstNode>(text: &str, expected: Option<&str>) {
+    let language = include_str!("../examples/json.langue")
+      .parse::<Language>()
+      .unwrap();
+
+    assert_eq!(
+      language
+        .parse_as::<N>(text)
+        .map(|node| node.syntax().to_string()),
+      expected.map(str::to_owned),
+    );
+  }
+
+  case::<json::Array>(" [1] ", Some("[1]"));
+  case::<json::Member>("\"foo\": 1", Some("\"foo\": 1"));
+  case::<json::Value>("null", Some("null"));
+  case::<json::Array>("{}", None);
+  case::<json::Member>("\"foo\": 1,", None);
+}
