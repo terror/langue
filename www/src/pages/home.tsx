@@ -5,7 +5,12 @@ import { examples } from '@/lib/examples';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
+const headline = 'Languages from a single grammar.';
+
 const install = 'cargo install langue';
+
+const subline =
+  'Write one grammar. langue derives the parser, formatter, language server and editor support.';
 
 const input = '{"a": [1, true]}';
 
@@ -74,10 +79,10 @@ export const HomePage = () => (
     <main className='mx-auto max-w-[1120px] px-[clamp(20px,3vw,32px)]'>
       <section className='pt-[clamp(64px,8vw,112px)] pb-[clamp(48px,5vw,72px)]'>
         <h1 className='max-w-[980px] text-[clamp(34px,1.2rem+2.8vw,48px)] leading-[1.1] font-semibold tracking-[-0.03em] text-balance'>
-          Turn a grammar into a parser, formatter and language server.
+          {headline}
         </h1>
         <p className='text-text-2 mt-6 max-w-[620px] text-lg leading-[1.6]'>
-          A language workbench for Rust.
+          {subline}
         </p>
         <div className='mt-10 flex flex-wrap items-center gap-3'>
           <PlaygroundButton />
