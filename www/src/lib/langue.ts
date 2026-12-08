@@ -1,5 +1,6 @@
 import { langue } from './examples';
 import init, { Playground } from './langue-wasm/langue_wasm.js';
+import { build } from './tree';
 import type { Analysis, Diagnostic, Generated } from './types';
 
 export const ready = init();
@@ -11,8 +12,11 @@ export class Session {
     return Playground.generate(grammar, backend);
   }
 
-  analyze(text: string): Analysis | undefined {
-    return this.#playground.analyze(text) ?? undefined;
+  analyze(text: string) {
+    const analysis: Analysis | undefined =
+      this.#playground.analyze(text) ?? undefined;
+
+    return analysis && { ...analysis, tree: build(analysis.tree) };
   }
 
   compile(grammar: string): Diagnostic[] {

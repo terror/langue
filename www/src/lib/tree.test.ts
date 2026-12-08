@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { find, nodeAt, rows } from './tree';
-import type { Node } from './types';
+import { type Node, build, find, nodeAt, rows } from './tree';
 
 const token = (kind: string, from: number, to: number): Node => ({
   children: [],
@@ -65,6 +64,20 @@ test('rows', () => {
       parent: '0',
     },
   ]);
+});
+
+test('build', () => {
+  expect(
+    build([
+      { from: 0, kind: 'ROOT', to: 7, token: false },
+      { from: 0, kind: 'Foo', parent: 0, to: 3, token: false },
+      { from: 0, kind: 'name', parent: 1, to: 3, token: true },
+      { from: 3, kind: 'space', parent: 0, to: 4, token: true },
+      { from: 4, kind: 'Bar', parent: 0, to: 7, token: false },
+      { from: 4, kind: 'Baz', parent: 4, to: 7, token: false },
+      { from: 4, kind: 'name', parent: 5, to: 7, token: true },
+    ])
+  ).toEqual(tree);
 });
 
 test('find', () => {

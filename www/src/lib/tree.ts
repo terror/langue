@@ -1,4 +1,12 @@
-import type { Node } from './types';
+import type { Element } from './types';
+
+export type Node = {
+  children: Node[];
+  from: number;
+  kind: string;
+  to: number;
+  token: boolean;
+};
 
 export type Row = {
   depth: number;
@@ -18,7 +26,13 @@ export const visibleChildren = (node: Node, input: string) =>
 export const rows = (root: Node, input: string, collapsed: Set<string>) => {
   const result: Row[] = [];
 
-  const visit = (node: Node, id: string, depth: number, parent?: string) => {
+  const pending: Omit<Row, 'expandable' | 'expanded' | 'inline'>[] = [
+    { depth: 0, id: '0', node: root },
+  ];
+
+  for (let next = pending.pop(); next; next = pending.pop()) {
+    const { depth, id, node, parent } = next;
+
     const children = visibleChildren(node, input);
 
     const inline =
@@ -33,17 +47,38 @@ export const rows = (root: Node, input: string, collapsed: Set<string>) => {
     result.push({ depth, expandable, expanded, id, inline, node, parent });
 
     if (!expanded) {
-      return;
+      continue;
     }
 
-    children.forEach((child, index) =>
-      visit(child, `${id}.${index}`, depth + 1, id)
-    );
-  };
-
-  visit(root, '0', 0);
+    for (let index = children.length - 1; index >= 0; index--) {
+      pending.push({
+        depth: depth + 1,
+        id: `${id}.${index}`,
+        node: children[index],
+        parent: id,
+      });
+    }
+  }
 
   return result;
+};
+
+export const build = (elements: Element[]) => {
+  const nodes: Node[] = elements.map(({ from, kind, to, token }) => ({
+    children: [],
+    from,
+    kind,
+    to,
+    token,
+  }));
+
+  elements.forEach(({ parent }, index) => {
+    if (parent !== undefined) {
+      nodes[parent].children.push(nodes[index]);
+    }
+  });
+
+  return nodes[0];
 };
 
 export const find = (root: Node, input: string, id: string) => {

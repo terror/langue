@@ -975,6 +975,7 @@ version = "0.0.0"
 dependencies = [
  "langue",
  "pretty_assertions",
+ "rowan",
  "serde",
  "serde-wasm-bindgen",
  "typeshare-annotation",
