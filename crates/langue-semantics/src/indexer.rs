@@ -65,6 +65,79 @@ impl<'a> Indexer<'a> {
     }
   }
 
+  fn bind_before(
+    &mut self,
+    parent: &SyntaxNode,
+    bindings: &mut Peekable<slice::Iter<(usize, Binding)>>,
+    end: TextSize,
+    labels: &[(&str, &Range<usize>, SyntaxNode)],
+  ) {
+    while let Some((offset, binding)) = bindings.peek() {
+      let Ok(start) = TextSize::try_from(*offset) else {
+        return;
+      };
+
+      if start >= end {
+        return;
+      }
+
+      let Some(token) = parent
+        .child_or_token_at_range(TextRange::at(start, 1.into()))
+        .and_then(NodeOrToken::into_token)
+        .filter(|token| token.text_range().start() == start)
+      else {
+        return;
+      };
+
+      self.bind(&token, binding, labels);
+
+      bindings.next();
+    }
+  }
+
+  pub(crate) fn build(language: &'a Language, parse: &Parse) -> Index {
+    let labels = Self::labels(parse);
+
+    let mut indexer = Self::new(language);
+
+    let mut bindings = parse.bindings.iter().peekable();
+
+    let mut stack = Vec::<SyntaxNode>::new();
+
+    for event in parse.syntax().preorder() {
+      match event {
+        WalkEvent::Enter(node) => {
+          if let Some(parent) = stack.last() {
+            indexer.bind_before(
+              parent,
+              &mut bindings,
+              node.text_range().start(),
+              &labels,
+            );
+          }
+
+          indexer.enter(&node);
+
+          stack.push(node);
+        }
+        WalkEvent::Leave(node) => {
+          indexer.bind_before(
+            &node,
+            &mut bindings,
+            node.text_range().end(),
+            &labels,
+          );
+
+          stack.pop();
+
+          indexer.leave(&node);
+        }
+      }
+    }
+
+    indexer.finish(parse, &labels)
+  }
+
   fn child(
     parent: &SyntaxNode,
     index: usize,
@@ -248,6 +321,24 @@ impl<'a> Indexer<'a> {
     })
   }
 
+  fn finish(
+    mut self,
+    parse: &Parse,
+    labels: &[(&str, &Range<usize>, SyntaxNode)],
+  ) -> Index {
+    for (definition, _) in mem::take(&mut self.deferred) {
+      self.place(definition, self.index.definitions[definition].scope);
+    }
+
+    self.anchor_references(labels);
+
+    self.type_definitions(parse);
+
+    let slots = vec![Slot::Pending; self.index.references.len()];
+
+    self.resolve(slots)
+  }
+
   fn import(&mut self, token: &SyntaxToken) {
     self.index.imports.push(Import {
       path: Self::unquote(token.text()).into(),
@@ -266,14 +357,7 @@ impl<'a> Indexer<'a> {
       Vec::new()
     };
 
-    let mut indexer = Self {
-      anchored: Vec::new(),
-      deferred: Vec::new(),
-      index: Index::default(),
-      language,
-      owners: FxHashMap::default(),
-      stack: Vec::new(),
-    };
+    let mut indexer = Self::new(language);
 
     let mut bindings = parse.bindings.iter().peekable();
 
@@ -297,17 +381,7 @@ impl<'a> Indexer<'a> {
       }
     }
 
-    for (definition, _) in mem::take(&mut indexer.deferred) {
-      indexer.place(definition, indexer.index.definitions[definition].scope);
-    }
-
-    indexer.anchor_references(&labels);
-
-    indexer.type_definitions(parse);
-
-    let slots = vec![Slot::Pending; indexer.index.references.len()];
-
-    indexer.resolve(slots)
+    indexer.finish(parse, &labels)
   }
 
   fn labels(parse: &Parse) -> Vec<(&str, &Range<usize>, SyntaxNode)> {
@@ -337,6 +411,17 @@ impl<'a> Indexer<'a> {
     })
     .take(self.index.definitions.len())
     .find_map(|definition| self.index.definitions[definition].members)
+  }
+
+  fn new(language: &'a Language) -> Self {
+    Self {
+      anchored: Vec::new(),
+      deferred: Vec::new(),
+      index: Index::default(),
+      language,
+      owners: FxHashMap::default(),
+      stack: Vec::new(),
+    }
   }
 
   fn owner(root: &SyntaxNode, range: &Range<usize>) -> Option<SyntaxNode> {

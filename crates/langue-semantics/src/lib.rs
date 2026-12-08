@@ -22,10 +22,11 @@ use {
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet, HashSet},
     fmt::{self, Debug, Formatter},
-    iter, mem,
+    iter::{self, Peekable},
+    mem,
     ops::Range,
     path::Path,
-    ptr,
+    ptr, slice,
   },
 };
 
