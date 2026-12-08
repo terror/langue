@@ -8,6 +8,10 @@ pub(crate) struct Rule<'src> {
 }
 
 impl<'src> Rule<'src> {
+  pub(crate) fn hidden(&self) -> bool {
+    self.inline() || self.labeled()
+  }
+
   pub(crate) fn inline(&self) -> bool {
     self.annotations.has(AnnotationKind::Inline)
   }

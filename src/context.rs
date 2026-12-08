@@ -139,6 +139,28 @@ impl<'a, 'src> Context<'a, 'src> {
     self.rules.get(name).copied()
   }
 
+  pub(crate) fn scope_nodes(&self) -> Vec<&'src str> {
+    let mut scopes = Vec::new();
+
+    for rule in &self.grammar.rules {
+      if !rule.annotations.has(AnnotationKind::Scope) {
+        continue;
+      }
+
+      for node in rule.nodes() {
+        if node.text == rule.name.text && rule.hidden() {
+          continue;
+        }
+
+        if !scopes.contains(&node.text) {
+          scopes.push(node.text);
+        }
+      }
+    }
+
+    scopes
+  }
+
   pub(crate) fn symbols(&self) -> &[Token<'src>] {
     &self.symbols
   }

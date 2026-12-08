@@ -6,7 +6,7 @@ pub(crate) struct TreeSitterLocals<'a, 'src> {
 
 impl Display for TreeSitterLocals<'_, '_> {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-    for scope in TreeSitterGrammar::scopes(self.context.grammar()) {
+    for scope in self.context.scope_nodes() {
       writeln!(f, "({scope}) @local.scope")?;
     }
 

@@ -68,7 +68,7 @@ impl Display for TreeSitterFolds<'_, '_> {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
     let grammar = self.context.grammar();
 
-    let scopes = TreeSitterGrammar::scopes(grammar);
+    let scopes = self.context.scope_nodes();
 
     for scope in &scopes {
       writeln!(f, "({scope}) @fold")?;
