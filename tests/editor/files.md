@@ -52,3 +52,38 @@ use baz
 #   ^ ref baz
 #   ^ definition baz
 ```
+
+## Unresolved import
+
+```foo a.foo
+import "b.foo"
+#      ^^^^^^^ error[unresolved_import]
+```
+
+## Unused import
+
+```foo a.foo
+def baz
+```
+
+```foo b.foo
+import "a.foo"
+#      ^^^^^^^ warning[unused_import]
+```
+
+## Ambiguous name
+
+```foo a.foo
+def baz
+```
+
+```foo b.foo
+def baz
+```
+
+```foo c.foo
+import "a.foo"
+import "b.foo"
+use baz
+#   ^^^ warning[ambiguous_name]
+```

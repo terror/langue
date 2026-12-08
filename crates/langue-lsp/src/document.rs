@@ -202,6 +202,7 @@ impl Document {
       .chain(self.index.diagnostics(language, &self.parse, |reference| {
         exports.resolve(uri, reference).is_some()
       }))
+      .chain(exports.diagnostics(language, uri, &self.parse))
       .collect::<Vec<Diagnostic>>();
 
     let semantics = Semantics::from_index(language, &self.parse, &self.index);

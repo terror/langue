@@ -120,6 +120,14 @@ impl Workspace {
       .collect()
   }
 
+  fn imported(&self, uri: &lsp_types::Url) -> bool {
+    self
+      .open
+      .keys()
+      .filter_map(|open| self.project.id(open))
+      .any(|file| self.project.imports(file).any(|import| import == uri))
+  }
+
   fn load(
     &self,
     language: &Language,
@@ -129,11 +137,40 @@ impl Workspace {
 
     let extension = Self::extension(&path)?;
 
-    if !self.extensions.contains(extension) || !self.walked(&path) {
+    if !self.extensions.contains(extension)
+      || !(self.imported(uri) || self.walked(&path))
+    {
       return None;
     }
 
     Self::read(language, &path)
+  }
+
+  fn load_imports(
+    &mut self,
+    language: &Language,
+    uri: &lsp_types::Url,
+  ) -> BTreeSet<FileId> {
+    let Some(file) = self.project.id(uri) else {
+      return BTreeSet::new();
+    };
+
+    let missing = self
+      .project
+      .imports(file)
+      .filter(|target| self.project.id(target).is_none())
+      .cloned()
+      .collect::<Vec<lsp_types::Url>>();
+
+    let mut dirty = BTreeSet::new();
+
+    for target in missing {
+      if let Some(document) = self.load(language, &target) {
+        dirty.extend(self.project.insert(language, target, document).1);
+      }
+    }
+
+    dirty
   }
 
   pub(crate) fn new(language: &Language) -> Self {
@@ -335,8 +372,11 @@ impl Workspace {
     uri: &lsp_types::Url,
     dirty: &BTreeSet<FileId>,
   ) -> Vec<lsp_types::Url> {
+    let loaded = self.load_imports(language, uri);
+
     let others = dirty
       .iter()
+      .chain(&loaded)
       .filter_map(|file| self.project.path(*file))
       .filter(|other| *other != uri && self.open.contains_key(*other))
       .cloned()
