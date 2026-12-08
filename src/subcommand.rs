@@ -212,14 +212,14 @@ pub(crate) fn report(
   for diagnostic in diagnostics {
     let span = (path.as_str(), diagnostic.range.clone());
 
-    let (kind, color) = match diagnostic.severity {
-      Severity::Error => ("error", Color::Red),
-      Severity::Warning => ("warning", Color::Yellow),
+    let color = match diagnostic.severity {
+      Severity::Error => Color::Red,
+      Severity::Warning => Color::Yellow,
     };
 
     let kind = match diagnostic.code {
-      Some(code) => format!("{kind}[{code}]"),
-      None => kind.into(),
+      Some(code) => format!("{}[{code}]", diagnostic.severity),
+      None => diagnostic.severity.to_string(),
     };
 
     let mut builder =

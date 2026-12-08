@@ -89,11 +89,7 @@ impl From<&Diagnostic> for Problem {
     Self {
       message: diagnostic.message.clone(),
       range: diagnostic.range.clone().into(),
-      severity: if diagnostic.is_error() {
-        "error"
-      } else {
-        "warning"
-      },
+      severity: diagnostic.severity.into(),
     }
   }
 }

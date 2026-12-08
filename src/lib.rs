@@ -19,6 +19,7 @@ use {
     context::Context,
     definition::Definition,
     directive::Directive,
+    display_diagnostic::DisplayDiagnostic,
     expression::Expression,
     fixity::Fixity,
     gap::Gap,
@@ -45,6 +46,7 @@ use {
     parser::Parser,
     pattern::Pattern,
     placement::Placement,
+    position::Position,
     prefixes::Prefixes,
     printer::Printer,
     production::Production,
@@ -189,6 +191,7 @@ mod context;
 mod definition;
 mod diagnostic;
 mod directive;
+mod display_diagnostic;
 mod display_tree;
 mod edit;
 mod editor;
@@ -229,6 +232,7 @@ mod parse;
 mod parser;
 mod pattern;
 mod placement;
+mod position;
 mod prefixes;
 mod printer;
 mod production;
