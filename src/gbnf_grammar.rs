@@ -19,6 +19,55 @@ impl<'src> GbnfGrammar<'_, 'src> {
       .join(" | ")
   }
 
+  pub(crate) fn artifacts(
+    compilation: &Compilation,
+  ) -> CompileResult<Vec<Artifact>> {
+    let context = compilation.context;
+
+    let grammar = context.grammar();
+
+    if let Some(mode) = grammar.modes.first() {
+      return Err(vec![Diagnostic::new(
+        "cannot export grammars with lexer modes to GBNF",
+        mode.range(),
+      )]);
+    }
+
+    let mut patterns = Vec::new();
+
+    let mut diagnostics = Vec::new();
+
+    for token in &grammar.tokens {
+      match Self::pattern(token, &compilation.language.keywords(token)) {
+        Ok(pattern) => patterns.push(pattern),
+        Err(feature) => diagnostics.push(Diagnostic::new(
+          format!("cannot export {feature} to GBNF"),
+          token.regex.range(),
+        )),
+      }
+    }
+
+    if !diagnostics.is_empty() {
+      return Err(diagnostics);
+    }
+
+    let trivia = grammar
+      .tokens
+      .iter()
+      .filter(|token| token.trivia)
+      .map(|token| Self::name("t", token.name.text))
+      .collect();
+
+    Ok(vec![Artifact::new(
+      "grammar.gbnf",
+      GbnfGrammar {
+        context,
+        patterns,
+        trivia,
+      },
+    )])
+  }
+
   fn character(character: char) -> String {
     match character {
       '\t' => "\\t".into(),
@@ -309,56 +358,6 @@ impl<'src> GbnfGrammar<'_, 'src> {
   }
 }
 
-impl Emit for GbnfGrammar<'_, '_> {
-  fn emit(
-    context: &Context<'_, '_>,
-    language: &Language,
-  ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
-    let grammar = context.grammar();
-
-    if let Some(mode) = grammar.modes.first() {
-      return Err(vec![Diagnostic::new(
-        "cannot export grammars with lexer modes to GBNF",
-        mode.range(),
-      )]);
-    }
-
-    let mut patterns = Vec::new();
-
-    let mut diagnostics = Vec::new();
-
-    for token in &grammar.tokens {
-      match Self::pattern(token, &language.keywords(token)) {
-        Ok(pattern) => patterns.push(pattern),
-        Err(feature) => diagnostics.push(Diagnostic::new(
-          format!("cannot export {feature} to GBNF"),
-          token.regex.range(),
-        )),
-      }
-    }
-
-    if !diagnostics.is_empty() {
-      return Err(diagnostics);
-    }
-
-    let trivia = grammar
-      .tokens
-      .iter()
-      .filter(|token| token.trivia)
-      .map(|token| Self::name("t", token.name.text))
-      .collect();
-
-    Ok(vec![Artifact::new(
-      "grammar.gbnf",
-      GbnfGrammar {
-        context,
-        patterns,
-        trivia,
-      },
-    )])
-  }
-}
-
 impl Display for GbnfGrammar<'_, '_> {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
     let grammar = self.context.grammar();
@@ -438,8 +437,9 @@ mod tests {
 
   #[test]
   fn display() {
-    let grammar = Parser::parse(
-      r"
+    assert_eq!(
+      Backend::Gbnf.generate(
+        r"
         grammar foo;
         token bar = /[a-z]+/;
         trivia baz = /[ \n]+/;
@@ -450,13 +450,7 @@ mod tests {
           | Garply: Quux '!' @prec(3, postfix)
           | Waldo: bar;
       ",
-    )
-    .unwrap();
-
-    let context = Context::new(&grammar);
-
-    assert_eq!(
-      GbnfGrammar::emit(&context, &Language::new(&context).unwrap()),
+      ),
       Ok(vec![Artifact::new(
         "grammar.gbnf",
         indoc! {r#"

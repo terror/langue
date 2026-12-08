@@ -93,6 +93,15 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
     (fields, unnamed)
   }
 
+  pub(crate) fn artifacts(
+    compilation: &Compilation,
+  ) -> CompileResult<Vec<Artifact>> {
+    Ok(vec![Artifact::new(
+      "syntax.rs",
+      RustSyntax::generate(compilation.context, compilation.language)?,
+    )])
+  }
+
   fn child(
     &self,
     expression: &Expression<'src>,
@@ -186,7 +195,7 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
     }
   }
 
-  pub(crate) fn generate(
+  fn generate(
     context: &'a Context<'a, 'src>,
     language: &'a Language,
   ) -> Result<String, Vec<Diagnostic>> {
@@ -484,17 +493,5 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
     }
 
     Some(variants)
-  }
-}
-
-impl Emit for RustSyntax<'_, '_> {
-  fn emit(
-    context: &Context<'_, '_>,
-    language: &Language,
-  ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
-    Ok(vec![Artifact::new(
-      "syntax.rs",
-      RustSyntax::generate(context, language)?,
-    )])
   }
 }

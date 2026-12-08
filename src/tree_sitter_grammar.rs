@@ -35,6 +35,52 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
     }
   }
 
+  pub(crate) fn artifacts(
+    compilation: &Compilation,
+  ) -> CompileResult<Vec<Artifact>> {
+    let Compilation {
+      context, language, ..
+    } = compilation;
+
+    let diagnostics = context
+      .grammar()
+      .tokens
+      .iter()
+      .filter(|token| Self::regex(token.regex.contents()).is_none())
+      .map(|token| {
+        Diagnostic::new(
+          "cannot export inline regex flags or `(?P<name>...)` groups to Tree-sitter",
+          token.regex.range(),
+        )
+      })
+      .collect::<Vec<Diagnostic>>();
+
+    if !diagnostics.is_empty() {
+      return Err(diagnostics);
+    }
+
+    Ok(vec![
+      Artifact::new("grammar.js", TreeSitterGrammar { context, language }),
+      Artifact::new(
+        "queries/highlights.scm",
+        TreeSitterHighlights {
+          grammar: context.grammar(),
+          language,
+        },
+      ),
+      Artifact::new("queries/locals.scm", TreeSitterLocals { context }),
+      Artifact::new("queries/folds.scm", TreeSitterFolds { context }),
+      Artifact::new("queries/tags.scm", TreeSitterTags { context }),
+      Artifact::json(
+        "tree-sitter.json",
+        &TreeSitterConfig {
+          grammar: context.grammar(),
+        }
+        .json(),
+      ),
+    ])
+  }
+
   fn call(function: &str, mut arguments: Vec<String>) -> String {
     if arguments.len() == 1 {
       arguments.remove(0)
@@ -377,51 +423,6 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
 
     writeln!(f, "    ],")?;
     writeln!(f, "  }},")
-  }
-}
-
-impl Emit for TreeSitterGrammar<'_, '_> {
-  fn emit(
-    context: &Context<'_, '_>,
-    language: &Language,
-  ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
-    let diagnostics = context
-      .grammar()
-      .tokens
-      .iter()
-      .filter(|token| Self::regex(token.regex.contents()).is_none())
-      .map(|token| {
-        Diagnostic::new(
-          "cannot export inline regex flags or `(?P<name>...)` groups to Tree-sitter",
-          token.regex.range(),
-        )
-      })
-      .collect::<Vec<Diagnostic>>();
-
-    if !diagnostics.is_empty() {
-      return Err(diagnostics);
-    }
-
-    Ok(vec![
-      Artifact::new("grammar.js", TreeSitterGrammar { context, language }),
-      Artifact::new(
-        "queries/highlights.scm",
-        TreeSitterHighlights {
-          grammar: context.grammar(),
-          language,
-        },
-      ),
-      Artifact::new("queries/locals.scm", TreeSitterLocals { context }),
-      Artifact::new("queries/folds.scm", TreeSitterFolds { context }),
-      Artifact::new("queries/tags.scm", TreeSitterTags { context }),
-      Artifact::json(
-        "tree-sitter.json",
-        &TreeSitterConfig {
-          grammar: context.grammar(),
-        }
-        .json(),
-      ),
-    ])
   }
 }
 
