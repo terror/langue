@@ -8,6 +8,7 @@ pub struct Parser<'src> {
   diagnostics: Vec<Diagnostic>,
   end: usize,
   header: Range<usize>,
+  import: bool,
   imports: Vec<ImportDeclaration<'src>>,
   indent: Option<Token<'src>>,
   kinds: Vec<KindDeclaration<'src>>,
@@ -281,7 +282,9 @@ impl<'src> Parser<'src> {
   }
 
   fn file(&mut self) {
-    if self.header().is_none() {
+    let headerless = self.import && !self.headed();
+
+    if !headerless && self.header().is_none() {
       self.recover();
     }
 
@@ -290,6 +293,14 @@ impl<'src> Parser<'src> {
         self.recover();
       }
     }
+  }
+
+  fn headed(&self) -> bool {
+    matches!(
+      self.tokens.get(self.position..self.position + 2),
+      Some([keyword, name])
+        if keyword.ident() == Some("grammar") && name.kind == TokenKind::Ident
+    )
   }
 
   fn header(&mut self) -> Option<()> {
@@ -477,62 +488,13 @@ impl<'src> Parser<'src> {
   }
 
   pub fn parse(source: &'src str) -> Result<Grammar<'src>, Vec<Diagnostic>> {
-    let tokens = Lexer::new(source).collect::<Vec<Token>>();
+    Self::run(source, false)
+  }
 
-    let mut parser = Self {
-      alternative_annotations: Vec::new(),
-      depth: 0,
-      diagnostics: tokens
-        .iter()
-        .copied()
-        .filter_map(Token::diagnostic)
-        .collect(),
-      end: source.len(),
-      header: 0..0,
-      imports: Vec::new(),
-      indent: None,
-      kinds: Vec::new(),
-      languages: Vec::new(),
-      layouts: Vec::new(),
-      modes: Vec::new(),
-      name: None,
-      position: 0,
-      rules: Vec::new(),
-      token_declarations: Vec::new(),
-      tokens: tokens
-        .into_iter()
-        .filter(|token| {
-          !matches!(
-            token.kind,
-            TokenKind::Comment | TokenKind::Error | TokenKind::Whitespace
-          )
-        })
-        .collect(),
-    };
-
-    parser.file();
-
-    match parser.name {
-      Some(name) if parser.diagnostics.is_empty() => Ok(Grammar {
-        header: parser.header,
-        imports: parser.imports,
-        indent: parser.indent,
-        kinds: parser.kinds,
-        languages: parser.languages,
-        layouts: parser.layouts,
-        modes: parser.modes,
-        name,
-        rules: parser.rules,
-        tokens: parser.token_declarations,
-      }),
-      _ => Err(
-        parser
-          .diagnostics
-          .into_iter()
-          .map(|diagnostic| diagnostic.code("syntax"))
-          .collect(),
-      ),
-    }
+  pub(crate) fn parse_import(
+    source: &'src str,
+  ) -> Result<Grammar<'src>, Vec<Diagnostic>> {
+    Self::run(source, true)
   }
 
   fn peek(&self) -> Option<Token<'src>> {
@@ -570,6 +532,75 @@ impl<'src> Parser<'src> {
     });
 
     Some(())
+  }
+
+  fn run(
+    source: &'src str,
+    import: bool,
+  ) -> Result<Grammar<'src>, Vec<Diagnostic>> {
+    let tokens = Lexer::new(source).collect::<Vec<Token>>();
+
+    let mut parser = Self {
+      alternative_annotations: Vec::new(),
+      depth: 0,
+      diagnostics: tokens
+        .iter()
+        .copied()
+        .filter_map(Token::diagnostic)
+        .collect(),
+      end: source.len(),
+      header: 0..0,
+      import,
+      imports: Vec::new(),
+      indent: None,
+      kinds: Vec::new(),
+      languages: Vec::new(),
+      layouts: Vec::new(),
+      modes: Vec::new(),
+      name: None,
+      position: 0,
+      rules: Vec::new(),
+      token_declarations: Vec::new(),
+      tokens: tokens
+        .into_iter()
+        .filter(|token| {
+          !matches!(
+            token.kind,
+            TokenKind::Comment | TokenKind::Error | TokenKind::Whitespace
+          )
+        })
+        .collect(),
+    };
+
+    parser.file();
+
+    let anonymous = parser.import.then_some(Token {
+      kind: TokenKind::Ident,
+      offset: 0,
+      text: "",
+    });
+
+    match parser.name.or(anonymous) {
+      Some(name) if parser.diagnostics.is_empty() => Ok(Grammar {
+        header: parser.header,
+        imports: parser.imports,
+        indent: parser.indent,
+        kinds: parser.kinds,
+        languages: parser.languages,
+        layouts: parser.layouts,
+        modes: parser.modes,
+        name,
+        rules: parser.rules,
+        tokens: parser.token_declarations,
+      }),
+      _ => Err(
+        parser
+          .diagnostics
+          .into_iter()
+          .map(|diagnostic| diagnostic.code("syntax"))
+          .collect(),
+      ),
+    }
   }
 
   fn separated<T>(
@@ -1030,6 +1061,18 @@ mod tests {
     name: precedence,
     text: "grammar foo; Bar = Baz: Bar '+' Bar @prec(1, left) @qux;",
     tree: "(grammar (rule Bar Baz:(@prec(1, left) (Bar '+' (@qux Bar)))))",
+  }
+
+  #[test]
+  fn parse_import() {
+    #[track_caller]
+    fn case(text: &str, expected: &str) {
+      assert_eq!(Parser::parse_import(text).unwrap().tree(), expected);
+    }
+
+    case("token foo = /bar/;", "(grammar (token foo))");
+    case("grammar foo; Bar = 'baz';", "(grammar (rule Bar 'baz'))");
+    case("grammar = foo;", "(grammar (rule grammar foo))");
   }
 
   error! {

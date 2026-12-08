@@ -25,7 +25,13 @@ impl Bundle {
 
     let mut text = source.clone();
 
-    let imports = match Parser::parse(&source) {
+    let parsed = if root {
+      Parser::parse(&source)
+    } else {
+      Parser::parse_import(&source)
+    };
+
+    let imports = match parsed {
       Ok(grammar) => {
         let header = (!root).then_some(grammar.header.clone());
 
@@ -476,6 +482,21 @@ mod tests {
         61..73,
       )
       .code("unresolved_language"),],
+    );
+  }
+
+  #[test]
+  fn headerless() {
+    let (_directory, bundle) = load(&[
+      ("foo.langue", "grammar foo; import 'bar.langue'; Foo = baz;"),
+      ("bar.langue", "token baz = /baz/;"),
+    ]);
+
+    assert_eq!(bundle.diagnostics(), []);
+
+    assert_eq!(
+      bundle.text(),
+      "grammar foo;                      Foo = baz;\ntoken baz = /baz/;",
     );
   }
 

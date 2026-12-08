@@ -49,9 +49,9 @@ module.exports = grammar({
   ],
 
   rules: {
-    source_file: $ => $.File,
+    source_file: $ => optional($.File),
 
-    File: $ => seq($.Header, repeat($._Item)),
+    File: $ => choice(seq($.Header, repeat($._Item)), repeat1($._Item)),
 
     Header: $ => seq('grammar', $.name, ';'),
 

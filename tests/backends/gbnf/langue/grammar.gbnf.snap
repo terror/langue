@@ -1,8 +1,8 @@
 ---
 source: tests/backends.rs
 ---
-root ::= ws r-File (t-comment)?
-r-File ::= r-Header (r-Item)*
+root ::= ws (r-File)? (t-comment)?
+r-File ::= (r-Header (r-Item)* | (r-Item)+)
 r-Header ::= "grammar" sep t-name ws ";" ws
 r-Item ::= r-Import | r-Indent | r-Kind | r-Language | r-Layout | r-Mode | r-Token | r-Rule
 r-Import ::= "import" ws t-literal ws ";" ws
