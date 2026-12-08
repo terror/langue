@@ -46,11 +46,11 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
   fn conflicts(&self) -> Vec<String> {
     let lookahead = self.context.lookahead();
 
-    let firsts = |sequences: &Sequences<'src>| {
+    let firsts = |sequences: &Sequences| {
       sequences
         .iter()
         .filter_map(|sequence| sequence.as_slice().first().copied())
-        .collect::<BTreeSet<Terminal>>()
+        .collect::<BTreeSet<TerminalId>>()
     };
 
     let mut conflicts = Vec::new();

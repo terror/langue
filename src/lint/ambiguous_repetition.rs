@@ -58,6 +58,8 @@ impl AmbiguousRepetitionLint {
             );
 
             if let Some(example) = Lookahead::overlap(&matching, continuation) {
+              let example = lookahead.display(example);
+
               diagnostics.push(Diagnostic::new(
                 format!(
                   "ambiguous `{}`: matching and skipping can both begin with `{example}`",
