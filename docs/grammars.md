@@ -42,7 +42,7 @@ A rule has a name, `=`, and a sequence of elements. Each rule becomes a node in 
 | `Name` | A rule or a token |
 | `'text'` | A literal |
 | `( ... )` | A group |
-| `a | b` | Either `a` or `b` |
+| `a \| b` | Either `a` or `b` |
 | `x?` | Optional |
 | `x*` | Zero or more |
 | `x+` | One or more |

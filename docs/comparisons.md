@@ -2,7 +2,7 @@ langue is one of several ways to build a parser or tools for a language. This pa
 
 ## What langue does
 
-langue turns one grammar into a lossless, error-recovering parser, a formatter, a language server with name resolution, typed Rust accessors, and Tree-sitter and Lark grammars. The grammar is interpreted at runtime, so there's no build step between editing a grammar and using it.
+langue turns one grammar into a lossless, error-recovering parser, a formatter, a language server with name resolution, a VS Code extension, typed Rust accessors, and Tree-sitter, TextMate and Lark grammars. The grammar is interpreted at runtime, so there's no build step between editing a grammar and using it.
 
 langue is young. It's at version 0.0.0, it's installed from Git rather than crates.io, and its APIs may change.
 
@@ -13,7 +13,7 @@ langue is young. It's at version 0.0.0, it's installed from Git rather than crat
 Langium is the better choice if:
 
 - your tools are written in TypeScript, or you want to customize the language server with TypeScript code;
-- you need what langue doesn't have yet, such as a generated VS Code extension, validation with quick fixes, scoping for member access and qualified names, or a type system library;
+- you need what langue doesn't have yet, such as scoping for member access and qualified names, a type system library, or code generators;
 - you want a mature project with many users.
 
 langue is the better choice if:
@@ -32,7 +32,7 @@ Tree-sitter is the better choice if:
 - your grammar is ambiguous, or needs a hand-written scanner for things like indentation;
 - you need to reparse large files on every keystroke.
 
-You can also use both. langue exports a Tree-sitter grammar and highlight queries, so Tree-sitter can highlight in the editor while `langue serve` provides diagnostics, navigation and rename. See [Tree-sitter and Lark](/docs/tree-sitter-and-lark).
+You can also use both. langue exports a Tree-sitter grammar and its queries, so Tree-sitter can highlight in the editor while `langue serve` provides diagnostics, navigation and rename. See [Tree-sitter and Lark](/docs/tree-sitter-and-lark).
 
 ## pest, LALRPOP and lelwel
 
@@ -62,7 +62,6 @@ It's also much more code.
 
 - The grammar is ambiguous or needs more lookahead. langue's parser looks at most two tokens ahead, and `langue check` rejects alternatives it can't tell apart.
 - The language is indentation-sensitive, like Python. The lexer can't produce indent and dedent tokens.
-- Names need more than lexical scopes and file imports, such as member access (`a.b`), qualified names or types. The `Hooks` trait adds hover text and diagnostics, and nothing else.
-- You need a VS Code extension today. langue doesn't generate one, so you would write the client yourself.
+- Names need more than lexical scopes and file imports, such as member access (`a.b`), qualified names or types. Checks written in Rust can add diagnostics, quick fixes and hover text, but can't change how names resolve.
 - You need a stable API, or a release on crates.io.
 - Files are very large and edited constantly. After each edit, langue lexes the whole file again, and reparses it unless the edit stays within one token.
