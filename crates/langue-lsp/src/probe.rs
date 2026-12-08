@@ -85,9 +85,11 @@ impl Probe {
       if line == position.line
         && (start..start + token.length).contains(&position.character)
       {
-        let legend = language.highlights.legend();
+        let legend = language.legend();
 
-        return legend.get(usize::try_from(token.token_type).ok()?).cloned();
+        return legend
+          .get(usize::try_from(token.token_type).ok()?)
+          .map(|name| (*name).to_owned());
       }
     }
 

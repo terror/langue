@@ -639,35 +639,53 @@ impl Document {
       exports.resolve(uri, reference).map(|symbol| symbol.kind)
     });
 
+    let legend = language.legend();
+
+    let text = self.parse.syntax().to_string();
+
+    let mut spans = Vec::new();
+
+    Self::spans(
+      language,
+      &self.parse,
+      &text,
+      0,
+      &|token| match names.get(&usize::from(token.text_range().start())) {
+        Some((kind, declaration)) => {
+          let name = language.kinds[*kind].name.as_str();
+          language
+            .highlights
+            .index(name)
+            .map(|_| (name, u32::from(*declaration)))
+        }
+        None => language.highlights.name(token.kind()).map(|name| (name, 0)),
+      },
+      &mut spans,
+    );
+
     let mut tokens = Vec::new();
 
     let mut previous = lsp_types::Position::new(0, 0);
 
     let mut cursor = Cursor::default();
 
-    for token in self
-      .parse
-      .syntax()
-      .descendants_with_tokens()
-      .filter_map(NodeOrToken::into_token)
-    {
-      let lines = cursor.lines(token.text());
+    let mut consumed = 0;
 
-      let start = usize::from(token.text_range().start());
+    for (span, name, modifiers) in spans {
+      cursor.lines(&text[consumed..span.start]);
 
-      let (highlight, modifiers) = match names.get(&start) {
-        Some((kind, declaration)) => (
-          language.highlights.index(&language.kinds[*kind].name),
-          u32::from(*declaration),
-        ),
-        None => (language.highlights.get(token.kind()), 0),
-      };
+      consumed = span.end;
 
-      let Some(highlight) = highlight else {
+      let Some(highlight) = legend
+        .iter()
+        .position(|legend| *legend == name)
+        .and_then(|index| u32::try_from(index).ok())
+      else {
+        cursor.lines(&text[span]);
         continue;
       };
 
-      for (position, text) in lines {
+      for (position, text) in cursor.lines(&text[span]) {
         let text = text.trim_end_matches(['\r', '\n']);
 
         if text.is_empty() {
@@ -698,6 +716,59 @@ impl Document {
     }
 
     tokens
+  }
+
+  fn spans<'a>(
+    language: &'a Language,
+    parse: &Parse,
+    text: &str,
+    offset: usize,
+    highlight: &dyn Fn(&SyntaxToken) -> Option<(&'a str, u32)>,
+    spans: &mut Vec<(Range<usize>, &'a str, u32)>,
+  ) {
+    let injections = language
+      .injections(parse)
+      .into_iter()
+      .filter(|injection| !injection.range.is_empty())
+      .filter_map(|injection| {
+        Some((injection.range, language.embedded(&injection.language)?))
+      })
+      .collect::<Vec<(Range<usize>, &Language)>>();
+
+    let mut pending = injections.iter().peekable();
+
+    for token in parse
+      .syntax()
+      .descendants_with_tokens()
+      .filter_map(NodeOrToken::into_token)
+    {
+      let range = Range::<usize>::from(token.text_range());
+
+      while let Some((injection, embedded)) =
+        pending.next_if(|(injection, _)| injection.start <= range.start)
+      {
+        let text = &text[injection.clone()];
+
+        Self::spans(
+          embedded,
+          &embedded.parse(text),
+          text,
+          offset + injection.start,
+          &|token| embedded.highlights.name(token.kind()).map(|name| (name, 0)),
+          spans,
+        );
+      }
+
+      if injections.iter().any(|(injection, _)| {
+        injection.start <= range.start && range.end <= injection.end
+      }) {
+        continue;
+      }
+
+      if let Some((name, modifiers)) = highlight(&token) {
+        spans.push((offset + range.start..offset + range.end, name, modifiers));
+      }
+    }
   }
 
   pub(crate) fn symbol(

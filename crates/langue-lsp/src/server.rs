@@ -68,11 +68,9 @@ impl Server {
                 lsp_types::SemanticTokenModifier::DECLARATION,
               ],
               token_types: language
-                .highlights
                 .legend()
-                .iter()
-                .cloned()
-                .map(lsp_types::SemanticTokenType::from)
+                .into_iter()
+                .map(|name| lsp_types::SemanticTokenType::from(name.to_owned()))
                 .collect(),
             },
             range: Some(true),
