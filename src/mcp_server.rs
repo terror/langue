@@ -25,6 +25,17 @@ struct Description {
 }
 
 #[derive(Deserialize, JsonSchema)]
+struct Extraction {
+  #[schemars(description = "Byte offset of the end of the selection")]
+  end: usize,
+  #[schemars(description = "Name of the new variable")]
+  name: String,
+  #[schemars(description = "Byte offset of the start of the selection")]
+  start: usize,
+  text: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
 struct Fork {
   base: String,
   ours: String,
@@ -130,6 +141,14 @@ pub struct McpServer {
 
 #[tool_router]
 impl McpServer {
+  fn apply(mut text: String, edits: &[Edit]) -> String {
+    for edit in edits.iter().rev() {
+      edit.apply(&mut text);
+    }
+
+    text
+  }
+
   #[tool(description = "Check text for syntax and name binding errors")]
   fn check(
     &self,
@@ -240,6 +259,29 @@ impl McpServer {
     Json(Changes::new(&self.language, &old, &new, &changes))
   }
 
+  #[tool(
+    description = "Move the expression in a selection into a new variable defined before it, and replace the selection with a reference to it"
+  )]
+  fn extract(
+    &self,
+    Parameters(Extraction {
+      end,
+      name,
+      start,
+      text,
+    }): Parameters<Extraction>,
+  ) -> Result<Json<Output>, String> {
+    let parse = self.language.parse(&text);
+
+    let edits = Semantics::new(&self.language, &parse)
+      .extract(start..end, &name)
+      .ok_or_else(|| format!("cannot extract {start}..{end} into `{name}`"))?;
+
+    Ok(Json(Output {
+      text: Self::apply(text, &edits),
+    }))
+  }
+
   #[tool(description = "Format text")]
   fn format(
     &self,
@@ -273,6 +315,31 @@ impl McpServer {
     }
 
     Ok(Json(matches))
+  }
+
+  #[tool(
+    description = "Replace each reference to the variable named at a byte offset with its value, and delete its definition"
+  )]
+  fn inline(
+    &self,
+    Parameters(Position { offset, text }): Parameters<Position>,
+  ) -> Result<Json<Output>, String> {
+    let parse = self.language.parse(&text);
+
+    let error = || format!("cannot inline at offset {offset}");
+
+    let token = TextSize::try_from(offset)
+      .ok()
+      .and_then(|offset| parse.syntax().token_at_offset(offset).right_biased())
+      .ok_or_else(error)?;
+
+    let edits = Semantics::new(&self.language, &parse)
+      .inline(&token)
+      .ok_or_else(error)?;
+
+    Ok(Json(Output {
+      text: Self::apply(text, &edits),
+    }))
   }
 
   #[tool(
