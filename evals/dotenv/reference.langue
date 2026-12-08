@@ -1,0 +1,18 @@
+grammar dotenv;
+
+mode value;
+
+token key = /[A-Za-z_][A-Za-z0-9_]*/;
+token equals = /=/ @push(value);
+token newline = /\n/;
+token bare = /[^\s#'"]+/ @mode(value);
+token single = /'[^']*'/ @mode(value);
+token double = /"([^"\\]|\\.)*"/ @mode(value);
+token end = /\n/ @mode(value) @pop;
+trivia whitespace = /[ \t]+/;
+trivia blank = /[ \t]+/ @mode(value);
+trivia comment = /#[^\n]*/ @mode(default | value);
+
+File = (Assignment | newline)*;
+
+Assignment = 'export'? key:key equals value:(bare | single | double)? end?;

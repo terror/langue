@@ -40,6 +40,10 @@ fmt:
 fmt-check:
   cargo fmt --all -- --check
 
+[group: 'test']
+eval *tasks:
+  ./bin/eval {{ tasks }}
+
 [group: 'check']
 forbid:
   ./bin/forbid

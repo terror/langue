@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+root=$(pwd)
+model=${MODEL:-haiku}
+budget=${BUDGET:-1}
+out=$(mktemp -d)
+
+cargo build --quiet
+
+target=$(cargo metadata --format-version 1 --no-deps | jq -r .target_directory)
+
+export PATH="$target/debug:$PATH"
+
+if [[ $# -eq 0 ]]; then
+  for dir in evals/*/; do
+    set -- "$@" "$(basename "$dir")"
+  done
+fi
+
+run() {
+  local task=$1
+  local dir=$out/$task
+
+  mkdir -p "$dir"
+
+  cd "$dir"
+
+  claude \
+    --print "$(cat "$root/evals/$task/prompt.md")" \
+    --model "$model" \
+    --max-budget-usd "$budget" \
+    --output-format stream-json \
+    --verbose \
+    --no-session-persistence \
+    --strict-mcp-config \
+    --plugin-dir "$root/plugins/langue" \
+    --permission-mode dontAsk \
+    --allowed-tools 'Bash(langue:*)' Edit Read Skill Write \
+    > transcript.jsonl 2> claude.log || true
+}
+
+grade() {
+  local task=$1
+  local dir=$out/$task
+  local grammar=$dir/grammar.langue
+  local check=fail diagnostics=- valid=0 invalid=0
+
+  local inputs=("evals/$task/valid"/*)
+  local rejects=("evals/$task/invalid"/*)
+
+  if langue check "$grammar" > /dev/null 2>&1; then
+    check=pass
+    diagnostics=$(langue check --format json "$grammar" | jq '.diagnostics | length')
+
+    for input in "${inputs[@]}"; do
+      if langue parse "$grammar" "$input" > /dev/null 2>&1; then
+        valid=$((valid + 1))
+      fi
+    done
+
+    for input in "${rejects[@]}"; do
+      if ! langue parse "$grammar" "$input" > /dev/null 2>&1; then
+        invalid=$((invalid + 1))
+      fi
+    done
+  fi
+
+  local result
+  result=$(jq -r 'select(.type == "result") | "\(.num_turns) \(.total_cost_usd)"' "$dir/transcript.jsonl" 2> /dev/null || true)
+
+  local tools
+  tools=$(jq -r 'select(.type == "assistant") | .message.content[]? | select(.type == "tool_use") | "\(.name) \(.input.command // .input.skill // "")"' "$dir/transcript.jsonl" 2> /dev/null || true)
+
+  local checks skill
+  checks=$(grep -c '^Bash langue check' <<< "$tools" || true)
+  skill=$(grep -c '^Skill .*langue' <<< "$tools" || true)
+
+  printf '%-10s %-6s %-12s %-8s %-8s %-7s %-6s %s\n' \
+    "$task" \
+    "$check" \
+    "$diagnostics" \
+    "$valid/${#inputs[@]}" \
+    "$invalid/${#rejects[@]}" \
+    "$checks" \
+    "$skill" \
+    "${result:--}"
+}
+
+for task in "$@"; do
+  (run "$task") &
+done
+
+wait
+
+printf '%-10s %-6s %-12s %-8s %-8s %-7s %-6s %s\n' \
+  task check diagnostics valid invalid checks skill 'turns cost'
+
+for task in "$@"; do
+  grade "$task"
+done
+
+echo "transcripts: $out"

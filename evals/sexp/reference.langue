@@ -1,0 +1,14 @@
+grammar sexp;
+
+token integer = /-?[0-9]+/;
+token symbol = /[A-Za-z\-+*\/<>=!?_][A-Za-z0-9\-+*\/<>=!?_]*/;
+token string = /"([^"\\]|\\.)*"/;
+trivia whitespace = /\s+/;
+trivia comment = /;[^\n]*/;
+
+File = Expr*;
+
+Expr =
+  | Atom: value:(integer | symbol | string)
+  | List: '(' items:Expr* ')'
+  | Quote: '\'' value:Expr;

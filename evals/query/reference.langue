@@ -1,0 +1,20 @@
+grammar query;
+
+token name = /[a-z_][a-z0-9_.]*/;
+token number = /[0-9]+(\.[0-9]+)?/;
+token string = /"([^"\\]|\\.)*"/;
+trivia whitespace = /\s+/;
+
+Query = Expr;
+
+Expr =
+  | Or: lhs:Expr 'or' rhs:Expr @prec(1, left)
+  | And: lhs:Expr 'and' rhs:Expr @prec(2, left)
+  | Not: 'not' operand:Expr @prec(3, prefix)
+  | Compare: lhs:Expr op:('=' | '!=' | '<' | '<=' | '>' | '>=') rhs:Expr @prec(4, left)
+  | In: operand:Expr 'in' '[' (items:Expr (',' items:Expr)*)? ']' @prec(4, postfix)
+  | Field: name
+  | Number: number
+  | String: string
+  | Boolean: value:('true' | 'false')
+  | Paren: '(' inner:Expr ')';
