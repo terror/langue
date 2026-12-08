@@ -1,0 +1,55 @@
+=== array
+[1, "foo", true]
+
+--- tree
+ROOT@0..17
+  Array@0..16
+    '['@0..1 "["
+    ElementList@1..15
+      Number@1..2
+        number@1..2 "1"
+      ','@2..3 ","
+      whitespace@3..4 " "
+      String@4..9
+        string@4..9 "\"foo\""
+      ','@9..10 ","
+      whitespace@10..11 " "
+      True@11..15
+        'true'@11..15 "true"
+    ']'@15..16 "]"
+  whitespace@16..17 "\n"
+
+=== nested object
+{"foo": {"bar": [null, false]}, "baz": -1.5e3}
+
+=== formatting
+{
+"foo":    1,
+      "bar": [2,   3]
+}
+
+--- format
+{
+  "foo": 1,
+  "bar": [2, 3]
+}
+
+=== missing value
+{"foo": }
+
+--- tree
+ROOT@0..10
+  Object@0..9
+    '{'@0..1 "{"
+    MemberList@1..8
+      Member@1..8
+        string@1..6 "\"foo\""
+        ':'@6..7 ":"
+        whitespace@7..8 " "
+        Value@8..8
+    '}'@8..9 "}"
+  whitespace@9..10 "\n"
+error@8..9: expected one of `'{'`, `'['`, `'true'`, `'false'`, `'null'`, `string`, `number`, found `}`
+
+--- diagnostics
+1:9: error: expected one of `'{'`, `'['`, `'true'`, `'false'`, `'null'`, `string`, `number`, found `}`
