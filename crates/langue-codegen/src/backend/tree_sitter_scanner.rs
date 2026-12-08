@@ -1,5 +1,321 @@
 use super::*;
 
+const EXACT: &str = indoc! {r"
+
+  #define PHASE_NONE 0
+  #define PHASE_NEWLINE 1
+  #define PHASE_LINE 2
+
+  static bool space(int32_t character) {
+    return (character >= 0x09 && character <= 0x0D)
+      || character == 0x20
+      || character == 0x85
+      || character == 0xA0
+      || character == 0x1680
+      || (character >= 0x2000 && character <= 0x200A)
+      || character == 0x2028
+      || character == 0x2029
+      || character == 0x202F
+      || character == 0x205F
+      || character == 0x3000;
+  }
+
+  static void measure(Text *text, int32_t character) {
+    if (text->first < 0) text->first = character;
+    text->last = character;
+    if (!space(character)) text->blank = false;
+
+    if (character == '\n') {
+      text->newline = true;
+      text->column = 0;
+      text->alternate = 0;
+    } else if (character == '\t') {
+      text->column = text->column / 8 * 8 + 8;
+      text->alternate++;
+    } else if (character == '\f') {
+      text->column = 0;
+      text->alternate = 0;
+    } else {
+      text->column++;
+      text->alternate++;
+    }
+  }
+
+  static int32_t run(const Scanner *scanner, const Dfa *dfa, TSLexer *lexer, bool trivia, Text *result) {
+    uint32_t state = 1;
+    int32_t token = -1;
+    bool advanced = false;
+    Text text = {scanner->column, scanner->alternate, true, false, -1, -1};
+
+    while (!lexer->eof(lexer)) {
+      int32_t character = lexer->lookahead;
+      uint8_t bytes[4];
+      unsigned length = encode(character, bytes);
+
+      state = dfa->transitions[state * dfa->width + dfa->classes[bytes[0]]];
+
+      if (advanced && dfa->accepts[state] >= 0) {
+        token = dfa->accepts[state];
+        *result = text;
+        if (!trivia || TRIVIA[token]) lexer->mark_end(lexer);
+      }
+
+      for (unsigned i = 1; i < length && state != 0; i++) {
+        state = dfa->transitions[state * dfa->width + dfa->classes[bytes[i]]];
+      }
+
+      if (state == 0) break;
+
+      lexer->advance(lexer, false);
+      measure(&text, character);
+      advanced = true;
+    }
+
+    if (advanced && state != 0 && lexer->eof(lexer) && dfa->ends[state] >= 0) {
+      token = dfa->ends[state];
+      *result = text;
+      if (!trivia || TRIVIA[token]) lexer->mark_end(lexer);
+    }
+
+    return token;
+  }
+
+  static uint16_t current(const Scanner *scanner) {
+    return scanner->indent_depth == 0 ? 0 : scanner->indents[scanner->indent_depth - 1];
+  }
+
+  static bool consistent(const Scanner *scanner) {
+    if (scanner->column > current(scanner)) {
+      uint16_t outer = scanner->indent_depth == 0 ? 0 : scanner->alternates[scanner->indent_depth - 1];
+      return scanner->alternate > outer;
+    }
+
+    if (scanner->column == 0) return scanner->alternate == 0;
+
+    for (uint32_t i = 0; i < scanner->indent_depth; i++) {
+      if (scanner->indents[i] == scanner->column) return scanner->alternates[i] == scanner->alternate;
+    }
+
+    return true;
+  }
+
+  static int32_t step(Scanner *scanner) {
+    if (scanner->phase == PHASE_LINE) {
+      while (scanner->column < current(scanner)) {
+        uint16_t outer = scanner->indent_depth < 2 ? 0 : scanner->indents[scanner->indent_depth - 2];
+
+        if (DEDENT >= 0 && outer < scanner->column) {
+          scanner->indents[scanner->indent_depth - 1] = scanner->column;
+          scanner->alternates[scanner->indent_depth - 1] = scanner->alternate;
+          scanner->mismatch = true;
+          break;
+        }
+
+        scanner->indent_depth--;
+
+        if (DEDENT >= 0) return DEDENT;
+      }
+
+      scanner->phase = PHASE_NONE;
+
+      if (!consistent(scanner)) return ERROR_SENTINEL;
+    }
+
+    if (scanner->mismatch) {
+      scanner->mismatch = false;
+      return ERROR_SENTINEL;
+    }
+
+    if (scanner->column > current(scanner) && scanner->indent_depth < MAX_INDENTS) {
+      scanner->indents[scanner->indent_depth] = scanner->column;
+      scanner->alternates[scanner->indent_depth] = scanner->alternate;
+      scanner->indent_depth++;
+
+      if (INDENT >= 0) return INDENT;
+    }
+
+    return -1;
+  }
+
+  static void track(Scanner *scanner, int32_t token, const Text *text) {
+    if (TRIVIA[token]) {
+      if (scanner->content && scanner->brackets == 0 && scanner->depth == 0 && text->blank && text->newline) {
+        scanner->content = false;
+        scanner->phase = PHASE_NEWLINE;
+      }
+    } else {
+      if (!scanner->content) step(scanner);
+
+      scanner->content = true;
+
+      if (scanner->depth == 0) {
+        if (text->last == '(' || text->last == '[' || text->last == '{') {
+          scanner->brackets++;
+        } else if ((text->first == ')' || text->first == ']' || text->first == '}') && scanner->brackets > 0) {
+          scanner->brackets--;
+        }
+      }
+    }
+
+    scanner->column = text->column;
+    scanner->alternate = text->alternate;
+  }
+"};
+
+const EXACT_STATE: &str = indoc! {r"
+
+  static unsigned serialize(const Scanner *scanner, char *buffer) {
+    unsigned size = 0;
+    buffer[size++] = (char)(scanner->trivia | scanner->content << 1 | scanner->mismatch << 2);
+    buffer[size++] = (char)scanner->phase;
+    memcpy(buffer + size, &scanner->brackets, sizeof(uint16_t));
+    size += sizeof(uint16_t);
+    memcpy(buffer + size, &scanner->column, sizeof(uint16_t));
+    size += sizeof(uint16_t);
+    memcpy(buffer + size, &scanner->alternate, sizeof(uint16_t));
+    size += sizeof(uint16_t);
+    buffer[size++] = (char)scanner->depth;
+    memcpy(buffer + size, scanner->modes, scanner->depth * sizeof(uint16_t));
+    size += scanner->depth * sizeof(uint16_t);
+    buffer[size++] = (char)scanner->indent_depth;
+    memcpy(buffer + size, scanner->indents, scanner->indent_depth * sizeof(uint16_t));
+    size += scanner->indent_depth * sizeof(uint16_t);
+    memcpy(buffer + size, scanner->alternates, scanner->indent_depth * sizeof(uint16_t));
+    size += scanner->indent_depth * sizeof(uint16_t);
+    return size;
+  }
+
+  static void deserialize(Scanner *scanner, const char *buffer, unsigned length) {
+    memset(scanner, 0, sizeof(Scanner));
+
+    if (length == 0) return;
+
+    unsigned size = 0;
+    uint8_t flags = (uint8_t)buffer[size++];
+    scanner->trivia = flags & 1;
+    scanner->content = flags & 2;
+    scanner->mismatch = flags & 4;
+    scanner->phase = (uint8_t)buffer[size++];
+    memcpy(&scanner->brackets, buffer + size, sizeof(uint16_t));
+    size += sizeof(uint16_t);
+    memcpy(&scanner->column, buffer + size, sizeof(uint16_t));
+    size += sizeof(uint16_t);
+    memcpy(&scanner->alternate, buffer + size, sizeof(uint16_t));
+    size += sizeof(uint16_t);
+    scanner->depth = (uint8_t)buffer[size++];
+    memcpy(scanner->modes, buffer + size, scanner->depth * sizeof(uint16_t));
+    size += scanner->depth * sizeof(uint16_t);
+    scanner->indent_depth = (uint8_t)buffer[size++];
+    memcpy(scanner->indents, buffer + size, scanner->indent_depth * sizeof(uint16_t));
+    size += scanner->indent_depth * sizeof(uint16_t);
+    memcpy(scanner->alternates, buffer + size, scanner->indent_depth * sizeof(uint16_t));
+  }
+"};
+
+const EXACT_TYPES: &str = indoc! {r"
+
+  typedef struct {
+    bool trivia;
+    bool content;
+    bool mismatch;
+    uint8_t phase;
+    uint16_t brackets;
+    uint16_t column;
+    uint16_t alternate;
+    uint32_t depth;
+    uint16_t modes[MAX_MODES];
+    uint32_t indent_depth;
+    uint16_t indents[MAX_INDENTS];
+    uint16_t alternates[MAX_INDENTS];
+  } Scanner;
+
+  typedef struct {
+    const uint8_t *classes;
+    uint32_t width;
+    const uint32_t *transitions;
+    const int16_t *accepts;
+    const int16_t *ends;
+  } Dfa;
+
+  typedef struct {
+    uint16_t column;
+    uint16_t alternate;
+    bool blank;
+    bool newline;
+    int32_t first;
+    int32_t last;
+  } Text;
+"};
+
+const SCAN: &str = indoc! {r"
+
+  static bool scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
+    Scanner *scanner = payload;
+    bool recovering = valid_symbols[ERROR_SENTINEL];
+
+    lexer->mark_end(lexer);
+
+    if (!recovering && scanner->phase == PHASE_NEWLINE) {
+      scanner->phase = PHASE_LINE;
+
+      if (NEWLINE >= 0) {
+        scanner->trivia = true;
+        lexer->result_symbol = NEWLINE;
+        return true;
+      }
+    }
+
+    if (lexer->eof(lexer)) {
+      if (recovering) return false;
+
+      if (scanner->content) {
+        scanner->content = false;
+        scanner->phase = PHASE_NONE;
+
+        if (NEWLINE >= 0) {
+          lexer->result_symbol = NEWLINE;
+          return true;
+        }
+      }
+
+      while (scanner->indent_depth > 0) {
+        scanner->indent_depth--;
+
+        if (DEDENT >= 0) {
+          lexer->result_symbol = DEDENT;
+          return true;
+        }
+      }
+
+      return false;
+    }
+
+    const Dfa *dfa = &DFAS[scanner->depth == 0 ? 0 : scanner->modes[scanner->depth - 1]];
+    Text text = {0, 0, true, false, -1, -1};
+
+    if (!recovering && !scanner->content) {
+      Scanner next = *scanner;
+
+      if (step(&next) >= 0) {
+        int32_t token = run(scanner, dfa, lexer, true, &text);
+
+        if (token >= 0 && TRIVIA[token]) return finish(scanner, lexer, valid_symbols, token, &text);
+
+        int32_t layout = step(scanner);
+        scanner->trivia = layout == DEDENT;
+        lexer->result_symbol = (TSSymbol)layout;
+        return true;
+      }
+    }
+
+    int32_t token = run(scanner, dfa, lexer, false, &text);
+
+    if (token < 0) return false;
+
+    return finish(scanner, lexer, valid_symbols, token, &text);
+  }
+"};
+
 pub(crate) struct TreeSitterScanner<'a> {
   pub(crate) comment: Option<String>,
   pub(crate) language: &'a Language,
@@ -48,6 +364,21 @@ impl TreeSitterScanner<'_> {
       .unwrap_or(-1)
   }
 
+  fn write_actions(f: &mut Formatter) -> fmt::Result {
+    writeln!(f, "  if (ACTIONS[token] == -2 && scanner->depth > 0) {{")?;
+    writeln!(f, "    scanner->depth--;")?;
+    writeln!(
+      f,
+      "  }} else if (ACTIONS[token] >= 0 && scanner->depth < MAX_MODES) {{"
+    )?;
+    writeln!(
+      f,
+      "    scanner->modes[scanner->depth++] = (uint16_t)ACTIONS[token];"
+    )?;
+    writeln!(f, "  }}")?;
+    writeln!(f)
+  }
+
   fn write_array(
     f: &mut Formatter,
     kind: &str,
@@ -88,35 +419,6 @@ impl TreeSitterScanner<'_> {
     }
 
     writeln!(f, "  return true;")?;
-    writeln!(f, "}}")
-  }
-
-  fn write_emits(&self, f: &mut Formatter) -> fmt::Result {
-    writeln!(f)?;
-    writeln!(
-      f,
-      "static bool emits(Scanner *scanner, const bool *valid_symbols, uint32_t indent_length) {{"
-    )?;
-
-    let mut conditions = Vec::new();
-
-    if self.layouts.contains(&Layout::Indent) {
-      writeln!(
-        f,
-        "  uint16_t current = scanner->indent_depth == 0 ? 0 : scanner->indents[scanner->indent_depth - 1];"
-      )?;
-      writeln!(f)?;
-      conditions.push(
-        "(valid_symbols[INDENT] && indent_length > current && scanner->indent_depth < MAX_INDENTS)",
-      );
-      conditions.push("(valid_symbols[DEDENT] && indent_length < current)");
-    }
-
-    if self.layouts.contains(&Layout::Newline) {
-      conditions.push("valid_symbols[NEWLINE]");
-    }
-
-    writeln!(f, "  return {};", conditions.join("\n    || "))?;
     writeln!(f, "}}")
   }
 
@@ -161,6 +463,66 @@ impl TreeSitterScanner<'_> {
     writeln!(f, "}}")
   }
 
+  fn write_exact(&self, f: &mut Formatter) -> fmt::Result {
+    f.write_str(EXACT)?;
+    writeln!(f)?;
+    writeln!(
+      f,
+      "static bool finish(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, int32_t token, const Text *text) {{"
+    )?;
+    writeln!(f, "  track(scanner, token, text);")?;
+    writeln!(f)?;
+    Self::write_actions(f)?;
+    self.write_select(f)?;
+    writeln!(f, "}}")?;
+    f.write_str(SCAN)?;
+    writeln!(f)?;
+    writeln!(
+      f,
+      "bool tree_sitter_{}_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {{",
+      self.name,
+    )?;
+    writeln!(f, "  return scan(payload, lexer, valid_symbols);")?;
+    writeln!(f, "}}")
+  }
+
+  fn write_exact_state(&self, f: &mut Formatter) -> fmt::Result {
+    let name = self.name;
+
+    f.write_str(EXACT_STATE)?;
+    writeln!(f)?;
+    writeln!(
+      f,
+      "unsigned tree_sitter_{name}_external_scanner_serialize(void *payload, char *buffer) {{"
+    )?;
+    writeln!(f, "  return serialize(payload, buffer);")?;
+    writeln!(f, "}}")?;
+    writeln!(f)?;
+    writeln!(
+      f,
+      "void tree_sitter_{name}_external_scanner_deserialize(void *payload, const char *buffer, unsigned length) {{"
+    )?;
+    writeln!(f, "  deserialize(payload, buffer, length);")?;
+    writeln!(f, "}}")
+  }
+
+  fn write_exact_types(&self, f: &mut Formatter) -> fmt::Result {
+    let undeclared = Layout::VARIANTS
+      .iter()
+      .filter(|layout| !self.layouts.contains(layout))
+      .collect::<Vec<&Layout>>();
+
+    if !undeclared.is_empty() {
+      writeln!(f)?;
+    }
+
+    for layout in undeclared {
+      writeln!(f, "#define {} -1", layout.to_string().to_uppercase())?;
+    }
+
+    f.write_str(EXACT_TYPES)
+  }
+
   fn write_layout(&self, f: &mut Formatter) -> fmt::Result {
     writeln!(f, "  lexer->mark_end(lexer);")?;
     writeln!(f)?;
@@ -171,31 +533,25 @@ impl TreeSitterScanner<'_> {
     writeln!(f, "    if (lexer->lookahead == '\\n') {{")?;
     writeln!(f, "      found_end_of_line = true;")?;
     writeln!(f, "      indent_length = 0;")?;
-    self.write_skip(f)?;
+    writeln!(f, "      lexer->advance(lexer, true);")?;
     writeln!(
       f,
       "    }} else if (lexer->lookahead == ' ' || lexer->lookahead == '\\t') {{"
     )?;
     writeln!(f, "      indent_length++;")?;
-    self.write_skip(f)?;
+    writeln!(f, "      lexer->advance(lexer, true);")?;
     writeln!(
       f,
       "    }} else if (lexer->lookahead == '\\r' || lexer->lookahead == '\\f') {{"
     )?;
     writeln!(f, "      indent_length = 0;")?;
-    self.write_skip(f)?;
+    writeln!(f, "      lexer->advance(lexer, true);")?;
     writeln!(f, "    }} else if (lexer->eof(lexer)) {{")?;
     writeln!(f, "      found_end_of_line = true;")?;
     writeln!(f, "      indent_length = 0;")?;
     writeln!(f, "      break;")?;
 
-    if self.tables.is_some() {
-      writeln!(
-        f,
-        "    }} else if (found_end_of_line && emits(scanner, valid_symbols, indent_length) && trivia(lexer)) {{"
-      )?;
-      writeln!(f, "      continue;")?;
-    } else if self.comment.is_some() {
+    if self.comment.is_some() {
       writeln!(f, "    }} else if (found_end_of_line && comment(lexer)) {{")?;
       writeln!(
         f,
@@ -261,58 +617,8 @@ impl TreeSitterScanner<'_> {
     writeln!(f)?;
     writeln!(f, "  if (token < 0) return false;")?;
     writeln!(f)?;
-    writeln!(f, "  if (ACTIONS[token] == -2 && scanner->depth > 0) {{")?;
-    writeln!(f, "    scanner->depth--;")?;
-    writeln!(
-      f,
-      "  }} else if (ACTIONS[token] >= 0 && scanner->depth < MAX_MODES) {{"
-    )?;
-    writeln!(
-      f,
-      "    scanner->modes[scanner->depth++] = (uint16_t)ACTIONS[token];"
-    )?;
-    writeln!(f, "  }}")?;
-    writeln!(f)?;
-
-    if self.immediate() {
-      writeln!(f, "  bool adjacent = !scanner->trivia;")?;
-      writeln!(f, "  scanner->trivia = TRIVIA[token];")?;
-      writeln!(f)?;
-      writeln!(f, "  int32_t contextual = CONTEXTUAL[token];")?;
-      writeln!(f)?;
-      writeln!(f, "  int32_t candidates[] = {{")?;
-      writeln!(f, "    adjacent ? IMMEDIATE[token] : -1,")?;
-      writeln!(
-        f,
-        "    adjacent && contextual >= 0 ? IMMEDIATE[contextual] : -1,"
-      )?;
-      writeln!(f, "    token,")?;
-      writeln!(f, "    contextual,")?;
-      writeln!(f, "  }};")?;
-      writeln!(f)?;
-      writeln!(f, "  for (unsigned i = 0; i < 4; i++) {{")?;
-      writeln!(
-        f,
-        "    if (candidates[i] >= 0 && valid_symbols[candidates[i]]) {{"
-      )?;
-      writeln!(f, "      token = candidates[i];")?;
-      writeln!(f, "      break;")?;
-      writeln!(f, "    }}")?;
-      writeln!(f, "  }}")?;
-      writeln!(f)?;
-      writeln!(f, "  lexer->result_symbol = (TSSymbol)token;")?;
-      return writeln!(f, "  return true;");
-    }
-
-    writeln!(
-      f,
-      "  if (!valid_symbols[token] && CONTEXTUAL[token] >= 0 && valid_symbols[CONTEXTUAL[token]]) {{"
-    )?;
-    writeln!(f, "    token = CONTEXTUAL[token];")?;
-    writeln!(f, "  }}")?;
-    writeln!(f)?;
-    writeln!(f, "  lexer->result_symbol = (TSSymbol)token;")?;
-    writeln!(f, "  return true;")
+    Self::write_actions(f)?;
+    self.write_select(f)
   }
 
   fn write_run(f: &mut Formatter) -> fmt::Result {
@@ -376,32 +682,16 @@ impl TreeSitterScanner<'_> {
 
     if modes {
       Self::write_encode(f)?;
-      Self::write_run(f)?;
     } else {
       self.write_comment(f)?;
     }
 
     if modes && layouts {
-      self.write_emits(f)?;
-      writeln!(f)?;
-      writeln!(f, "static bool trivia(TSLexer *lexer) {{")?;
-      writeln!(f, "  int32_t token = run(&DFAS[0], lexer, true);")?;
-      writeln!(f, "  return token >= 0 && TRIVIA[token];")?;
-      writeln!(f, "}}")?;
-      writeln!(f)?;
-      writeln!(
-        f,
-        "static bool layout(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {{"
-      )?;
-      self.write_layout(f)?;
-      writeln!(f, "}}")?;
-      writeln!(f)?;
-      writeln!(
-        f,
-        "static bool lex(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {{"
-      )?;
-      self.write_lex(f)?;
-      writeln!(f, "}}")?;
+      return self.write_exact(f);
+    }
+
+    if modes {
+      Self::write_run(f)?;
     }
 
     writeln!(f)?;
@@ -412,34 +702,57 @@ impl TreeSitterScanner<'_> {
     writeln!(f, "  Scanner *scanner = payload;")?;
     writeln!(f)?;
 
-    match (modes, layouts) {
-      (true, true) => {
-        writeln!(
-          f,
-          "  if (scanner->depth == 0 && !valid_symbols[ERROR_SENTINEL] && layout(scanner, lexer, valid_symbols)) return true;"
-        )?;
-        writeln!(f)?;
-        writeln!(f, "  return lex(scanner, lexer, valid_symbols);")?;
-      }
-      (true, false) => self.write_lex(f)?,
-      (false, _) => {
-        writeln!(f, "  if (valid_symbols[ERROR_SENTINEL]) return false;")?;
-        writeln!(f)?;
-        self.write_layout(f)?;
-      }
+    if modes {
+      self.write_lex(f)?;
+    } else {
+      writeln!(f, "  if (valid_symbols[ERROR_SENTINEL]) return false;")?;
+      writeln!(f)?;
+      self.write_layout(f)?;
     }
 
     writeln!(f, "}}")
   }
 
-  fn write_skip(&self, f: &mut Formatter) -> fmt::Result {
-    writeln!(f, "      lexer->advance(lexer, true);")?;
-
-    if self.immediate() && !self.layouts.is_empty() {
-      writeln!(f, "      scanner->trivia = true;")?;
+  fn write_select(&self, f: &mut Formatter) -> fmt::Result {
+    if self.immediate() {
+      writeln!(f, "  bool adjacent = !scanner->trivia;")?;
+      writeln!(f, "  scanner->trivia = TRIVIA[token];")?;
+      writeln!(f)?;
+      writeln!(f, "  int32_t contextual = CONTEXTUAL[token];")?;
+      writeln!(f)?;
+      writeln!(f, "  int32_t candidates[] = {{")?;
+      writeln!(f, "    adjacent ? IMMEDIATE[token] : -1,")?;
+      writeln!(
+        f,
+        "    adjacent && contextual >= 0 ? IMMEDIATE[contextual] : -1,"
+      )?;
+      writeln!(f, "    token,")?;
+      writeln!(f, "    contextual,")?;
+      writeln!(f, "  }};")?;
+      writeln!(f)?;
+      writeln!(f, "  for (unsigned i = 0; i < 4; i++) {{")?;
+      writeln!(
+        f,
+        "    if (candidates[i] >= 0 && valid_symbols[candidates[i]]) {{"
+      )?;
+      writeln!(f, "      token = candidates[i];")?;
+      writeln!(f, "      break;")?;
+      writeln!(f, "    }}")?;
+      writeln!(f, "  }}")?;
+      writeln!(f)?;
+      writeln!(f, "  lexer->result_symbol = (TSSymbol)token;")?;
+      return writeln!(f, "  return true;");
     }
 
-    Ok(())
+    writeln!(
+      f,
+      "  if (!valid_symbols[token] && CONTEXTUAL[token] >= 0 && valid_symbols[CONTEXTUAL[token]]) {{"
+    )?;
+    writeln!(f, "    token = CONTEXTUAL[token];")?;
+    writeln!(f, "  }}")?;
+    writeln!(f)?;
+    writeln!(f, "  lexer->result_symbol = (TSSymbol)token;")?;
+    writeln!(f, "  return true;")
   }
 
   fn write_state(&self, f: &mut Formatter) -> fmt::Result {
@@ -465,6 +778,11 @@ impl TreeSitterScanner<'_> {
     )?;
     writeln!(f, "  free(payload);")?;
     writeln!(f, "}}")?;
+
+    if modes && layouts {
+      return self.write_exact_state(f);
+    }
+
     writeln!(f)?;
     writeln!(
       f,
@@ -677,8 +995,8 @@ impl TreeSitterScanner<'_> {
 
     match (modes, layouts) {
       (true, true) => {
-        writeln!(f, "#define MAX_MODES 255")?;
-        writeln!(f, "#define MAX_INDENTS 255")?;
+        writeln!(f, "#define MAX_MODES 128")?;
+        writeln!(f, "#define MAX_INDENTS 128")?;
       }
       (true, false) => writeln!(
         f,
@@ -713,6 +1031,10 @@ impl TreeSitterScanner<'_> {
 
       writeln!(f, "  ERROR_SENTINEL,")?;
       writeln!(f, "}};")?;
+    }
+
+    if modes && layouts {
+      return self.write_exact_types(f);
     }
 
     writeln!(f)?;
@@ -790,20 +1112,30 @@ mod tests {
         #include <stdlib.h>
         #include <string.h>
 
-        #define MAX_MODES 255
-        #define MAX_INDENTS 255
+        #define MAX_MODES 128
+        #define MAX_INDENTS 128
 
         enum TokenType {
           NEWLINE = 3,
           ERROR_SENTINEL,
         };
 
+        #define DEDENT -1
+        #define INDENT -1
+
         typedef struct {
           bool trivia;
+          bool content;
+          bool mismatch;
+          uint8_t phase;
+          uint16_t brackets;
+          uint16_t column;
+          uint16_t alternate;
           uint32_t depth;
           uint16_t modes[MAX_MODES];
           uint32_t indent_depth;
           uint16_t indents[MAX_INDENTS];
+          uint16_t alternates[MAX_INDENTS];
         } Scanner;
 
         typedef struct {
@@ -813,6 +1145,15 @@ mod tests {
           const int16_t *accepts;
           const int16_t *ends;
         } Dfa;
+
+        typedef struct {
+          uint16_t column;
+          uint16_t alternate;
+          bool blank;
+          bool newline;
+          int32_t first;
+          int32_t last;
+        } Text;
 
         static const uint8_t CLASSES_0[] = {
           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -911,31 +1252,59 @@ mod tests {
           free(payload);
         }
 
-        unsigned tree_sitter_foo_external_scanner_serialize(void *payload, char *buffer) {
-          Scanner *scanner = payload;
+        static unsigned serialize(const Scanner *scanner, char *buffer) {
           unsigned size = 0;
-          buffer[size++] = (char)scanner->trivia;
+          buffer[size++] = (char)(scanner->trivia | scanner->content << 1 | scanner->mismatch << 2);
+          buffer[size++] = (char)scanner->phase;
+          memcpy(buffer + size, &scanner->brackets, sizeof(uint16_t));
+          size += sizeof(uint16_t);
+          memcpy(buffer + size, &scanner->column, sizeof(uint16_t));
+          size += sizeof(uint16_t);
+          memcpy(buffer + size, &scanner->alternate, sizeof(uint16_t));
+          size += sizeof(uint16_t);
           buffer[size++] = (char)scanner->depth;
           memcpy(buffer + size, scanner->modes, scanner->depth * sizeof(uint16_t));
           size += scanner->depth * sizeof(uint16_t);
+          buffer[size++] = (char)scanner->indent_depth;
           memcpy(buffer + size, scanner->indents, scanner->indent_depth * sizeof(uint16_t));
+          size += scanner->indent_depth * sizeof(uint16_t);
+          memcpy(buffer + size, scanner->alternates, scanner->indent_depth * sizeof(uint16_t));
           size += scanner->indent_depth * sizeof(uint16_t);
           return size;
         }
 
-        void tree_sitter_foo_external_scanner_deserialize(void *payload, const char *buffer, unsigned length) {
-          Scanner *scanner = payload;
+        static void deserialize(Scanner *scanner, const char *buffer, unsigned length) {
           memset(scanner, 0, sizeof(Scanner));
 
           if (length == 0) return;
 
           unsigned size = 0;
-          scanner->trivia = buffer[size++];
+          uint8_t flags = (uint8_t)buffer[size++];
+          scanner->trivia = flags & 1;
+          scanner->content = flags & 2;
+          scanner->mismatch = flags & 4;
+          scanner->phase = (uint8_t)buffer[size++];
+          memcpy(&scanner->brackets, buffer + size, sizeof(uint16_t));
+          size += sizeof(uint16_t);
+          memcpy(&scanner->column, buffer + size, sizeof(uint16_t));
+          size += sizeof(uint16_t);
+          memcpy(&scanner->alternate, buffer + size, sizeof(uint16_t));
+          size += sizeof(uint16_t);
           scanner->depth = (uint8_t)buffer[size++];
           memcpy(scanner->modes, buffer + size, scanner->depth * sizeof(uint16_t));
           size += scanner->depth * sizeof(uint16_t);
-          scanner->indent_depth = (length - size) / sizeof(uint16_t);
+          scanner->indent_depth = (uint8_t)buffer[size++];
           memcpy(scanner->indents, buffer + size, scanner->indent_depth * sizeof(uint16_t));
+          size += scanner->indent_depth * sizeof(uint16_t);
+          memcpy(scanner->alternates, buffer + size, scanner->indent_depth * sizeof(uint16_t));
+        }
+
+        unsigned tree_sitter_foo_external_scanner_serialize(void *payload, char *buffer) {
+          return serialize(payload, buffer);
+        }
+
+        void tree_sitter_foo_external_scanner_deserialize(void *payload, const char *buffer, unsigned length) {
+          deserialize(payload, buffer, length);
         }
 
         static unsigned encode(int32_t character, uint8_t *bytes) {
@@ -964,20 +1333,62 @@ mod tests {
           return 4;
         }
 
-        static int32_t run(const Dfa *dfa, TSLexer *lexer, bool peek) {
+        #define PHASE_NONE 0
+        #define PHASE_NEWLINE 1
+        #define PHASE_LINE 2
+
+        static bool space(int32_t character) {
+          return (character >= 0x09 && character <= 0x0D)
+            || character == 0x20
+            || character == 0x85
+            || character == 0xA0
+            || character == 0x1680
+            || (character >= 0x2000 && character <= 0x200A)
+            || character == 0x2028
+            || character == 0x2029
+            || character == 0x202F
+            || character == 0x205F
+            || character == 0x3000;
+        }
+
+        static void measure(Text *text, int32_t character) {
+          if (text->first < 0) text->first = character;
+          text->last = character;
+          if (!space(character)) text->blank = false;
+
+          if (character == '\n') {
+            text->newline = true;
+            text->column = 0;
+            text->alternate = 0;
+          } else if (character == '\t') {
+            text->column = text->column / 8 * 8 + 8;
+            text->alternate++;
+          } else if (character == '\f') {
+            text->column = 0;
+            text->alternate = 0;
+          } else {
+            text->column++;
+            text->alternate++;
+          }
+        }
+
+        static int32_t run(const Scanner *scanner, const Dfa *dfa, TSLexer *lexer, bool trivia, Text *result) {
           uint32_t state = 1;
           int32_t token = -1;
           bool advanced = false;
+          Text text = {scanner->column, scanner->alternate, true, false, -1, -1};
 
           while (!lexer->eof(lexer)) {
+            int32_t character = lexer->lookahead;
             uint8_t bytes[4];
-            unsigned length = encode(lexer->lookahead, bytes);
+            unsigned length = encode(character, bytes);
 
             state = dfa->transitions[state * dfa->width + dfa->classes[bytes[0]]];
 
             if (advanced && dfa->accepts[state] >= 0) {
               token = dfa->accepts[state];
-              if (!peek) lexer->mark_end(lexer);
+              *result = text;
+              if (!trivia || TRIVIA[token]) lexer->mark_end(lexer);
             }
 
             for (unsigned i = 1; i < length && state != 0; i++) {
@@ -986,74 +1397,103 @@ mod tests {
 
             if (state == 0) break;
 
-            lexer->advance(lexer, peek);
+            lexer->advance(lexer, false);
+            measure(&text, character);
             advanced = true;
           }
 
           if (advanced && state != 0 && lexer->eof(lexer) && dfa->ends[state] >= 0) {
             token = dfa->ends[state];
-            if (!peek) lexer->mark_end(lexer);
+            *result = text;
+            if (!trivia || TRIVIA[token]) lexer->mark_end(lexer);
           }
 
           return token;
         }
 
-        static bool emits(Scanner *scanner, const bool *valid_symbols, uint32_t indent_length) {
-          return valid_symbols[NEWLINE];
+        static uint16_t current(const Scanner *scanner) {
+          return scanner->indent_depth == 0 ? 0 : scanner->indents[scanner->indent_depth - 1];
         }
 
-        static bool trivia(TSLexer *lexer) {
-          int32_t token = run(&DFAS[0], lexer, true);
-          return token >= 0 && TRIVIA[token];
+        static bool consistent(const Scanner *scanner) {
+          if (scanner->column > current(scanner)) {
+            uint16_t outer = scanner->indent_depth == 0 ? 0 : scanner->alternates[scanner->indent_depth - 1];
+            return scanner->alternate > outer;
+          }
+
+          if (scanner->column == 0) return scanner->alternate == 0;
+
+          for (uint32_t i = 0; i < scanner->indent_depth; i++) {
+            if (scanner->indents[i] == scanner->column) return scanner->alternates[i] == scanner->alternate;
+          }
+
+          return true;
         }
 
-        static bool layout(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
-          lexer->mark_end(lexer);
+        static int32_t step(Scanner *scanner) {
+          if (scanner->phase == PHASE_LINE) {
+            while (scanner->column < current(scanner)) {
+              uint16_t outer = scanner->indent_depth < 2 ? 0 : scanner->indents[scanner->indent_depth - 2];
 
-          bool found_end_of_line = false;
-          uint32_t indent_length = 0;
+              if (DEDENT >= 0 && outer < scanner->column) {
+                scanner->indents[scanner->indent_depth - 1] = scanner->column;
+                scanner->alternates[scanner->indent_depth - 1] = scanner->alternate;
+                scanner->mismatch = true;
+                break;
+              }
 
-          for (;;) {
-            if (lexer->lookahead == '\n') {
-              found_end_of_line = true;
-              indent_length = 0;
-              lexer->advance(lexer, true);
-              scanner->trivia = true;
-            } else if (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
-              indent_length++;
-              lexer->advance(lexer, true);
-              scanner->trivia = true;
-            } else if (lexer->lookahead == '\r' || lexer->lookahead == '\f') {
-              indent_length = 0;
-              lexer->advance(lexer, true);
-              scanner->trivia = true;
-            } else if (lexer->eof(lexer)) {
-              found_end_of_line = true;
-              indent_length = 0;
-              break;
-            } else if (found_end_of_line && emits(scanner, valid_symbols, indent_length) && trivia(lexer)) {
-              continue;
-            } else {
-              break;
+              scanner->indent_depth--;
+
+              if (DEDENT >= 0) return DEDENT;
+            }
+
+            scanner->phase = PHASE_NONE;
+
+            if (!consistent(scanner)) return ERROR_SENTINEL;
+          }
+
+          if (scanner->mismatch) {
+            scanner->mismatch = false;
+            return ERROR_SENTINEL;
+          }
+
+          if (scanner->column > current(scanner) && scanner->indent_depth < MAX_INDENTS) {
+            scanner->indents[scanner->indent_depth] = scanner->column;
+            scanner->alternates[scanner->indent_depth] = scanner->alternate;
+            scanner->indent_depth++;
+
+            if (INDENT >= 0) return INDENT;
+          }
+
+          return -1;
+        }
+
+        static void track(Scanner *scanner, int32_t token, const Text *text) {
+          if (TRIVIA[token]) {
+            if (scanner->content && scanner->brackets == 0 && scanner->depth == 0 && text->blank && text->newline) {
+              scanner->content = false;
+              scanner->phase = PHASE_NEWLINE;
+            }
+          } else {
+            if (!scanner->content) step(scanner);
+
+            scanner->content = true;
+
+            if (scanner->depth == 0) {
+              if (text->last == '(' || text->last == '[' || text->last == '{') {
+                scanner->brackets++;
+              } else if ((text->first == ')' || text->first == ']' || text->first == '}') && scanner->brackets > 0) {
+                scanner->brackets--;
+              }
             }
           }
 
-          if (!found_end_of_line) return false;
-
-          if (valid_symbols[NEWLINE]) {
-            lexer->result_symbol = NEWLINE;
-            return true;
-          }
-
-          return false;
+          scanner->column = text->column;
+          scanner->alternate = text->alternate;
         }
 
-        static bool lex(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
-          const Dfa *dfa = &DFAS[scanner->depth == 0 ? 0 : scanner->modes[scanner->depth - 1]];
-
-          int32_t token = run(dfa, lexer, false);
-
-          if (token < 0) return false;
+        static bool finish(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, int32_t token, const Text *text) {
+          track(scanner, token, text);
 
           if (ACTIONS[token] == -2 && scanner->depth > 0) {
             scanner->depth--;
@@ -1084,12 +1524,74 @@ mod tests {
           return true;
         }
 
-        bool tree_sitter_foo_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
+        static bool scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
           Scanner *scanner = payload;
+          bool recovering = valid_symbols[ERROR_SENTINEL];
 
-          if (scanner->depth == 0 && !valid_symbols[ERROR_SENTINEL] && layout(scanner, lexer, valid_symbols)) return true;
+          lexer->mark_end(lexer);
 
-          return lex(scanner, lexer, valid_symbols);
+          if (!recovering && scanner->phase == PHASE_NEWLINE) {
+            scanner->phase = PHASE_LINE;
+
+            if (NEWLINE >= 0) {
+              scanner->trivia = true;
+              lexer->result_symbol = NEWLINE;
+              return true;
+            }
+          }
+
+          if (lexer->eof(lexer)) {
+            if (recovering) return false;
+
+            if (scanner->content) {
+              scanner->content = false;
+              scanner->phase = PHASE_NONE;
+
+              if (NEWLINE >= 0) {
+                lexer->result_symbol = NEWLINE;
+                return true;
+              }
+            }
+
+            while (scanner->indent_depth > 0) {
+              scanner->indent_depth--;
+
+              if (DEDENT >= 0) {
+                lexer->result_symbol = DEDENT;
+                return true;
+              }
+            }
+
+            return false;
+          }
+
+          const Dfa *dfa = &DFAS[scanner->depth == 0 ? 0 : scanner->modes[scanner->depth - 1]];
+          Text text = {0, 0, true, false, -1, -1};
+
+          if (!recovering && !scanner->content) {
+            Scanner next = *scanner;
+
+            if (step(&next) >= 0) {
+              int32_t token = run(scanner, dfa, lexer, true, &text);
+
+              if (token >= 0 && TRIVIA[token]) return finish(scanner, lexer, valid_symbols, token, &text);
+
+              int32_t layout = step(scanner);
+              scanner->trivia = layout == DEDENT;
+              lexer->result_symbol = (TSSymbol)layout;
+              return true;
+            }
+          }
+
+          int32_t token = run(scanner, dfa, lexer, false, &text);
+
+          if (token < 0) return false;
+
+          return finish(scanner, lexer, valid_symbols, token, &text);
+        }
+
+        bool tree_sitter_foo_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
+          return scan(payload, lexer, valid_symbols);
         }
       "#},
     );
