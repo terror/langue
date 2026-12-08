@@ -28,6 +28,11 @@ pub(crate) enum Error {
     path: PathBuf,
     source: io::Error,
   },
+  #[snafu(display("lexer for `{}` is too large to decode", path.display()))]
+  Decode {
+    backtrace: Option<Backtrace>,
+    path: PathBuf,
+  },
   #[snafu(display("{failed} of {cases} test cases failed"))]
   Failed {
     backtrace: Option<Backtrace>,

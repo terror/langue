@@ -10,7 +10,7 @@ use {
     Diagnostic, Editor, Failure, Fixture, Language, Lint, Markdown, McpServer,
     Point, Position, Reducer, RewriteError, Sampler, Search, Server, Severity,
     hygiene,
-    json::{self, Diagnostics, Formatted, Matches, SyntaxTree},
+    json::{self, Decoding, Diagnostics, Formatted, Matches, SyntaxTree},
   },
   serde::Serialize,
   serde_json::json,

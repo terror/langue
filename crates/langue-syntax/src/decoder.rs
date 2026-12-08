@@ -92,28 +92,48 @@ impl<'a> Decoder<'a> {
 
   #[must_use]
   pub fn expected(&self) -> Vec<SyntaxKind> {
-    let open = self.cursor.position > self.cursor.start;
+    let language = self.language;
 
-    let candidates = if open {
+    let continuing = if self.cursor.open() {
       self.dfas[self.cursor.mode()]
         .live(self.cursor.state)
-        .to_vec()
+        .iter()
+        .copied()
+        .filter(|kind| !language.trivia(*kind) && self.accepts(&[*kind]))
+        .collect()
     } else {
-      self
-        .language
+      Vec::new()
+    };
+
+    let mut cursor = self.cursor.clone();
+
+    let mut kinds = Vec::new();
+
+    let closed =
+      cursor.close(language, &self.dfas, &self.bytes, &mut |lexeme| {
+        if !language.trivia(lexeme.kind) {
+          kinds.push(lexeme.kind);
+        }
+      });
+
+    let following = if closed.is_ok() {
+      language
         .patterns
         .iter()
         .map(|(kind, _)| *kind)
+        .filter(|kind| {
+          !language.trivia(*kind)
+            && language.modes.active(*kind, cursor.mode())
+            && self.accepts(&[kinds.as_slice(), &[*kind]].concat())
+        })
         .collect()
+    } else {
+      Vec::new()
     };
 
-    candidates
+    continuing
       .into_iter()
-      .filter(|kind| {
-        !self.language.trivia(*kind)
-          && self.language.modes.active(*kind, self.cursor.mode())
-          && self.accepts(&[*kind])
-      })
+      .chain(following)
       .collect::<BTreeSet<SyntaxKind>>()
       .into_iter()
       .collect()
@@ -455,6 +475,35 @@ mod tests {
     case("let a = b", false);
     case("do { let a = \"b\"; } ", true);
     case("do {", false);
+  }
+
+  #[test]
+  fn expected() {
+    #[track_caller]
+    fn case(text: &str, expected: &[&str]) {
+      let language = GRAMMAR.parse::<Language>().unwrap();
+
+      let vocabulary = Vocabulary::new::<&str>([]);
+
+      let mut decoder = Decoder::new(&language, &vocabulary).unwrap();
+
+      assert!(decoder.push(text.as_bytes()), "{text:?}");
+
+      assert_eq!(
+        decoder
+          .expected()
+          .into_iter()
+          .map(|kind| language.name(kind))
+          .collect::<Vec<&str>>(),
+        expected,
+        "{text:?}",
+      );
+    }
+
+    case("", &["'let'", "'do'"]);
+    case("let a", &["'='", "bar"]);
+    case("let a = \"b", &["baz"]);
+    case("do { let a = b; ", &["'let'", "'do'", "'}'"]);
   }
 
   #[test]

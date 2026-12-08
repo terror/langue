@@ -1,11 +1,12 @@
 use {
-  super::*, check::Check, errors::Errors, format::Format, generate::Generate,
-  grep::Grep, mcp::Mcp, new::New, package::Package, parse::Parse,
-  reduce::Reduce, rewrite::Rewrite, sample::Sample, semver::Semver,
-  serve::Serve, test::Test,
+  super::*, check::Check, decode::Decode, errors::Errors, format::Format,
+  generate::Generate, grep::Grep, mcp::Mcp, new::New, package::Package,
+  parse::Parse, reduce::Reduce, rewrite::Rewrite, sample::Sample,
+  semver::Semver, serve::Serve, test::Test,
 };
 
 mod check;
+mod decode;
 mod errors;
 mod format;
 mod generate;
@@ -26,6 +27,8 @@ mod test;
 pub(crate) enum Subcommand {
   #[clap(about = "Check a grammar for errors")]
   Check(Check),
+  #[clap(about = "Check whether input can be extended to a valid program")]
+  Decode(Decode),
   #[clap(about = "List the parser's error states with example inputs")]
   Errors(Errors),
   #[clap(about = "Format a file")]
@@ -62,6 +65,7 @@ impl Subcommand {
   pub(crate) fn run(self) -> Result {
     match self {
       Self::Check(check) => check.run(),
+      Self::Decode(decode) => decode.run(),
       Self::Errors(errors) => errors.run(),
       Self::Format(format) => format.run(),
       Self::Generate(generate) => generate.run(),
