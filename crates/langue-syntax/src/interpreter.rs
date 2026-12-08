@@ -117,6 +117,15 @@ impl<'a, T: Trace> Interpreter<'a, T> {
     })
   }
 
+  fn end(&mut self) {
+    self.trivia();
+
+    if self.peek().is_some() {
+      self.error("end of file", None, None);
+      self.rest();
+    }
+  }
+
   fn error(
     &mut self,
     expected: &str,
@@ -147,6 +156,14 @@ impl<'a, T: Trace> Interpreter<'a, T> {
     }
 
     self.errors.push(Diagnostic::new(message, self.found()));
+  }
+
+  pub(crate) fn errors(mut self) -> Vec<Diagnostic> {
+    self.run(usize::MAX);
+
+    self.end();
+
+    self.errors
   }
 
   fn expected<'b>(
@@ -207,6 +224,36 @@ impl<'a, T: Trace> Interpreter<'a, T> {
     self.rest();
 
     false
+  }
+
+  pub(crate) fn fork<'b>(
+    &self,
+    text: &'b str,
+    lexemes: Vec<Lexeme>,
+  ) -> Interpreter<'b, ()>
+  where
+    'a: 'b,
+  {
+    Interpreter {
+      aborted: self.aborted,
+      bindings: Vec::new(),
+      builder: self.builder.fork(),
+      completion_bindings: Vec::new(),
+      completions: BTreeSet::new(),
+      errors: self.errors.clone(),
+      labels: Vec::new(),
+      language: self.language,
+      lexemes,
+      missing_indents: self.missing_indents,
+      position: self.position,
+      recovery: self.recovery.clone(),
+      site: self.site,
+      stray_indents: self.stray_indents,
+      tasks: self.tasks.clone(),
+      text,
+      trace: (),
+      types: Vec::new(),
+    }
   }
 
   fn found(&self) -> Range<usize> {
@@ -304,7 +351,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
     }
   }
 
-  fn new(
+  pub(crate) fn new(
     language: &'a Language,
     text: &'a str,
     lexemes: Vec<Lexeme>,
@@ -418,12 +465,7 @@ impl<'a, T: Trace> Interpreter<'a, T> {
       interpreter.step(task);
     }
 
-    interpreter.trivia();
-
-    if interpreter.peek().is_some() {
-      interpreter.error("end of file", None, None);
-      interpreter.rest();
-    }
+    interpreter.end();
 
     interpreter.builder.finish_node();
 
@@ -637,6 +679,17 @@ impl<'a, T: Trace> Interpreter<'a, T> {
     self.tasks.push(Task::Return);
 
     self.production(production, 0);
+  }
+
+  pub(crate) fn run(&mut self, stop: usize) {
+    while let Some(task) = self.tasks.pop() {
+      if self.position > stop {
+        self.tasks.push(task);
+        return;
+      }
+
+      self.step(task);
+    }
   }
 
   fn select<'b>(
