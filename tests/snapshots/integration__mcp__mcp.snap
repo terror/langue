@@ -464,5 +464,22 @@ expression: "serde_json::to_string_pretty(&responses).unwrap()"
       },
       "isError": false
     }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 15,
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"conflicts\":0,\"text\":\"let b\\nuse b\\n\"}"
+        }
+      ],
+      "structuredContent": {
+        "conflicts": 0,
+        "text": "let b\nuse b\n"
+      },
+      "isError": false
+    }
   }
 ]

@@ -39,7 +39,8 @@ use {
 #[cfg(feature = "mcp")]
 use {
   self::json::{
-    Changes, Decoding, Diagnostics, Formatted, Matches, Span, SyntaxTree,
+    Changes, Decoding, Diagnostics, Formatted, Matches, Merged, Span,
+    SyntaxTree,
   },
   rmcp::{
     Json, ServerHandler, ServiceExt,
@@ -74,7 +75,7 @@ pub use langue_fmt::{format, format_node};
 
 pub use langue_semantics::{
   Analysis, CheckContext, Checker, Checks, Definition, Hooks, Resolution,
-  Semantics, diff, hygiene,
+  Semantics, diff, hygiene, merge,
 };
 
 pub use self::{

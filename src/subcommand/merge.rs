@@ -24,7 +24,7 @@ impl Merge {
 
     let theirs = input(Some(&self.theirs))?;
 
-    let merge = Merger::new(&language).merge(&base, &ours, &theirs);
+    let merge = merge(&language, &base, &ours, &theirs);
 
     match &self.output {
       Some(path) => {

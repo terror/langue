@@ -25,6 +25,13 @@ struct Description {
 }
 
 #[derive(Deserialize, JsonSchema)]
+struct Fork {
+  base: String,
+  ours: String,
+  theirs: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
 struct Grep {
   #[schemars(
     description = "Pattern written in the language, with `$name` metavariables matching one node and `$$$name` ellipses matching any number of siblings"
@@ -266,6 +273,16 @@ impl McpServer {
     }
 
     Ok(Json(matches))
+  }
+
+  #[tool(
+    description = "Merge two versions of a text that diverged from a common base, structurally and carrying renames to new references, marking conflicts with <<<<<<< ours, ======= and >>>>>>> theirs"
+  )]
+  fn merge(
+    &self,
+    Parameters(Fork { base, ours, theirs }): Parameters<Fork>,
+  ) -> Json<Merged> {
+    Json(merge(&self.language, &base, &ours, &theirs).into())
   }
 
   pub fn messages(&mut self, text: &str) -> Vec<Diagnostic> {
