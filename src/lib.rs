@@ -72,8 +72,10 @@ use {
     tree_sitter_pattern::TreeSitterPattern,
     tree_sitter_tags::TreeSitterTags,
     visibility::Visibility,
+    vscode_extension::VscodeExtension,
   },
   aho_corasick::AhoCorasick,
+  indoc::formatdoc,
   regex::Regex,
   regex_syntax::{
     ast, hir,
@@ -132,6 +134,7 @@ pub use self::{
   diagnostic::Diagnostic,
   display_tree::DisplayTree,
   edit::Edit,
+  editor::Editor,
   fix::Fix,
   highlight::Highlight,
   hooks::Hooks,
@@ -179,6 +182,7 @@ mod display_tree;
 #[cfg(feature = "server")]
 mod document;
 mod edit;
+mod editor;
 mod emit;
 #[cfg(feature = "server")]
 mod entry;
@@ -260,5 +264,6 @@ mod tree_sitter_occurrence;
 mod tree_sitter_pattern;
 mod tree_sitter_tags;
 mod visibility;
+mod vscode_extension;
 #[cfg(feature = "server")]
 mod workspace;
