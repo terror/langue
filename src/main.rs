@@ -6,9 +6,9 @@ use {
   ariadne::{Color, Config, IndexType, Label, Report, ReportKind, Source},
   clap::{Parser, ValueEnum, builder::styling},
   langue::{
-    Artifact, Backend, Bump, Checker, Comparison, Diagnostic, Editor, Failure,
-    Fixture, Language, Lint, Markdown, McpServer, Position, Reducer,
-    RewriteError, Sampler, Search, Server, Severity, hygiene,
+    Artifact, Backend, Bump, Catalogue, Checker, Comparison, Diagnostic,
+    Editor, Failure, Fixture, Language, Lint, Markdown, McpServer, Position,
+    Reducer, RewriteError, Sampler, Search, Server, Severity, hygiene,
     json::{Diagnostics, Formatted, Matches, SyntaxTree},
   },
   serde::Serialize,

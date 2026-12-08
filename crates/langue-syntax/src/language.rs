@@ -8,12 +8,14 @@ pub struct Language {
   pub imports: bool,
   pub indent: usize,
   pub kinds: Vec<Kind>,
+  pub(crate) messages: HashMap<usize, String>,
   pub modes: Modes,
   pub(crate) names: Vec<String>,
   pub patterns: Vec<(SyntaxKind, Pattern)>,
   pub(crate) productions: Vec<Production>,
   pub(crate) scanner: Scanner,
   pub(crate) scopes: KindMap<()>,
+  pub(crate) sites: Vec<String>,
   pub(crate) trivia: KindMap<()>,
 }
 
@@ -256,6 +258,44 @@ impl Language {
         Pattern::Literal(text) => Some(text.as_str()),
         Pattern::Regex(_) => None,
       })
+  }
+
+  pub fn messages(&mut self, text: &str) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+
+    let mut inputs = HashMap::<usize, String>::new();
+
+    for entry in MessageEntry::parse(text) {
+      let (Some(input), Some(message)) = (entry.input, entry.message) else {
+        diagnostics.push(Diagnostic::new(
+          "message entries need an input line starting with `>` and a message",
+          entry.range,
+        ));
+        continue;
+      };
+
+      let Some(site) = self.parse(&input).site else {
+        diagnostics.push(Diagnostic::new(
+          format!("`{input}` does not reach an error"),
+          entry.range,
+        ));
+        continue;
+      };
+
+      if let Some(other) = inputs.get(&site) {
+        diagnostics.push(Diagnostic::new(
+          format!("`{input}` reaches the same error as `{other}`"),
+          entry.range,
+        ));
+        continue;
+      }
+
+      inputs.insert(site, input);
+
+      self.messages.insert(site, message);
+    }
+
+    diagnostics
   }
 
   #[must_use]
@@ -696,6 +736,50 @@ mod tests {
     .unwrap();
 
     assert!(language.lexes_as("foo", language.kind("baz").unwrap()));
+  }
+
+  #[test]
+  fn messages() {
+    let mut language = "
+      grammar foo;
+      token bar = /[a-z]+/;
+      trivia space = / +/;
+      Baz = 'let' bar ';';
+    "
+    .parse::<Language>()
+    .unwrap();
+
+    assert_eq!(
+      language.messages(indoc! {"
+        # Baz
+        > let
+        expected a name after `let`
+
+        > let a;
+        foo
+
+        > let a
+        bar
+
+        > let b
+        baz
+
+        > let c
+      "}),
+      vec![
+        Diagnostic::new("`let a;` does not reach an error", 41..53),
+        Diagnostic::new("`let b` reaches the same error as `let a`", 68..79),
+        Diagnostic::new(
+          "message entries need an input line starting with `>` and a message",
+          81..88,
+        ),
+      ],
+    );
+
+    assert_eq!(
+      language.parse("let ;").errors,
+      vec![Diagnostic::new("expected a name after `let`", 4..5)],
+    );
   }
 
   #[test]

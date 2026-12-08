@@ -7,7 +7,9 @@ pub(crate) struct Compiler<'a, 'src> {
   name_kinds: HashMap<&'src str, usize>,
   names: Vec<String>,
   patterns: Vec<(SyntaxKind, Pattern)>,
+  rule: Cell<usize>,
   rules: HashMap<&'src str, usize>,
+  sites: RefCell<Vec<String>>,
   trivia: HashSet<SyntaxKind>,
 }
 
@@ -57,6 +59,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
     Term::Choice {
       dispatch: branches.iter().map(|branch| &branch.prefixes).collect(),
       branches,
+      site: self.site(),
     }
   }
 
@@ -210,9 +213,11 @@ impl<'a, 'src> Compiler<'a, 'src> {
       modes,
       names: self.names,
       patterns: self.patterns,
+      messages: HashMap::new(),
       productions,
       scanner,
       scopes,
+      sites: self.sites.into_inner(),
       trivia: self.trivia.into_iter().map(|kind| (kind, ())).collect(),
     })
   }
@@ -287,12 +292,14 @@ impl<'a, 'src> Compiler<'a, 'src> {
         .collect(),
       names: vec!["ROOT".into(), "ERROR".into(), "ERROR_TOKEN".into()],
       patterns: Vec::new(),
+      rule: Cell::new(0),
       rules: grammar
         .rules
         .iter()
         .enumerate()
         .map(|(index, rule)| (rule.name.text, index))
         .collect(),
+      sites: RefCell::new(Vec::new()),
       trivia: HashSet::new(),
     }
   }
@@ -349,6 +356,10 @@ impl<'a, 'src> Compiler<'a, 'src> {
   }
 
   fn production(&self, rule: &Rule<'src>) -> Production {
+    self.rule.set(self.rules[rule.name.text]);
+
+    let site = self.site();
+
     let continuation = self.lookahead.continuation(rule);
 
     let (operators, branches) = rule
@@ -396,6 +407,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
       operator_dispatch,
       operators,
       prefix,
+      site,
     }
   }
 
@@ -418,6 +430,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
       enter,
       exit,
       operator: operator.kind,
+      site: self.site(),
       term: Box::new(self.term(inner, &repeat)),
     })
   }
@@ -453,6 +466,14 @@ impl<'a, 'src> Compiler<'a, 'src> {
     }
   }
 
+  fn site(&self) -> usize {
+    let mut sites = self.sites.borrow_mut();
+
+    sites.push(self.grammar.rules[self.rule.get()].name.text.to_owned());
+
+    sites.len() - 1
+  }
+
   fn term(
     &self,
     expression: &Expression<'src>,
@@ -479,11 +500,17 @@ impl<'a, 'src> Compiler<'a, 'src> {
       Expression::Field {
         expression: inner, ..
       } => self.term(inner, continuation),
-      Expression::Eof(_) => Term::Eof,
-      Expression::Literal(token) => Term::Token(self.kinds[token.text]),
+      Expression::Eof(_) => Term::Eof { site: self.site() },
+      Expression::Literal(token) => Term::Token {
+        kind: self.kinds[token.text],
+        site: self.site(),
+      },
       Expression::Name(token) => match self.rules.get(token.text) {
         Some(&index) => Term::Rule(index),
-        None => Term::Token(self.kinds[token.text]),
+        None => Term::Token {
+          kind: self.kinds[token.text],
+          site: self.site(),
+        },
       },
       Expression::Choice(expressions) => self.choice(expressions, continuation),
       Expression::Repetition {

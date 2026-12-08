@@ -9,10 +9,16 @@ pub(crate) enum Term {
   Choice {
     branches: Vec<Branch>,
     dispatch: Dispatch,
+    site: usize,
   },
-  Eof,
+  Eof {
+    site: usize,
+  },
   Repetition(Repetition),
   Rule(usize),
   Sequence(Vec<Term>),
-  Token(SyntaxKind),
+  Token {
+    kind: SyntaxKind,
+    site: usize,
+  },
 }

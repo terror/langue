@@ -1,0 +1,11 @@
+---
+source: tests/test.rs
+---
+error: expected baz
+   ╭─[ <stdin>:1:1 ]
+   │
+ 1 │ q
+   │ ┬
+   │ ╰── expected baz
+───╯
+error: failed to parse `<stdin>`

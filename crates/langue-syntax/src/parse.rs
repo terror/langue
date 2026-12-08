@@ -8,6 +8,7 @@ pub struct Parse {
   pub errors: Vec<Diagnostic>,
   pub green: GreenNode,
   pub lexemes: Vec<Lexeme>,
+  pub(crate) site: Option<usize>,
 }
 
 impl Parse {
@@ -95,6 +96,7 @@ impl Parse {
         &text[lexeme.range.start..end],
       )),
       lexemes: lexemes.to_vec(),
+      site: self.site,
     })
   }
 
