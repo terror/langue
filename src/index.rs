@@ -297,46 +297,6 @@ mod tests {
   }
 
   #[test]
-  fn examples() {
-    #[track_caller]
-    fn case(grammar: &str, text: &str) {
-      let language = grammar.parse::<Language>().unwrap();
-
-      let parse = language.parse(text);
-
-      assert_eq!(
-        Index::new(&language, &parse).diagnostics(&language, &parse, |_| false),
-        Vec::new(),
-      );
-    }
-
-    case(
-      include_str!("../examples/graphql.langue"),
-      include_str!("../examples/graphql.graphql"),
-    );
-    case(
-      include_str!("../examples/just.langue"),
-      include_str!("../examples/just.just"),
-    );
-    case(
-      include_str!("../examples/langue.langue"),
-      include_str!("../examples/langue.langue"),
-    );
-    case(
-      include_str!("../examples/langue.langue"),
-      include_str!("../examples/lua.langue"),
-    );
-    case(
-      include_str!("../examples/lua.langue"),
-      include_str!("../examples/lua.lua"),
-    );
-    case(
-      include_str!("../examples/modules.langue"),
-      include_str!("../examples/modules.mod"),
-    );
-  }
-
-  #[test]
   fn exports() {
     let language = GRAMMAR
       .replace("hoisted", "hoisted @export")

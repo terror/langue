@@ -1,5 +1,8 @@
 use {
-  self::test::Test,
+  self::{
+    example::{EXAMPLES, Example},
+    test::Test,
+  },
   hegel::{TestCase, generators},
   indoc::indoc,
   langue::{
@@ -7,6 +10,7 @@ use {
     Language, Sampler, SyntaxNode,
   },
   pretty_assertions::{Comparison, StrComparison},
+  regex::Regex,
   rowan::NodeOrToken,
   serde_json::{Value, json},
   std::{
@@ -27,6 +31,7 @@ mod accessors;
 mod check;
 mod docs;
 mod evals;
+mod example;
 mod examples;
 mod format;
 mod gbnf;
