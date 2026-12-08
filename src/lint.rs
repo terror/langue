@@ -1,34 +1,5 @@
 use super::*;
 
-macro_rules! define_lint {
-  (
-    $name:ident {
-      severity: $severity:ident
-      $(,)?
-    }
-  ) => {
-    struct $name;
-
-    impl Lint for $name {
-      fn code(&self) -> &'static str {
-        module_path!().rsplit("::").next().unwrap()
-      }
-
-      fn run(&self, context: &Context) -> Vec<Diagnostic> {
-        Self::run(context)
-      }
-
-      fn severity(&self) -> Severity {
-        Severity::$severity
-      }
-    }
-
-    inventory::submit!(&$name as &dyn Lint);
-  };
-}
-
-inventory::collect!(&'static dyn Lint);
-
 mod ambiguous_alternatives;
 mod ambiguous_repetition;
 mod annotation_placement;
@@ -59,10 +30,112 @@ mod unproductive_rule;
 mod unqualified_member;
 mod unused_rule;
 
-pub(crate) trait Lint: Sync {
-  fn code(&self) -> &'static str;
+#[derive(Clone, Copy, Debug, EnumIter, IntoStaticStr, PartialEq)]
+#[strum(serialize_all = "snake_case")]
+pub(crate) enum Lint {
+  AmbiguousAlternatives,
+  AmbiguousRepetition,
+  AnnotationPlacement,
+  CapitalizedField,
+  DuplicateDefinition,
+  DuplicateEntry,
+  DuplicateOperator,
+  EmptyToken,
+  EofPlacement,
+  InconsistentLabelFields,
+  InvalidAnnotationArguments,
+  InvalidLiteral,
+  InvalidPrecedence,
+  LazyRepetition,
+  LeftRecursion,
+  MemberWithoutMembers,
+  NestedField,
+  NullableRepetition,
+  PlacementWithoutScope,
+  ReservedName,
+  ShadowedToken,
+  TokenOrder,
+  UndefinedKind,
+  UndefinedMode,
+  UndefinedName,
+  UnknownAnnotation,
+  UnproductiveRule,
+  UnqualifiedMember,
+  UnusedRule,
+}
 
-  fn run(&self, context: &Context) -> Vec<Diagnostic>;
+impl Lint {
+  pub(crate) fn code(self) -> &'static str {
+    self.into()
+  }
 
-  fn severity(&self) -> Severity;
+  pub(crate) fn run(self, context: &Context) -> Vec<Diagnostic> {
+    match self {
+      Self::AmbiguousAlternatives => ambiguous_alternatives::run(context),
+      Self::AmbiguousRepetition => ambiguous_repetition::run(context),
+      Self::AnnotationPlacement => annotation_placement::run(context),
+      Self::CapitalizedField => capitalized_field::run(context),
+      Self::DuplicateDefinition => duplicate_definition::run(context),
+      Self::DuplicateEntry => duplicate_entry::run(context),
+      Self::DuplicateOperator => duplicate_operator::run(context),
+      Self::EmptyToken => empty_token::run(context),
+      Self::EofPlacement => eof_placement::run(context),
+      Self::InconsistentLabelFields => inconsistent_label_fields::run(context),
+      Self::InvalidAnnotationArguments => {
+        invalid_annotation_arguments::run(context)
+      }
+      Self::InvalidLiteral => invalid_literal::run(context),
+      Self::InvalidPrecedence => invalid_precedence::run(context),
+      Self::LazyRepetition => lazy_repetition::run(context),
+      Self::LeftRecursion => left_recursion::run(context),
+      Self::MemberWithoutMembers => member_without_members::run(context),
+      Self::NestedField => nested_field::run(context),
+      Self::NullableRepetition => nullable_repetition::run(context),
+      Self::PlacementWithoutScope => placement_without_scope::run(context),
+      Self::ReservedName => reserved_name::run(context),
+      Self::ShadowedToken => shadowed_token::run(context),
+      Self::TokenOrder => token_order::run(context),
+      Self::UndefinedKind => undefined_kind::run(context),
+      Self::UndefinedMode => undefined_mode::run(context),
+      Self::UndefinedName => undefined_name::run(context),
+      Self::UnknownAnnotation => unknown_annotation::run(context),
+      Self::UnproductiveRule => unproductive_rule::run(context),
+      Self::UnqualifiedMember => unqualified_member::run(context),
+      Self::UnusedRule => unused_rule::run(context),
+    }
+  }
+
+  pub(crate) fn severity(self) -> Severity {
+    match self {
+      Self::AmbiguousAlternatives
+      | Self::AmbiguousRepetition
+      | Self::AnnotationPlacement
+      | Self::DuplicateDefinition
+      | Self::DuplicateEntry
+      | Self::DuplicateOperator
+      | Self::EofPlacement
+      | Self::InconsistentLabelFields
+      | Self::InvalidAnnotationArguments
+      | Self::InvalidLiteral
+      | Self::InvalidPrecedence
+      | Self::LeftRecursion
+      | Self::NestedField
+      | Self::NullableRepetition
+      | Self::PlacementWithoutScope
+      | Self::ReservedName
+      | Self::UndefinedKind
+      | Self::UndefinedMode
+      | Self::UndefinedName
+      | Self::UnknownAnnotation
+      | Self::UnproductiveRule
+      | Self::UnqualifiedMember => Severity::Error,
+      Self::CapitalizedField
+      | Self::EmptyToken
+      | Self::LazyRepetition
+      | Self::MemberWithoutMembers
+      | Self::ShadowedToken
+      | Self::TokenOrder
+      | Self::UnusedRule => Severity::Warning,
+    }
+  }
 }

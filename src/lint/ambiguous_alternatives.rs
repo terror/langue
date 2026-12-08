@@ -1,98 +1,86 @@
 use super::*;
 
-define_lint! {
-  AmbiguousAlternativesLint {
-    severity: Error,
+fn ambiguous(
+  lookahead: &Lookahead,
+  alternatives: &[(Range<usize>, Sequences)],
+) -> Vec<Diagnostic> {
+  let mut diagnostics = Vec::new();
+
+  for (i, (range, later)) in alternatives.iter().enumerate() {
+    let conflict = alternatives[..i].iter().find_map(|(earlier, sequences)| {
+      Lookahead::overlap(sequences, later).map(|example| (earlier, example))
+    });
+
+    if let Some((earlier, example)) = conflict {
+      let example = lookahead.display(example);
+
+      diagnostics.push(
+        Diagnostic::new(
+          format!("ambiguous alternatives: both can begin with `{example}`"),
+          range.clone(),
+        )
+        .label("conflicting alternative", earlier.clone())
+        .help("merge the shared beginning into one alternative, such as `a (b | c)` instead of `a b | a c`, or remove one of them"),
+      );
+    }
   }
+
+  diagnostics
 }
 
-impl AmbiguousAlternativesLint {
-  fn ambiguous(
-    lookahead: &Lookahead,
-    alternatives: &[(Range<usize>, Sequences)],
-  ) -> Vec<Diagnostic> {
-    let mut diagnostics = Vec::new();
+pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
+  let lookahead = context.lookahead();
 
-    for (i, (range, later)) in alternatives.iter().enumerate() {
-      let conflict =
-        alternatives[..i].iter().find_map(|(earlier, sequences)| {
-          Lookahead::overlap(sequences, later).map(|example| (earlier, example))
-        });
+  let mut diagnostics = Vec::new();
 
-      if let Some((earlier, example)) = conflict {
-        let example = lookahead.display(example);
-
-        diagnostics.push(
-          Diagnostic::new(
-            format!("ambiguous alternatives: both can begin with `{example}`"),
-            range.clone(),
-          )
-          .label("conflicting alternative", earlier.clone())
-          .help("merge the shared beginning into one alternative, such as `a (b | c)` instead of `a b | a c`, or remove one of them"),
-        );
-      }
+  for rule in &context.grammar().rules {
+    if !context.well_formed(rule) {
+      continue;
     }
 
-    diagnostics
-  }
+    let continuation = lookahead.continuation(rule);
 
-  fn run(context: &Context) -> Vec<Diagnostic> {
-    let lookahead = context.lookahead();
+    let alternatives = rule
+      .alternatives
+      .iter()
+      .filter(|alternative| !alternative.operator())
+      .map(|alternative| {
+        (
+          alternative.range(),
+          Lookahead::concat(
+            &lookahead.first(&alternative.expression),
+            &continuation,
+          ),
+        )
+      })
+      .collect::<Vec<(Range<usize>, Sequences)>>();
 
-    let mut diagnostics = Vec::new();
+    diagnostics.extend(ambiguous(lookahead, &alternatives));
 
-    for rule in &context.grammar().rules {
-      if !context.well_formed(rule) {
-        continue;
-      }
+    for alternative in &rule.alternatives {
+      lookahead.walk(
+        &alternative.expression,
+        &continuation,
+        &mut |expression, continuation| {
+          if let Expression::Choice(expressions) = expression {
+            let alternatives = expressions
+              .iter()
+              .map(|expression| {
+                (
+                  expression.range(),
+                  Lookahead::concat(&lookahead.first(expression), continuation),
+                )
+              })
+              .collect::<Vec<(Range<usize>, Sequences)>>();
 
-      let continuation = lookahead.continuation(rule);
-
-      let alternatives = rule
-        .alternatives
-        .iter()
-        .filter(|alternative| !alternative.operator())
-        .map(|alternative| {
-          (
-            alternative.range(),
-            Lookahead::concat(
-              &lookahead.first(&alternative.expression),
-              &continuation,
-            ),
-          )
-        })
-        .collect::<Vec<(Range<usize>, Sequences)>>();
-
-      diagnostics.extend(Self::ambiguous(lookahead, &alternatives));
-
-      for alternative in &rule.alternatives {
-        lookahead.walk(
-          &alternative.expression,
-          &continuation,
-          &mut |expression, continuation| {
-            if let Expression::Choice(expressions) = expression {
-              let alternatives = expressions
-                .iter()
-                .map(|expression| {
-                  (
-                    expression.range(),
-                    Lookahead::concat(
-                      &lookahead.first(expression),
-                      continuation,
-                    ),
-                  )
-                })
-                .collect::<Vec<(Range<usize>, Sequences)>>();
-
-              diagnostics.extend(Self::ambiguous(lookahead, &alternatives));
-            }
-          },
-        );
-      }
+            diagnostics.extend(ambiguous(lookahead, &alternatives));
+          }
+        },
+      );
     }
-
-    diagnostics
   }
+
+  diagnostics
 }
 
 #[cfg(test)]

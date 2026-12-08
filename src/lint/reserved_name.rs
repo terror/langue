@@ -1,32 +1,24 @@
 use super::*;
 
-define_lint! {
-  ReservedNameLint {
-    severity: Error,
-  }
-}
-
-impl ReservedNameLint {
-  fn run(context: &Context) -> Vec<Diagnostic> {
-    context
-      .symbols()
-      .iter()
-      .filter(|symbol| symbol.text == EOF)
-      .chain(
-        context
-          .grammar()
-          .modes
-          .iter()
-          .filter(|mode| mode.text == DEFAULT_MODE),
+pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
+  context
+    .symbols()
+    .iter()
+    .filter(|symbol| symbol.text == EOF)
+    .chain(
+      context
+        .grammar()
+        .modes
+        .iter()
+        .filter(|mode| mode.text == DEFAULT_MODE),
+    )
+    .map(|symbol| {
+      Diagnostic::new(
+        format!("`{}` is a reserved name", symbol.text),
+        symbol.range(),
       )
-      .map(|symbol| {
-        Diagnostic::new(
-          format!("`{}` is a reserved name", symbol.text),
-          symbol.range(),
-        )
-      })
-      .collect()
-  }
+    })
+    .collect()
 }
 
 #[cfg(test)]

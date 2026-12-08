@@ -1,45 +1,37 @@
 use super::*;
 
-define_lint! {
-  PlacementWithoutScopeLint {
-    severity: Error,
-  }
-}
+pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
+  let mut diagnostics = Vec::new();
 
-impl PlacementWithoutScopeLint {
-  fn run(context: &Context) -> Vec<Diagnostic> {
-    let mut diagnostics = Vec::new();
-
-    for rule in &context.grammar().rules {
-      if rule.annotations.has(AnnotationKind::Scope) {
-        continue;
-      }
-
-      rule.walk(&mut |expression| {
-        let Expression::Annotated { annotations, .. } = expression else {
-          return;
-        };
-
-        for directive in annotations.directives() {
-          if let Directive::Def {
-            placement: Some((_, placement)),
-            ..
-          } = directive
-          {
-            diagnostics.push(Diagnostic::new(
-              format!(
-                "`{}` can only be used in a `@scope` rule",
-                placement.text,
-              ),
-              placement.range(),
-            ));
-          }
-        }
-      });
+  for rule in &context.grammar().rules {
+    if rule.annotations.has(AnnotationKind::Scope) {
+      continue;
     }
 
-    diagnostics
+    rule.walk(&mut |expression| {
+      let Expression::Annotated { annotations, .. } = expression else {
+        return;
+      };
+
+      for directive in annotations.directives() {
+        if let Directive::Def {
+          placement: Some((_, placement)),
+          ..
+        } = directive
+        {
+          diagnostics.push(Diagnostic::new(
+            format!(
+              "`{}` can only be used in a `@scope` rule",
+              placement.text,
+            ),
+            placement.range(),
+          ));
+        }
+      }
+    });
   }
+
+  diagnostics
 }
 
 #[cfg(test)]

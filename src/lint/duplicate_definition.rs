@@ -1,68 +1,60 @@
 use super::*;
 
-define_lint! {
-  DuplicateDefinitionLint {
-    severity: Error,
-  }
-}
+fn duplicates(names: &[Token]) -> Vec<Diagnostic> {
+  let mut first = HashMap::<&str, Token>::new();
 
-impl DuplicateDefinitionLint {
-  fn duplicates(names: &[Token]) -> Vec<Diagnostic> {
-    let mut first = HashMap::<&str, Token>::new();
+  let mut diagnostics = Vec::new();
 
-    let mut diagnostics = Vec::new();
-
-    for name in names {
-      match first.get(name.text).copied() {
-        Some(original) => diagnostics.push(
-          Diagnostic::new(
-            format!("duplicate definition of `{}`", name.text),
-            name.range(),
-          )
-          .label("first defined here", original.range()),
-        ),
-        None => {
-          first.insert(name.text, *name);
-        }
+  for name in names {
+    match first.get(name.text).copied() {
+      Some(original) => diagnostics.push(
+        Diagnostic::new(
+          format!("duplicate definition of `{}`", name.text),
+          name.range(),
+        )
+        .label("first defined here", original.range()),
+      ),
+      None => {
+        first.insert(name.text, *name);
       }
     }
-
-    diagnostics
   }
 
-  fn run(context: &Context) -> Vec<Diagnostic> {
-    let mut diagnostics = Self::duplicates(
-      &context
-        .grammar()
-        .kinds
-        .iter()
-        .map(|kind| kind.name)
-        .collect::<Vec<Token>>(),
-    );
-    diagnostics.extend(Self::duplicates(&context.grammar().modes));
-    diagnostics.extend(Self::duplicates(&Self::symbols(context)));
-    diagnostics
-  }
+  diagnostics
+}
 
-  fn symbols<'src>(context: &Context<'_, 'src>) -> Vec<Token<'src>> {
-    let mut labels = HashSet::new();
+pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
+  let mut diagnostics = duplicates(
+    &context
+      .grammar()
+      .kinds
+      .iter()
+      .map(|kind| kind.name)
+      .collect::<Vec<Token>>(),
+  );
+  diagnostics.extend(duplicates(&context.grammar().modes));
+  diagnostics.extend(duplicates(&symbols(context)));
+  diagnostics
+}
 
-    let mut symbols = context.symbols().to_vec();
+fn symbols<'src>(context: &Context<'_, 'src>) -> Vec<Token<'src>> {
+  let mut labels = HashSet::new();
 
-    symbols.extend(
-      context
-        .grammar()
-        .rules
-        .iter()
-        .flat_map(|rule| &rule.alternatives)
-        .filter_map(|alternative| alternative.label)
-        .filter(|label| labels.insert(label.text)),
-    );
+  let mut symbols = context.symbols().to_vec();
 
-    symbols.sort_by_key(|symbol| symbol.offset);
+  symbols.extend(
+    context
+      .grammar()
+      .rules
+      .iter()
+      .flat_map(|rule| &rule.alternatives)
+      .filter_map(|alternative| alternative.label)
+      .filter(|label| labels.insert(label.text)),
+  );
 
-    symbols
-  }
+  symbols.sort_by_key(|symbol| symbol.offset);
+
+  symbols
 }
 
 #[cfg(test)]

@@ -1,70 +1,62 @@
 use super::*;
 
-define_lint! {
-  DuplicateOperatorLint {
-    severity: Error,
-  }
-}
+pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
+  let lookahead = context.lookahead();
 
-impl DuplicateOperatorLint {
-  fn run(context: &Context) -> Vec<Diagnostic> {
-    let lookahead = context.lookahead();
+  let mut diagnostics = Vec::new();
 
-    let mut diagnostics = Vec::new();
+  for rule in &context.grammar().rules {
+    let continuation = lookahead.continuation(rule);
 
-    for rule in &context.grammar().rules {
-      let continuation = lookahead.continuation(rule);
+    let operators = rule
+      .alternatives
+      .iter()
+      .filter_map(|alternative| {
+        let (fixity, precedence) = alternative.precedence()?;
 
-      let operators = rule
-        .alternatives
-        .iter()
-        .filter_map(|alternative| {
-          let (fixity, precedence) = alternative.precedence()?;
+        let elements = alternative.expression.elements();
 
-          let elements = alternative.expression.elements();
+        let operator = fixity.operator(elements, rule.name.text)?;
 
-          let operator = fixity.operator(elements, rule.name.text)?;
+        let continuation = match fixity {
+          Fixity::Postfix => continuation.clone(),
+          Fixity::Left | Fixity::Prefix | Fixity::Right => {
+            lookahead.first(elements.last()?)
+          }
+        };
 
-          let continuation = match fixity {
-            Fixity::Postfix => continuation.clone(),
-            Fixity::Left | Fixity::Prefix | Fixity::Right => {
-              lookahead.first(elements.last()?)
-            }
-          };
+        let (sequences, _) = lookahead.sequence(operator, &continuation);
 
-          let (sequences, _) = lookahead.sequence(operator, &continuation);
+        Some((
+          alternative.range(),
+          fixity == Fixity::Prefix,
+          precedence,
+          sequences,
+        ))
+      })
+      .collect::<Vec<(Range<usize>, bool, u32, Sequences)>>();
 
-          Some((
-            alternative.range(),
-            fixity == Fixity::Prefix,
-            precedence,
-            sequences,
-          ))
-        })
-        .collect::<Vec<(Range<usize>, bool, u32, Sequences)>>();
+    for (i, (range, prefix, precedence, sequences)) in
+      operators.iter().enumerate()
+    {
+      let shadowing = operators[..i].iter().find(
+        |(_, earlier_prefix, earlier_precedence, earlier_sequences)| {
+          earlier_prefix == prefix
+            && (*prefix || earlier_precedence >= precedence)
+            && sequences.is_subset(earlier_sequences)
+        },
+      );
 
-      for (i, (range, prefix, precedence, sequences)) in
-        operators.iter().enumerate()
-      {
-        let shadowing = operators[..i].iter().find(
-          |(_, earlier_prefix, earlier_precedence, earlier_sequences)| {
-            earlier_prefix == prefix
-              && (*prefix || earlier_precedence >= precedence)
-              && sequences.is_subset(earlier_sequences)
-          },
+      if let Some((earlier, ..)) = shadowing {
+        diagnostics.push(
+          Diagnostic::new("operator can never match", range.clone())
+            .label("shadowing operator", earlier.clone()),
         );
-
-        if let Some((earlier, ..)) = shadowing {
-          diagnostics.push(
-            Diagnostic::new("operator can never match", range.clone())
-              .label("shadowing operator", earlier.clone()),
-          );
-        }
       }
     }
-
-    diagnostics
   }
+
+  diagnostics
 }
 
 #[cfg(test)]
