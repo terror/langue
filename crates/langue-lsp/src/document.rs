@@ -1299,7 +1299,7 @@ impl Document {
       .legend()
       .into_iter()
       .zip(0..)
-      .collect::<HashMap<&str, u32>>();
+      .collect::<FxHashMap<&str, u32>>();
 
     let text = self.rope.to_string();
 
@@ -1324,26 +1324,26 @@ impl Document {
     let mut consumed = 0;
 
     for (span, name, modifiers) in spans {
-      cursor.lines(&text[consumed..span.start]);
+      cursor.lines(&text[consumed..span.start], |_, _| {});
 
       consumed = span.end;
 
       let Some(&highlight) = legend.get(name) else {
-        cursor.lines(&text[span]);
+        cursor.lines(&text[span], |_, _| {});
         continue;
       };
 
-      for (position, text) in cursor.lines(&text[span]) {
+      cursor.lines(&text[span], |position, text| {
         let text = text.trim_end_matches(['\r', '\n']);
 
         if text.is_empty() {
-          continue;
+          return;
         }
 
         if range
           .is_some_and(|range| position < range.start || position >= range.end)
         {
-          continue;
+          return;
         }
 
         tokens.push(lsp_types::SemanticToken {
@@ -1360,7 +1360,7 @@ impl Document {
         });
 
         previous = position;
-      }
+      });
     }
 
     tokens
@@ -1375,7 +1375,25 @@ impl Document {
     offset: usize,
     spans: &mut Vec<(Range<usize>, &'a str, u32)>,
   ) {
-    let names = index.kinds(external);
+    let mut names = index
+      .kinds(external)
+      .into_iter()
+      .collect::<Vec<(usize, (usize, bool))>>();
+
+    names.sort_unstable_by_key(|(start, _)| *start);
+
+    let mut names = names.into_iter().peekable();
+
+    let kinds = language
+      .kinds
+      .iter()
+      .map(|kind| {
+        language
+          .highlights
+          .index(&kind.name)
+          .map(|_| kind.name.as_str())
+      })
+      .collect::<Vec<Option<&str>>>();
 
     let mut pending = embeddings.embeddings.iter().enumerate().peekable();
 
@@ -1406,13 +1424,11 @@ impl Document {
         continue;
       }
 
-      let highlight = match names.get(&range.start) {
-        Some((kind, declaration)) => {
-          let name = language.kinds[*kind].name.as_str();
-          language
-            .highlights
-            .index(name)
-            .map(|_| (name, u32::from(*declaration)))
+      while names.next_if(|(start, _)| *start < range.start).is_some() {}
+
+      let highlight = match names.next_if(|(start, _)| *start == range.start) {
+        Some((_, (kind, declaration))) => {
+          kinds[kind].map(|name| (name, u32::from(declaration)))
         }
         None => language.highlights.name(kind).map(|name| (name, 0)),
       };
