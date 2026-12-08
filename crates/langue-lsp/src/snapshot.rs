@@ -149,6 +149,17 @@ impl Snapshot {
       .map(lsp_types::PrepareRenameResponse::Range)
   }
 
+  pub(crate) fn range_formatting(
+    &self,
+    params: &lsp_types::DocumentRangeFormattingParams,
+  ) -> Option<Vec<lsp_types::TextEdit>> {
+    self
+      .document(&params.text_document.uri, |document| {
+        document.range_formatting(&self.language, params.range)
+      })
+      .flatten()
+  }
+
   pub(crate) fn references(
     &self,
     params: &lsp_types::ReferenceParams,

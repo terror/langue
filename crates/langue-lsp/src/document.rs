@@ -405,6 +405,30 @@ impl Document {
     Some(self.rope.lsp_range(reference.range.clone()))
   }
 
+  pub(crate) fn range_formatting(
+    &self,
+    language: &Language,
+    range: lsp_types::Range,
+  ) -> Option<Vec<lsp_types::TextEdit>> {
+    let text = self.rope.to_string();
+
+    let formatted = format(language, &text).ok()?;
+
+    let start = self.rope.lsp_position_to_byte(range.start);
+
+    let end = self.rope.lsp_position_to_byte(range.end);
+
+    Some(
+      whitespace_edits(&text, &formatted)?
+        .into_iter()
+        .filter(|(range, _)| range.start <= end && start <= range.end)
+        .map(|(range, text)| {
+          lsp_types::TextEdit::new(self.rope.lsp_range(range), text.into())
+        })
+        .collect(),
+    )
+  }
+
   pub(crate) fn references(
     &self,
     target: &lsp_types::Location,
@@ -625,6 +649,49 @@ fn matches(name: &str, query: &str) -> bool {
     .all(|query| characters.any(|character| character == query))
 }
 
+fn whitespace_edits<'a>(
+  old: &str,
+  new: &'a str,
+) -> Option<Vec<(Range<usize>, &'a str)>> {
+  let mut edits = Vec::new();
+
+  let mut old_index = 0;
+
+  let mut new_index = 0;
+
+  loop {
+    let old_end = whitespace_end(old, old_index);
+
+    let new_end = whitespace_end(new, new_index);
+
+    if old[old_index..old_end] != new[new_index..new_end] {
+      edits.push((old_index..old_end, &new[new_index..new_end]));
+    }
+
+    let old_character = old[old_end..].chars().next();
+
+    let new_character = new[new_end..].chars().next();
+
+    if old_character != new_character {
+      return None;
+    }
+
+    let Some(character) = old_character else {
+      return Some(edits);
+    };
+
+    old_index = old_end + character.len_utf8();
+
+    new_index = new_end + character.len_utf8();
+  }
+}
+
+fn whitespace_end(text: &str, start: usize) -> usize {
+  text[start..]
+    .find(|character: char| !character.is_whitespace())
+    .map_or(text.len(), |offset| start + offset)
+}
+
 #[cfg(test)]
 mod tests {
   use {super::*, pretty_assertions::assert_eq};
@@ -642,6 +709,23 @@ mod tests {
     case("foo", "FO", true);
     case("foo", "of", false);
     case("foo", "fooo", false);
+  }
+
+  #[test]
+  fn whitespace_edits() {
+    #[track_caller]
+    fn case(old: &str, new: &str, expected: Option<&[(Range<usize>, &str)]>) {
+      assert_eq!(
+        super::whitespace_edits(old, new),
+        expected.map(<[(Range<usize>, &str)]>::to_vec),
+      );
+    }
+
+    case("foo  bar", "foo bar", Some(&[(3..5, " ")]));
+    case("foo", "foo", Some(&[]));
+    case(" foo\n", "foo", Some(&[(0..1, ""), (4..5, "")]));
+    case("foo", "bar", None);
+    case("foo", "foo;", None);
   }
 
   #[test]

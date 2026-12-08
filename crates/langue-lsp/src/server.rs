@@ -35,6 +35,7 @@ impl Server {
       definition_provider: Some(lsp_types::OneOf::Left(true)),
       document_highlight_provider: Some(lsp_types::OneOf::Left(true)),
       document_formatting_provider: Some(lsp_types::OneOf::Left(true)),
+      document_range_formatting_provider: Some(lsp_types::OneOf::Left(true)),
       document_symbol_provider: Some(lsp_types::OneOf::Left(true)),
       folding_range_provider: Some(
         lsp_types::FoldingRangeProviderCapability::Simple(true),
@@ -197,6 +198,12 @@ impl Server {
       }
       request::Formatting::METHOD => {
         self.read::<request::Formatting, _>(request, Snapshot::formatting);
+      }
+      request::RangeFormatting::METHOD => {
+        self.read::<request::RangeFormatting, _>(
+          request,
+          Snapshot::range_formatting,
+        );
       }
       request::GotoDefinition::METHOD => {
         self.read::<request::GotoDefinition, _>(
