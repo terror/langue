@@ -102,6 +102,8 @@ pub(crate) fn report(
 ) -> Result {
   let path = path.display().to_string();
 
+  let mut stderr = io::stderr().lock();
+
   for diagnostic in diagnostics {
     let span = (path.as_str(), diagnostic.range.clone());
 
@@ -109,6 +111,8 @@ pub(crate) fn report(
       Severity::Error => ("error", Color::Red),
       Severity::Warning => ("warning", Color::Yellow),
     };
+
+    let mut report = Vec::new();
 
     Report::build(ReportKind::Custom(kind, color), span.clone())
       .with_config(Config::new().with_index_type(IndexType::Byte))
@@ -124,8 +128,15 @@ pub(crate) fn report(
           .with_message(&label.message)
       }))
       .finish()
-      .eprint((path.as_str(), Source::from(source)))
+      .write((path.as_str(), Source::from(source)), &mut report)
       .context(error::Print)?;
+
+    for line in report.split_inclusive(|byte| *byte == b'\n') {
+      stderr
+        .write_all(line.trim_ascii_end())
+        .context(error::Print)?;
+      stderr.write_all(b"\n").context(error::Print)?;
+    }
   }
 
   Ok(())
