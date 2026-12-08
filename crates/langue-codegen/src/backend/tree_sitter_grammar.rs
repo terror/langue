@@ -239,6 +239,23 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
     }
   }
 
+  fn perl_class(class: bool, character: char) -> Option<&'static str> {
+    match (class, character) {
+      (_, 'd') => Some(r"\p{Nd}"),
+      (_, 'D') => Some(r"\P{Nd}"),
+      (_, 's') => Some(r"\p{White_Space}"),
+      (_, 'S') => Some(r"\P{White_Space}"),
+      (false, 'w') => {
+        Some(r"[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}]")
+      }
+      (false, 'W') => {
+        Some(r"[^\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}]")
+      }
+      (true, 'w') => Some(r"\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}"),
+      _ => None,
+    }
+  }
+
   fn reference(&self, name: &str) -> String {
     match self.context.rule(name) {
       Some(rule) if rule.hidden() => format!("_{name}"),
@@ -251,7 +268,44 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
 
     let flags = if regex.insensitive { "i" } else { "" };
 
-    Some(format!("/{}/{flags}", regex.contents))
+    Some(format!("/{}/{flags}", Self::unicode(regex.contents)))
+  }
+
+  fn unicode(contents: &str) -> String {
+    let mut output = String::new();
+
+    let mut characters = contents.chars();
+
+    let mut class = false;
+
+    while let Some(character) = characters.next() {
+      match character {
+        '\\' => {
+          let Some(escaped) = characters.next() else {
+            output.push(character);
+            break;
+          };
+
+          if let Some(replacement) = Self::perl_class(class, escaped) {
+            output.push_str(replacement);
+          } else {
+            output.push(character);
+            output.push(escaped);
+          }
+        }
+        '[' => {
+          class = true;
+          output.push(character);
+        }
+        ']' => {
+          class = false;
+          output.push(character);
+        }
+        _ => output.push(character),
+      }
+    }
+
+    output
   }
 
   fn write_conflicts(&self, f: &mut Formatter) -> fmt::Result {
@@ -461,5 +515,17 @@ mod tests {
     case("[(?]", Some("/[(?]/"));
     case("foo(?i)bar", None);
     case("(?P<foo>bar)", None);
+    case(
+      r"\s\S\d\D\\s",
+      Some(r"/\p{White_Space}\P{White_Space}\p{Nd}\P{Nd}\\s/"),
+    );
+    case(
+      r"\w\W[\w-]",
+      Some(concat!(
+        r"/[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}]",
+        r"[^\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}]",
+        r"[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}-]/",
+      )),
+    );
   }
 }

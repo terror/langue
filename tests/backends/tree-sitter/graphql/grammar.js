@@ -73,7 +73,7 @@ module.exports = grammar({
 
     number: $ => /-?[0-9]+(\.[0-9]+)?/,
 
-    whitespace: $ => /[\s,]+/,
+    whitespace: $ => /[\p{White_Space},]+/,
 
     comment: $ => /#[^\n]*/,
   },
