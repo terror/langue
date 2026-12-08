@@ -1,6 +1,7 @@
 use super::*;
 
 pub(crate) struct Snapshot {
+  pub(crate) creates: bool,
   pub(crate) hooks: Arc<dyn Hooks>,
   pub(crate) language: Arc<Language>,
   pub(crate) tokens: Arc<Tokens>,
@@ -21,6 +22,7 @@ impl Snapshot {
         params.range,
         &uri,
         self.workspace.exports(),
+        self.creates,
       )
     })
   }

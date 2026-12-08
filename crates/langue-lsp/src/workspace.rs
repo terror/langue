@@ -564,6 +564,130 @@ mod tests {
   };
 
   #[hegel::test]
+  fn moving_preserves_resolution(tc: hegel::TestCase) {
+    const FILES: [&str; 3] = ["a", "b", "c"];
+
+    const NAMES: [&str; 3] = ["d", "e", "f"];
+
+    static LANGUAGE: LazyLock<Language> = LazyLock::new(|| {
+      r#"
+        grammar foo;
+        kind bar: hoisted @export;
+        token name = /[a-z]+/;
+        token path = /"[^"]*"/;
+        trivia space = /\s+/;
+        Items = (Import | Def | Use)*;
+        Import = 'import' path @import;
+        Def = 'def' name @def(bar) ('=' name @ref(bar))?;
+        Use = 'use' name @ref(bar);
+      "#
+      .parse()
+      .unwrap()
+    });
+
+    fn resolutions(workspace: &Workspace) -> BTreeMap<(String, bool), usize> {
+      let mut resolutions = BTreeMap::new();
+
+      for (file, _, document) in workspace.project.iter() {
+        for reference in &document.index().references {
+          let resolved = reference.resolved.is_some()
+            || workspace.project.resolve(file, reference).is_some();
+
+          *resolutions
+            .entry((reference.name.clone(), resolved))
+            .or_default() += 1;
+        }
+      }
+
+      resolutions
+    }
+
+    fn uri(name: &str) -> lsp_types::Url {
+      format!("file:///{name}.foo").parse().unwrap()
+    }
+
+    let language = &*LANGUAGE;
+
+    let index = |max| tc.draw(generators::integers::<usize>().max_value(max));
+
+    let count = index(1) + 2;
+
+    let mut texts = BTreeMap::new();
+
+    for file in &FILES[..count] {
+      let mut items = Vec::new();
+
+      for _ in 0..index(4) {
+        let name = NAMES[index(2)];
+
+        items.push(match index(3) {
+          0 => format!("import \"{}.foo\"", FILES[index(2)]),
+          1 => format!("def {name}"),
+          2 => format!("def {name} = {}", NAMES[index(2)]),
+          _ => format!("use {name}"),
+        });
+      }
+
+      texts.insert(uri(file), items.join("\n"));
+    }
+
+    let mut workspace = Workspace::new(language);
+
+    for (uri, text) in &texts {
+      workspace.open(language, &(), uri, text, 1);
+    }
+
+    let source = uri(FILES[index(count - 1)]);
+
+    let target = uri(FILES[index(2)]);
+
+    let file = workspace.project.id(&source).unwrap();
+
+    let definitions = workspace
+      .project
+      .get(file)
+      .unwrap()
+      .index()
+      .definitions
+      .len();
+
+    tc.assume(definitions > 0 && source != target);
+
+    let Some(edits) = relocate(
+      language,
+      &workspace.project,
+      file,
+      index(definitions - 1),
+      target,
+      lsp_types::Url::make_relative,
+    ) else {
+      return;
+    };
+
+    let mut moved = texts.clone();
+
+    for (uri, edits) in edits {
+      let text = moved.entry(uri).or_default();
+
+      for edit in edits.iter().rev() {
+        edit.apply(text);
+      }
+    }
+
+    let mut relocated = Workspace::new(language);
+
+    for (uri, text) in &moved {
+      relocated.open(language, &(), uri, text, 1);
+    }
+
+    assert_eq!(
+      resolutions(&relocated),
+      resolutions(&workspace),
+      "{moved:#?}"
+    );
+  }
+
+  #[hegel::test]
   fn renaming_preserves_resolution(tc: hegel::TestCase) {
     const EXAMPLES: [(&str, &str); 5] = [
       (

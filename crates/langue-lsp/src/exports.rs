@@ -76,6 +76,28 @@ impl<'a> Exports<'a> {
     })
   }
 
+  pub(crate) fn neighbors(
+    self,
+    language: &Language,
+    uri: &lsp_types::Url,
+  ) -> Vec<&'a lsp_types::Url> {
+    let Some(file) = self.project.id(uri) else {
+      return Vec::new();
+    };
+
+    self
+      .project
+      .iter()
+      .filter(|(other, path, _)| {
+        *other != file
+          && (!language.imports
+            || self.project.imports(file).any(|import| import == *path)
+            || self.project.imports(*other).any(|import| import == uri))
+      })
+      .map(|(_, path, _)| path)
+      .collect()
+  }
+
   pub(crate) fn new(project: &'a Project<lsp_types::Url, Document>) -> Self {
     Self { project }
   }
@@ -87,6 +109,75 @@ impl<'a> Exports<'a> {
       .filter(|(_, path, _)| *path != uri)
       .filter_map(|(_, path, _)| uri.make_relative(path))
       .collect()
+  }
+
+  pub(crate) fn relocate(
+    self,
+    language: &Language,
+    uri: &lsp_types::Url,
+    definition: usize,
+    target: &lsp_types::Url,
+  ) -> Option<lsp_types::WorkspaceEdit> {
+    let edits = relocate(
+      language,
+      self.project,
+      self.project.id(uri)?,
+      definition,
+      target.clone(),
+      lsp_types::Url::make_relative,
+    )?;
+
+    let edits = edits
+      .into_iter()
+      .map(|(uri, edits)| {
+        let document = self
+          .project
+          .id(&uri)
+          .and_then(|file| self.project.get(file));
+
+        let edits = edits
+          .into_iter()
+          .map(|edit| {
+            lsp_types::TextEdit::new(
+              document
+                .map_or_default(|document| document.lsp_range(edit.range)),
+              edit.text,
+            )
+          })
+          .collect::<Vec<lsp_types::TextEdit>>();
+
+        (uri, edits)
+      })
+      .collect::<Vec<(lsp_types::Url, Vec<lsp_types::TextEdit>)>>();
+
+    if self.project.id(target).is_some() {
+      return Some(lsp_types::WorkspaceEdit::new(edits.into_iter().collect()));
+    }
+
+    let create = lsp_types::DocumentChangeOperation::Op(
+      lsp_types::ResourceOp::Create(lsp_types::CreateFile {
+        annotation_id: None,
+        options: None,
+        uri: target.clone(),
+      }),
+    );
+
+    let changes = edits.into_iter().map(|(uri, edits)| {
+      lsp_types::DocumentChangeOperation::Edit(lsp_types::TextDocumentEdit {
+        edits: edits.into_iter().map(lsp_types::OneOf::Left).collect(),
+        text_document: lsp_types::OptionalVersionedTextDocumentIdentifier {
+          uri,
+          version: None,
+        },
+      })
+    });
+
+    Some(lsp_types::WorkspaceEdit {
+      document_changes: Some(lsp_types::DocumentChanges::Operations(
+        iter::once(create).chain(changes).collect(),
+      )),
+      ..lsp_types::WorkspaceEdit::default()
+    })
   }
 
   pub(crate) fn resolve(

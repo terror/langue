@@ -1,6 +1,7 @@
 use super::*;
 
 pub struct Server {
+  creates: bool,
   hooks: Arc<dyn Hooks>,
   pub(crate) language: Arc<Language>,
   pub(crate) phase: Phase,
@@ -395,6 +396,16 @@ impl Server {
       }
     };
 
+    self.creates = params
+      .capabilities
+      .workspace
+      .as_ref()
+      .and_then(|workspace| workspace.workspace_edit.as_ref())
+      .and_then(|edit| edit.resource_operations.as_ref())
+      .is_some_and(|operations| {
+        operations.contains(&lsp_types::ResourceOperationKind::Create)
+      });
+
     self.watching = params
       .capabilities
       .workspace
@@ -641,6 +652,7 @@ impl Server {
 
   fn snapshot(&self) -> Snapshot {
     Snapshot {
+      creates: self.creates,
       hooks: self.hooks.clone(),
       language: self.language.clone(),
       tokens: self.tokens.clone(),
@@ -704,6 +716,7 @@ impl Server {
     let workspace = Workspace::new(&language);
 
     Self {
+      creates: false,
       hooks: Arc::new(hooks),
       language: Arc::new(language),
       phase: Phase::Uninitialized,

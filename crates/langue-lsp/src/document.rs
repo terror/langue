@@ -82,6 +82,7 @@ impl Document {
     range: lsp_types::Range,
     uri: &lsp_types::Url,
     exports: Exports,
+    creates: bool,
   ) -> Vec<lsp_types::CodeActionOrCommand> {
     let start = self.rope.lsp_position_to_byte(range.start);
 
@@ -105,6 +106,7 @@ impl Document {
       })
       .chain(self.extract(language, start..end, uri))
       .chain(self.inline(language, start, uri))
+      .chain(self.relocations(language, start, uri, exports, creates))
       .collect()
   }
 
@@ -1028,6 +1030,59 @@ impl Document {
     }
   }
 
+  fn relocations(
+    &self,
+    language: &Language,
+    offset: usize,
+    uri: &lsp_types::Url,
+    exports: Exports,
+    creates: bool,
+  ) -> Vec<lsp_types::CodeActionOrCommand> {
+    let Some((definition, data)) =
+      self.index.definitions.iter().enumerate().find(|(_, data)| {
+        data.scope == 0
+          && data.range.start <= offset
+          && offset <= data.range.end
+      })
+    else {
+      return Vec::new();
+    };
+
+    let file = Path::new(uri.path())
+      .extension()
+      .and_then(|extension| extension.to_str())
+      .and_then(|extension| {
+        uri.join(&format!("{}.{extension}", data.name)).ok()
+      })
+      .filter(|_| creates);
+
+    let mut targets = exports
+      .neighbors(language, uri)
+      .into_iter()
+      .cloned()
+      .collect::<Vec<lsp_types::Url>>();
+
+    targets.extend(file.filter(|file| !targets.contains(file)));
+
+    targets
+      .iter()
+      .filter_map(|target| {
+        let edit = exports.relocate(language, uri, definition, target)?;
+
+        let path = uri.make_relative(target)?;
+
+        Some(lsp_types::CodeActionOrCommand::CodeAction(
+          lsp_types::CodeAction {
+            edit: Some(edit),
+            kind: Some(lsp_types::CodeActionKind::new("refactor.move")),
+            title: format!("Move `{}` to `{path}`", data.name),
+            ..lsp_types::CodeAction::default()
+          },
+        ))
+      })
+      .collect()
+  }
+
   pub(crate) fn rename_conflict(
     &self,
     language: &Language,
@@ -1299,6 +1354,12 @@ impl Document {
         tags: None,
       })
       .collect()
+  }
+}
+
+impl AsRef<Parse> for Document {
+  fn as_ref(&self) -> &Parse {
+    &self.parse
   }
 }
 
