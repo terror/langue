@@ -25,7 +25,7 @@ fn scaffold() -> TempDir {
       Next steps:
         cd foo
         cargo test
-        langue test foo.langue tests/foo.test
+        langue test foo.langue tests/foo.md
         langue package vscode foo.langue
     "},
   );
@@ -51,8 +51,8 @@ fn new() {
       "src/lib.rs",
       "src/main.rs",
       "tests/example.rs",
-      "tests/fixtures.rs",
-      "tests/foo.test",
+      "tests/foo.md",
+      "tests/suite.rs",
     ],
   );
 
@@ -68,13 +68,13 @@ fn new() {
 
   assert_eq!(langue::format(&language, &example), Ok(example));
 
-  let fixture = fs::read_to_string(root.join("tests/foo.test"))
+  let markdown = fs::read_to_string(root.join("tests/foo.md"))
     .unwrap()
-    .parse::<Fixture>()
+    .parse::<Markdown>()
     .unwrap();
 
-  for case in fixture.cases {
-    assert_eq!(case.run(&language), Vec::<Failure>::new(), "{}", case.name);
+  for (case, failures) in markdown.run(Some(&grammar)) {
+    assert_eq!(failures, Vec::<Failure>::new(), "{}", case.name);
   }
 }
 
