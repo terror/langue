@@ -1,0 +1,1426 @@
+pub mod token {
+  pub const NAME: ::langue::SyntaxKind = ::langue::SyntaxKind(23);
+  pub const NUMBER: ::langue::SyntaxKind = ::langue::SyntaxKind(24);
+  pub const STRING: ::langue::SyntaxKind = ::langue::SyntaxKind(25);
+  pub const WHITESPACE: ::langue::SyntaxKind = ::langue::SyntaxKind(26);
+  pub const COMMENT: ::langue::SyntaxKind = ::langue::SyntaxKind(27);
+}
+
+#[must_use]
+pub fn language() -> &'static ::langue::Language {
+  static LANGUAGE: ::std::sync::OnceLock<::langue::Language> =
+    ::std::sync::OnceLock::new();
+
+  LANGUAGE.get_or_init(|| {
+    "grammar struk;\n\nkind type: hoisted @builtin(Int | Bool | Str);\nkind field: hoisted;\nkind function: hoisted @builtin(print);\nkind parameter: sequential;\nkind variable: sequential;\n\ntoken name = /[A-Za-z_][A-Za-z0-9_]*/;\ntoken number = /[0-9]+/ @highlight(number);\ntoken string = /\"[^\"\\n]*\"/ @highlight(string);\ntrivia whitespace = /\\s+/;\ntrivia comment = /\\/\\/[^\\n]*/ @highlight(comment);\n\nProgram = Item*;\n\nItem @inline = Struct | Function;\n\nStruct @scope = 'struct' name:name @def(type, members) '{' fields:Field* '}';\n\nField = name:name @def(field) ':' Type @type ';';\n\nFunction @scope =\n  'fn' name:name @def(function, outer) '(' (params:Param (',' params:Param)*)? ')'\n  (':' returns:Type)? body:Block;\n\nParam = name:name @def(parameter) ':' Type @type;\n\nBlock @scope = '{' statements:Statement* '}';\n\nStatement @inline = Let | Return | ExprStatement;\n\nLet = 'let' name:name @def(variable) (':' Type @type)? '=' value:Expr ';';\n\nReturn = 'return' value:Expr ';';\n\nExprStatement = Expr ';';\n\nType = name:name @ref(type);\n\nExpr =\n  | Binary: lhs:Expr op:('==' | '<') rhs:Expr @prec(1, left)\n  | Binary: lhs:Expr op:('+' | '-') rhs:Expr @prec(2, left)\n  | Binary: lhs:Expr op:'*' rhs:Expr @prec(3, left)\n  | Member: target:Expr '.' field:name @ref(field, member) @prec(4, postfix)\n  | Call: callee:Expr '(' (args:Expr (',' args:Expr)*)? ')' @prec(4, postfix)\n  | Literal: type:Type @type '{' (inits:Init (',' inits:Init)*)? '}'\n  | Name: name @ref(variable | parameter | function)\n  | Number: number\n  | Str: string\n  | Bool: ('true' | 'false')\n  | Paren: '(' inner:Expr ')';\n\nInit = name:name @ref(field, in: type) ':' value:Expr;\n"
+      .parse::<::langue::Language>()
+      .expect("grammar is valid")
+  })
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Program(::langue::SyntaxNode);
+
+impl Program {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(28);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  pub fn items(&self) -> impl Iterator<Item = Item> {
+    self.0.children().filter_map(Item::cast)
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Program {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Program {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! program {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Program::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Program`"))
+  };
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum Item {
+  Function(Function),
+  Struct(Struct),
+}
+
+impl Item {
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    match node.kind() {
+      Function::KIND => Function::cast(node).map(Self::Function),
+      Struct::KIND => Struct::cast(node).map(Self::Struct),
+      _ => None,
+    }
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    match self {
+      Self::Function(node) => node.syntax(),
+      Self::Struct(node) => node.syntax(),
+    }
+  }
+}
+
+impl ::langue::AstNode for Item {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Item {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! item {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Item::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Item`"))
+  };
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Struct(::langue::SyntaxNode);
+
+impl Struct {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(30);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  pub fn fields(&self) -> impl Iterator<Item = Field> {
+    self.0.children().filter_map(Field::cast)
+  }
+
+  #[must_use]
+  pub fn name(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(23)))
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Struct {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Struct {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Field(::langue::SyntaxNode);
+
+impl Field {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(31);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn name(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(23)))
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+
+  #[must_use]
+  pub fn r#type(&self) -> Option<Type> {
+    self.0.children().find_map(Type::cast)
+  }
+}
+
+impl ::langue::AstNode for Field {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Field {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! field {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Field::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Field`"))
+  };
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Function(::langue::SyntaxNode);
+
+impl Function {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(32);
+
+  #[must_use]
+  pub fn body(&self) -> Option<Block> {
+    self.0.children().find_map(Block::cast)
+  }
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn name(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(23)))
+  }
+
+  pub fn params(&self) -> impl Iterator<Item = Param> {
+    self.0.children().filter_map(Param::cast)
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn returns(&self) -> Option<Type> {
+    self.0.children().find_map(Type::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Function {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Function {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! function {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Function::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Function`"))
+  };
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Param(::langue::SyntaxNode);
+
+impl Param {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(33);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn name(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(23)))
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+
+  #[must_use]
+  pub fn r#type(&self) -> Option<Type> {
+    self.0.children().find_map(Type::cast)
+  }
+}
+
+impl ::langue::AstNode for Param {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Param {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! param {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Param::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Param`"))
+  };
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Block(::langue::SyntaxNode);
+
+impl Block {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(34);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  pub fn statements(&self) -> impl Iterator<Item = Statement> {
+    self.0.children().filter_map(Statement::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Block {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Block {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! block {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Block::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Block`"))
+  };
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum Statement {
+  ExprStatement(ExprStatement),
+  Let(Let),
+  Return(Return),
+}
+
+impl Statement {
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    match node.kind() {
+      ExprStatement::KIND => ExprStatement::cast(node).map(Self::ExprStatement),
+      Let::KIND => Let::cast(node).map(Self::Let),
+      Return::KIND => Return::cast(node).map(Self::Return),
+      _ => None,
+    }
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    match self {
+      Self::ExprStatement(node) => node.syntax(),
+      Self::Let(node) => node.syntax(),
+      Self::Return(node) => node.syntax(),
+    }
+  }
+}
+
+impl ::langue::AstNode for Statement {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Statement {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! statement {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Statement::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Statement`"))
+  };
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Let(::langue::SyntaxNode);
+
+impl Let {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(36);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn name(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(23)))
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+
+  #[must_use]
+  pub fn r#type(&self) -> Option<Type> {
+    self.0.children().find_map(Type::cast)
+  }
+
+  #[must_use]
+  pub fn value(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+}
+
+impl ::langue::AstNode for Let {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Let {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Return(::langue::SyntaxNode);
+
+impl Return {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(37);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+
+  #[must_use]
+  pub fn value(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+}
+
+impl ::langue::AstNode for Return {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Return {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct ExprStatement(::langue::SyntaxNode);
+
+impl ExprStatement {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(38);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn expr(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for ExprStatement {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for ExprStatement {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! expr_statement {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    ExprStatement::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `ExprStatement`"))
+  };
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Type(::langue::SyntaxNode);
+
+impl Type {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(39);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn name(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(23)))
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Type {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Type {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum Expr {
+  Binary(Binary),
+  Bool(Bool),
+  Call(Call),
+  Literal(Literal),
+  Member(Member),
+  Name(Name),
+  Number(Number),
+  Paren(Paren),
+  Str(Str),
+}
+
+impl Expr {
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    match node.kind() {
+      Binary::KIND => Binary::cast(node).map(Self::Binary),
+      Bool::KIND => Bool::cast(node).map(Self::Bool),
+      Call::KIND => Call::cast(node).map(Self::Call),
+      Literal::KIND => Literal::cast(node).map(Self::Literal),
+      Member::KIND => Member::cast(node).map(Self::Member),
+      Name::KIND => Name::cast(node).map(Self::Name),
+      Number::KIND => Number::cast(node).map(Self::Number),
+      Paren::KIND => Paren::cast(node).map(Self::Paren),
+      Str::KIND => Str::cast(node).map(Self::Str),
+      _ => None,
+    }
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    match self {
+      Self::Binary(node) => node.syntax(),
+      Self::Bool(node) => node.syntax(),
+      Self::Call(node) => node.syntax(),
+      Self::Literal(node) => node.syntax(),
+      Self::Member(node) => node.syntax(),
+      Self::Name(node) => node.syntax(),
+      Self::Number(node) => node.syntax(),
+      Self::Paren(node) => node.syntax(),
+      Self::Str(node) => node.syntax(),
+    }
+  }
+}
+
+impl ::langue::AstNode for Expr {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Expr {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! expr {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Expr::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Expr`"))
+  };
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Binary(::langue::SyntaxNode);
+
+impl Binary {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(41);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn lhs(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+
+  #[must_use]
+  pub fn op(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(15..=19)))
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn rhs(&self) -> Option<Expr> {
+    self.0.children().filter_map(Expr::cast).nth(1)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Binary {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Binary {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! binary {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Binary::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Binary`"))
+  };
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Member(::langue::SyntaxNode);
+
+impl Member {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(42);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn field(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(23)))
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+
+  #[must_use]
+  pub fn target(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+}
+
+impl ::langue::AstNode for Member {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Member {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! member {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Member::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Member`"))
+  };
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Call(::langue::SyntaxNode);
+
+impl Call {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(43);
+
+  pub fn args(&self) -> impl Iterator<Item = Expr> {
+    self.0.children().filter_map(Expr::cast).skip(1)
+  }
+
+  #[must_use]
+  pub fn callee(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Call {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Call {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! call {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Call::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Call`"))
+  };
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Literal(::langue::SyntaxNode);
+
+impl Literal {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(44);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  pub fn inits(&self) -> impl Iterator<Item = Init> {
+    self.0.children().filter_map(Init::cast)
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+
+  #[must_use]
+  pub fn r#type(&self) -> Option<Type> {
+    self.0.children().find_map(Type::cast)
+  }
+}
+
+impl ::langue::AstNode for Literal {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Literal {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! literal {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Literal::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Literal`"))
+  };
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Name(::langue::SyntaxNode);
+
+impl Name {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(45);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn name(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(23)))
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Name {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Name {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! name {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Name::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Name`"))
+  };
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Number(::langue::SyntaxNode);
+
+impl Number {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(46);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn number(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(24)))
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Number {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Number {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! number {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Number::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Number`"))
+  };
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Str(::langue::SyntaxNode);
+
+impl Str {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(47);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn string(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(25)))
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Str {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Str {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! str {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Str::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Str`"))
+  };
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Bool(::langue::SyntaxNode);
+
+impl Bool {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(48);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Bool {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Bool {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! bool {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Bool::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Bool`"))
+  };
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Paren(::langue::SyntaxNode);
+
+impl Paren {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(49);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn inner(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+}
+
+impl ::langue::AstNode for Paren {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Paren {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! paren {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Paren::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Paren`"))
+  };
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Init(::langue::SyntaxNode);
+
+impl Init {
+  pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(50);
+
+  #[must_use]
+  pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    (node.kind() == Self::KIND).then_some(Self(node))
+  }
+
+  #[must_use]
+  pub fn name(&self) -> Option<::langue::SyntaxToken> {
+    self
+      .0
+      .children_with_tokens()
+      .filter_map(::langue::SyntaxElement::into_token)
+      .find(|token| matches!(token.kind(), ::langue::SyntaxKind(23)))
+  }
+
+  #[must_use]
+  pub fn quote(
+    template: &str,
+    splices: &[(&str, ::std::string::String)],
+  ) -> Option<Self> {
+    language().quote(template, splices, Self::cast)
+  }
+
+  #[must_use]
+  pub fn syntax(&self) -> &::langue::SyntaxNode {
+    &self.0
+  }
+
+  #[must_use]
+  pub fn value(&self) -> Option<Expr> {
+    self.0.children().find_map(Expr::cast)
+  }
+}
+
+impl ::langue::AstNode for Init {
+  fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
+    Self::cast(node)
+  }
+
+  fn syntax(&self) -> &::langue::SyntaxNode {
+    self.syntax()
+  }
+}
+
+impl ::langue::Splice for Init {
+  fn splice(&self) -> ::std::string::String {
+    self.syntax().to_string()
+  }
+}
+
+#[allow(unused_macros)]
+macro_rules! init {
+  ($template:literal $(, $name:ident = $value:expr)* $(,)?) => {
+    Init::quote(
+      $template,
+      &[$((stringify!($name), ::langue::Splice::splice(&$value))),*],
+    )
+    .expect(concat!("`", $template, "` does not parse as `Init`"))
+  };
+}

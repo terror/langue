@@ -13,6 +13,8 @@ import modulesGrammar from '../../../examples/modules.langue?raw';
 import modulesInput from '../../../examples/modules.mod?raw';
 import sqlGrammar from '../../../examples/sql.langue?raw';
 import sqlInput from '../../../examples/sql.sql?raw';
+import strukGrammar from '../../../examples/struk.langue?raw';
+import strukInput from '../../../examples/struk.struk?raw';
 import tomlGrammar from '../../../examples/toml.langue?raw';
 import tomlInput from '../../../examples/toml.toml?raw';
 import modulesGeometry from '../examples/modules/geometry.mod?raw';
@@ -56,6 +58,7 @@ export const examples: Example[] = [
   example('toml', tomlGrammar, 'toml.toml', tomlInput),
   example('ini', iniGrammar, 'ini.ini', iniInput),
   example('sql', sqlGrammar, 'sql.sql', sqlInput),
+  example('struk', strukGrammar, 'struk.struk', strukInput),
 ];
 
 export const langue = langueGrammar;

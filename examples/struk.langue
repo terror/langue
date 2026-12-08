@@ -1,0 +1,54 @@
+grammar struk;
+
+kind type: hoisted @builtin(Int | Bool | Str);
+kind field: hoisted;
+kind function: hoisted @builtin(print);
+kind parameter: sequential;
+kind variable: sequential;
+
+token name = /[A-Za-z_][A-Za-z0-9_]*/;
+token number = /[0-9]+/ @highlight(number);
+token string = /"[^"\n]*"/ @highlight(string);
+trivia whitespace = /\s+/;
+trivia comment = /\/\/[^\n]*/ @highlight(comment);
+
+Program = Item*;
+
+Item @inline = Struct | Function;
+
+Struct @scope = 'struct' name:name @def(type, members) '{' fields:Field* '}';
+
+Field = name:name @def(field) ':' Type @type ';';
+
+Function @scope =
+  'fn' name:name @def(function, outer) '(' (params:Param (',' params:Param)*)? ')'
+  (':' returns:Type)? body:Block;
+
+Param = name:name @def(parameter) ':' Type @type;
+
+Block @scope = '{' statements:Statement* '}';
+
+Statement @inline = Let | Return | ExprStatement;
+
+Let = 'let' name:name @def(variable) (':' Type @type)? '=' value:Expr ';';
+
+Return = 'return' value:Expr ';';
+
+ExprStatement = Expr ';';
+
+Type = name:name @ref(type);
+
+Expr =
+  | Binary: lhs:Expr op:('==' | '<') rhs:Expr @prec(1, left)
+  | Binary: lhs:Expr op:('+' | '-') rhs:Expr @prec(2, left)
+  | Binary: lhs:Expr op:'*' rhs:Expr @prec(3, left)
+  | Member: target:Expr '.' field:name @ref(field, member) @prec(4, postfix)
+  | Call: callee:Expr '(' (args:Expr (',' args:Expr)*)? ')' @prec(4, postfix)
+  | Literal: type:Type @type '{' (inits:Init (',' inits:Init)*)? '}'
+  | Name: name @ref(variable | parameter | function)
+  | Number: number
+  | Str: string
+  | Bool: ('true' | 'false')
+  | Paren: '(' inner:Expr ')';
+
+Init = name:name @ref(field, in: type) ':' value:Expr;

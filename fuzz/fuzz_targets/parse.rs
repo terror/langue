@@ -12,6 +12,7 @@ static LANGUAGES: LazyLock<Vec<Language>> = LazyLock::new(|| {
     include_str!("../../examples/lua.langue"),
     include_str!("../../examples/modules.langue"),
     include_str!("../../examples/sql.langue"),
+    include_str!("../../examples/struk.langue"),
     include_str!("../../examples/toml.langue"),
   ]
   .into_iter()

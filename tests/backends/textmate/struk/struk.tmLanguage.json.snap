@@ -1,0 +1,30 @@
+---
+source: tests/backends.rs
+---
+{
+  "name": "struk",
+  "patterns": [
+    {
+      "match": "[0-9]+",
+      "name": "constant.numeric.struk"
+    },
+    {
+      "match": "\"[^\"\\n]*\"",
+      "name": "string.struk"
+    },
+    {
+      "match": "\\/\\/[^\\n]*",
+      "name": "comment.struk"
+    },
+    {
+      "match": "\\b(?:struct|return|false|true|let|fn)\\b",
+      "name": "keyword.other.struk"
+    },
+    {
+      "match": "==|\\{|\\}|:|;|\\(|,|\\)|=|<|\\+|\\-|\\*|\\.",
+      "name": "keyword.operator.struk"
+    }
+  ],
+  "repository": {},
+  "scopeName": "source.struk"
+}

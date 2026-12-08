@@ -1,0 +1,25 @@
+---
+source: tests/backends.rs
+---
+root ::= ws r-Program
+r-Program ::= (r-Item)*
+r-Item ::= r-Struct | r-Function
+r-Struct ::= "struct" ws t-name ws "{" ws (r-Field)* "}" ws
+r-Field ::= t-name ws ":" ws r-Type ";" ws
+r-Function ::= "fn" ws t-name ws "(" ws (r-Param ("," ws r-Param)*)? ")" ws (":" ws r-Type)? r-Block
+r-Param ::= t-name ws ":" ws r-Type
+r-Block ::= "{" ws (r-Statement)* "}" ws
+r-Statement ::= r-Let | r-Return | r-ExprStatement
+r-Let ::= "let" ws t-name ws (":" ws r-Type)? "=" ws r-Expr ";" ws
+r-Return ::= "return" ws r-Expr ";" ws
+r-ExprStatement ::= r-Expr ";" ws
+r-Type ::= t-name ws
+r-Expr ::= o-Expr ((("==" ws | "<" ws) | ("+" ws | "-" ws) | "*" ws) o-Expr)*
+o-Expr ::= (r-Type "{" ws (r-Init ("," ws r-Init)*)? "}" ws | t-name ws | t-number ws | t-string ws | ("true" ws | "false" ws) | "(" ws r-Expr ")" ws) (("." ws t-name ws | "(" ws (r-Expr ("," ws r-Expr)*)? ")" ws))*
+r-Init ::= t-name ws ":" ws r-Expr
+t-name ::= ("f" ("" | "a" ("" | "l" ("" | "s" ("" | "e" ([0-9A-Z_a-z] [0-9A-Z_a-z]*) | [0-9A-Z_a-df-z] [0-9A-Z_a-z]*) | [0-9A-Z_a-rt-z] [0-9A-Z_a-z]*) | [0-9A-Z_a-km-z] [0-9A-Z_a-z]*) | "n" ([0-9A-Z_a-z] [0-9A-Z_a-z]*) | [0-9A-Z_b-mo-z] [0-9A-Z_a-z]*) | "l" ("" | "e" ("" | "t" ([0-9A-Z_a-z] [0-9A-Z_a-z]*) | [0-9A-Z_a-su-z] [0-9A-Z_a-z]*) | [0-9A-Z_a-df-z] [0-9A-Z_a-z]*) | "r" ("" | "e" ("" | "t" ("" | "u" ("" | "r" ("" | "n" ([0-9A-Z_a-z] [0-9A-Z_a-z]*) | [0-9A-Z_a-mo-z] [0-9A-Z_a-z]*) | [0-9A-Z_a-qs-z] [0-9A-Z_a-z]*) | [0-9A-Z_a-tv-z] [0-9A-Z_a-z]*) | [0-9A-Z_a-su-z] [0-9A-Z_a-z]*) | [0-9A-Z_a-df-z] [0-9A-Z_a-z]*) | "s" ("" | "t" ("" | "r" ("" | "u" ("" | "c" ("" | "t" ([0-9A-Z_a-z] [0-9A-Z_a-z]*) | [0-9A-Z_a-su-z] [0-9A-Z_a-z]*) | [0-9A-Z_a-bd-z] [0-9A-Z_a-z]*) | [0-9A-Z_a-tv-z] [0-9A-Z_a-z]*) | [0-9A-Z_a-qs-z] [0-9A-Z_a-z]*) | [0-9A-Z_a-su-z] [0-9A-Z_a-z]*) | "t" ("" | "r" ("" | "u" ("" | "e" ([0-9A-Z_a-z] [0-9A-Z_a-z]*) | [0-9A-Z_a-df-z] [0-9A-Z_a-z]*) | [0-9A-Z_a-tv-z] [0-9A-Z_a-z]*) | [0-9A-Z_a-qs-z] [0-9A-Z_a-z]*) | [A-Z_a-eg-km-qu-z] [0-9A-Z_a-z]*)
+t-number ::= [0-9]+
+t-string ::= "\"" [^\n"]* "\""
+t-whitespace ::= [\t-\r \x85\xA0\u1680\u2000-\u200A\u2028-\u2029\u202F\u205F\u3000]+
+t-comment ::= "//" [^\n]*
+ws ::= (t-whitespace | t-comment)*

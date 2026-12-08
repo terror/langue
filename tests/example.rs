@@ -57,6 +57,12 @@ pub(crate) const EXAMPLES: &[Example] = &[
     samples: &["sql.sql"],
   },
   Example {
+    comment: "// foo",
+    lark: false,
+    name: "struk",
+    samples: &["struk.struk"],
+  },
+  Example {
     comment: "# foo",
     lark: false,
     name: "toml",
