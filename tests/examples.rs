@@ -39,12 +39,15 @@ fn examples() {
   }
 
   case("examples/graphql.langue", "examples/graphql.graphql");
+  case("examples/ini.langue", "examples/ini.ini");
   case("examples/json.langue", "examples/json.json");
   case("examples/just.langue", "examples/just.just");
   case("examples/langue.langue", "examples/langue.langue");
   case("examples/langue.langue", "examples/lua.langue");
   case("examples/lua.langue", "examples/lua.lua");
   case("examples/modules.langue", "examples/modules.mod");
+  case("examples/sql.langue", "examples/sql.sql");
+  case("examples/toml.langue", "examples/toml.toml");
 }
 
 #[test]
@@ -67,9 +70,12 @@ fn fixtures() {
   }
 
   case("examples/graphql.langue", "tests/fixtures/graphql.test");
+  case("examples/ini.langue", "tests/fixtures/ini.test");
   case("examples/json.langue", "tests/fixtures/json.test");
   case("examples/just.langue", "tests/fixtures/just.test");
   case("examples/langue.langue", "tests/fixtures/langue.test");
   case("examples/lua.langue", "tests/fixtures/lua.test");
   case("examples/modules.langue", "tests/fixtures/modules.test");
+  case("examples/sql.langue", "tests/fixtures/sql.test");
+  case("examples/toml.langue", "tests/fixtures/toml.test");
 }

@@ -1,0 +1,33 @@
+=== select
+SELECT a FROM t;
+
+--- tree
+ROOT@0..17
+  Statements@0..16
+    Select@0..15
+      select@0..6 "SELECT"
+      whitespace@6..7 " "
+      Columns@7..8
+        Column@7..8
+          Reference@7..8
+            name@7..8 "a"
+      whitespace@8..9 " "
+      from@9..13 "FROM"
+      whitespace@13..14 " "
+      Tables@14..15
+        Table@14..15
+          name@14..15 "t"
+    ';'@15..16 ";"
+  whitespace@16..17 "\n"
+
+=== spacing
+select   a,b   from t;
+
+--- format
+select a,b from t;
+
+=== missing table
+SELECT a FROM;
+
+--- diagnostics
+1:14: error: expected one of `name`, `quoted`, found `;`

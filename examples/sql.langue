@@ -1,0 +1,66 @@
+grammar sql;
+
+token select = /(?i)select/ @highlight(keyword);
+token distinct = /(?i)distinct/ @highlight(keyword);
+token from = /(?i)from/ @highlight(keyword);
+token where = /(?i)where/ @highlight(keyword);
+token join = /(?i)join/ @highlight(keyword);
+token inner = /(?i)inner/ @highlight(keyword);
+token left = /(?i)left/ @highlight(keyword);
+token on = /(?i)on/ @highlight(keyword);
+token group = /(?i)group/ @highlight(keyword);
+token order = /(?i)order/ @highlight(keyword);
+token by = /(?i)by/ @highlight(keyword);
+token having = /(?i)having/ @highlight(keyword);
+token asc = /(?i)asc/ @highlight(keyword);
+token desc = /(?i)desc/ @highlight(keyword);
+token limit = /(?i)limit/ @highlight(keyword);
+token as = /(?i)as/ @highlight(keyword);
+token and = /(?i)and/ @highlight(keyword);
+token or = /(?i)or/ @highlight(keyword);
+token not = /(?i)not/ @highlight(keyword);
+token is = /(?i)is/ @highlight(keyword);
+token null = /(?i)null/ @highlight(keyword);
+token name = /[A-Za-z_][A-Za-z0-9_]*/;
+token quoted = /"([^"]|"")*"/;
+token number = /[0-9]+(\.[0-9]+)?/ @highlight(number);
+token string = /'([^']|'')*'/ @highlight(string);
+trivia whitespace = /\s+/;
+trivia comment = /--[^\n]*/;
+
+Statements = (Select ';')*;
+Select =
+  select distinct? columns:Columns
+  from tables:Tables
+  where:Where?
+  group:Group?
+  order:Order?
+  limit:Limit?;
+Columns = '*' | Column (',' Column)*;
+Column = value:Expr alias:Alias?;
+Alias = as? name:Identifier;
+Tables = Table (',' Table)* Join*;
+Table = name:Identifier alias:Alias?;
+Join = (inner | left)? join table:Table on condition:Expr;
+Where = where condition:Expr;
+Group = group by Expr (',' Expr)* Having?;
+Having = having condition:Expr;
+Order = order by Ordering (',' Ordering)*;
+Ordering = value:Expr direction:(asc | desc)?;
+Limit = limit count:number;
+Identifier @inline = name | quoted;
+Expr =
+  | Reference: Identifier ('.' Identifier)?
+  | Number: number
+  | String: string
+  | Null: null
+  | Call: function:name '(' (Expr (',' Expr)* | '*')? ')'
+  | Paren: '(' inner:Expr ')'
+  | Or: lhs:Expr or rhs:Expr @prec(1, left)
+  | And: lhs:Expr and rhs:Expr @prec(2, left)
+  | Not: not operand:Expr @prec(3, prefix)
+  | Is: operand:Expr is not? null @prec(4, postfix)
+  | Compare: lhs:Expr op:('=' | '<>' | '!=' | '<' | '>' | '<=' | '>=') rhs:Expr @prec(4, left)
+  | Add: lhs:Expr op:('+' | '-') rhs:Expr @prec(5, left)
+  | Multiply: lhs:Expr op:('*' | '/' | '%') rhs:Expr @prec(6, left)
+  | Negate: '-' operand:Expr @prec(7, prefix);
