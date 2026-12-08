@@ -401,6 +401,16 @@ mod tests {
     case(operators, &"-".repeat(100_000), 256..257);
 
     case(operators, &"a^".repeat(100_000), 512..513);
+
+    case(
+      &format!(
+        "grammar foo; Bar = '(' {}Bar?{} ')';",
+        "('a' ".repeat(64),
+        " | 'b')".repeat(64),
+      ),
+      &format!("({}", "a".repeat(64)).repeat(1000),
+      16640..16641,
+    );
   }
 
   #[test]

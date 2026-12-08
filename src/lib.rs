@@ -62,6 +62,7 @@ use {
     section::Section,
     sequence::Sequence,
     target::Target,
+    task::Task,
     term::Term,
     terminal::Terminal,
     terminal_id::TerminalId,
@@ -90,8 +91,8 @@ use {
     hir::literal::{ExtractKind, Extractor, Literal},
   },
   rowan::{
-    GreenNode, GreenNodeBuilder, GreenToken, NodeOrToken, TextRange, TextSize,
-    WalkEvent,
+    Checkpoint, GreenNode, GreenNodeBuilder, GreenToken, NodeOrToken,
+    TextRange, TextSize, WalkEvent,
   },
   serde_json::{Map, Value, json},
   similar::TextDiff,
@@ -298,6 +299,7 @@ mod syntax;
 mod syntax_kind;
 mod tag;
 mod target;
+mod task;
 mod term;
 mod terminal;
 mod terminal_id;
