@@ -2,6 +2,8 @@ use super::*;
 
 #[derive(Debug, Parser)]
 pub(crate) struct Check {
+  #[arg(long, value_enum, default_value_t, help = "Diagnostic output format")]
+  format: OutputFormat,
   grammar: PathBuf,
 }
 
@@ -13,7 +15,12 @@ impl Check {
 
     let diagnostics = langue::check(&source);
 
-    report(&self.grammar, &source, &diagnostics)?;
+    match self.format {
+      OutputFormat::Human => report(&self.grammar, &source, &diagnostics),
+      OutputFormat::Json => {
+        print(format!("{:#}\n", json(&source, &diagnostics)))
+      }
+    }?;
 
     ensure!(
       !diagnostics.iter().any(Diagnostic::is_error),

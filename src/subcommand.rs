@@ -86,6 +86,79 @@ pub(crate) fn input(path: Option<&Path>) -> Result<String> {
   }
 }
 
+pub(crate) fn json(source: &str, diagnostics: &[Diagnostic]) -> Value {
+  let diagnostics = diagnostics
+    .iter()
+    .map(|diagnostic| {
+      let fixes = diagnostic
+        .fixes
+        .iter()
+        .map(|fix| {
+          let edits = fix
+            .edits
+            .iter()
+            .map(|edit| {
+              json!({
+                "range": json_range(source, &edit.range),
+                "text": edit.text,
+              })
+            })
+            .collect::<Vec<Value>>();
+
+          json!({ "edits": edits, "title": fix.title })
+        })
+        .collect::<Vec<Value>>();
+
+      let labels = diagnostic
+        .labels
+        .iter()
+        .map(|label| {
+          json!({
+            "message": label.message,
+            "range": json_range(source, &label.range),
+          })
+        })
+        .collect::<Vec<Value>>();
+
+      let severity = match diagnostic.severity {
+        Severity::Error => "error",
+        Severity::Warning => "warning",
+      };
+
+      json!({
+        "code": diagnostic.code,
+        "fixes": fixes,
+        "help": diagnostic.help,
+        "labels": labels,
+        "message": diagnostic.message,
+        "range": json_range(source, &diagnostic.range),
+        "severity": severity,
+      })
+    })
+    .collect::<Vec<Value>>();
+
+  json!({ "diagnostics": diagnostics })
+}
+
+fn json_position(source: &str, offset: usize) -> Value {
+  let prefix = &source[..offset];
+
+  let start = prefix.rfind('\n').map_or(0, |newline| newline + 1);
+
+  json!({
+    "column": prefix[start..].chars().count() + 1,
+    "line": prefix.matches('\n').count() + 1,
+    "offset": offset,
+  })
+}
+
+fn json_range(source: &str, range: &Range<usize>) -> Value {
+  json!({
+    "end": json_position(source, range.end),
+    "start": json_position(source, range.start),
+  })
+}
+
 pub(crate) fn print(output: impl Display) -> Result {
   match write!(io::stdout(), "{output}") {
     Err(source) if source.kind() != io::ErrorKind::BrokenPipe => {

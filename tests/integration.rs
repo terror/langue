@@ -263,6 +263,58 @@ fn check_invalid_grammar() {
 }
 
 #[test]
+fn check_json() {
+  Test::new()
+    .file("foo.langue", "grammar bar;\nBaz = 'qux' | 'qux';\n")
+    .arguments(&["check", "--format", "json", "foo.langue"])
+    .expected_status(1)
+    .expected_stdout(indoc! {r#"
+      {
+        "diagnostics": [
+          {
+            "code": "ambiguous_alternatives",
+            "fixes": [],
+            "help": "merge the shared beginning into one alternative, such as `a (b | c)` instead of `a b | a c`, or remove one of them",
+            "labels": [
+              {
+                "message": "conflicting alternative",
+                "range": {
+                  "end": {
+                    "column": 12,
+                    "line": 2,
+                    "offset": 24
+                  },
+                  "start": {
+                    "column": 7,
+                    "line": 2,
+                    "offset": 19
+                  }
+                }
+              }
+            ],
+            "message": "ambiguous alternatives: both can begin with `'qux' end of file`",
+            "range": {
+              "end": {
+                "column": 20,
+                "line": 2,
+                "offset": 32
+              },
+              "start": {
+                "column": 15,
+                "line": 2,
+                "offset": 27
+              }
+            },
+            "severity": "error"
+          }
+        ]
+      }
+    "#})
+    .expected_stderr("error: invalid grammar `foo.langue`\n")
+    .run();
+}
+
+#[test]
 fn check_missing_grammar() {
   Test::new()
     .arguments(&["check", "foo.langue"])
