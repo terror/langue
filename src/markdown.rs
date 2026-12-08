@@ -240,6 +240,11 @@ impl Markdown {
     Some((level, title.trim().trim_end_matches('#').trim_end()))
   }
 
+  fn inherited_grammar(headings: &[Heading], section: usize) -> Option<usize> {
+    iter::successors(Some(section), |section| headings[*section].parent)
+      .find_map(|section| headings[section].grammar)
+  }
+
   fn language<'a>(
     input: &Input,
     compiled: &'a [Compiled],
@@ -281,6 +286,48 @@ impl Markdown {
       None => Err(Failure::Grammar {
         message: "grammar has errors".into(),
       }),
+    }
+  }
+
+  fn misplaced(block: &Block) -> Diagnostic {
+    let message = if block.formatted {
+      format!(
+        "`{}` block must follow a `{}` block",
+        block.name(),
+        block.info,
+      )
+    } else {
+      format!("`{}` block must follow an input block", block.info)
+    };
+
+    Diagnostic::new(message, block.content.clone())
+  }
+
+  fn owner<'a>(
+    last: Option<(Owner, usize)>,
+    block: &Block,
+    section: Section,
+    grammars: &'a mut [Case],
+    inputs: &'a mut [Input],
+  ) -> Option<&'a mut Case> {
+    let (owner, heading) = last?;
+
+    if heading != block.section {
+      return None;
+    }
+
+    match owner {
+      Owner::Grammar(grammar)
+        if section == Section::Diagnostics && !block.formatted =>
+      {
+        Some(&mut grammars[grammar])
+      }
+      Owner::Input(input)
+        if !block.formatted || inputs[input].tag == block.info =>
+      {
+        Some(&mut inputs[input].case)
+      }
+      _ => None,
     }
   }
 
@@ -531,34 +578,11 @@ impl FromStr for Markdown {
       };
 
       if let Some(section) = block.expectation() {
-        let owner = match last {
-          Some((Owner::Grammar(grammar), owner))
-            if owner == block.section
-              && section == Section::Diagnostics
-              && !block.formatted =>
-          {
-            &mut grammars[grammar]
-          }
-          Some((Owner::Input(input), owner))
-            if owner == block.section
-              && (!block.formatted || inputs[input].tag == block.info) =>
-          {
-            &mut inputs[input].case
-          }
-          _ => {
-            let message = if block.formatted {
-              format!(
-                "`{}` block must follow a `{}` block",
-                block.name(),
-                block.info,
-              )
-            } else {
-              format!("`{}` block must follow an input block", block.info)
-            };
-
-            diagnostics.push(Diagnostic::new(message, block.content.clone()));
-            continue;
-          }
+        let Some(owner) =
+          Self::owner(last, block, section, &mut grammars, &mut inputs)
+        else {
+          diagnostics.push(Self::misplaced(block));
+          continue;
         };
 
         let slot = owner.section(section);
@@ -605,10 +629,7 @@ impl FromStr for Markdown {
           inputs.push(Input {
             case,
             file: block.file.map(str::to_owned),
-            grammar: iter::successors(Some(block.section), |section| {
-              headings[*section].parent
-            })
-            .find_map(|section| headings[section].grammar),
+            grammar: Self::inherited_grammar(&headings, block.section),
             section: block.section,
             snapshot: headings[block.section].snapshot,
             tag: tag.into(),
