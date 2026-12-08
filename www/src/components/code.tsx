@@ -4,7 +4,7 @@ import { spans } from '@/lib/spans';
 import type { Highlight } from '@/lib/types';
 import { useEffect, useState } from 'react';
 
-const Spans = ({
+export const Spans = ({
   highlights,
   text,
 }: {
