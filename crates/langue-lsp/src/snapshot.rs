@@ -9,6 +9,36 @@ pub(crate) struct Snapshot {
 }
 
 impl Snapshot {
+  pub(crate) fn call_hierarchy_incoming_calls(
+    &self,
+    params: &lsp_types::CallHierarchyIncomingCallsParams,
+  ) -> Vec<lsp_types::CallHierarchyIncomingCall> {
+    self.workspace.incoming_calls(&self.language, &params.item)
+  }
+
+  pub(crate) fn call_hierarchy_outgoing_calls(
+    &self,
+    params: &lsp_types::CallHierarchyOutgoingCallsParams,
+  ) -> Vec<lsp_types::CallHierarchyOutgoingCall> {
+    self.workspace.outgoing_calls(&self.language, &params.item)
+  }
+
+  pub(crate) fn call_hierarchy_prepare(
+    &self,
+    params: &lsp_types::CallHierarchyPrepareParams,
+  ) -> Option<Vec<lsp_types::CallHierarchyItem>> {
+    let lsp_types::TextDocumentPositionParams {
+      position,
+      text_document,
+    } = &params.text_document_position_params;
+
+    self.workspace.prepare_call_hierarchy(
+      &self.language,
+      &text_document.uri,
+      *position,
+    )
+  }
+
   pub(crate) fn code_action(
     &self,
     params: &lsp_types::CodeActionParams,
