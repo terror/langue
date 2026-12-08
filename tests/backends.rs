@@ -127,21 +127,21 @@ fn scanner() {
       token text = /[^"]+/ @mode(string);
       token close = /"/ @mode(string) @pop;
       trivia whitespace = /\s+/;
-      trivia comment = /#[^\n]*/;
+      trivia comment = /\/\/[^\n]*/;
 
       File = Statement*;
       Statement @inline = Block | Line;
       Block = name ':' @immediate newline indent Statement+ dedent;
-      Line = name String? newline;
+      Line = '/'? name String? newline;
       String = open text? close;
     "#},
     indoc! {r#"
       foo:
         bar "baz
       qux"
-      # quux
+      // quux
         corge
-      grault
+      /grault
     "#},
     true,
   );

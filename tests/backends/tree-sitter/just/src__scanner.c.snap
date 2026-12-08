@@ -359,11 +359,7 @@ static unsigned encode(int32_t character, uint8_t *bytes) {
   return 4;
 }
 
-bool tree_sitter_just_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
-  Scanner *scanner = payload;
-
-  const Dfa *dfa = &DFAS[scanner->depth == 0 ? 0 : scanner->modes[scanner->depth - 1]];
-
+static int32_t run(const Dfa *dfa, TSLexer *lexer, bool peek) {
   uint32_t state = 1;
   int32_t token = -1;
   bool advanced = false;
@@ -376,7 +372,7 @@ bool tree_sitter_just_external_scanner_scan(void *payload, TSLexer *lexer, const
 
     if (advanced && dfa->accepts[state] >= 0) {
       token = dfa->accepts[state];
-      lexer->mark_end(lexer);
+      if (!peek) lexer->mark_end(lexer);
     }
 
     for (unsigned i = 1; i < length && state != 0; i++) {
@@ -385,14 +381,24 @@ bool tree_sitter_just_external_scanner_scan(void *payload, TSLexer *lexer, const
 
     if (state == 0) break;
 
-    lexer->advance(lexer, false);
+    lexer->advance(lexer, peek);
     advanced = true;
   }
 
   if (advanced && state != 0 && lexer->eof(lexer) && dfa->ends[state] >= 0) {
     token = dfa->ends[state];
-    lexer->mark_end(lexer);
+    if (!peek) lexer->mark_end(lexer);
   }
+
+  return token;
+}
+
+bool tree_sitter_just_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
+  Scanner *scanner = payload;
+
+  const Dfa *dfa = &DFAS[scanner->depth == 0 ? 0 : scanner->modes[scanner->depth - 1]];
+
+  int32_t token = run(dfa, lexer, false);
 
   if (token < 0) return false;
 

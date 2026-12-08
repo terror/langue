@@ -91,6 +91,35 @@ impl TreeSitterScanner<'_> {
     writeln!(f, "}}")
   }
 
+  fn write_emits(&self, f: &mut Formatter) -> fmt::Result {
+    writeln!(f)?;
+    writeln!(
+      f,
+      "static bool emits(Scanner *scanner, const bool *valid_symbols, uint32_t indent_length) {{"
+    )?;
+
+    let mut conditions = Vec::new();
+
+    if self.layouts.contains(&Layout::Indent) {
+      writeln!(
+        f,
+        "  uint16_t current = scanner->indent_depth == 0 ? 0 : scanner->indents[scanner->indent_depth - 1];"
+      )?;
+      writeln!(f)?;
+      conditions.push(
+        "(valid_symbols[INDENT] && indent_length > current && scanner->indent_depth < MAX_INDENTS)",
+      );
+      conditions.push("(valid_symbols[DEDENT] && indent_length < current)");
+    }
+
+    if self.layouts.contains(&Layout::Newline) {
+      conditions.push("valid_symbols[NEWLINE]");
+    }
+
+    writeln!(f, "  return {};", conditions.join("\n    || "))?;
+    writeln!(f, "}}")
+  }
+
   fn write_encode(f: &mut Formatter) -> fmt::Result {
     writeln!(f)?;
     writeln!(
@@ -160,25 +189,18 @@ impl TreeSitterScanner<'_> {
     writeln!(f, "      indent_length = 0;")?;
     writeln!(f, "      break;")?;
 
-    match (&self.comment, &self.tables) {
-      (Some(comment), Some(_)) => {
-        if let Some(first) = comment.chars().next() {
-          writeln!(
-            f,
-            "    }} else if (found_end_of_line && lexer->lookahead == '{}') {{",
-            first.escape_default()
-          )?;
-          writeln!(f, "      return false;")?;
-        }
-      }
-      (Some(_), None) => {
-        writeln!(f, "    }} else if (found_end_of_line && comment(lexer)) {{")?;
-        writeln!(
-          f,
-          "      while (lexer->lookahead != '\\n' && !lexer->eof(lexer)) lexer->advance(lexer, true);"
-        )?;
-      }
-      (None, _) => {}
+    if self.tables.is_some() {
+      writeln!(
+        f,
+        "    }} else if (found_end_of_line && emits(scanner, valid_symbols, indent_length) && trivia(lexer)) {{"
+      )?;
+      writeln!(f, "      continue;")?;
+    } else if self.comment.is_some() {
+      writeln!(f, "    }} else if (found_end_of_line && comment(lexer)) {{")?;
+      writeln!(
+        f,
+        "      while (lexer->lookahead != '\\n' && !lexer->eof(lexer)) lexer->advance(lexer, true);"
+      )?;
     }
 
     writeln!(f, "    }} else {{")?;
@@ -235,47 +257,7 @@ impl TreeSitterScanner<'_> {
       "  const Dfa *dfa = &DFAS[scanner->depth == 0 ? 0 : scanner->modes[scanner->depth - 1]];"
     )?;
     writeln!(f)?;
-    writeln!(f, "  uint32_t state = 1;")?;
-    writeln!(f, "  int32_t token = -1;")?;
-    writeln!(f, "  bool advanced = false;")?;
-    writeln!(f)?;
-    writeln!(f, "  while (!lexer->eof(lexer)) {{")?;
-    writeln!(f, "    uint8_t bytes[4];")?;
-    writeln!(f, "    unsigned length = encode(lexer->lookahead, bytes);")?;
-    writeln!(f)?;
-    writeln!(
-      f,
-      "    state = dfa->transitions[state * dfa->width + dfa->classes[bytes[0]]];"
-    )?;
-    writeln!(f)?;
-    writeln!(f, "    if (advanced && dfa->accepts[state] >= 0) {{")?;
-    writeln!(f, "      token = dfa->accepts[state];")?;
-    writeln!(f, "      lexer->mark_end(lexer);")?;
-    writeln!(f, "    }}")?;
-    writeln!(f)?;
-    writeln!(
-      f,
-      "    for (unsigned i = 1; i < length && state != 0; i++) {{"
-    )?;
-    writeln!(
-      f,
-      "      state = dfa->transitions[state * dfa->width + dfa->classes[bytes[i]]];"
-    )?;
-    writeln!(f, "    }}")?;
-    writeln!(f)?;
-    writeln!(f, "    if (state == 0) break;")?;
-    writeln!(f)?;
-    writeln!(f, "    lexer->advance(lexer, false);")?;
-    writeln!(f, "    advanced = true;")?;
-    writeln!(f, "  }}")?;
-    writeln!(f)?;
-    writeln!(
-      f,
-      "  if (advanced && state != 0 && lexer->eof(lexer) && dfa->ends[state] >= 0) {{"
-    )?;
-    writeln!(f, "    token = dfa->ends[state];")?;
-    writeln!(f, "    lexer->mark_end(lexer);")?;
-    writeln!(f, "  }}")?;
+    writeln!(f, "  int32_t token = run(dfa, lexer, false);")?;
     writeln!(f)?;
     writeln!(f, "  if (token < 0) return false;")?;
     writeln!(f)?;
@@ -333,6 +315,58 @@ impl TreeSitterScanner<'_> {
     writeln!(f, "  return true;")
   }
 
+  fn write_run(f: &mut Formatter) -> fmt::Result {
+    writeln!(f)?;
+    writeln!(
+      f,
+      "static int32_t run(const Dfa *dfa, TSLexer *lexer, bool peek) {{"
+    )?;
+    writeln!(f, "  uint32_t state = 1;")?;
+    writeln!(f, "  int32_t token = -1;")?;
+    writeln!(f, "  bool advanced = false;")?;
+    writeln!(f)?;
+    writeln!(f, "  while (!lexer->eof(lexer)) {{")?;
+    writeln!(f, "    uint8_t bytes[4];")?;
+    writeln!(f, "    unsigned length = encode(lexer->lookahead, bytes);")?;
+    writeln!(f)?;
+    writeln!(
+      f,
+      "    state = dfa->transitions[state * dfa->width + dfa->classes[bytes[0]]];"
+    )?;
+    writeln!(f)?;
+    writeln!(f, "    if (advanced && dfa->accepts[state] >= 0) {{")?;
+    writeln!(f, "      token = dfa->accepts[state];")?;
+    writeln!(f, "      if (!peek) lexer->mark_end(lexer);")?;
+    writeln!(f, "    }}")?;
+    writeln!(f)?;
+    writeln!(
+      f,
+      "    for (unsigned i = 1; i < length && state != 0; i++) {{"
+    )?;
+    writeln!(
+      f,
+      "      state = dfa->transitions[state * dfa->width + dfa->classes[bytes[i]]];"
+    )?;
+    writeln!(f, "    }}")?;
+    writeln!(f)?;
+    writeln!(f, "    if (state == 0) break;")?;
+    writeln!(f)?;
+    writeln!(f, "    lexer->advance(lexer, peek);")?;
+    writeln!(f, "    advanced = true;")?;
+    writeln!(f, "  }}")?;
+    writeln!(f)?;
+    writeln!(
+      f,
+      "  if (advanced && state != 0 && lexer->eof(lexer) && dfa->ends[state] >= 0) {{"
+    )?;
+    writeln!(f, "    token = dfa->ends[state];")?;
+    writeln!(f, "    if (!peek) lexer->mark_end(lexer);")?;
+    writeln!(f, "  }}")?;
+    writeln!(f)?;
+    writeln!(f, "  return token;")?;
+    writeln!(f, "}}")
+  }
+
   fn write_scan(&self, f: &mut Formatter) -> fmt::Result {
     let name = self.name;
 
@@ -342,11 +376,18 @@ impl TreeSitterScanner<'_> {
 
     if modes {
       Self::write_encode(f)?;
+      Self::write_run(f)?;
     } else {
       self.write_comment(f)?;
     }
 
     if modes && layouts {
+      self.write_emits(f)?;
+      writeln!(f)?;
+      writeln!(f, "static bool trivia(TSLexer *lexer) {{")?;
+      writeln!(f, "  int32_t token = run(&DFAS[0], lexer, true);")?;
+      writeln!(f, "  return token >= 0 && TRIVIA[token];")?;
+      writeln!(f, "}}")?;
       writeln!(f)?;
       writeln!(
         f,
@@ -599,18 +640,20 @@ impl TreeSitterScanner<'_> {
       contextual.chunks(16).map(<[i64]>::to_vec),
     )?;
 
-    if !self.immediate() {
-      return Ok(());
+    if self.immediate() {
+      let immediates = self.immediates();
+
+      Self::write_array(
+        f,
+        "int16_t",
+        "IMMEDIATE",
+        immediates.chunks(16).map(<[i64]>::to_vec),
+      )?;
     }
 
-    let immediates = self.immediates();
-
-    Self::write_array(
-      f,
-      "int16_t",
-      "IMMEDIATE",
-      immediates.chunks(16).map(<[i64]>::to_vec),
-    )?;
+    if !self.immediate() && self.layouts.is_empty() {
+      return Ok(());
+    }
 
     let trivia = self
       .language
@@ -921,6 +964,49 @@ mod tests {
           return 4;
         }
 
+        static int32_t run(const Dfa *dfa, TSLexer *lexer, bool peek) {
+          uint32_t state = 1;
+          int32_t token = -1;
+          bool advanced = false;
+
+          while (!lexer->eof(lexer)) {
+            uint8_t bytes[4];
+            unsigned length = encode(lexer->lookahead, bytes);
+
+            state = dfa->transitions[state * dfa->width + dfa->classes[bytes[0]]];
+
+            if (advanced && dfa->accepts[state] >= 0) {
+              token = dfa->accepts[state];
+              if (!peek) lexer->mark_end(lexer);
+            }
+
+            for (unsigned i = 1; i < length && state != 0; i++) {
+              state = dfa->transitions[state * dfa->width + dfa->classes[bytes[i]]];
+            }
+
+            if (state == 0) break;
+
+            lexer->advance(lexer, peek);
+            advanced = true;
+          }
+
+          if (advanced && state != 0 && lexer->eof(lexer) && dfa->ends[state] >= 0) {
+            token = dfa->ends[state];
+            if (!peek) lexer->mark_end(lexer);
+          }
+
+          return token;
+        }
+
+        static bool emits(Scanner *scanner, const bool *valid_symbols, uint32_t indent_length) {
+          return valid_symbols[NEWLINE];
+        }
+
+        static bool trivia(TSLexer *lexer) {
+          int32_t token = run(&DFAS[0], lexer, true);
+          return token >= 0 && TRIVIA[token];
+        }
+
         static bool layout(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
           lexer->mark_end(lexer);
 
@@ -945,6 +1031,8 @@ mod tests {
               found_end_of_line = true;
               indent_length = 0;
               break;
+            } else if (found_end_of_line && emits(scanner, valid_symbols, indent_length) && trivia(lexer)) {
+              continue;
             } else {
               break;
             }
@@ -963,35 +1051,7 @@ mod tests {
         static bool lex(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
           const Dfa *dfa = &DFAS[scanner->depth == 0 ? 0 : scanner->modes[scanner->depth - 1]];
 
-          uint32_t state = 1;
-          int32_t token = -1;
-          bool advanced = false;
-
-          while (!lexer->eof(lexer)) {
-            uint8_t bytes[4];
-            unsigned length = encode(lexer->lookahead, bytes);
-
-            state = dfa->transitions[state * dfa->width + dfa->classes[bytes[0]]];
-
-            if (advanced && dfa->accepts[state] >= 0) {
-              token = dfa->accepts[state];
-              lexer->mark_end(lexer);
-            }
-
-            for (unsigned i = 1; i < length && state != 0; i++) {
-              state = dfa->transitions[state * dfa->width + dfa->classes[bytes[i]]];
-            }
-
-            if (state == 0) break;
-
-            lexer->advance(lexer, false);
-            advanced = true;
-          }
-
-          if (advanced && state != 0 && lexer->eof(lexer) && dfa->ends[state] >= 0) {
-            token = dfa->ends[state];
-            lexer->mark_end(lexer);
-          }
+          int32_t token = run(dfa, lexer, false);
 
           if (token < 0) return false;
 
