@@ -1,11 +1,12 @@
 use {
-  super::*, check::Check, format::Format, generate::Generate, package::Package,
-  parse::Parse, serve::Serve,
+  super::*, check::Check, format::Format, generate::Generate, new::New,
+  package::Package, parse::Parse, serve::Serve,
 };
 
 mod check;
 mod format;
 mod generate;
+mod new;
 mod package;
 mod parse;
 mod serve;
@@ -18,6 +19,8 @@ pub(crate) enum Subcommand {
   Format(Format),
   #[clap(about = "Generate code from a grammar")]
   Generate(Generate),
+  #[clap(about = "Create a new language project")]
+  New(New),
   #[clap(about = "Package an editor extension for a grammar")]
   Package(Package),
   #[clap(about = "Parse a file and print its syntax tree")]
@@ -32,6 +35,7 @@ impl Subcommand {
       Self::Check(check) => check.run(),
       Self::Format(format) => format.run(),
       Self::Generate(generate) => generate.run(),
+      Self::New(new) => new.run(),
       Self::Package(package) => package.run(),
       Self::Parse(parse) => parse.run(),
       Self::Serve(serve) => serve.run(),

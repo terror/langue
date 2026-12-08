@@ -1,6 +1,7 @@
 use {
   executable_path::executable_path,
   indoc::indoc,
+  langue::Language,
   pretty_assertions::assert_eq,
   std::{
     fs,
@@ -163,6 +164,24 @@ fn files(root: &Path, directory: &Path) -> Vec<String> {
   paths.sort();
 
   paths
+}
+
+fn scaffold() -> TempDir {
+  let tempdir = TempDir::new().unwrap();
+
+  let output = Command::new(executable_path("langue"))
+    .args(["new", "foo"])
+    .current_dir(tempdir.path())
+    .output()
+    .unwrap();
+
+  assert!(
+    output.status.success(),
+    "{}",
+    str::from_utf8(&output.stderr).unwrap(),
+  );
+
+  tempdir
 }
 
 #[test]
@@ -616,5 +635,106 @@ fn package() {
         "#},
       ),
     ])
+    .run();
+}
+
+#[test]
+fn new() {
+  let tempdir = scaffold();
+
+  let root = tempdir.path().join("foo");
+
+  assert_eq!(
+    files(&root, &root),
+    [
+      ".github/workflows/ci.yaml",
+      ".gitignore",
+      "Cargo.toml",
+      "build.rs",
+      "example.foo",
+      "foo.langue",
+      "src/lib.rs",
+      "src/main.rs",
+      "tests/example.rs",
+    ],
+  );
+
+  let grammar = fs::read_to_string(root.join("foo.langue")).unwrap();
+
+  assert_eq!(langue::check(&grammar), Vec::new());
+
+  let language = grammar.parse::<Language>().unwrap();
+
+  let example = fs::read_to_string(root.join("example.foo")).unwrap();
+
+  assert_eq!(language.analyze(&example).diagnostics, Vec::new());
+
+  assert_eq!(language.format(&example), Ok(example));
+}
+
+#[test]
+#[ignore = "builds the generated crate"]
+fn new_builds() {
+  let tempdir = scaffold();
+
+  let root = tempdir.path().join("foo");
+
+  let manifest = root.join("Cargo.toml");
+
+  fs::write(
+    &manifest,
+    fs::read_to_string(&manifest).unwrap().replace(
+      r#"git = "https://github.com/terror/langue""#,
+      &format!("path = {:?}", env!("CARGO_MANIFEST_DIR")),
+    ),
+  )
+  .unwrap();
+
+  let cargo = |arguments: &[&str]| {
+    let output = Command::new(env!("CARGO"))
+      .args(arguments)
+      .current_dir(&root)
+      .env("CARGO_TARGET_DIR", tempdir.path().join("target"))
+      .output()
+      .unwrap();
+
+    assert!(
+      output.status.success(),
+      "{}",
+      str::from_utf8(&output.stderr).unwrap(),
+    );
+
+    String::from_utf8(output.stdout).unwrap()
+  };
+
+  cargo(&["test", "--offline"]);
+
+  assert_eq!(
+    cargo(&["run", "--offline", "--quiet", "--", "example.foo"]),
+    "x\ny\n",
+  );
+}
+
+#[test]
+fn new_existing() {
+  Test::new()
+    .file("foo", "")
+    .arguments(&["new", "foo"])
+    .expected_status(1)
+    .expected_stderr(indoc! {"
+      error: failed to create directory `foo`
+             └─ File exists (os error 17)
+    "})
+    .run();
+}
+
+#[test]
+fn new_invalid_name() {
+  Test::new()
+    .arguments(&["new", "Foo"])
+    .expected_status(1)
+    .expected_stderr(
+      "error: invalid project name `Foo`, names must be lowercase letters, digits and underscores, starting with a letter\n",
+    )
     .run();
 }
