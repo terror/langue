@@ -44,6 +44,14 @@ impl Builder {
     }
   }
 
+  pub(crate) fn fork(&self) -> Self {
+    Self {
+      children: self.children.clone(),
+      parents: self.parents.clone(),
+      ..Self::silent()
+    }
+  }
+
   pub(crate) fn silent() -> Self {
     Self {
       silent: true,

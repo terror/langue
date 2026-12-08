@@ -10,6 +10,7 @@ pub(crate) struct Repairer<'a> {
   kinds: Vec<SyntaxKind>,
   language: &'a Language,
   probes: Vec<(SyntaxKind, String)>,
+  snapshot: Option<Interpreter<'a, ()>>,
   text: &'a str,
   tokens: Vec<Lexeme>,
   truncated: bool,
@@ -84,16 +85,20 @@ impl<'a> Repairer<'a> {
     text: &'a str,
     offset: usize,
   ) -> Self {
-    let tokens = language
-      .lex(text)
-      .into_iter()
+    let lexemes = language.lex(text);
+
+    let tokens = lexemes
+      .iter()
       .filter(|lexeme| !language.trivia(lexeme.kind))
+      .cloned()
       .collect::<Vec<Lexeme>>();
 
     let index = tokens
       .iter()
       .position(|token| token.range.start >= offset)
       .unwrap_or(tokens.len());
+
+    let snapshot = Self::snapshot(language, text, lexemes, &tokens, index);
 
     let kinds = tokens
       .iter()
@@ -113,6 +118,7 @@ impl<'a> Repairer<'a> {
       kinds,
       language,
       probes: Self::probes(language),
+      snapshot,
       text,
       tokens,
       truncated,
@@ -219,15 +225,42 @@ impl<'a> Repairer<'a> {
       .collect()
   }
 
+  fn snapshot(
+    language: &'a Language,
+    text: &'a str,
+    lexemes: Vec<Lexeme>,
+    tokens: &[Lexeme],
+    index: usize,
+  ) -> Option<Interpreter<'a, ()>> {
+    let settled = tokens.get(index.checked_sub(LOOKAHEAD)?)?;
+
+    let stop = lexemes
+      .iter()
+      .position(|lexeme| lexeme.range == settled.range)?;
+
+    let mut interpreter = Interpreter::new(
+      language,
+      text,
+      lexemes,
+      language.entry,
+      Builder::silent(),
+      (),
+    );
+
+    interpreter.run(stop);
+
+    Some(interpreter)
+  }
+
   fn valid(&self, edit: &Edit, kinds: &[SyntaxKind]) -> bool {
     let mut candidate = self.text[..self.cut].to_owned();
 
     edit.apply(&mut candidate);
 
-    let lexed = self
-      .language
-      .lex(&candidate)
-      .into_iter()
+    let lexemes = self.language.lex(&candidate);
+
+    let lexed = lexemes
+      .iter()
       .filter(|lexeme| !self.language.trivia(lexeme.kind))
       .map(|lexeme| lexeme.kind)
       .collect::<Vec<SyntaxKind>>();
@@ -236,13 +269,26 @@ impl<'a> Repairer<'a> {
       return false;
     }
 
+    let errors = match &self.snapshot {
+      Some(snapshot) => snapshot.fork(&candidate, lexemes).errors(),
+      None => Interpreter::new(
+        self.language,
+        &candidate,
+        lexemes,
+        self.language.entry,
+        Builder::silent(),
+        (),
+      )
+      .errors(),
+    };
+
     let limit = if self.truncated {
       candidate.len()
     } else {
       usize::MAX
     };
 
-    self.language.parse(&candidate).errors.iter().all(|error| {
+    errors.iter().all(|error| {
       error.range.start < edit.range.start || error.range.start >= limit
     })
   }
@@ -291,6 +337,10 @@ mod tests {
 
     case("let a b;", &[("Insert `=`", "let a = b;")]);
     case("let a = b", &[("Insert `;`", "let a = b;")]);
+    case(
+      "let a = b; let c d;",
+      &[("Insert `=`", "let a = b; let c = d;")],
+    );
     case("; let a = b;", &[("Delete `;`", "let a = b;")]);
     case("let a = = b;", &[("Delete `=`", "let a = b;")]);
     case("do (\nlet a = b;", &[("Insert `)`", "do (\nlet a = b;)")]);
