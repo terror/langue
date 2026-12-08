@@ -218,9 +218,7 @@ fn decoding_agrees_with_viability(tc: TestCase) {
 
   let vocabulary = Vocabulary::new::<&str>([]);
 
-  let Some(mut decoder) = Decoder::new(example.language(), &vocabulary) else {
-    return;
-  };
+  let mut decoder = Decoder::new(example.language(), &vocabulary).unwrap();
 
   assert_eq!(
     decoder.push(text.as_bytes()),
@@ -246,9 +244,7 @@ fn masks_agree_with_pushes(tc: TestCase) {
 
   let vocabulary = Vocabulary::new(&tokens);
 
-  let Some(mut decoder) = Decoder::new(example.language(), &vocabulary) else {
-    return;
-  };
+  let mut decoder = Decoder::new(example.language(), &vocabulary).unwrap();
 
   assert!(decoder.push(prefix));
 
@@ -302,9 +298,7 @@ fn samples_decode(tc: TestCase) {
 
   let vocabulary = Vocabulary::new::<&str>([]);
 
-  let Some(mut decoder) = Decoder::new(example.language(), &vocabulary) else {
-    return;
-  };
+  let mut decoder = Decoder::new(example.language(), &vocabulary).unwrap();
 
   assert!(decoder.push(head), "{head:?}");
 

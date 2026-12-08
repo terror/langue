@@ -80,12 +80,16 @@ impl<'a> Decoder<'a> {
 
     let mut kinds = Vec::new();
 
+    let mut collect = |lexeme: Lexeme| {
+      if !self.language.trivia(lexeme.kind) {
+        kinds.push(lexeme.kind);
+      }
+    };
+
     let closed =
-      cursor.close(self.language, &self.dfas, &self.bytes, &mut |lexeme| {
-        if !self.language.trivia(lexeme.kind) {
-          kinds.push(lexeme.kind);
-        }
-      });
+      cursor.close(self.language, &self.dfas, &self.bytes, &mut collect);
+
+    cursor.finish(self.language, &self.bytes, &mut collect);
 
     closed.is_ok() && self.interpreter(&kinds).completes()
   }
@@ -99,7 +103,10 @@ impl<'a> Decoder<'a> {
         .live(self.cursor.state)
         .iter()
         .copied()
-        .filter(|kind| !language.trivia(*kind) && self.accepts(&[*kind]))
+        .filter(|kind| {
+          !language.trivia(*kind)
+            && self.accepts(&self.cursor.layout(language, &self.bytes, *kind))
+        })
         .collect()
     } else {
       Vec::new()
@@ -124,7 +131,13 @@ impl<'a> Decoder<'a> {
         .filter(|kind| {
           !language.trivia(*kind)
             && language.modes.active(*kind, cursor.mode())
-            && self.accepts(&[kinds.as_slice(), &[*kind]].concat())
+            && self.accepts(
+              &[
+                kinds.as_slice(),
+                &cursor.layout(language, &self.bytes, *kind),
+              ]
+              .concat(),
+            )
         })
         .collect()
     } else {
@@ -155,26 +168,25 @@ impl<'a> Decoder<'a> {
     }
   }
 
-  fn live(&self, cursor: &Cursor, kinds: &[SyntaxKind]) -> bool {
+  fn live(&self, cursor: &Cursor, stream: &[u8], kinds: &[SyntaxKind]) -> bool {
     if !cursor.open() {
       return self.accepts(kinds);
     }
 
-    self.lives(cursor.mode(), cursor.state, kinds)
+    self.lives(cursor, cursor.state, stream, kinds)
   }
 
-  fn lives(&self, mode: usize, state: StateID, kinds: &[SyntaxKind]) -> bool {
-    let mut extended = kinds.to_vec();
+  fn lives(
+    &self,
+    cursor: &Cursor,
+    state: StateID,
+    stream: &[u8],
+    kinds: &[SyntaxKind],
+  ) -> bool {
+    self.dfas[cursor.mode()].live(state).iter().any(|kind| {
+      let layout = cursor.layout(self.language, stream, *kind);
 
-    self.dfas[mode].live(state).iter().any(|kind| {
-      if self.language.trivia(*kind) {
-        return self.accepts(kinds);
-      }
-
-      extended.push(*kind);
-      let accepted = self.accepts(&extended);
-      extended.pop();
-      accepted
+      self.accepts(&[kinds, &layout].concat())
     })
   }
 
@@ -195,10 +207,6 @@ impl<'a> Decoder<'a> {
     language: &'a Language,
     vocabulary: &'a Vocabulary,
   ) -> Option<Self> {
-    if !language.layouts.is_empty() {
-      return None;
-    }
-
     let dfas = language
       .scanner
       .dfas
@@ -209,7 +217,7 @@ impl<'a> Decoder<'a> {
     Some(Self {
       accepted: RefCell::new(FxHashMap::default()),
       bytes: Vec::new(),
-      cursor: Cursor::new(&dfas),
+      cursor: Cursor::new(language, &dfas),
       dfas,
       language,
       lexemes: Vec::new(),
@@ -336,7 +344,7 @@ impl<'a> Decoder<'a> {
     stream: &[u8],
     kinds: &[SyntaxKind],
   ) -> bool {
-    self.live(cursor, kinds) || self.split(cursor, stream, kinds)
+    self.live(cursor, stream, kinds) || self.split(cursor, stream, kinds)
   }
 
   fn visit(
@@ -399,7 +407,7 @@ impl<'a> Decoder<'a> {
     let depth = walk.stream.len() - self.bytes.len();
 
     for group in &slice.groups {
-      if self.lives(mode, group.state, kinds) {
+      if self.lives(cursor, group.state, &walk.stream, kinds) {
         for member in &group.members {
           walk.mask[member.token] = true;
         }
@@ -508,17 +516,39 @@ mod tests {
 
   #[test]
   fn layout() {
-    let language = "
-      grammar foo;
-      layout bar: indent;
-      layout baz: dedent;
-      layout qux: newline;
-      Quux = 'a' qux bar 'b' qux baz;
-    "
-    .parse::<Language>()
-    .unwrap();
+    #[track_caller]
+    fn case(text: &str, expected: Option<bool>) {
+      let language = "
+        grammar foo;
+        layout indent: indent;
+        layout dedent: dedent;
+        layout newline: newline;
+        token bar = /[a-z]+/;
+        trivia space = /[ \\n]+/;
+        Baz = Qux*;
+        Qux = bar newline | bar ':' newline indent Qux+ dedent;
+      "
+      .parse::<Language>()
+      .unwrap();
 
-    assert!(Decoder::new(&language, &Vocabulary::new::<&str>([])).is_none());
+      let vocabulary = Vocabulary::new::<&str>([]);
+
+      let mut decoder = Decoder::new(&language, &vocabulary).unwrap();
+
+      assert_eq!(
+        decoder.push(text.as_bytes()).then(|| decoder.complete()),
+        expected,
+        "{text:?}",
+      );
+    }
+
+    case("a\n", Some(true));
+    case("a:\n  b\n", Some(true));
+    case("a:\n  b", Some(true));
+    case("a:\n  b\nc", Some(true));
+    case("a:\n", Some(false));
+    case("a:\nb", None);
+    case("a:\n    b\n  c", None);
   }
 
   #[test]
