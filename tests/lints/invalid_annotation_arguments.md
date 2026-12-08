@@ -43,7 +43,7 @@ grammar foo; Bar @entry(baz) = 'qux';
 ```
 
 ```langue
-grammar foo; Bar = Baz: Bar '+' Bar @prec(left) | 'qux';
+grammar foo; Bar = Baz: Bar '+' Bar @prec(left) | Quux: 'qux';
 //                                   ^^^^ error[invalid_annotation_arguments]: `@prec` expects a precedence and `left`, `right`, `prefix` or `postfix`
 ```
 
