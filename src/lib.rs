@@ -74,7 +74,7 @@ pub use langue_fmt::{format, format_node};
 
 pub use langue_semantics::{
   Analysis, CheckContext, Checker, Checks, Definition, Hooks, Resolution,
-  Semantics, hygiene,
+  Semantics, diff, hygiene,
 };
 
 pub use self::{

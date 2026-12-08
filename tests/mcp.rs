@@ -77,7 +77,7 @@ fn mcp() {
     call(
       14,
       "diff",
-      &json!({ "new": "let  b use a", "old": "let a use a" }),
+      &json!({ "new": "let  b use b", "old": "let a use a" }),
     ),
   ];
 

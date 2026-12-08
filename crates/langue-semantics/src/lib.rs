@@ -5,9 +5,9 @@ use {
     reference::Reference, scope::Scope, shape::Shape,
   },
   langue_syntax::{
-    AstNode, Binding, Bundle, Diagnostic, Edit, FileId, Highlight, Kind,
-    Language, Parse, Placement, Rewrite, SyntaxEditor, SyntaxElement,
-    SyntaxKind, SyntaxNode, SyntaxToken, Tag, Visibility, check,
+    AstNode, Binding, Bundle, Change, Diagnostic, Differ, Edit, FileId,
+    Highlight, Kind, Language, Parse, Placement, Rewrite, SyntaxEditor,
+    SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, Tag, Visibility, check,
   },
   rowan::{NodeOrToken, TextRange, TextSize, WalkEvent},
   rustc_hash::{FxHashMap, FxHashSet},
@@ -26,8 +26,8 @@ use {
 
 pub use self::{
   analysis::Analysis, check_context::CheckContext, checker::Checker,
-  checks::Checks, definition::Definition, hooks::Hooks, hygiene::hygiene,
-  resolution::Resolution, semantics::Semantics,
+  checks::Checks, definition::Definition, diff::diff, hooks::Hooks,
+  hygiene::hygiene, resolution::Resolution, semantics::Semantics,
 };
 
 #[doc(hidden)]
@@ -45,6 +45,7 @@ mod checker;
 mod checks;
 mod definition;
 mod definition_data;
+mod diff;
 mod file;
 mod hooks;
 mod hygiene;

@@ -27,10 +27,7 @@ impl Diff {
 
     let new = input(Some(&self.new))?;
 
-    let changes = Differ::new(&language).diff(
-      &language.parse(&old).syntax(),
-      &language.parse(&new).syntax(),
-    );
+    let changes = diff(&language, &old, &new);
 
     if let OutputFormat::Json = self.output {
       return print_json(&Changes::new(&language, &old, &new, &changes));
@@ -51,6 +48,21 @@ impl Diff {
           self.new.display(),
           Position::new(&new, range.start),
           Self::excerpt(&new[range]),
+        ),
+        Change::Rename {
+          new: new_range,
+          old: old_range,
+          references,
+          ..
+        } => format!(
+          "R {}:{} {kind} {} -> {}:{} {} ({references} reference{})\n",
+          self.old.display(),
+          Position::new(&old, old_range.start),
+          Self::excerpt(&old[old_range]),
+          self.new.display(),
+          Position::new(&new, new_range.start),
+          Self::excerpt(&new[new_range]),
+          if references == 1 { "" } else { "s" },
         ),
         Change::Update {
           new: new_range,

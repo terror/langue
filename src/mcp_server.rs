@@ -228,10 +228,7 @@ impl McpServer {
     &self,
     Parameters(Versions { new, old }): Parameters<Versions>,
   ) -> Json<Changes> {
-    let changes = Differ::new(&self.language).diff(
-      &self.language.parse(&old).syntax(),
-      &self.language.parse(&new).syntax(),
-    );
+    let changes = diff(&self.language, &old, &new);
 
     Json(Changes::new(&self.language, &old, &new, &changes))
   }
