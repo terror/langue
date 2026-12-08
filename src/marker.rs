@@ -2,13 +2,17 @@ use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Assertion<'a> {
+  Completion(Option<&'a str>),
   Definition(Option<&'a str>),
   Diagnostic {
     code: Option<&'a str>,
     message: Option<&'a str>,
     severity: Severity,
   },
+  Goto(&'a str),
   Help(&'a str),
+  Highlight(&'a str),
+  Hover(&'a str),
   Label(&'a str),
   Reference(Option<&'a str>),
 }
@@ -39,6 +43,13 @@ impl<'a> Assertion<'a> {
     })
   }
 
+  fn goto(rest: &'a str) -> Result<Self, String> {
+    match Self::name(rest, Self::Reference)? {
+      Self::Reference(Some(label)) => Ok(Self::Goto(label)),
+      _ => Err("expected a label after `definition`".into()),
+    }
+  }
+
   fn message(word: &str, rest: &'a str) -> Result<&'a str, String> {
     let message = rest
       .strip_prefix(':')
@@ -66,14 +77,19 @@ impl<'a> Assertion<'a> {
 
     match word {
       "" => Err("expected an assertion after carets".into()),
+      "completion" if rest.trim().is_empty() => Ok(Self::Completion(None)),
+      "completion" => Ok(Self::Completion(Some(Self::message(word, rest)?))),
       "def" => Self::name(rest, Self::Definition),
+      "definition" => Self::goto(rest),
       "error" => Self::diagnostic(Severity::Error, rest),
       "help" => Ok(Self::Help(Self::message(word, rest)?)),
+      "highlight" => Ok(Self::Highlight(Self::message(word, rest)?)),
+      "hover" => Ok(Self::Hover(Self::message(word, rest)?)),
       "label" => Ok(Self::Label(Self::message(word, rest)?)),
       "ref" => Self::name(rest, Self::Reference),
       "warning" => Self::diagnostic(Severity::Warning, rest),
       _ => Err(format!(
-        "expected `def`, `ref`, `error`, `warning`, `label` or `help`, found `{word}`"
+        "expected `def`, `ref`, `error`, `warning`, `label`, `help`, `hover`, `definition`, `completion` or `highlight`, found `{word}`"
       )),
     }
   }
@@ -226,7 +242,7 @@ mod tests {
     case(
       "# ^ deff",
       Some(Err(
-        "malformed marker at 2:4: expected `def`, `ref`, `error`, `warning`, `label` or `help`, found `deff`",
+        "malformed marker at 2:4: expected `def`, `ref`, `error`, `warning`, `label`, `help`, `hover`, `definition`, `completion` or `highlight`, found `deff`",
       )),
     );
     case(
@@ -241,6 +257,53 @@ mod tests {
       "# error[foo] bar",
       Some(Err(
         "malformed marker at 2:4: expected `:` and a message after `error`",
+      )),
+    );
+    case(
+      "# ^ completion",
+      Some(Ok(Marker {
+        assertion: Assertion::Completion(None),
+        carets: 1,
+        column: 3,
+      })),
+    );
+    case(
+      "# ^ completion: foo, bar",
+      Some(Ok(Marker {
+        assertion: Assertion::Completion(Some("foo, bar")),
+        carets: 1,
+        column: 3,
+      })),
+    );
+    case(
+      "# ^ definition foo",
+      Some(Ok(Marker {
+        assertion: Assertion::Goto("foo"),
+        carets: 1,
+        column: 3,
+      })),
+    );
+    case(
+      "# ^ highlight: foo",
+      Some(Ok(Marker {
+        assertion: Assertion::Highlight("foo"),
+        carets: 1,
+        column: 3,
+      })),
+    );
+    case(
+      "# ^ hover: foo bar",
+      Some(Ok(Marker {
+        assertion: Assertion::Hover("foo bar"),
+        carets: 1,
+        column: 3,
+      })),
+    );
+    case("# hover: foo", None);
+    case(
+      "# ^ definition",
+      Some(Err(
+        "malformed marker at 2:4: expected a label after `definition`",
       )),
     );
     case(

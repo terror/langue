@@ -35,6 +35,11 @@ use {
 
 pub use self::server::Server;
 
+#[doc(hidden)]
+pub mod internal {
+  pub use crate::probe::Probe;
+}
+
 mod cursor;
 mod diagnostic_ext;
 mod document;
@@ -44,6 +49,7 @@ mod exports;
 mod outline;
 mod phase;
 mod pool;
+mod probe;
 mod rope_ext;
 mod server;
 mod snapshot;

@@ -9,9 +9,28 @@ static LANGUE: LazyLock<Language> = LazyLock::new(|| {
 struct Block<'a> {
   content: Range<usize>,
   end: usize,
+  formatted: bool,
   info: &'a str,
   line: usize,
   section: usize,
+}
+
+impl Block<'_> {
+  fn expectation(&self) -> Option<Section> {
+    if self.formatted {
+      return Some(Section::Format);
+    }
+
+    self.info.parse::<Section>().ok()
+  }
+
+  fn name(&self) -> String {
+    if self.formatted {
+      format!("{} formatted", self.info)
+    } else {
+      self.info.into()
+    }
+  }
 }
 
 struct Compiled {
@@ -59,6 +78,7 @@ struct Heading {
 enum State<'a> {
   Fence {
     fence: &'a str,
+    formatted: bool,
     info: &'a str,
     line: usize,
     opening: Range<usize>,
@@ -140,7 +160,7 @@ impl Markdown {
       .collect()
   }
 
-  fn fence(line: &str) -> Option<(&str, &str)> {
+  fn fence(line: &str) -> Option<(&str, &str, bool)> {
     let trimmed = line.trim_start_matches(' ');
 
     if line.len() - trimmed.len() > 3 {
@@ -158,9 +178,13 @@ impl Markdown {
       return None;
     }
 
-    let info = rest.split_whitespace().next().unwrap_or_default();
+    let mut words = rest.split_whitespace();
 
-    Some((fence, info))
+    let info = words.next().unwrap_or_default();
+
+    let formatted = words.next() == Some("formatted");
+
+    Some((fence, info, formatted))
   }
 
   fn front_matter(
@@ -327,6 +351,7 @@ impl Markdown {
       match state {
         State::Fence {
           fence,
+          formatted,
           info,
           line: open,
           ref opening,
@@ -335,6 +360,7 @@ impl Markdown {
             blocks.push(Block {
               content: opening.end..range.start,
               end: range.end,
+              formatted,
               info,
               line: open,
               section: current,
@@ -344,9 +370,10 @@ impl Markdown {
           }
         }
         State::Prose => {
-          if let Some((fence, info)) = Self::fence(line) {
+          if let Some((fence, info, formatted)) = Self::fence(line) {
             state = State::Fence {
               fence,
+              formatted,
               info,
               line: number,
               opening: range,
@@ -423,7 +450,7 @@ impl FromStr for Markdown {
     let mut counts = vec![0_usize; headings.len()];
 
     for block in &blocks {
-      if !block.info.is_empty() && block.info.parse::<Section>().is_err() {
+      if !block.info.is_empty() && block.expectation().is_none() {
         counts[block.section] += 1;
       }
     }
@@ -452,21 +479,33 @@ impl FromStr for Markdown {
         tree: None,
       };
 
-      if let Ok(section) = block.info.parse::<Section>() {
+      if let Some(section) = block.expectation() {
         let owner = match last {
           Some((Owner::Grammar(grammar), owner))
-            if owner == block.section && section == Section::Diagnostics =>
+            if owner == block.section
+              && section == Section::Diagnostics
+              && !block.formatted =>
           {
             &mut grammars[grammar]
           }
-          Some((Owner::Input(input), owner)) if owner == block.section => {
+          Some((Owner::Input(input), owner))
+            if owner == block.section
+              && (!block.formatted || inputs[input].tag == block.info) =>
+          {
             &mut inputs[input].case
           }
           _ => {
-            diagnostics.push(Diagnostic::new(
-              format!("`{}` block must follow an input block", block.info),
-              block.content.clone(),
-            ));
+            let message = if block.formatted {
+              format!(
+                "`{}` block must follow a `{}` block",
+                block.name(),
+                block.info,
+              )
+            } else {
+              format!("`{}` block must follow an input block", block.info)
+            };
+
+            diagnostics.push(Diagnostic::new(message, block.content.clone()));
             continue;
           }
         };
@@ -475,7 +514,7 @@ impl FromStr for Markdown {
 
         if slot.is_some() {
           diagnostics.push(Diagnostic::new(
-            format!("duplicate `{}` block", block.info),
+            format!("duplicate `{}` block", block.name()),
             block.content.clone(),
           ));
           continue;
@@ -644,6 +683,17 @@ mod tests {
     case(
       "```foo\n```\n```tree\n```\n```tree\n```\n",
       &[Diagnostic::new("duplicate `tree` block", 31..31)],
+    );
+    case(
+      "```foo\n```\n```bar formatted\n```\n",
+      &[Diagnostic::new(
+        "`bar formatted` block must follow a `bar` block",
+        28..28,
+      )],
+    );
+    case(
+      "```foo\n```\n```foo formatted\n```\n```foo formatted\n```\n",
+      &[Diagnostic::new("duplicate `foo formatted` block", 49..49)],
     );
   }
 
@@ -865,6 +915,26 @@ mod tests {
       "},
       None,
       &[("line 1", &[]), ("line 7", &[]), ("line 13", &[])],
+    );
+
+    case(
+      indoc! {"
+        ```foo
+        a
+        ```
+
+        ```foo formatted
+        b
+        ```
+      "},
+      Some(GRAMMAR),
+      &[(
+        "line 1",
+        &[Failure::Format {
+          actual: "a\n".into(),
+          expected: "b\n".into(),
+        }],
+      )],
     );
 
     case(

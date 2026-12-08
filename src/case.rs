@@ -201,6 +201,8 @@ impl Case {
 
     let index = Index::new(language, parse);
 
+    let inspector = LazyCell::new(|| Inspector::new(language, &self.source));
+
     let mut assertions = Assertions::default();
 
     for (line, trailing, marker) in &markers {
@@ -233,6 +235,48 @@ impl Case {
       }
 
       match marker.assertion {
+        Assertion::Completion(_)
+        | Assertion::Goto(_)
+        | Assertion::Highlight(_)
+        | Assertion::Hover(_) => {
+          let Some(span) = span else {
+            continue;
+          };
+
+          let inspector = match &*inspector {
+            Ok(inspector) => inspector,
+            Err(message) => {
+              assertions.fail(message.clone());
+              continue;
+            }
+          };
+
+          let offset = span.start;
+
+          let at = Position::new(&self.source, offset);
+
+          match marker.assertion {
+            Assertion::Completion(expected) => assertions.completion(
+              expected,
+              &inspector.completion(language, offset),
+              at,
+            ),
+            Assertion::Goto(label) => {
+              assertions.goto(label, inspector.definition(offset), at);
+            }
+            Assertion::Highlight(expected) => assertions.highlight(
+              expected,
+              inspector.highlight(language, offset).as_deref(),
+              at,
+            ),
+            Assertion::Hover(expected) => assertions.hover(
+              expected,
+              inspector.hover(language, offset).as_deref(),
+              at,
+            ),
+            _ => {}
+          }
+        }
         Assertion::Definition(label) | Assertion::Reference(label) => {
           let Some(range) =
             span.and_then(|span| Self::token(language, &root, &span))
@@ -507,6 +551,38 @@ mod tests {
         },
       ],
     );
+
+    case(
+      indoc! {"
+        === foo
+        let a;
+        use a;
+        #^ highlight: foo
+        #  ^ highlight: foo
+        #   ^ hover: bar b
+        #   ^ definition c
+        #   ^ completion: b
+        let c;
+        #   ^ def c
+      "},
+      &[
+        Failure::Marker {
+          message: "expected highlight `foo` at 2:2, found `keyword`".into(),
+        },
+        Failure::Marker {
+          message: "expected highlight `foo` at 2:4, found none".into(),
+        },
+        Failure::Marker {
+          message: "expected hover `bar b` at 2:5, found `bar a`".into(),
+        },
+        Failure::Marker {
+          message: "expected completions `b` at 2:5, found `a`".into(),
+        },
+        Failure::Marker {
+          message: "expected go-to-definition at 2:5 to reach `c`".into(),
+        },
+      ],
+    );
   }
 
   #[test]
@@ -578,7 +654,7 @@ mod tests {
         "expected definition at 4:5",
         "duplicate label `c`",
         "marker at 14:5 does not point at a token",
-        "malformed marker at 15:5: expected `def`, `ref`, `error`, `warning`, `label` or `help`, found `deff`",
+        "malformed marker at 15:5: expected `def`, `ref`, `error`, `warning`, `label`, `help`, `hover`, `definition`, `completion` or `highlight`, found `deff`",
         "undefined label `b`",
         "expected reference at 11:5 to resolve to `c`",
       ],
