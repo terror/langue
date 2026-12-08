@@ -7,6 +7,7 @@ use {
     analyzer::Analyzer,
     annotation::Annotation,
     annotation_kind::AnnotationKind,
+    annotation_target::AnnotationTarget,
     annotations_ext::AnnotationsExt,
     binding::Binding,
     branch::Branch,
@@ -68,7 +69,6 @@ use {
     section::Section,
     sequence::Sequence,
     standard_highlight::StandardHighlight,
-    target::Target,
     task::Task,
     term::Term,
     terminal::Terminal,
@@ -201,6 +201,7 @@ mod analysis;
 mod analyzer;
 mod annotation;
 mod annotation_kind;
+mod annotation_target;
 mod annotations_ext;
 mod artifact;
 mod ast_node;
@@ -317,7 +318,6 @@ mod symbol;
 mod syntax;
 mod syntax_kind;
 mod tag;
-mod target;
 mod task;
 mod term;
 mod terminal;

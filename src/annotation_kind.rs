@@ -22,18 +22,18 @@ pub(crate) enum AnnotationKind {
 }
 
 impl AnnotationKind {
-  pub(crate) fn target(self) -> Target {
+  pub(crate) fn target(self) -> AnnotationTarget {
     match self {
-      Self::Builtin | Self::Export | Self::Unused => Target::Kind,
-      Self::Def | Self::Import | Self::Ref => Target::Item,
-      Self::Entry | Self::Inline | Self::Scope => Target::Rule,
-      Self::Greedy => Target::Repetition,
+      Self::Builtin | Self::Export | Self::Unused => AnnotationTarget::Kind,
+      Self::Def | Self::Import | Self::Ref => AnnotationTarget::Item,
+      Self::Entry | Self::Inline | Self::Scope => AnnotationTarget::Rule,
+      Self::Greedy => AnnotationTarget::Repetition,
       Self::Contextual
       | Self::Highlight
       | Self::Mode
       | Self::Pop
-      | Self::Push => Target::Token,
-      Self::Prec => Target::Alternative,
+      | Self::Push => AnnotationTarget::Token,
+      Self::Prec => AnnotationTarget::Alternative,
     }
   }
 

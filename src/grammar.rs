@@ -10,7 +10,9 @@ pub(crate) struct Grammar<'src> {
 }
 
 impl<'src> Grammar<'src> {
-  pub(crate) fn annotations(&self) -> Vec<(Target, &Annotation<'src>)> {
+  pub(crate) fn annotations(
+    &self,
+  ) -> Vec<(AnnotationTarget, &Annotation<'src>)> {
     let mut annotations = Vec::new();
 
     for kind in &self.kinds {
@@ -18,7 +20,7 @@ impl<'src> Grammar<'src> {
         kind
           .annotations
           .iter()
-          .map(|annotation| (Target::Kind, annotation)),
+          .map(|annotation| (AnnotationTarget::Kind, annotation)),
       );
     }
 
@@ -27,7 +29,7 @@ impl<'src> Grammar<'src> {
         token
           .annotations
           .iter()
-          .map(|annotation| (Target::Token, annotation)),
+          .map(|annotation| (AnnotationTarget::Token, annotation)),
       );
     }
 
@@ -36,7 +38,7 @@ impl<'src> Grammar<'src> {
         rule
           .annotations
           .iter()
-          .map(|annotation| (Target::Rule, annotation)),
+          .map(|annotation| (AnnotationTarget::Rule, annotation)),
       );
 
       for alternative in &rule.alternatives {
@@ -44,7 +46,7 @@ impl<'src> Grammar<'src> {
           alternative
             .annotations
             .iter()
-            .map(|annotation| (Target::Alternative, annotation)),
+            .map(|annotation| (AnnotationTarget::Alternative, annotation)),
         );
 
         alternative.expression.walk(&mut |expression| {
@@ -55,9 +57,9 @@ impl<'src> Grammar<'src> {
           {
             let target =
               if matches!(**expression, Expression::Repetition { .. }) {
-                Target::Repetition
+                AnnotationTarget::Repetition
               } else {
-                Target::Item
+                AnnotationTarget::Item
               };
 
             annotations
