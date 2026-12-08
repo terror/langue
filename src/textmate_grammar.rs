@@ -181,6 +181,7 @@ impl TextmateGrammar<'_, '_> {
 
   fn standard_scope(highlight: &str) -> &str {
     match highlight {
+      "decorator" => "entity.name.function.decorator",
       "function" => "entity.name.function",
       "keyword" => "keyword.other",
       "namespace" => "entity.name.namespace",
@@ -327,6 +328,7 @@ mod tests {
     }
 
     case("comment", "comment");
+    case("decorator", "entity.name.function.decorator");
     case("function", "entity.name.function");
     case("keyword", "keyword.other");
     case("namespace", "entity.name.namespace");

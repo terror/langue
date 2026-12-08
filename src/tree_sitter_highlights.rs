@@ -5,6 +5,15 @@ pub(crate) struct TreeSitterHighlights<'a, 'src> {
   pub(crate) language: &'a Language,
 }
 
+impl TreeSitterHighlights<'_, '_> {
+  fn capture(highlight: &str) -> &str {
+    match highlight {
+      "decorator" => "attribute",
+      _ => highlight,
+    }
+  }
+}
+
 impl Display for TreeSitterHighlights<'_, '_> {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
     let mut patterns = Vec::new();
@@ -54,6 +63,8 @@ impl Display for TreeSitterHighlights<'_, '_> {
       let Some(highlight) = self.language.highlights.name(*kind) else {
         continue;
       };
+
+      let highlight = Self::capture(highlight);
 
       patterns.push(match pattern {
         Pattern::Literal(text) => format!("{} @{highlight}", quote(text, '"')),

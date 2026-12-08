@@ -2,6 +2,14 @@
   "name": "langue",
   "patterns": [
     {
+      "match": "@[A-Za-z_][A-Za-z0-9_]*",
+      "name": "entity.name.function.decorator.langue"
+    },
+    {
+      "match": "@[A-Za-z_][A-Za-z0-9_]*\\(",
+      "name": "entity.name.function.decorator.langue"
+    },
+    {
       "match": "'([^'\\\\\\n]|\\\\.)*'",
       "name": "string.langue"
     },

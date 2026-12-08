@@ -19,6 +19,8 @@
 "(" @operator
 ")" @operator
 "," @operator
+(annotation) @attribute
+(annotation_call) @attribute
 (literal) @string
 (regex) @regexp
 (number) @number
