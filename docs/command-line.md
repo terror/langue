@@ -50,6 +50,22 @@ langue generate <backend> <grammar> [--output <directory>]
 
 Generates code from a grammar. The backend is `rust`, `tree-sitter`, `lark`, `gbnf`, `textmate` or `language-configuration`. With `--output`, the generated files are written to that directory. Without it, the single generated file is printed, which works for every backend except `tree-sitter`, which produces several files and needs `--output`.
 
+## reduce
+
+```sh
+langue reduce <grammar> <input> -- <command>...
+```
+
+Shrinks a file while a command still accepts it, and prints the result. The command is run on each candidate, which it reads from standard input, and accepts it by exiting with status 0. The input must be accepted to begin with.
+
+Candidates come from the syntax tree: deleting a node or token, deleting a pair of neighbouring elements, such as an item and its separator, and replacing a node with a smaller node from the same rule, such as an expression with one of its operands. If the input parses without errors, so does every candidate. The command is rerun until no candidate is smaller and accepted.
+
+For example, to find a smaller file on which a compiler still crashes:
+
+```sh
+langue reduce calc.langue crash.calc -- sh -c '! calc /dev/stdin'
+```
+
 ## sample
 
 ```sh

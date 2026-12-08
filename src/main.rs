@@ -6,7 +6,8 @@ use {
   clap::{Parser, ValueEnum, builder::styling},
   langue::{
     Artifact, Backend, Checker, Diagnostic, Editor, Failure, Fixture, Language,
-    Lint, Markdown, McpServer, Sampler, Server, Severity, SyntaxElement,
+    Lint, Markdown, McpServer, Reducer, Sampler, Server, Severity,
+    SyntaxElement,
   },
   rowan::NodeOrToken,
   serde_json::{Value, json},
@@ -19,7 +20,7 @@ use {
     io::{self, Write},
     ops::Range,
     path::{Path, PathBuf},
-    process::ExitCode,
+    process::{Command, ExitCode, Stdio},
     str::FromStr,
   },
   strum::IntoEnumIterator,

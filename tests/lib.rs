@@ -49,6 +49,7 @@ mod new;
 mod package;
 mod parse;
 mod properties;
+mod reduce;
 mod sample;
 mod serve;
 mod skills;

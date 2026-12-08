@@ -93,6 +93,7 @@ pub use self::{
   parse::Parse,
   placement::Placement,
   position::Position,
+  reducer::Reducer,
   rule_summary::RuleSummary,
   sampler::Sampler,
   severity::Severity,
@@ -185,6 +186,7 @@ mod position;
 mod prefixes;
 mod production;
 mod quote;
+mod reducer;
 mod repetition;
 mod rule;
 mod rule_summary;

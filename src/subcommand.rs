@@ -1,7 +1,7 @@
 use {
   super::*, check::Check, format::Format, generate::Generate, mcp::Mcp,
-  new::New, package::Package, parse::Parse, sample::Sample, serve::Serve,
-  test::Test,
+  new::New, package::Package, parse::Parse, reduce::Reduce, sample::Sample,
+  serve::Serve, test::Test,
 };
 
 mod check;
@@ -12,6 +12,7 @@ mod mcp;
 mod new;
 mod package;
 mod parse;
+mod reduce;
 mod sample;
 mod serve;
 mod test;
@@ -34,6 +35,8 @@ pub(crate) enum Subcommand {
   Package(Package),
   #[clap(about = "Parse a file and print its syntax tree")]
   Parse(Parse),
+  #[clap(about = "Shrink a file while a command still accepts it")]
+  Reduce(Reduce),
   #[clap(about = "Generate random programs from a grammar")]
   Sample(Sample),
   #[clap(about = "Run a language server for a grammar")]
@@ -53,6 +56,7 @@ impl Subcommand {
       Self::New(new) => new.run(),
       Self::Package(package) => package.run(),
       Self::Parse(parse) => parse.run(),
+      Self::Reduce(reduce) => reduce.run(),
       Self::Sample(sample) => sample.run(),
       Self::Serve(serve) => serve.run(),
       Self::Test(test) => test.run(),
