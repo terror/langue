@@ -92,11 +92,10 @@ impl<'a> Printer<'a> {
       self.newlines(1);
     }
 
-    let formatted = self.language.parse(&self.output);
+    let formatted = self.language.lex(&self.output);
 
     if self.significant(self.text, lexemes)
-      != self.significant(&self.output, &formatted.lexemes)
-      || !formatted.errors.is_empty()
+      != self.significant(&self.output, &formatted)
     {
       return Err(vec![Diagnostic::new(
         "formatting would change the meaning of the text",
@@ -310,10 +309,13 @@ mod tests {
       .parse::<Language>()
       .unwrap();
 
-      assert_eq!(
-        Printer::format(&language, text),
-        expected.map(str::to_owned)
-      );
+      let formatted = Printer::format(&language, text);
+
+      if let Ok(formatted) = &formatted {
+        assert_eq!(language.parse(formatted).errors, Vec::new());
+      }
+
+      assert_eq!(formatted, expected.map(str::to_owned));
     }
 
     case("a   b", Ok("a b"));
