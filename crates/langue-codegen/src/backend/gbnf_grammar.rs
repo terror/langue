@@ -557,6 +557,29 @@ mod tests {
   }
 
   #[test]
+  fn indirect() {
+    assert_eq!(
+      Backend::Gbnf.generate(
+        r"grammar foo; token bar = /[0-9]+/; token baz = /[0-9]+\.[0-9]+/; token qux = /[a-z]+/; trivia quux = / +/; Corge = (bar | qux) '.' (bar | qux);",
+        None,
+      ),
+      Ok(vec![Artifact::new(
+        "grammar.gbnf",
+        indoc! {r#"
+          root ::= ws r-Corge
+          r-Corge ::= (t-qux ws "." ws (t-bar ws | t-qux ws) | t-bar (sep "." ws (t-bar ws | t-qux ws) | "." (sep (t-bar ws | t-qux ws) | t-qux ws)))
+          t-bar ::= [0-9]+
+          t-baz ::= [0-9]+ "." [0-9]+
+          t-qux ::= [a-z]+
+          t-quux ::= " "+
+          ws ::= (t-quux)*
+          sep ::= (t-quux)+
+        "#},
+      )]),
+    );
+  }
+
+  #[test]
   fn keywords() {
     #[track_caller]
     fn case(pattern: &str, keywords: &[&str], expected: Option<&str>) {

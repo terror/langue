@@ -1,7 +1,8 @@
 use {
   self::{
-    gbnf_compiler::GbnfCompiler, gbnf_dfa::GbnfDfa, gbnf_grammar::GbnfGrammar,
-    gbnf_node::GbnfNode, gbnf_parts::GbnfParts, gbnf_summary::GbnfSummary,
+    gbnf_compiler::GbnfCompiler, gbnf_conflict::GbnfConflict,
+    gbnf_dfa::GbnfDfa, gbnf_grammar::GbnfGrammar, gbnf_node::GbnfNode,
+    gbnf_parts::GbnfParts, gbnf_summary::GbnfSummary,
     gbnf_terminal::GbnfTerminal, lark_expression::LarkExpression,
     lark_grammar::LarkGrammar, lark_pattern::LarkPattern,
     portable_regex::PortableRegex, rust_accessor::RustAccessor,
@@ -28,6 +29,7 @@ pub(crate) use self::{
 };
 
 mod gbnf_compiler;
+mod gbnf_conflict;
 mod gbnf_dfa;
 mod gbnf_grammar;
 mod gbnf_node;

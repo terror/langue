@@ -6,6 +6,7 @@ pub(crate) struct GbnfCompiler {
   dfa: Option<GbnfDfa>,
   entry: Option<usize>,
   expanded: HashSet<usize>,
+  pendings: Vec<(u64, BTreeMap<usize, u64>)>,
   recursions: Vec<(GbnfNode, usize)>,
   requested: BTreeSet<(usize, u64, u64)>,
   pub(crate) restricted: BTreeMap<String, String>,
@@ -62,7 +63,7 @@ impl GbnfCompiler {
     }
   }
 
-  fn ascii(dfa: &GbnfDfa, groups: &[(hir::ClassUnicode, Vec<usize>)]) -> bool {
+  fn ascii(dfa: &GbnfDfa, groups: &[(GbnfConflict, Vec<usize>)]) -> bool {
     let ends = groups
       .iter()
       .flat_map(|(_, ends)| ends.iter().copied())
@@ -138,8 +139,12 @@ impl GbnfCompiler {
     right: u64,
     context: u64,
   ) -> LarkExpression {
+    let (direct, pending) = self.split(conflicts, rest, context);
+
+    let allowed = context & !direct | pending;
+
     if matches!(rest.first(), Some(GbnfNode::Immediate(_))) {
-      let adjacent = self.sequence(rest, context & !conflicts, right);
+      let adjacent = self.sequence(rest, allowed, right);
       return LarkExpression::sequence(vec![text, adjacent.expression]);
     }
 
@@ -148,10 +153,10 @@ impl GbnfCompiler {
 
       let separated = if context & conflicts == 0 {
         LarkExpression::sequence(vec![self.ws(), parts.expression])
-      } else if context & !conflicts == 0 {
+      } else if context & !direct == 0 {
         LarkExpression::sequence(vec![self.separator(), parts.expression])
       } else {
-        let adjacent = self.sequence(rest, context & !conflicts, right);
+        let adjacent = self.sequence(rest, allowed, right);
 
         Self::merge(vec![
           LarkExpression::sequence(vec![self.separator(), parts.expression]),
@@ -171,11 +176,11 @@ impl GbnfCompiler {
       return LarkExpression::sequence(vec![text, self.ws(), following]);
     }
 
-    if context & !conflicts == 0 {
+    if context & !direct == 0 {
       return LarkExpression::sequence(vec![text, self.separator(), following]);
     }
 
-    let parts = self.sequence(rest, context & !conflicts, right);
+    let parts = self.sequence(rest, allowed, right);
 
     let adjacent =
       GbnfParts::new(parts.expression, parts.empty && right & conflicts == 0)
@@ -277,12 +282,132 @@ impl GbnfCompiler {
     }
   }
 
+  fn completes(
+    combined: &GbnfDfa,
+    dfas: &[Option<GbnfDfa>],
+    successors: &[BTreeSet<usize>],
+    trivial: &[usize],
+    starts: &[(usize, usize, usize)],
+  ) -> Option<BTreeMap<usize, BTreeSet<usize>>> {
+    let mut completes = BTreeMap::<usize, BTreeSet<usize>>::new();
+
+    for &(state, token, position) in starts {
+      if trivial.contains(&token) {
+        if Self::collides(
+          combined,
+          dfas,
+          successors,
+          vec![(state, token, position)],
+        ) {
+          return None;
+        }
+
+        continue;
+      }
+
+      let Some(dfa) = &dfas[token] else {
+        continue;
+      };
+
+      let mut seen = HashSet::from([(state, position)]);
+
+      let mut pending = vec![(state, position)];
+
+      while let Some((state, position)) = pending.pop() {
+        if combined.complete[state] {
+          return None;
+        }
+
+        if dfa.complete[position] {
+          completes.entry(token).or_default().insert(state);
+        }
+
+        for byte in 0..=usize::from(u8::MAX) {
+          let (Some(state), Some(position)) =
+            (combined.edges[state][byte], dfa.edges[position][byte])
+          else {
+            continue;
+          };
+
+          if seen.insert((state, position)) {
+            pending.push((state, position));
+          }
+        }
+      }
+    }
+
+    Some(completes)
+  }
+
+  fn conflict(
+    combined: &GbnfDfa,
+    dfas: &[Option<GbnfDfa>],
+    successors: &[BTreeSet<usize>],
+    trivial: &[usize],
+    terminal: usize,
+    end: usize,
+  ) -> GbnfConflict {
+    let follow = |state: usize, token: usize, byte: u8| {
+      successors[token]
+        .iter()
+        .filter_map(|&successor| {
+          let position = dfas[successor].as_ref()?.edges[0][usize::from(byte)]?;
+          Some((state, successor, position))
+        })
+        .collect::<Vec<(usize, usize, usize)>>()
+    };
+
+    let mut conflict = GbnfConflict::default();
+
+    for byte in 0..=u8::MAX {
+      let Some(state) = combined.edges[end][usize::from(byte)] else {
+        continue;
+      };
+
+      let starts = follow(state, terminal, byte);
+
+      if !Self::collides(combined, dfas, successors, starts.clone()) {
+        continue;
+      }
+
+      let completes = if trivial.contains(&terminal) {
+        None
+      } else {
+        Self::completes(combined, dfas, successors, trivial, &starts)
+      };
+
+      let Some(completes) = completes else {
+        conflict.direct.push(byte);
+        continue;
+      };
+
+      conflict.indirect.push(byte);
+
+      for (token, states) in completes {
+        for next in 0..=u8::MAX {
+          let starts = states
+            .iter()
+            .filter_map(|&state| combined.edges[state][usize::from(next)])
+            .flat_map(|state| follow(state, token, next))
+            .collect::<Vec<(usize, usize, usize)>>();
+
+          if Self::collides(combined, dfas, successors, starts) {
+            conflict.second.entry(token).or_default().insert(next);
+          }
+        }
+      }
+    }
+
+    conflict
+  }
+
   fn conflicts(
     combined: &GbnfDfa,
     patterns: &[String],
     successors: &[BTreeSet<usize>],
     excluded: &[BTreeSet<usize>],
-  ) -> Vec<Vec<(hir::ClassUnicode, Vec<usize>)>> {
+    trivial: &[usize],
+  ) -> Vec<Vec<(GbnfConflict, Vec<usize>)>> {
     let dfas = patterns
       .iter()
       .map(|pattern| GbnfDfa::new(slice::from_ref(pattern)))
@@ -290,51 +415,34 @@ impl GbnfCompiler {
 
     let mut conflicts = Vec::new();
 
-    for terminal in 0..patterns.len() {
-      let mut groups = BTreeMap::<Vec<u8>, Vec<usize>>::new();
+    for (terminal, excluded) in excluded.iter().enumerate() {
+      let mut groups = BTreeMap::<GbnfConflict, Vec<usize>>::new();
 
       for (end, matches) in combined.matches.iter().enumerate() {
         if !matches.contains(&terminal)
-          || matches
-            .iter()
-            .any(|other| excluded[terminal].contains(other))
+          || matches.iter().any(|other| excluded.contains(other))
         {
           continue;
         }
 
-        let mut bytes = Vec::new();
+        let conflict =
+          Self::conflict(combined, &dfas, successors, trivial, terminal, end);
 
-        for byte in 0..=u8::MAX {
-          let Some(state) = combined.edges[end][usize::from(byte)] else {
-            continue;
-          };
-
-          let starts = successors[terminal]
-            .iter()
-            .filter_map(|&successor| {
-              let position =
-                dfas[successor].as_ref()?.edges[0][usize::from(byte)]?;
-              Some((state, successor, position))
-            })
-            .collect::<Vec<(usize, usize, usize)>>();
-
-          if Self::collides(combined, &dfas, successors, starts) {
-            bytes.push(byte);
-          }
-        }
-
-        groups.entry(bytes).or_default().push(end);
+        groups.entry(conflict).or_default().push(end);
       }
 
-      conflicts.push(
-        groups
-          .into_iter()
-          .map(|(bytes, ends)| (Self::leads(&bytes), ends))
-          .collect(),
-      );
+      conflicts.push(groups.into_iter().collect());
     }
 
     conflicts
+  }
+
+  fn deferred(&self, summary: &GbnfSummary, context: u64) -> bool {
+    summary.last.iter().any(|last| {
+      self
+        .pending(*last)
+        .is_some_and(|(indirect, _)| indirect & context != 0)
+    })
   }
 
   fn delimit(
@@ -380,6 +488,45 @@ impl GbnfCompiler {
     self.restricted.insert(name.clone(), follower);
 
     self.trivia.push(format!("{text} {name}"));
+  }
+
+  fn encode(&mut self, conflict: &GbnfConflict, split: bool) -> u64 {
+    let direct = self.mask(&Self::leads(&conflict.direct));
+
+    let indirect = self.mask(&Self::leads(&conflict.indirect));
+
+    if !split || indirect == 0 {
+      return direct | indirect;
+    }
+
+    let second = conflict
+      .second
+      .iter()
+      .map(|(token, bytes)| {
+        let bytes = bytes.iter().copied().collect::<Vec<u8>>();
+        (*token, self.mask(&Self::leads(&bytes)))
+      })
+      .collect::<BTreeMap<usize, u64>>();
+
+    let pending = (indirect, second);
+
+    let index = self
+      .pendings
+      .iter()
+      .position(|other| *other == pending)
+      .unwrap_or(self.pendings.len());
+
+    let bit = self.atoms.len() + index;
+
+    if bit >= Self::BARE.trailing_zeros() as usize {
+      return direct | indirect;
+    }
+
+    if index == self.pendings.len() {
+      self.pendings.push(pending);
+    }
+
+    direct | indirect | 1 << bit
   }
 
   fn leads(bytes: &[u8]) -> hir::ClassUnicode {
@@ -461,6 +608,10 @@ impl GbnfCompiler {
     }
   }
 
+  fn markers(&self) -> u64 {
+    !self.all() & !Self::BARE
+  }
+
   fn mask(&self, class: &hir::ClassUnicode) -> u64 {
     self
       .atoms
@@ -509,6 +660,7 @@ impl GbnfCompiler {
       dfa: None,
       entry: None,
       expanded: HashSet::new(),
+      pendings: Vec::new(),
       recursions: Vec::new(),
       requested: BTreeSet::new(),
       restricted: BTreeMap::new(),
@@ -661,7 +813,9 @@ impl GbnfCompiler {
     }
 
     let groups = match &dfa {
-      Some(dfa) => Self::conflicts(dfa, &patterns, &successors, &excluded),
+      Some(dfa) => {
+        Self::conflicts(dfa, &patterns, &successors, &excluded, &trivial)
+      }
       None => vec![Vec::new(); patterns.len()],
     };
 
@@ -676,25 +830,51 @@ impl GbnfCompiler {
     for &index in &trivial {
       let mut conflicts = hir::ClassUnicode::empty();
 
-      for (class, _) in &groups[index] {
-        conflicts.union(class);
+      for (conflict, _) in &groups[index] {
+        conflicts.union(&Self::leads(&conflict.direct));
+        conflicts.union(&Self::leads(&conflict.indirect));
       }
 
       compiler.delimit(index, &trivial, &conflicts, &leading);
     }
 
-    let classes = groups
+    let combined = groups
       .iter()
       .flatten()
-      .map(|(class, _)| class.clone())
+      .map(|(conflict, _)| {
+        Self::leads(&[conflict.direct.as_slice(), &conflict.indirect].concat())
+      })
       .collect::<Vec<hir::ClassUnicode>>();
 
-    let atoms = Self::atoms(&classes);
+    let refined = groups
+      .iter()
+      .flatten()
+      .flat_map(|(conflict, _)| {
+        [conflict.direct.clone(), conflict.indirect.clone()]
+          .into_iter()
+          .chain(
+            conflict
+              .second
+              .values()
+              .map(|bytes| bytes.iter().copied().collect::<Vec<u8>>()),
+          )
+          .map(|bytes| Self::leads(&bytes))
+          .collect::<Vec<hir::ClassUnicode>>()
+      })
+      .collect::<Vec<hir::ClassUnicode>>();
 
-    compiler.atoms = if atoms.len() >= u64::BITS as usize {
-      Self::atoms(&[])
-    } else {
+    let limit = u64::BITS as usize;
+
+    let atoms = Self::atoms(&refined);
+
+    let split = atoms.len() < limit;
+
+    compiler.atoms = if split {
       atoms
+    } else {
+      Some(Self::atoms(&combined))
+        .filter(|atoms| atoms.len() < limit)
+        .unwrap_or_else(|| Self::atoms(&[]))
     };
 
     let infinite = grammar
@@ -725,14 +905,14 @@ impl GbnfCompiler {
 
       let mut merged = BTreeMap::<u64, Vec<usize>>::new();
 
-      for (class, ends) in groups {
-        merged
-          .entry(compiler.mask(&class))
-          .or_default()
-          .extend(ends);
+      for (conflict, ends) in groups {
+        let mask = compiler.encode(&conflict, split);
+        merged.entry(mask).or_default().extend(ends);
       }
 
       let conflicts = merged.keys().fold(0, |conflicts, mask| conflicts | mask);
+
+      let count = merged.len();
 
       let variants = if (merged.len() > 1 || shadowed) && ascii {
         merged.into_iter().collect()
@@ -740,7 +920,12 @@ impl GbnfCompiler {
         Vec::new()
       };
 
-      compiler.terminals[index].conflicts = conflicts;
+      compiler.terminals[index].conflicts = if variants.is_empty() && count > 1
+      {
+        conflicts & compiler.all()
+      } else {
+        conflicts
+      };
       compiler.terminals[index].first = compiler.mask(first);
       compiler.terminals[index].variants = variants;
     }
@@ -781,6 +966,7 @@ impl GbnfCompiler {
   fn partition(
     &mut self,
     head: &GbnfNode,
+    context: u64,
   ) -> (BTreeMap<u64, Vec<GbnfNode>>, Vec<GbnfNode>) {
     let mut singles = BTreeMap::<u64, Vec<GbnfNode>>::new();
 
@@ -789,8 +975,20 @@ impl GbnfCompiler {
     let mut pending = vec![head.clone()];
 
     while let Some(node) = pending.pop() {
-      if let Some(class) = self.summary(&node).class() {
+      let summary = self.summary(&node);
+
+      if let Some(class) = summary.class() {
         singles.entry(class).or_default().push(node);
+        continue;
+      }
+
+      if matches!(node, GbnfNode::Immediate(_) | GbnfNode::Terminal(_))
+        && self.deferred(&summary, context)
+      {
+        for class in summary.last {
+          singles.entry(class).or_default().push(node.clone());
+        }
+
         continue;
       }
 
@@ -811,6 +1009,18 @@ impl GbnfCompiler {
     }
 
     (singles, others)
+  }
+
+  fn pending(&self, mask: u64) -> Option<&(u64, BTreeMap<usize, u64>)> {
+    let markers = mask & self.markers();
+
+    if markers == 0 {
+      return None;
+    }
+
+    self
+      .pendings
+      .get(markers.trailing_zeros() as usize - self.atoms.len())
   }
 
   fn recursion(&mut self, node: &GbnfNode) -> usize {
@@ -845,6 +1055,10 @@ impl GbnfCompiler {
   fn reference(&mut self, rule: usize, first: u64, right: u64) -> GbnfParts {
     let summary = self.summaries[rule].clone();
 
+    let pending = first & self.markers();
+
+    let first = first & !self.markers();
+
     if summary.first & first == 0 {
       return GbnfParts::new(LarkExpression::Never, summary.nullable);
     }
@@ -873,6 +1087,13 @@ impl GbnfCompiler {
           Self::END
         }
     };
+
+    let pending = match self.pending(pending) {
+      Some((indirect, _)) if summary.first & indirect != 0 => pending,
+      _ => 0,
+    };
+
+    let first = first | pending;
 
     self.requested.insert((rule, first, right));
 
@@ -915,7 +1136,7 @@ impl GbnfCompiler {
 
     let body = self.compile(node, all, context).expression;
 
-    if summary.first & !first == 0 {
+    if summary.first & !first == 0 && first & self.markers() == 0 {
       return GbnfParts {
         empty: operator == "*",
         expression: body.clone().repeat("+"),
@@ -1119,14 +1340,23 @@ impl GbnfCompiler {
       return self.terminal(*terminal, rest, first, right, context);
     }
 
+    if let GbnfNode::Sequence(inner) = head
+      && self.deferred(&self.summary(head), context)
+    {
+      let elements =
+        inner.iter().chain(rest).cloned().collect::<Vec<GbnfNode>>();
+      return self.sequence(&elements, first, right);
+    }
+
     let mut alternatives = Vec::new();
 
     let expanded = self.expanded.clone();
 
     let (singles, others) = if self.summary(head).blocks(context).len() > 1
       || bare && suffix.nullable
+      || self.deferred(&self.summary(head), context)
     {
-      self.partition(head)
+      self.partition(head, context)
     } else {
       (BTreeMap::new(), vec![head.clone()])
     };
@@ -1201,6 +1431,29 @@ impl GbnfCompiler {
     };
 
     GbnfParts::new(Self::merge(alternatives), empty)
+  }
+
+  fn split(
+    &self,
+    conflicts: u64,
+    rest: &[GbnfNode],
+    context: u64,
+  ) -> (u64, u64) {
+    let Some((indirect, _)) =
+      self.pending(conflicts).filter(|_| !rest.is_empty())
+    else {
+      return (conflicts & self.all(), 0);
+    };
+
+    let direct = conflicts & self.all() & !indirect;
+
+    let pending = if context & indirect == 0 {
+      0
+    } else {
+      conflicts & self.markers()
+    };
+
+    (direct, pending)
   }
 
   fn starts(
@@ -1413,6 +1666,14 @@ impl GbnfCompiler {
     right: u64,
     context: u64,
   ) -> GbnfParts {
+    let augment = self
+      .pending(first)
+      .and_then(|(_, second)| second.get(&terminal))
+      .copied()
+      .unwrap_or_default();
+
+    let first = first & !self.markers();
+
     let variants = if self.terminals[terminal].variants.is_empty() {
       vec![(
         self.restrict(terminal, first),
@@ -1435,6 +1696,12 @@ impl GbnfCompiler {
       if text == LarkExpression::Never {
         continue;
       }
+
+      let conflicts = if augment == 0 {
+        conflicts
+      } else {
+        conflicts & self.all() | augment
+      };
 
       alternatives.push(self.boundary(text, conflicts, rest, right, context));
     }
@@ -1577,7 +1844,11 @@ impl GbnfCompiler {
   fn version(&self, rule: usize, first: u64, right: u64) -> String {
     let name = &self.rules[rule].0;
 
-    let first = if first == self.all() { 0 } else { first };
+    let first = if first & self.all() == self.all() {
+      first & !self.all()
+    } else {
+      first
+    };
 
     if (first, right) == (0, Self::END) {
       return name.clone();
