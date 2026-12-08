@@ -12,6 +12,7 @@ pub struct Language {
   pub modes: Modes,
   pub(crate) names: Vec<String>,
   pub patterns: Vec<(SyntaxKind, Pattern)>,
+  pub(crate) points: Vec<Point>,
   pub(crate) productions: Vec<Production>,
   pub(crate) scanner: Scanner,
   pub(crate) scopes: KindMap<()>,
@@ -313,15 +314,20 @@ impl Language {
 
   #[must_use]
   pub fn parse(&self, text: &str) -> Parse {
-    Interpreter::parse(self, text, self.lex(text), self.entry)
+    Interpreter::parse(self, text, self.lex(text), self.entry, ()).0
   }
 
   pub(crate) fn parse_holes(&self, text: &str, rule: usize) -> Parse {
-    Interpreter::parse(self, text, self.holes(text), Some(rule))
+    Interpreter::parse(self, text, self.holes(text), Some(rule), ()).0
   }
 
   fn parse_rule(&self, text: &str, rule: usize) -> Parse {
-    Interpreter::parse(self, text, self.lex(text), Some(rule))
+    Interpreter::parse(self, text, self.lex(text), Some(rule), ()).0
+  }
+
+  #[must_use]
+  pub fn points(&self) -> &[Point] {
+    &self.points
   }
 
   pub fn quote<T>(
@@ -419,9 +425,9 @@ impl Language {
   pub fn reparse(&self, parse: &Parse, edit: &Edit, text: &str) -> Parse {
     let lexemes = self.lex(text);
 
-    parse
-      .relex(edit, &lexemes, text)
-      .unwrap_or_else(|| Interpreter::parse(self, text, lexemes, self.entry))
+    parse.relex(edit, &lexemes, text).unwrap_or_else(|| {
+      Interpreter::parse(self, text, lexemes, self.entry, ()).0
+    })
   }
 
   #[must_use]

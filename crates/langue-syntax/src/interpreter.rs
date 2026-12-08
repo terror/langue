@@ -2,7 +2,7 @@ use super::*;
 
 const MAX_DEPTH: usize = 1024;
 
-pub(crate) struct Interpreter<'a> {
+pub(crate) struct Interpreter<'a, T: Trace> {
   aborted: bool,
   bindings: Vec<(usize, Binding)>,
   builder: Builder,
@@ -16,9 +16,10 @@ pub(crate) struct Interpreter<'a> {
   site: Option<usize>,
   tasks: Vec<Task<'a>>,
   text: &'a str,
+  trace: T,
 }
 
-impl<'a> Interpreter<'a> {
+impl<'a, T: Trace> Interpreter<'a, T> {
   fn advance(&mut self, kind: Option<SyntaxKind>) {
     self.trivia();
 
@@ -238,6 +239,8 @@ impl<'a> Interpreter<'a> {
       return;
     };
 
+    self.trace.hit(operator.branch.point);
+
     if !self.fits(self.builder.depth(Some(checkpoint))) {
       return;
     }
@@ -272,7 +275,8 @@ impl<'a> Interpreter<'a> {
     text: &'a str,
     lexemes: Vec<Lexeme>,
     entry: Option<usize>,
-  ) -> Parse {
+    trace: T,
+  ) -> (Parse, T) {
     let mut interpreter = Self {
       aborted: false,
       bindings: Vec::new(),
@@ -287,6 +291,7 @@ impl<'a> Interpreter<'a> {
       site: None,
       tasks: Vec::new(),
       text,
+      trace,
     };
 
     interpreter.builder.start_node(SyntaxKind::ROOT);
@@ -308,7 +313,7 @@ impl<'a> Interpreter<'a> {
 
     interpreter.builder.finish_node();
 
-    Parse {
+    let parse = Parse {
       bindings: interpreter.bindings,
       completion_bindings: interpreter.completion_bindings,
       errors: interpreter.errors,
@@ -316,7 +321,9 @@ impl<'a> Interpreter<'a> {
       green: interpreter.builder.finish(),
       lexemes: interpreter.lexemes,
       site: interpreter.site,
-    }
+    };
+
+    (parse, interpreter.trace)
   }
 
   fn peek(&self) -> Option<&Lexeme> {
@@ -362,6 +369,8 @@ impl<'a> Interpreter<'a> {
       Some(index) if index < production.branches.len() => {
         let (kind, branch) = &production.branches[index];
 
+        self.trace.hit(branch.point);
+
         if let Some(kind) = kind {
           if !self.start(*kind) {
             return;
@@ -374,6 +383,8 @@ impl<'a> Interpreter<'a> {
       }
       Some(index) => {
         let operator = &production.prefix[index - production.branches.len()];
+
+        self.trace.hit(operator.branch.point);
 
         if !self.start(operator.kind) {
           return;
@@ -429,6 +440,8 @@ impl<'a> Interpreter<'a> {
 
     match self.choose(&repetition.dispatch, &options.into_iter()) {
       Some(0) => {
+        self.trace.hit(repetition.point);
+
         self.tasks.push(Task::Iteration {
           repetition,
           start: self.position,
@@ -591,6 +604,7 @@ impl<'a> Interpreter<'a> {
         let options = branches.iter().map(|branch| &branch.prefixes);
 
         if let Some(index) = self.choose(dispatch, &options) {
+          self.trace.hit(branches[index].point);
           self.tasks.push(Task::Term(&branches[index].term));
         } else {
           self.recover(options, *site);

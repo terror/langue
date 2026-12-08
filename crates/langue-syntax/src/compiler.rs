@@ -7,6 +7,7 @@ pub(crate) struct Compiler<'a, 'src> {
   name_kinds: HashMap<&'src str, usize>,
   names: Vec<String>,
   patterns: Vec<(SyntaxKind, Pattern)>,
+  points: RefCell<Vec<Point>>,
   rule: Cell<usize>,
   rules: HashMap<&'src str, usize>,
   sites: RefCell<Vec<String>>,
@@ -34,26 +35,34 @@ impl<'a, 'src> Compiler<'a, 'src> {
 
   fn branch(
     &self,
+    rule: &Rule<'src>,
     expression: &Expression<'src>,
     continuation: &Sequences,
+    point: usize,
   ) -> Branch {
     Branch {
+      point,
       prefixes: self.prefixes(&Lookahead::concat(
         &self.lookahead.first(expression),
         continuation,
       )),
-      term: self.term(expression, continuation),
+      term: self.term(rule, expression, continuation),
     }
   }
 
   fn choice(
     &self,
+    rule: &Rule<'src>,
     expressions: &[Expression<'src>],
     continuation: &Sequences,
   ) -> Term {
     let branches = expressions
       .iter()
-      .map(|expression| self.branch(expression, continuation))
+      .map(|expression| {
+        let point = self.point(PointKind::Choice, rule, expression.range());
+
+        self.branch(rule, expression, continuation, point)
+      })
       .collect::<Vec<Branch>>();
 
     Term::Choice {
@@ -214,6 +223,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
       names: self.names,
       patterns: self.patterns,
       messages: HashMap::new(),
+      points: self.points.into_inner(),
       productions,
       scanner,
       scopes,
@@ -292,6 +302,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
         .collect(),
       names: vec!["ROOT".into(), "ERROR".into(), "ERROR_TOKEN".into()],
       patterns: Vec::new(),
+      points: RefCell::new(Vec::new()),
       rule: Cell::new(0),
       rules: grammar
         .rules
@@ -331,12 +342,43 @@ impl<'a, 'src> Compiler<'a, 'src> {
       }
     };
 
+    let point = self.point(PointKind::Operator, rule, alternative.range());
+
+    let (prefixes, term) = self.sequence(rule, operator, &continuation);
+
     Some(Operator {
-      branch: self.sequence(operator, &continuation),
+      branch: Branch {
+        point,
+        prefixes,
+        term,
+      },
       fixity,
       kind: self.label(rule, alternative),
       precedence,
     })
+  }
+
+  fn point(
+    &self,
+    kind: PointKind,
+    rule: &Rule<'src>,
+    range: Range<usize>,
+  ) -> usize {
+    let range = if range.start > range.end {
+      rule.name.range()
+    } else {
+      range
+    };
+
+    let mut points = self.points.borrow_mut();
+
+    points.push(Point {
+      kind,
+      range,
+      rule: rule.name.text.into(),
+    });
+
+    points.len() - 1
   }
 
   fn prefixes(&self, sequences: &Sequences) -> Prefixes {
@@ -376,14 +418,22 @@ impl<'a, 'src> Compiler<'a, 'src> {
         operator.fixity == Fixity::Prefix
       });
 
+    let single = rule.alternatives.len() == 1;
+
     let branches = branches
       .into_iter()
       .map(|alternative| {
+        let point = if single {
+          self.point(PointKind::Rule, rule, rule.name.range())
+        } else {
+          self.point(PointKind::Alternative, rule, alternative.range())
+        };
+
         (
           alternative
             .label
             .map_or(kind, |label| Some(self.kinds[label.text])),
-          self.branch(&alternative.expression, &continuation),
+          self.branch(rule, &alternative.expression, &continuation, point),
         )
       })
       .collect::<Vec<(Option<SyntaxKind>, Branch)>>();
@@ -413,12 +463,21 @@ impl<'a, 'src> Compiler<'a, 'src> {
 
   fn repetition(
     &self,
+    rule: &Rule<'src>,
     expression: &Expression<'src>,
     inner: &Expression<'src>,
     operator: &Token<'src>,
     continuation: &Sequences,
   ) -> Term {
     let repeat = self.lookahead.repeat(expression, continuation);
+
+    let kind = if operator.kind == TokenKind::Question {
+      PointKind::Optional
+    } else {
+      PointKind::Repetition
+    };
+
+    let point = self.point(kind, rule, expression.range());
 
     let enter =
       self.prefixes(&Lookahead::concat(&self.lookahead.first(inner), &repeat));
@@ -430,8 +489,9 @@ impl<'a, 'src> Compiler<'a, 'src> {
       enter,
       exit,
       operator: operator.kind,
+      point,
       site: self.site(),
-      term: Box::new(self.term(inner, &repeat)),
+      term: Box::new(self.term(rule, inner, &repeat)),
     })
   }
 
@@ -448,22 +508,25 @@ impl<'a, 'src> Compiler<'a, 'src> {
 
   fn sequence(
     &self,
+    rule: &Rule<'src>,
     expressions: &[Expression<'src>],
     continuation: &Sequences,
-  ) -> Branch {
+  ) -> (Prefixes, Term) {
     let (first, continuations) =
       self.lookahead.sequence(expressions, continuation);
 
-    Branch {
-      prefixes: self.prefixes(&first),
-      term: Term::Sequence(
+    (
+      self.prefixes(&first),
+      Term::Sequence(
         expressions
           .iter()
           .zip(&continuations)
-          .map(|(expression, continuation)| self.term(expression, continuation))
+          .map(|(expression, continuation)| {
+            self.term(rule, expression, continuation)
+          })
           .collect(),
       ),
-    }
+    )
   }
 
   fn site(&self) -> usize {
@@ -476,6 +539,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
 
   fn term(
     &self,
+    rule: &Rule<'src>,
     expression: &Expression<'src>,
     continuation: &Sequences,
   ) -> Term {
@@ -484,7 +548,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
         annotations,
         expression: inner,
       } => {
-        let term = self.term(inner, continuation);
+        let term = self.term(rule, inner, continuation);
 
         match annotations
           .directives()
@@ -499,7 +563,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
       }
       Expression::Field {
         expression: inner, ..
-      } => self.term(inner, continuation),
+      } => self.term(rule, inner, continuation),
       Expression::Eof(_) => Term::Eof { site: self.site() },
       Expression::Literal(token) => Term::Token {
         kind: self.kinds[token.text],
@@ -512,13 +576,15 @@ impl<'a, 'src> Compiler<'a, 'src> {
           site: self.site(),
         },
       },
-      Expression::Choice(expressions) => self.choice(expressions, continuation),
+      Expression::Choice(expressions) => {
+        self.choice(rule, expressions, continuation)
+      }
       Expression::Repetition {
         expression: inner,
         operator,
-      } => self.repetition(expression, inner, operator, continuation),
+      } => self.repetition(rule, expression, inner, operator, continuation),
       Expression::Sequence(expressions) => {
-        self.sequence(expressions, continuation).term
+        self.sequence(rule, expressions, continuation).1
       }
     }
   }
