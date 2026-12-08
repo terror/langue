@@ -7,8 +7,9 @@ use {
     rust_accessor::RustAccessor, rust_accessors::RustAccessors,
     rust_child::RustChild, rust_constructor::RustConstructor,
     rust_declaration::RustDeclaration, rust_kind_pattern::RustKindPattern,
-    rust_parameter::RustParameter, rust_position::RustPosition,
-    rust_syntax::RustSyntax, tree_sitter_captures::TreeSitterCaptures,
+    rust_parameter::RustParameter, rust_part::RustPart,
+    rust_position::RustPosition, rust_syntax::RustSyntax,
+    tree_sitter_captures::TreeSitterCaptures,
     tree_sitter_config::TreeSitterConfig,
     tree_sitter_injections::TreeSitterInjections,
     tree_sitter_occurrence::TreeSitterOccurrence,
@@ -44,6 +45,7 @@ mod rust_constructor;
 mod rust_declaration;
 mod rust_kind_pattern;
 mod rust_parameter;
+mod rust_part;
 mod rust_position;
 mod rust_syntax;
 mod textmate_grammar;

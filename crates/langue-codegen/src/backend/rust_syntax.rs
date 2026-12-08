@@ -244,55 +244,99 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
     &self,
     expression: &Expression<'src>,
   ) -> Option<RustConstructor<'src>> {
-    let mut parameters = Vec::<RustParameter>::new();
+    let mut parts = Vec::new();
 
-    let mut words = Vec::new();
+    let mut elements =
+      Self::unannotated(expression).elements().iter().peekable();
 
-    for element in Self::unannotated(expression).elements() {
-      let (name, inner) = match Self::unannotated(element) {
-        Expression::Literal(token) => {
-          words.push(token.unescape());
-          continue;
+    while let Some(element) = elements.next() {
+      let element = Self::unannotated(element);
+
+      if let Expression::Field {
+        expression: inner,
+        name,
+      } = element
+        && let Expression::Repetition {
+          expression: item,
+          operator,
+        } = Self::unannotated(inner)
+      {
+        let parameter = RustParameter {
+          name: name.text.to_owned(),
+          ..self.parameter(item, false)?
+        };
+
+        parts.push(if operator.kind == TokenKind::Question {
+          RustPart::Optional {
+            after: Vec::new(),
+            before: Vec::new(),
+            parameter,
+          }
+        } else {
+          RustPart::Repeated {
+            parameter,
+            separator: None,
+          }
+        });
+
+        continue;
+      }
+
+      if let Some(parameter) = self.parameter(element, false) {
+        let separator = elements
+          .peek()
+          .and_then(|next| self.separator(element, next));
+
+        if separator.is_some() {
+          elements.next();
+
+          parts.push(RustPart::Repeated {
+            parameter: self.parameter(element, true)?,
+            separator,
+          });
+        } else {
+          parts.push(RustPart::Required(parameter));
         }
-        Expression::Field { expression, name } => {
-          (name.text.to_owned(), Self::unannotated(expression))
-        }
-        inner @ Expression::Name(token) => {
-          (Self::method(token.text, false), inner)
-        }
-        _ => return None,
+
+        continue;
+      }
+
+      let Expression::Repetition {
+        expression: inner,
+        operator,
+      } = element
+      else {
+        let Expression::Literal(token) = element else {
+          return None;
+        };
+
+        parts.push(RustPart::Literal(token.unescape()));
+
+        continue;
       };
 
-      let node = match inner {
-        Expression::Name(token) => match self.context.rule(token.text) {
-          Some(rule) if self.typed(rule) => Some(token.text),
-          Some(_) => return None,
-          None => None,
-        },
-        Expression::Literal(_) => None,
-        Expression::Choice(choices)
-          if choices.iter().all(|choice| self.token(choice)) =>
-        {
-          None
-        }
-        _ => return None,
+      parts.extend(self.repetition(inner, operator.kind)?);
+    }
+
+    let mut names = HashSet::new();
+
+    for part in &parts {
+      let (RustPart::Optional { parameter, .. }
+      | RustPart::Repeated { parameter, .. }
+      | RustPart::Required(parameter)) = part
+      else {
+        continue;
       };
 
-      if RESERVED.contains(&name.as_str())
-        || parameters.iter().any(|parameter| parameter.name == name)
+      if RESERVED.contains(&parameter.name.as_str())
+        || ["build", "finish", "new"].contains(&parameter.name.as_str())
+        || !names.insert(parameter.name.as_str())
       {
         return None;
       }
-
-      words.push(format!("${name}"));
-
-      parameters.push(RustParameter { name, node });
     }
 
-    Some(RustConstructor {
-      parameters,
-      template: spaced(&words),
-    })
+    Some(RustConstructor { parts })
   }
 
   fn constructor(&self, name: &str) -> Option<RustConstructor<'src>> {
@@ -486,6 +530,15 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
     }
   }
 
+  fn named(&self, name: &str) -> bool {
+    self
+      .context
+      .grammar()
+      .rules
+      .iter()
+      .any(|rule| rule.name.text == name || rule.labels().contains(&name))
+  }
+
   fn occurrences(
     &self,
     expression: &Expression<'src>,
@@ -533,6 +586,39 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
         })
       }
     }
+  }
+
+  fn parameter(
+    &self,
+    expression: &Expression<'src>,
+    many: bool,
+  ) -> Option<RustParameter<'src>> {
+    let (name, inner) = match Self::unannotated(expression) {
+      Expression::Field { expression, name } => {
+        (name.text.to_owned(), Self::unannotated(expression))
+      }
+      inner @ Expression::Name(token) => {
+        (Self::method(token.text, many), inner)
+      }
+      _ => return None,
+    };
+
+    let node = match inner {
+      Expression::Name(token) => match self.context.rule(token.text) {
+        Some(rule) if self.typed(rule) => Some(token.text),
+        Some(_) => return None,
+        None => None,
+      },
+      Expression::Literal(_) => None,
+      Expression::Choice(choices)
+        if choices.iter().all(|choice| self.token(choice)) =>
+      {
+        None
+      }
+      _ => return None,
+    };
+
+    Some(RustParameter { name, node })
   }
 
   fn position(
@@ -599,9 +685,106 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
     }
   }
 
+  fn repetition(
+    &self,
+    inner: &Expression<'src>,
+    operator: TokenKind,
+  ) -> Option<Vec<RustPart<'src>>> {
+    let elements = Self::unannotated(inner)
+      .elements()
+      .iter()
+      .map(Self::unannotated)
+      .collect::<Vec<&Expression>>();
+
+    if operator != TokenKind::Question {
+      let [element] = elements.as_slice() else {
+        return None;
+      };
+
+      return Some(vec![RustPart::Repeated {
+        parameter: self.parameter(element, true)?,
+        separator: None,
+      }]);
+    }
+
+    if let [element, next] = elements.as_slice()
+      && let Some(separator) = self.separator(element, next)
+    {
+      return Some(vec![RustPart::Repeated {
+        parameter: self.parameter(element, true)?,
+        separator: Some(separator),
+      }]);
+    }
+
+    let mut before = Vec::new();
+
+    let mut after = Vec::new();
+
+    let mut parameter = None;
+
+    for element in elements {
+      if let Expression::Literal(token) = element {
+        if parameter.is_some() {
+          after.push(token.unescape());
+        } else {
+          before.push(token.unescape());
+        }
+
+        continue;
+      }
+
+      if parameter.is_some() {
+        return None;
+      }
+
+      parameter = Some(self.parameter(element, false)?);
+    }
+
+    Some(
+      parameter
+        .map(|parameter| RustPart::Optional {
+          after,
+          before,
+          parameter,
+        })
+        .into_iter()
+        .collect(),
+    )
+  }
+
   fn same(mut counts: impl Iterator<Item = Option<usize>>) -> Option<usize> {
     let first = counts.next()??;
     counts.all(|count| count == Some(first)).then_some(first)
+  }
+
+  fn separator(
+    &self,
+    element: &Expression<'src>,
+    next: &Expression<'src>,
+  ) -> Option<String> {
+    let Expression::Repetition {
+      expression: inner,
+      operator,
+    } = Self::unannotated(next)
+    else {
+      return None;
+    };
+
+    if operator.kind != TokenKind::Star {
+      return None;
+    }
+
+    let [separator, item] = Self::unannotated(inner).elements() else {
+      return None;
+    };
+
+    let Expression::Literal(separator) = Self::unannotated(separator) else {
+      return None;
+    };
+
+    let parameter = self.parameter(element, false)?;
+
+    (self.parameter(item, false)? == parameter).then(|| separator.unescape())
   }
 
   fn shorthand(name: &str) -> Option<String> {
@@ -613,9 +796,12 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
   fn structure(&self, name: &'src str) -> RustDeclaration<'src> {
     let accessors = self.accessors(name);
 
-    let constructor = self
-      .constructor(name)
-      .filter(|_| accessors.iter().all(|accessor| accessor.name != "new"));
+    let constructor = self.constructor(name).filter(|constructor| {
+      let (method, _) = constructor.method(name);
+
+      accessors.iter().all(|accessor| accessor.name != method)
+        && (constructor.flat() || !self.named(&format!("{name}Builder")))
+    });
 
     RustDeclaration::Structure {
       accessors,

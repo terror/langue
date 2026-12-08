@@ -150,6 +150,13 @@ impl Object {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(16);
 
   #[must_use]
+  pub fn build() -> ObjectBuilder {
+    ObjectBuilder {
+      members: None,
+    }
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
   }
@@ -193,6 +200,41 @@ impl From<Object> for ::langue::SyntaxElement {
   }
 }
 
+#[derive(Clone, Debug)]
+pub struct ObjectBuilder {
+  members: Option<::std::string::String>,
+}
+
+impl ObjectBuilder {
+  #[must_use]
+  pub fn finish(self) -> Option<Object> {
+    let mut words = Vec::<::std::string::String>::new();
+
+    let mut splices =
+      Vec::<(::std::string::String, ::std::string::String)>::new();
+
+    words.push("{".into());
+    if let Some(value) = self.members {
+      words.push("$members".into());
+      splices.push(("members".into(), value));
+    }
+    words.push("}".into());
+
+    let splices = splices
+      .iter()
+      .map(|(name, value)| (name.as_str(), value.clone()))
+      .collect::<Vec<(&str, ::std::string::String)>>();
+
+    Object::quote(&::langue::spaced(&words), &splices)
+  }
+
+  #[must_use]
+  pub fn members(mut self, members: impl Into<MemberList>) -> Self {
+    self.members = Some(::langue::Splice::splice(&Into::<MemberList>::into(members)));
+    self
+  }
+}
+
 impl ::langue::Splice for Object {
   fn splice(&self) -> ::std::string::String {
     self.syntax().to_string()
@@ -215,6 +257,13 @@ pub struct Array(::langue::SyntaxNode);
 
 impl Array {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(17);
+
+  #[must_use]
+  pub fn build() -> ArrayBuilder {
+    ArrayBuilder {
+      elements: None,
+    }
+  }
 
   #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
@@ -257,6 +306,41 @@ impl ::langue::AstNode for Array {
 impl From<Array> for ::langue::SyntaxElement {
   fn from(node: Array) -> Self {
     node.syntax().clone().into()
+  }
+}
+
+#[derive(Clone, Debug)]
+pub struct ArrayBuilder {
+  elements: Option<::std::string::String>,
+}
+
+impl ArrayBuilder {
+  #[must_use]
+  pub fn elements(mut self, elements: impl Into<ElementList>) -> Self {
+    self.elements = Some(::langue::Splice::splice(&Into::<ElementList>::into(elements)));
+    self
+  }
+
+  #[must_use]
+  pub fn finish(self) -> Option<Array> {
+    let mut words = Vec::<::std::string::String>::new();
+
+    let mut splices =
+      Vec::<(::std::string::String, ::std::string::String)>::new();
+
+    words.push("[".into());
+    if let Some(value) = self.elements {
+      words.push("$elements".into());
+      splices.push(("elements".into(), value));
+    }
+    words.push("]".into());
+
+    let splices = splices
+      .iter()
+      .map(|(name, value)| (name.as_str(), value.clone()))
+      .collect::<Vec<(&str, ::std::string::String)>>();
+
+    Array::quote(&::langue::spaced(&words), &splices)
   }
 }
 
@@ -644,6 +728,13 @@ impl MemberList {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(23);
 
   #[must_use]
+  pub fn build() -> MemberListBuilder {
+    MemberListBuilder {
+      members: Vec::new(),
+    }
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
   }
@@ -683,6 +774,48 @@ impl ::langue::AstNode for MemberList {
 impl From<MemberList> for ::langue::SyntaxElement {
   fn from(node: MemberList) -> Self {
     node.syntax().clone().into()
+  }
+}
+
+#[derive(Clone, Debug)]
+pub struct MemberListBuilder {
+  members: Vec<::std::string::String>,
+}
+
+impl MemberListBuilder {
+  #[must_use]
+  pub fn finish(self) -> Option<MemberList> {
+    let mut words = Vec::<::std::string::String>::new();
+
+    let mut splices =
+      Vec::<(::std::string::String, ::std::string::String)>::new();
+
+    for (index, value) in self.members.into_iter().enumerate() {
+      if index > 0 {
+        words.push(",".into());
+      }
+
+      let name = format!("members{index}");
+
+      words.push(format!("${name}"));
+
+      splices.push((name, value));
+    }
+
+    let splices = splices
+      .iter()
+      .map(|(name, value)| (name.as_str(), value.clone()))
+      .collect::<Vec<(&str, ::std::string::String)>>();
+
+    MemberList::quote(&::langue::spaced(&words), &splices)
+  }
+
+  #[must_use]
+  pub fn members(mut self, members: impl IntoIterator<Item = impl Into<Member>>) -> Self {
+    self
+      .members
+      .extend(members.into_iter().map(|value| ::langue::Splice::splice(&Into::<Member>::into(value))));
+    self
   }
 }
 
@@ -800,6 +933,13 @@ impl ElementList {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(25);
 
   #[must_use]
+  pub fn build() -> ElementListBuilder {
+    ElementListBuilder {
+      values: Vec::new(),
+    }
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
   }
@@ -839,6 +979,48 @@ impl ::langue::AstNode for ElementList {
 impl From<ElementList> for ::langue::SyntaxElement {
   fn from(node: ElementList) -> Self {
     node.syntax().clone().into()
+  }
+}
+
+#[derive(Clone, Debug)]
+pub struct ElementListBuilder {
+  values: Vec<::std::string::String>,
+}
+
+impl ElementListBuilder {
+  #[must_use]
+  pub fn finish(self) -> Option<ElementList> {
+    let mut words = Vec::<::std::string::String>::new();
+
+    let mut splices =
+      Vec::<(::std::string::String, ::std::string::String)>::new();
+
+    for (index, value) in self.values.into_iter().enumerate() {
+      if index > 0 {
+        words.push(",".into());
+      }
+
+      let name = format!("values{index}");
+
+      words.push(format!("${name}"));
+
+      splices.push((name, value));
+    }
+
+    let splices = splices
+      .iter()
+      .map(|(name, value)| (name.as_str(), value.clone()))
+      .collect::<Vec<(&str, ::std::string::String)>>();
+
+    ElementList::quote(&::langue::spaced(&words), &splices)
+  }
+
+  #[must_use]
+  pub fn values(mut self, values: impl IntoIterator<Item = impl Into<Value>>) -> Self {
+    self
+      .values
+      .extend(values.into_iter().map(|value| ::langue::Splice::splice(&Into::<Value>::into(value))));
+    self
   }
 }
 

@@ -98,6 +98,26 @@ fn quote() {
 }
 
 #[test]
+fn builder() {
+  use lua::{Call, ExprList, Name};
+
+  let args = ExprList::build()
+    .exprs([Name::new("a").unwrap(), Name::new("b").unwrap()])
+    .finish()
+    .unwrap();
+
+  assert_eq!(
+    Call::build(Name::new("print").unwrap())
+      .args(args)
+      .finish()
+      .unwrap()
+      .syntax()
+      .to_string(),
+    "print(a, b)",
+  );
+}
+
+#[test]
 fn constructor() {
   use lua::Binary;
 

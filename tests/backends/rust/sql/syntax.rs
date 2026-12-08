@@ -303,6 +303,16 @@ impl Column {
   }
 
   #[must_use]
+  pub fn build(
+    value: impl Into<Expr>,
+  ) -> ColumnBuilder {
+    ColumnBuilder {
+      alias: None,
+      value: ::langue::Splice::splice(&Into::<Expr>::into(value)),
+    }
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
   }
@@ -343,6 +353,42 @@ impl ::langue::AstNode for Column {
 impl From<Column> for ::langue::SyntaxElement {
   fn from(node: Column) -> Self {
     node.syntax().clone().into()
+  }
+}
+
+#[derive(Clone, Debug)]
+pub struct ColumnBuilder {
+  alias: Option<::std::string::String>,
+  value: ::std::string::String,
+}
+
+impl ColumnBuilder {
+  #[must_use]
+  pub fn alias(mut self, alias: impl Into<Alias>) -> Self {
+    self.alias = Some(::langue::Splice::splice(&Into::<Alias>::into(alias)));
+    self
+  }
+
+  #[must_use]
+  pub fn finish(self) -> Option<Column> {
+    let mut words = Vec::<::std::string::String>::new();
+
+    let mut splices =
+      Vec::<(::std::string::String, ::std::string::String)>::new();
+
+    words.push("$value".into());
+    splices.push(("value".into(), self.value));
+    if let Some(value) = self.alias {
+      words.push("$alias".into());
+      splices.push(("alias".into(), value));
+    }
+
+    let splices = splices
+      .iter()
+      .map(|(name, value)| (name.as_str(), value.clone()))
+      .collect::<Vec<(&str, ::std::string::String)>>();
+
+    Column::quote(&::langue::spaced(&words), &splices)
   }
 }
 
@@ -430,6 +476,14 @@ impl Tables {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(52);
 
   #[must_use]
+  pub fn build() -> TablesBuilder {
+    TablesBuilder {
+      joins: Vec::new(),
+      tables: Vec::new(),
+    }
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
   }
@@ -473,6 +527,64 @@ impl ::langue::AstNode for Tables {
 impl From<Tables> for ::langue::SyntaxElement {
   fn from(node: Tables) -> Self {
     node.syntax().clone().into()
+  }
+}
+
+#[derive(Clone, Debug)]
+pub struct TablesBuilder {
+  joins: Vec<::std::string::String>,
+  tables: Vec<::std::string::String>,
+}
+
+impl TablesBuilder {
+  #[must_use]
+  pub fn finish(self) -> Option<Tables> {
+    let mut words = Vec::<::std::string::String>::new();
+
+    let mut splices =
+      Vec::<(::std::string::String, ::std::string::String)>::new();
+
+    for (index, value) in self.tables.into_iter().enumerate() {
+      if index > 0 {
+        words.push(",".into());
+      }
+
+      let name = format!("tables{index}");
+
+      words.push(format!("${name}"));
+
+      splices.push((name, value));
+    }
+    for (index, value) in self.joins.into_iter().enumerate() {
+      let name = format!("joins{index}");
+
+      words.push(format!("${name}"));
+
+      splices.push((name, value));
+    }
+
+    let splices = splices
+      .iter()
+      .map(|(name, value)| (name.as_str(), value.clone()))
+      .collect::<Vec<(&str, ::std::string::String)>>();
+
+    Tables::quote(&::langue::spaced(&words), &splices)
+  }
+
+  #[must_use]
+  pub fn joins(mut self, joins: impl IntoIterator<Item = impl Into<Join>>) -> Self {
+    self
+      .joins
+      .extend(joins.into_iter().map(|value| ::langue::Splice::splice(&Into::<Join>::into(value))));
+    self
+  }
+
+  #[must_use]
+  pub fn tables(mut self, tables: impl IntoIterator<Item = impl Into<Table>>) -> Self {
+    self
+      .tables
+      .extend(tables.into_iter().map(|value| ::langue::Splice::splice(&Into::<Table>::into(value))));
+    self
   }
 }
 
@@ -740,6 +852,19 @@ impl Group {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(56);
 
   #[must_use]
+  pub fn build(
+    group: impl ::langue::Splice,
+    by: impl ::langue::Splice,
+  ) -> GroupBuilder {
+    GroupBuilder {
+      by: ::langue::Splice::splice(&by),
+      exprs: Vec::new(),
+      group: ::langue::Splice::splice(&group),
+      having: None,
+    }
+  }
+
+  #[must_use]
   pub fn by(&self) -> Option<::langue::SyntaxToken> {
     self
       .0
@@ -802,6 +927,65 @@ impl ::langue::AstNode for Group {
 impl From<Group> for ::langue::SyntaxElement {
   fn from(node: Group) -> Self {
     node.syntax().clone().into()
+  }
+}
+
+#[derive(Clone, Debug)]
+pub struct GroupBuilder {
+  by: ::std::string::String,
+  exprs: Vec<::std::string::String>,
+  group: ::std::string::String,
+  having: Option<::std::string::String>,
+}
+
+impl GroupBuilder {
+  #[must_use]
+  pub fn exprs(mut self, exprs: impl IntoIterator<Item = impl Into<Expr>>) -> Self {
+    self
+      .exprs
+      .extend(exprs.into_iter().map(|value| ::langue::Splice::splice(&Into::<Expr>::into(value))));
+    self
+  }
+
+  #[must_use]
+  pub fn finish(self) -> Option<Group> {
+    let mut words = Vec::<::std::string::String>::new();
+
+    let mut splices =
+      Vec::<(::std::string::String, ::std::string::String)>::new();
+
+    words.push("$group".into());
+    splices.push(("group".into(), self.group));
+    words.push("$by".into());
+    splices.push(("by".into(), self.by));
+    for (index, value) in self.exprs.into_iter().enumerate() {
+      if index > 0 {
+        words.push(",".into());
+      }
+
+      let name = format!("exprs{index}");
+
+      words.push(format!("${name}"));
+
+      splices.push((name, value));
+    }
+    if let Some(value) = self.having {
+      words.push("$having".into());
+      splices.push(("having".into(), value));
+    }
+
+    let splices = splices
+      .iter()
+      .map(|(name, value)| (name.as_str(), value.clone()))
+      .collect::<Vec<(&str, ::std::string::String)>>();
+
+    Group::quote(&::langue::spaced(&words), &splices)
+  }
+
+  #[must_use]
+  pub fn having(mut self, having: impl Into<Having>) -> Self {
+    self.having = Some(::langue::Splice::splice(&Into::<Having>::into(having)));
+    self
   }
 }
 
@@ -919,6 +1103,18 @@ impl Order {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(58);
 
   #[must_use]
+  pub fn build(
+    order: impl ::langue::Splice,
+    by: impl ::langue::Splice,
+  ) -> OrderBuilder {
+    OrderBuilder {
+      by: ::langue::Splice::splice(&by),
+      order: ::langue::Splice::splice(&order),
+      orderings: Vec::new(),
+    }
+  }
+
+  #[must_use]
   pub fn by(&self) -> Option<::langue::SyntaxToken> {
     self
       .0
@@ -976,6 +1172,54 @@ impl ::langue::AstNode for Order {
 impl From<Order> for ::langue::SyntaxElement {
   fn from(node: Order) -> Self {
     node.syntax().clone().into()
+  }
+}
+
+#[derive(Clone, Debug)]
+pub struct OrderBuilder {
+  by: ::std::string::String,
+  order: ::std::string::String,
+  orderings: Vec<::std::string::String>,
+}
+
+impl OrderBuilder {
+  #[must_use]
+  pub fn finish(self) -> Option<Order> {
+    let mut words = Vec::<::std::string::String>::new();
+
+    let mut splices =
+      Vec::<(::std::string::String, ::std::string::String)>::new();
+
+    words.push("$order".into());
+    splices.push(("order".into(), self.order));
+    words.push("$by".into());
+    splices.push(("by".into(), self.by));
+    for (index, value) in self.orderings.into_iter().enumerate() {
+      if index > 0 {
+        words.push(",".into());
+      }
+
+      let name = format!("orderings{index}");
+
+      words.push(format!("${name}"));
+
+      splices.push((name, value));
+    }
+
+    let splices = splices
+      .iter()
+      .map(|(name, value)| (name.as_str(), value.clone()))
+      .collect::<Vec<(&str, ::std::string::String)>>();
+
+    Order::quote(&::langue::spaced(&words), &splices)
+  }
+
+  #[must_use]
+  pub fn orderings(mut self, orderings: impl IntoIterator<Item = impl Into<Ordering>>) -> Self {
+    self
+      .orderings
+      .extend(orderings.into_iter().map(|value| ::langue::Splice::splice(&Into::<Ordering>::into(value))));
+    self
   }
 }
 
@@ -2112,6 +2356,20 @@ impl Is {
   pub const KIND: ::langue::SyntaxKind = ::langue::SyntaxKind(72);
 
   #[must_use]
+  pub fn build(
+    operand: impl Into<Expr>,
+    is: impl ::langue::Splice,
+    null: impl ::langue::Splice,
+  ) -> IsBuilder {
+    IsBuilder {
+      is: ::langue::Splice::splice(&is),
+      not: None,
+      null: ::langue::Splice::splice(&null),
+      operand: ::langue::Splice::splice(&Into::<Expr>::into(operand)),
+    }
+  }
+
+  #[must_use]
   pub fn cast(node: ::langue::SyntaxNode) -> Option<Self> {
     (node.kind() == Self::KIND).then_some(Self(node))
   }
@@ -2179,6 +2437,48 @@ impl ::langue::AstNode for Is {
 impl From<Is> for ::langue::SyntaxElement {
   fn from(node: Is) -> Self {
     node.syntax().clone().into()
+  }
+}
+
+#[derive(Clone, Debug)]
+pub struct IsBuilder {
+  is: ::std::string::String,
+  not: Option<::std::string::String>,
+  null: ::std::string::String,
+  operand: ::std::string::String,
+}
+
+impl IsBuilder {
+  #[must_use]
+  pub fn finish(self) -> Option<Is> {
+    let mut words = Vec::<::std::string::String>::new();
+
+    let mut splices =
+      Vec::<(::std::string::String, ::std::string::String)>::new();
+
+    words.push("$operand".into());
+    splices.push(("operand".into(), self.operand));
+    words.push("$is".into());
+    splices.push(("is".into(), self.is));
+    if let Some(value) = self.not {
+      words.push("$not".into());
+      splices.push(("not".into(), value));
+    }
+    words.push("$null".into());
+    splices.push(("null".into(), self.null));
+
+    let splices = splices
+      .iter()
+      .map(|(name, value)| (name.as_str(), value.clone()))
+      .collect::<Vec<(&str, ::std::string::String)>>();
+
+    Is::quote(&::langue::spaced(&words), &splices)
+  }
+
+  #[must_use]
+  pub fn not(mut self, not: impl ::langue::Splice) -> Self {
+    self.not = Some(::langue::Splice::splice(&not));
+    self
   }
 }
 
