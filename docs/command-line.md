@@ -1,4 +1,12 @@
-Every command takes a grammar. Commands that read an input file read standard input when the file is left out.
+Every command except `new` takes a grammar. Commands that read an input file read standard input when the file is left out.
+
+## new
+
+```sh
+langue new <name>
+```
+
+Creates a directory named `<name>` with a starter language project: a grammar for a small calculator language, an example file, a Rust crate that uses the [typed syntax tree API](/docs/rust-api) to parse files and print diagnostics, a test, and a GitHub Actions workflow that runs the tests. The name must be lowercase letters, digits and underscores, starting with a letter.
 
 ## check
 

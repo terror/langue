@@ -3,6 +3,12 @@ use super::*;
 #[derive(Debug, Snafu)]
 #[snafu(context(suffix(false)), visibility(pub(crate)))]
 pub(crate) enum Error {
+  #[snafu(display("failed to create directory `{}`", path.display()))]
+  Create {
+    backtrace: Option<Backtrace>,
+    path: PathBuf,
+    source: io::Error,
+  },
   #[snafu(display("failed to format `{}`", path.display()))]
   Format {
     backtrace: Option<Backtrace>,
@@ -18,6 +24,13 @@ pub(crate) enum Error {
   Invalid {
     backtrace: Option<Backtrace>,
     path: PathBuf,
+  },
+  #[snafu(display(
+    "invalid project name `{name}`, names must be lowercase letters, digits and underscores, starting with a letter"
+  ))]
+  Name {
+    backtrace: Option<Backtrace>,
+    name: String,
   },
   #[snafu(display("`{backend}` generates multiple files, pass `--output`"))]
   Output {
