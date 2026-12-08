@@ -23,6 +23,18 @@ impl<'src> Parser<'src> {
     accepted
   }
 
+  fn accept_adjacent(&mut self, previous: Token, kind: TokenKind) -> bool {
+    let accepted = self.peek().is_some_and(|token| {
+      token.kind == kind && token.offset == previous.range().end
+    });
+
+    if accepted {
+      self.position += 1;
+    }
+
+    accepted
+  }
+
   fn accept_field(&mut self, at: fn(&Self) -> bool) -> Option<Token<'src>> {
     if !at(self) {
       return None;
@@ -67,10 +79,16 @@ impl<'src> Parser<'src> {
   fn annotations(&mut self) -> Option<Vec<Annotation<'src>>> {
     let mut annotations = Vec::new();
 
-    while self.accept(TokenKind::At) {
-      let name = self.expect(TokenKind::Ident)?;
+    while let Some(at) = self.peek().filter(|token| token.kind == TokenKind::At)
+    {
+      self.position += 1;
 
-      let arguments = if self.accept(TokenKind::LeftParen) {
+      let name =
+        self.expect_with("identifier immediately after `@`", |token| {
+          token.kind == TokenKind::Ident && token.offset == at.range().end
+        })?;
+
+      let arguments = if self.accept_adjacent(name, TokenKind::LeftParen) {
         let arguments =
           self.separated(TokenKind::Comma, Self::annotation_argument)?;
         self.expect(TokenKind::RightParen)?;
@@ -597,6 +615,12 @@ mod tests {
   }
 
   test! {
+    name: annotation_before_group,
+    text: "grammar foo; Bar = baz @qux (quux);",
+    tree: "(grammar (rule Bar ((@qux baz) quux)))",
+  }
+
+  test! {
     name: rule_annotations,
     text: "grammar foo; Bar @baz @qux(quux) = corge;",
     tree: "(grammar (rule Bar @baz @qux(quux) corge))",
@@ -704,7 +728,13 @@ mod tests {
   error! {
     name: annotation_missing_name,
     text: "grammar foo; token bar = /baz/ @;",
-    diagnostics: [("expected identifier, found `;`", 32..33)],
+    diagnostics: [("expected identifier immediately after `@`, found `;`", 32..33)],
+  }
+
+  error! {
+    name: annotation_name_after_whitespace,
+    text: "grammar foo; token bar = /baz/ @ qux;",
+    diagnostics: [("expected identifier immediately after `@`, found `qux`", 33..36)],
   }
 
   error! {

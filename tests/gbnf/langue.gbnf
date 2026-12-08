@@ -9,9 +9,11 @@ r-Rule ::= t-name ws (r-Annotation)* "=" ws ("|" ws)? r-Alternative ("|" ws r-Al
 r-Alternative ::= (r-Element)+
 r-Element ::= (t-name ws ":" ws)* r-Primary (("*" ws | "+" ws | "?" ws))? (r-Annotation)*
 r-Primary ::= t-name ws | t-literal ws | "(" ws ("|" ws)? r-Alternative ("|" ws r-Alternative)* ")" ws
-r-Annotation ::= "@" ws t-name ws ("(" ws r-Argument ("," ws r-Argument)* ")" ws)?
+r-Annotation ::= t-annotation ws | t-annotation-call ws r-Argument ("," ws r-Argument)* ")" ws
 r-Argument ::= (t-name ws | t-number ws) ("|" ws (t-name ws | t-number ws))*
 t-name ::= [A-Z_a-z] [0-9A-Z_a-z]*
+t-annotation ::= "@" [A-Z_a-z] [0-9A-Z_a-z]*
+t-annotation-call ::= "@" [A-Z_a-z] [0-9A-Z_a-z]* "("
 t-literal ::= "'" ([^\n'\x5C] | "\\" [^\n])* "'"
 t-regex ::= "/" ([^\n/\x5C] | "\\" [^\n])+ "/"
 t-number ::= [0-9]+

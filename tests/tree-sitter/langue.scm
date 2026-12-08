@@ -18,7 +18,6 @@
 "?" @operator
 "(" @operator
 ")" @operator
-"@" @operator
 "," @operator
 (literal) @string
 (regex) @regexp
