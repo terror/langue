@@ -15,9 +15,12 @@ impl Snapshot {
     let uri = Workspace::normalize(&params.text_document.uri);
 
     self.workspace.entry(&uri).map(|entry| {
-      entry
-        .document
-        .code_actions(&entry.diagnostics, params.range, &uri)
+      entry.document.code_actions(
+        &self.language,
+        &entry.diagnostics,
+        params.range,
+        &uri,
+      )
     })
   }
 
