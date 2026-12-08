@@ -9,7 +9,9 @@ import {
 import { setDiagnostics } from '@codemirror/lint';
 import {
   Annotation,
+  Compartment,
   EditorState,
+  type Extension,
   StateEffect,
   StateField,
 } from '@codemirror/state';
@@ -36,6 +38,7 @@ type Props = {
   diagnostics?: Diagnostic[];
   highlights?: Highlight[];
   label: string;
+  lsp?: Extension;
   mark?: Range;
   onChange?: (value: string) => void;
   onFormat?: () => void;
@@ -159,6 +162,7 @@ export const Editor = ({
   diagnostics = [],
   highlights = [],
   label,
+  lsp = [],
   mark,
   onChange,
   onFormat,
@@ -168,6 +172,8 @@ export const Editor = ({
   const parent = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
   const callbacks = useRef({ onChange, onFormat });
+  const server = useRef(new Compartment());
+  const initialLsp = useRef(lsp);
 
   useEffect(() => {
     callbacks.current = { onChange, onFormat };
@@ -197,6 +203,7 @@ export const Editor = ({
           ]),
           highlighting.field,
           marking.field,
+          server.current.of(initialLsp.current),
           EditorView.updateListener.of((update) => {
             const changed =
               update.docChanged &&
@@ -217,6 +224,12 @@ export const Editor = ({
 
     return () => editor.destroy();
   }, [label]);
+
+  useEffect(() => {
+    view.current?.dispatch({
+      effects: server.current.reconfigure(lsp),
+    });
+  }, [lsp]);
 
   useEffect(() => {
     const editor = view.current;

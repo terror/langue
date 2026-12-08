@@ -22,6 +22,7 @@ import { find, nodeAt } from '@/lib/tree';
 import type { Diagnostic } from '@/lib/types';
 import { useCopied } from '@/lib/use-copied';
 import { useGrammar } from '@/lib/use-grammar';
+import { useLsp } from '@/lib/use-lsp';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { use, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
@@ -110,6 +111,8 @@ export const PlaygroundPage = () => {
   const [tab, setTab] = useState(start.tab);
   const [pane, setPane] = useState<PaneName>('input');
   const [selected, setSelected] = useState<string>();
+
+  const inputLsp = useLsp(validGrammar, 'file:///input');
 
   const grammarEditor = useRef<EditorHandle>(null);
   const inputEditor = useRef<EditorHandle>(null);
@@ -232,6 +235,7 @@ export const PlaygroundPage = () => {
         diagnostics={analysis?.diagnostics}
         highlights={analysis?.highlights}
         label='Input'
+        lsp={inputLsp}
         mark={selectedNode}
         onChange={setInput}
         onFormat={formatInput}
