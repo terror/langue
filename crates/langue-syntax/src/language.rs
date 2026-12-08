@@ -312,9 +312,41 @@ impl Language {
     Compiler::compile(context)
   }
 
+  fn only_child(&self, node: &SyntaxNode) -> Option<SyntaxNode> {
+    let mut children = node
+      .children_with_tokens()
+      .filter(|child| !self.trivia(child.kind()));
+
+    match (children.next(), children.next()) {
+      (Some(NodeOrToken::Node(child)), None) => Some(child),
+      _ => None,
+    }
+  }
+
   #[must_use]
   pub fn parse(&self, text: &str) -> Parse {
     Interpreter::parse(self, text, self.lex(text), self.entry, ()).0
+  }
+
+  #[must_use]
+  pub fn parse_as<N: AstNode>(&self, text: &str) -> Option<N> {
+    let lexemes = self.lex(text);
+
+    self
+      .entry
+      .into_iter()
+      .chain(0..self.productions.len())
+      .find_map(|rule| {
+        let parse =
+          Interpreter::parse(self, text, lexemes.clone(), Some(rule), ()).0;
+
+        if !parse.errors.is_empty() {
+          return None;
+        }
+
+        iter::successors(Some(parse.syntax()), |node| self.only_child(node))
+          .find_map(N::cast)
+      })
   }
 
   pub(crate) fn parse_holes(&self, text: &str, rule: usize) -> Parse {
