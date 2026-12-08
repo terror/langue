@@ -84,7 +84,12 @@ use {
   },
   aho_corasick::AhoCorasick,
   indoc::formatdoc,
-  regex_automata::{Anchored, Input, MatchKind, meta},
+  regex_automata::{
+    Anchored, Input, MatchKind,
+    dfa::{Automaton, StartKind, dense},
+    meta,
+    util::start,
+  },
   regex_syntax::{
     ast, hir,
     hir::literal::{ExtractKind, Extractor, Literal},
