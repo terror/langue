@@ -60,8 +60,19 @@ impl<'a> Printer<'a> {
 
     ends.sort_unstable();
 
-    let newline = match text.find('\n') {
-      Some(newline) if text[..newline].ends_with('\r') => "\r\n",
+    let start = parse
+      .lexemes
+      .iter()
+      .find(|lexeme| {
+        !language.trivia(lexeme.kind)
+          || !text[lexeme.range.clone()].chars().all(char::is_whitespace)
+      })
+      .map_or(text.len(), |lexeme| lexeme.range.start);
+
+    let rest = &text[start..];
+
+    let newline = match rest.find('\n') {
+      Some(newline) if rest[..newline].ends_with('\r') => "\r\n",
       _ => "\n",
     };
 
@@ -284,6 +295,7 @@ mod tests {
     case("{\r\na\n}", Ok("{\r\n  a\r\n}"));
     case("{\na\r\n}", Ok("{\n  a\n}"));
     case("# a\r\nb", Ok("# a\r\nb"));
+    case("\n# a\r\nb\nc", Ok("# a\r\nb\r\nc"));
     case("f(\na\n)", Ok("f(\n  a\n)"));
     case("f[\na\n]", Ok("f[\n  a\n]"));
     case(
