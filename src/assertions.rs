@@ -270,4 +270,24 @@ impl<'a> Assertions<'a> {
       ));
     }
   }
+
+  pub(crate) fn unresolved(
+    &mut self,
+    index: &Index,
+    range: &Range<usize>,
+    position: Position,
+  ) {
+    let Some(reference) = index
+      .references
+      .iter()
+      .find(|reference| reference.range == *range)
+    else {
+      self.fail(format!("expected reference at {position}"));
+      return;
+    };
+
+    if reference.resolved.is_some() || reference.builtin.is_some() {
+      self.fail(format!("expected reference at {position} to be unresolved"));
+    }
+  }
 }
