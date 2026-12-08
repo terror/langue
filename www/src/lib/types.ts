@@ -39,6 +39,11 @@ export interface Artifact {
 	path: string;
 }
 
+export interface Document {
+	diagnostics: Diagnostic[];
+	highlights: Highlight[];
+}
+
 export interface Generated {
 	artifacts: Artifact[];
 	diagnostics: Diagnostic[];

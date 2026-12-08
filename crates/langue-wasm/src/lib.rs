@@ -35,6 +35,13 @@ pub struct Diagnostic {
 
 #[derive(Debug, PartialEq, Serialize)]
 #[typeshare]
+pub struct Document {
+  pub diagnostics: Vec<Diagnostic>,
+  pub highlights: Vec<Highlight>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[typeshare]
 pub struct Element {
   pub from: u32,
   pub kind: String,
@@ -136,17 +143,49 @@ impl Element {
 
 impl LanguageServer {
   #[must_use]
-  pub fn published(&self, uri: &str) -> Vec<Diagnostic> {
-    let Some((text, diagnostics)) = self.session.diagnostics(uri) else {
-      return Vec::new();
-    };
+  pub fn published(&self, uri: &str) -> Document {
+    let diagnostics =
+      self
+        .session
+        .diagnostics(uri)
+        .map_or_default(|(text, diagnostics)| {
+          let offsets = Offsets::new(&text);
 
-    let offsets = Offsets::new(&text);
+          diagnostics
+            .into_iter()
+            .map(|diagnostic| Diagnostic::new(diagnostic, &offsets))
+            .collect()
+        });
 
-    diagnostics
-      .into_iter()
-      .map(|diagnostic| Diagnostic::new(diagnostic, &offsets))
-      .collect()
+    let highlights =
+      self
+        .session
+        .highlights(uri)
+        .map_or_default(|(text, highlights)| {
+          let offsets = Offsets::new(&text);
+
+          highlights
+            .into_iter()
+            .map(|highlight| Highlight::new(highlight, &offsets))
+            .collect()
+        });
+
+    Document {
+      diagnostics,
+      highlights,
+    }
+  }
+}
+
+impl Highlight {
+  fn new(highlight: langue_syntax::Highlight, offsets: &Offsets) -> Self {
+    let (from, to) = offsets.range(highlight.range);
+
+    Self {
+      from,
+      name: highlight.name,
+      to,
+    }
   }
 }
 
@@ -155,7 +194,7 @@ impl LanguageServer {
   /// # Errors
   ///
   /// Returns a `JsError` if serialization fails.
-  pub fn diagnostics(&self, uri: &str) -> Result<JsValue, JsError> {
+  pub fn document(&self, uri: &str) -> Result<JsValue, JsError> {
     serialize(&self.published(uri))
   }
 
@@ -219,15 +258,7 @@ impl Playground {
       highlights: analysis
         .highlights
         .into_iter()
-        .map(|highlight| {
-          let (from, to) = offsets.range(highlight.range);
-
-          Highlight {
-            from,
-            name: highlight.name,
-            to,
-          }
-        })
+        .map(|highlight| Highlight::new(highlight, &offsets))
         .collect(),
       tree: Element::tree(language, &analysis.parse.syntax(), &offsets),
     })
@@ -407,16 +438,29 @@ mod tests {
       let _ = server.handle(message);
     }
 
-    assert_eq!(server.published("file:///bar"), Vec::new());
+    assert_eq!(
+      server.published("file:///bar"),
+      Document {
+        diagnostics: Vec::new(),
+        highlights: Vec::new(),
+      },
+    );
 
     assert_eq!(
       server.published("file:///foo"),
-      vec![Diagnostic {
-        from: 4,
-        message: "undefined bar `a`".into(),
-        severity: Severity::Error,
-        to: 5,
-      }],
+      Document {
+        diagnostics: vec![Diagnostic {
+          from: 4,
+          message: "undefined bar `a`".into(),
+          severity: Severity::Error,
+          to: 5,
+        }],
+        highlights: vec![Highlight {
+          from: 0,
+          name: "keyword".into(),
+          to: 3,
+        }],
+      },
     );
   }
 

@@ -25,18 +25,19 @@ test('transport', async () => {
 });
 
 test('published', () => {
-  const diagnostics = [
-    { from: 0, message: 'foo', severity: Severity.Error, to: 1 },
-  ];
+  const document = {
+    diagnostics: [{ from: 0, message: 'foo', severity: Severity.Error, to: 1 }],
+    highlights: [{ from: 0, name: 'bar', to: 1 }],
+  };
 
   expect(
     published(
-      { diagnostics: (uri) => (uri === 'file:///foo' ? diagnostics : []) },
+      { document: (uri) => (uri === 'file:///foo' ? document : undefined) },
       [
         '{"id":0,"result":null}',
         '{"method":"window/logMessage","params":{"message":"bar"}}',
         '{"method":"textDocument/publishDiagnostics","params":{"diagnostics":[],"uri":"file:///foo"}}',
       ]
     )
-  ).toEqual([{ diagnostics, uri: 'file:///foo' }]);
+  ).toEqual([{ document, uri: 'file:///foo' }]);
 });

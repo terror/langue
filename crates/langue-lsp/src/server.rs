@@ -2,7 +2,7 @@ use super::*;
 
 pub struct Server {
   hooks: Arc<dyn Hooks>,
-  language: Arc<Language>,
+  pub(crate) language: Arc<Language>,
   pub(crate) phase: Phase,
   pub(crate) pool: Pool,
   pub(crate) requests: lsp_server::ReqQueue<(), ()>,

@@ -22,7 +22,7 @@ import {
   serialize,
 } from '@/lib/share';
 import { find, nodeAt } from '@/lib/tree';
-import type { Diagnostic } from '@/lib/types';
+import type { Diagnostic, Document } from '@/lib/types';
 import { useCopied } from '@/lib/use-copied';
 import { useGrammar } from '@/lib/use-grammar';
 import { useMediaQuery } from '@/lib/use-media-query';
@@ -81,7 +81,7 @@ const strip = (entries: Entry[]): File[] =>
 
 type Published = {
   connection?: Connection;
-  diagnostics: Record<string, Diagnostic[]>;
+  documents: Record<string, Document>;
 };
 
 const ShareButton = ({ state }: { state: State }) => {
@@ -129,7 +129,7 @@ export const PlaygroundPage = () => {
   const [tab, setTab] = useState(start.tab);
   const [pane, setPane] = useState<PaneName>('input');
   const [selected, setSelected] = useState<string>();
-  const [published, setPublished] = useState<Published>({ diagnostics: {} });
+  const [published, setPublished] = useState<Published>({ documents: {} });
 
   const current = files.find((file) => uri(file.name) === active) ?? files[0];
 
@@ -147,12 +147,12 @@ export const PlaygroundPage = () => {
 
         return new Promise((resolve) => requestAnimationFrame(() => resolve()));
       },
-      publish: (target, diagnostics) =>
+      publish: (target, document) =>
         setPublished((previous) => ({
           connection,
-          diagnostics: {
-            ...(previous.connection === connection ? previous.diagnostics : {}),
-            [target]: diagnostics,
+          documents: {
+            ...(previous.connection === connection ? previous.documents : {}),
+            [target]: document,
           },
         })),
     });
@@ -191,10 +191,16 @@ export const PlaygroundPage = () => {
     [tab, validGrammar]
   );
 
+  const documentFor = (name: string) =>
+    published.connection === lsp ? published.documents[uri(name)] : undefined;
+
   const diagnosticsFor = (name: string) =>
-    (published.connection === lsp
-      ? published.diagnostics[uri(name)]
-      : undefined) ?? (name === current.name ? analysis?.diagnostics : []);
+    documentFor(name)?.diagnostics ??
+    (name === current.name ? analysis?.diagnostics : []);
+
+  const highlightsFor = (name: string) =>
+    documentFor(name)?.highlights ??
+    (name === current.name ? analysis?.highlights : []);
 
   const inputDiagnostics = diagnosticsFor(current.name) ?? [];
 
@@ -354,7 +360,7 @@ export const PlaygroundPage = () => {
         >
           <Editor
             diagnostics={diagnosticsFor(file.name)}
-            highlights={file.id === current.id ? analysis?.highlights : []}
+            highlights={highlightsFor(file.name)}
             label='Input'
             lsp={lsp?.plugin(uri(file.name))}
             mark={file.id === current.id ? selectedNode : undefined}

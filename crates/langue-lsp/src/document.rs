@@ -255,6 +255,35 @@ impl Document {
     })
   }
 
+  pub(crate) fn highlights(
+    &self,
+    language: &Language,
+    uri: &lsp_types::Url,
+    exports: &Exports,
+  ) -> Vec<Highlight> {
+    let names = self.index.kinds(|reference| {
+      exports.resolve(uri, reference).map(|symbol| symbol.kind)
+    });
+
+    self
+      .parse
+      .syntax()
+      .descendants_with_tokens()
+      .filter_map(NodeOrToken::into_token)
+      .filter_map(|token| {
+        let name = match names.get(&usize::from(token.text_range().start())) {
+          Some((kind, _)) => language.kinds[*kind].name.as_str(),
+          None => language.highlights.name(token.kind())?,
+        };
+
+        Some(Highlight {
+          name: name.into(),
+          range: token.text_range().into(),
+        })
+      })
+      .collect()
+  }
+
   fn hook_hover(
     &self,
     hooks: &dyn Hooks,
