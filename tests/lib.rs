@@ -58,6 +58,7 @@ mod format;
 mod generate;
 mod grep;
 mod incremental;
+mod injection;
 mod lints;
 mod markdown;
 mod mcp;

@@ -84,3 +84,14 @@ jobs:
 
     - name: Project
       run: cargo test --test integration project::project -- --exact --ignored --nocapture
+
+  injection:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: Swatinem/rust-cache@v2
+
+    - name: Injection
+      run: cargo test --test integration injection::injection -- --exact --ignored --nocapture
