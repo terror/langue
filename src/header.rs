@@ -4,6 +4,7 @@ use super::*;
 pub(crate) enum Header<'a> {
   Case(&'a str),
   Section(Section),
+  Unknown(&'a str),
 }
 
 impl<'a> Header<'a> {
@@ -16,12 +17,17 @@ impl<'a> Header<'a> {
       return Some(Self::Case(name.trim()));
     }
 
-    line
-      .strip_prefix("--- ")?
-      .trim()
-      .parse::<Section>()
-      .ok()
-      .map(Self::Section)
+    let name = line.strip_prefix("--- ")?.trim();
+
+    if name.is_empty() || name.contains(char::is_whitespace) {
+      return None;
+    }
+
+    Some(
+      name
+        .parse::<Section>()
+        .map_or(Self::Unknown(name), Self::Section),
+    )
   }
 }
 
@@ -39,7 +45,8 @@ mod tests {
     case("===", Some(Header::Case("")));
     case("=== foo bar ", Some(Header::Case("foo bar")));
     case("--- tree", Some(Header::Section(Section::Tree)));
-    case("--- foo", None);
+    case("--- foo", Some(Header::Unknown("foo")));
+    case("--- foo bar", None);
     case("====", None);
     case("foo", None);
   }

@@ -50,7 +50,7 @@ A case starts with a line `=== ` followed by the case's name. The lines after it
 
 A section's text runs until the next header line. Trailing blank lines are dropped and each remaining line ends with a newline, so blank lines can separate sections. This means source text always ends with a single newline.
 
-A line starting with `--- ` that isn't followed by a section name is ordinary text, so comments such as `--- foo` can appear in source. Lines before the first case must be blank.
+A line of the form `--- name`, a single word after `--- `, is always a section header, and an unknown name is an error. A line with several words after `--- `, such as the Lua comment `--- returns the foo`, is ordinary text. Lines before the first case must be blank.
 
 ## Sections
 
@@ -76,7 +76,7 @@ let y = x + x;
 
 `def` checks that the name is a definition, and `ref` that it's a reference. A label after `def` names the definition, and a label after `ref` checks that the reference resolves to the definition with that label.
 
-Markers are written in the grammar's own comment syntax: any trivia token works, as long as it starts with a delimiter such as `#`, `//` or `--`, followed by carets, `def` or `ref`, and an optional label. All the carets must be under the same token. Since the delimiter takes up the start of the line, a name in the first column can't be marked. Other comments, including comments with carets followed by anything else, are ordinary comments.
+Markers are written in the grammar's own comment syntax: any trivia token works, as long as it starts with a delimiter such as `#`, `//` or `--`, followed by carets, `def` or `ref`, and an optional label. All the carets must be under the same token. Since the delimiter takes up the start of the line, a name in the first column can't be marked. A comment on a line of its own whose text starts with carets is always a marker: if the carets aren't followed by `def` or `ref` and at most one label, as in `# ^ deff`, the case fails with an error giving the marker's position.
 
 ## Properties
 
