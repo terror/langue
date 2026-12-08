@@ -1,4 +1,48 @@
-use super::*;
+use {
+  self::{
+    gbnf_grammar::GbnfGrammar, lark_expression::LarkExpression,
+    lark_grammar::LarkGrammar, portable_regex::PortableRegex,
+    rust_accessor::RustAccessor, rust_accessors::RustAccessors,
+    rust_child::RustChild, rust_declaration::RustDeclaration,
+    rust_kind_pattern::RustKindPattern, rust_position::RustPosition,
+    rust_syntax::RustSyntax, tree_sitter_captures::TreeSitterCaptures,
+    tree_sitter_config::TreeSitterConfig, tree_sitter_folds::TreeSitterFolds,
+    tree_sitter_grammar::TreeSitterGrammar,
+    tree_sitter_highlights::TreeSitterHighlights,
+    tree_sitter_locals::TreeSitterLocals,
+    tree_sitter_occurrence::TreeSitterOccurrence,
+    tree_sitter_pattern::TreeSitterPattern, tree_sitter_tags::TreeSitterTags,
+  },
+  super::*,
+};
+
+pub(crate) use self::{
+  language_configuration::LanguageConfiguration,
+  textmate_grammar::TextmateGrammar,
+};
+
+mod gbnf_grammar;
+mod language_configuration;
+mod lark_expression;
+mod lark_grammar;
+mod portable_regex;
+mod rust_accessor;
+mod rust_accessors;
+mod rust_child;
+mod rust_declaration;
+mod rust_kind_pattern;
+mod rust_position;
+mod rust_syntax;
+mod textmate_grammar;
+mod tree_sitter_captures;
+mod tree_sitter_config;
+mod tree_sitter_folds;
+mod tree_sitter_grammar;
+mod tree_sitter_highlights;
+mod tree_sitter_locals;
+mod tree_sitter_occurrence;
+mod tree_sitter_pattern;
+mod tree_sitter_tags;
 
 #[derive(Clone, Copy, Debug, Display, EnumString, PartialEq)]
 #[cfg_attr(feature = "cli", derive(clap::ValueEnum))]

@@ -9,6 +9,7 @@ use {
     annotation_kind::AnnotationKind,
     annotation_target::AnnotationTarget,
     annotations_ext::AnnotationsExt,
+    backend::{LanguageConfiguration, TextmateGrammar},
     binding::Binding,
     branch::Branch,
     builder::Builder,
@@ -21,7 +22,6 @@ use {
     expression::Expression,
     fixity::Fixity,
     gap::Gap,
-    gbnf_grammar::GbnfGrammar,
     grammar::Grammar,
     header::Header,
     highlights::Highlights,
@@ -34,9 +34,6 @@ use {
     kind::Kind,
     kind_declaration::KindDeclaration,
     kind_map::KindMap,
-    language_configuration::LanguageConfiguration,
-    lark_expression::LarkExpression,
-    lark_grammar::LarkGrammar,
     lexer::Lexer,
     lint::Lint,
     lookahead::{EOF, Lookahead, Sequences},
@@ -48,7 +45,6 @@ use {
     parser::Parser,
     pattern::Pattern,
     placement::Placement,
-    portable_regex::PortableRegex,
     prefixes::Prefixes,
     printer::Printer,
     production::Production,
@@ -57,13 +53,6 @@ use {
     reference::Reference,
     repetition::Repetition,
     rule::Rule,
-    rust_accessor::RustAccessor,
-    rust_accessors::RustAccessors,
-    rust_child::RustChild,
-    rust_declaration::RustDeclaration,
-    rust_kind_pattern::RustKindPattern,
-    rust_position::RustPosition,
-    rust_syntax::RustSyntax,
     scanner::Scanner,
     scope::Scope,
     section::Section,
@@ -73,20 +62,10 @@ use {
     term::Term,
     terminal::Terminal,
     terminal_id::TerminalId,
-    textmate_grammar::TextmateGrammar,
     token::Token,
     token_declaration::TokenDeclaration,
     token_kind::TokenKind,
     token_regex::TokenRegex,
-    tree_sitter_captures::TreeSitterCaptures,
-    tree_sitter_config::TreeSitterConfig,
-    tree_sitter_folds::TreeSitterFolds,
-    tree_sitter_grammar::TreeSitterGrammar,
-    tree_sitter_highlights::TreeSitterHighlights,
-    tree_sitter_locals::TreeSitterLocals,
-    tree_sitter_occurrence::TreeSitterOccurrence,
-    tree_sitter_pattern::TreeSitterPattern,
-    tree_sitter_tags::TreeSitterTags,
     visibility::Visibility,
     vscode_extension::VscodeExtension,
   },
@@ -241,7 +220,6 @@ mod fix;
 mod fixity;
 mod fixture;
 mod gap;
-mod gbnf_grammar;
 mod grammar;
 mod header;
 mod highlight;
@@ -258,9 +236,6 @@ mod kind_declaration;
 mod kind_map;
 mod label;
 mod language;
-mod language_configuration;
-mod lark_expression;
-mod lark_grammar;
 mod lexeme;
 mod lexer;
 mod lint;
@@ -282,7 +257,6 @@ mod phase;
 mod placement;
 #[cfg(feature = "server")]
 mod pool;
-mod portable_regex;
 mod prefixes;
 mod printer;
 mod production;
@@ -293,13 +267,6 @@ mod repetition;
 #[cfg(feature = "server")]
 mod rope_ext;
 mod rule;
-mod rust_accessor;
-mod rust_accessors;
-mod rust_child;
-mod rust_declaration;
-mod rust_kind_pattern;
-mod rust_position;
-mod rust_syntax;
 mod sampler;
 mod scanner;
 mod scope;
@@ -324,22 +291,12 @@ mod terminal;
 mod terminal_id;
 #[cfg(test)]
 mod testing;
-mod textmate_grammar;
 mod token;
 mod token_declaration;
 mod token_kind;
 mod token_regex;
 #[cfg(test)]
 mod tree;
-mod tree_sitter_captures;
-mod tree_sitter_config;
-mod tree_sitter_folds;
-mod tree_sitter_grammar;
-mod tree_sitter_highlights;
-mod tree_sitter_locals;
-mod tree_sitter_occurrence;
-mod tree_sitter_pattern;
-mod tree_sitter_tags;
 mod visibility;
 mod vscode_extension;
 #[cfg(feature = "server")]
