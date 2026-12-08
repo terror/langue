@@ -1,0 +1,1 @@
+not author.name in ["foo", "bar"] or (labels in [] and archived = false)

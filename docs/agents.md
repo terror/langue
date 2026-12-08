@@ -25,3 +25,20 @@ The command line is built to be driven by tools as well as people:
 - Parse errors name the kind of token they found, which shows how the lexer split the input.
 
 See [Command line](/docs/command-line) for details.
+
+## Evaluating the skill
+
+`just eval` measures how well an agent writes grammars with the skill. Each directory in [`evals`](https://github.com/terror/langue/tree/master/evals) is a task with a `prompt.md` describing a language, `valid` inputs the grammar must parse, `invalid` inputs it must reject, and a `reference.langue` solution that the test suite checks against those inputs.
+
+For each task, `bin/eval` runs Claude Code headless in an empty temporary directory with the langue plugin loaded, gives it the prompt, and lets it run `langue` and edit files there. The tasks run in parallel. It then grades the `grammar.langue` the agent wrote and prints a line per task:
+
+- `check`: whether `langue check` passed.
+- `diagnostics`: how many warnings remain.
+- `valid` and `invalid`: how many inputs were parsed and rejected correctly.
+- `checks`: how many times the agent ran `langue check`.
+- `skill`: how many times the agent loaded the skill.
+- `turns` and `cost`: from Claude Code.
+
+The transcripts and grammars are kept in a temporary directory, printed at the end.
+
+Run a subset of tasks with `just eval sexp query`. Runs use Haiku with a budget of one dollar per task by default. Set `MODEL` and `BUDGET` to change them, such as `MODEL=sonnet just eval`. Running Haiku a few times is a cheap way to see whether a change to the skill helps; results vary from run to run, so compare several. The script needs `claude` and `jq`.
