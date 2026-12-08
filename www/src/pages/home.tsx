@@ -12,67 +12,6 @@ const input = '{"a": [1, true]}';
 const tree =
   'ROOT@0..16\n  Object@0..16\n    \'{\'@0..1 "{"\n    MemberList@1..15\n      Member@1..15\n        string@1..4 "\\"a\\""\n        \':\'@4..5 ":"\n        whitespace@5..6 " "\n        Array@6..15\n          \'[\'@6..7 "["\n          ElementList@7..14\n            Number@7..8\n              number@7..8 "1"\n            \',\'@8..9 ","\n            whitespace@9..10 " "\n            True@10..14\n              \'true\'@10..14 "true"\n          \']\'@14..15 "]"\n    \'}\'@15..16 "}"';
 
-const features = [
-  {
-    description:
-      'Recovers from errors and builds a lossless syntax tree that keeps every byte, whitespace and comments included.',
-    title: 'Parser',
-  },
-  {
-    description:
-      'Prints any document in your language consistently, straight from the grammar.',
-    title: 'Formatter',
-  },
-  {
-    description:
-      'Diagnostics, hover, go to definition, references, rename, semantic tokens, completion and folding, across multi-file workspaces.',
-    title: 'Language server',
-  },
-  {
-    description:
-      'Generates typed accessors over the syntax tree, so your tools read nodes by name instead of by position.',
-    title: 'Typed Rust API',
-  },
-  {
-    description:
-      'Exports a Tree-sitter grammar with highlight, locals, folds and tags queries, or a Lark grammar, from the same source.',
-    title: 'Tree-sitter and Lark',
-  },
-  {
-    description:
-      'The whole toolchain compiles to WebAssembly and runs in the browser. The playground is built on it.',
-    title: 'WebAssembly',
-  },
-];
-
-const commands = [
-  {
-    args: '<grammar>',
-    command: 'check',
-    description: 'Check a grammar for errors',
-  },
-  {
-    args: '<grammar> [input]',
-    command: 'parse',
-    description: 'Parse a file and print its syntax tree',
-  },
-  {
-    args: '<grammar> [input]',
-    command: 'format',
-    description: 'Format a file',
-  },
-  {
-    args: '<backend> <grammar>',
-    command: 'generate',
-    description: 'Generate code: rust, tree-sitter or lark',
-  },
-  {
-    args: '[grammar]',
-    command: 'serve',
-    description: 'Run a language server for a grammar',
-  },
-];
-
 const PlaygroundButton = () => (
   <Link
     className='bg-accent text-on-accent hover:bg-accent-hover focus-visible:outline-accent inline-flex h-11 items-center gap-2 rounded-lg px-5 text-[15px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2'
@@ -146,7 +85,7 @@ export const HomePage = () => (
         </div>
       </section>
 
-      <section className='flex flex-wrap gap-6'>
+      <section className='flex flex-wrap gap-6 pb-[clamp(72px,8vw,112px)]'>
         <Panel caption='json.langue' className='flex-[999_1_560px]'>
           <Code text={examples[0].grammar} />
         </Panel>
@@ -156,78 +95,6 @@ export const HomePage = () => (
           </div>
           <TreeOutput />
         </Panel>
-      </section>
-
-      <section className='pt-[clamp(72px,8vw,112px)]'>
-        <h2 className='text-2xl leading-[1.3] font-semibold tracking-[-0.02em]'>
-          What one grammar gives you
-        </h2>
-        <p className='text-text-2 mt-4 max-w-[620px] leading-[1.7]'>
-          Rules describe the syntax. Annotations such as{' '}
-          <code className='bg-surface rounded px-[5px] py-px text-[0.875em]'>
-            @def
-          </code>
-          ,{' '}
-          <code className='bg-surface rounded px-[5px] py-px text-[0.875em]'>
-            @ref
-          </code>{' '}
-          and{' '}
-          <code className='bg-surface rounded px-[5px] py-px text-[0.875em]'>
-            @scope
-          </code>{' '}
-          describe how names bind. Everything else follows.
-        </p>
-        <div className='mt-10 grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-x-10'>
-          {features.map((feature) => (
-            <div className='pt-5 pb-8' key={feature.title}>
-              <h3 className='font-semibold'>{feature.title}</h3>
-              <p className='text-text-2 mt-2 text-sm leading-[1.6]'>
-                {feature.description}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className='pt-[clamp(72px,8vw,112px)]'>
-        <h2 className='text-2xl leading-[1.3] font-semibold tracking-[-0.02em]'>
-          Command line
-        </h2>
-        <p className='text-text-2 mt-4 max-w-[620px] leading-[1.7]'>
-          Install with Cargo, then point any command at a grammar. Commands that
-          take an input file read standard input when it is left out.
-        </p>
-        <div className='border-border mt-10 overflow-hidden rounded-xl border'>
-          <div className='bg-surface flex items-center justify-between gap-3 py-2 pr-2 pl-5 font-mono text-[13.5px]'>
-            <span className='min-w-0 truncate'>
-              <span className='text-text-3 select-none'>$ </span>
-              {install}
-            </span>
-            <CopyButton text={install} />
-          </div>
-          {commands.map(({ args, command, description }) => (
-            <div
-              className='border-border flex flex-wrap items-baseline gap-x-6 gap-y-1 border-t px-5 py-3'
-              key={command}
-            >
-              <code className='w-[380px] max-w-full font-mono text-[13.5px]'>
-                langue {command} <span className='text-text-3'>{args}</span>
-              </code>
-              <span className='text-text-2 text-sm'>{description}</span>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className='py-[clamp(72px,8vw,112px)]'>
-        <h2 className='text-2xl leading-[1.3] font-semibold tracking-[-0.02em]'>
-          Try it without installing anything
-        </h2>
-        <p className='text-text-2 mt-4 mb-8 max-w-[620px] leading-[1.7]'>
-          The playground runs langue in your browser. Write a grammar on one
-          side and a document in your language on the other.
-        </p>
-        <PlaygroundButton />
       </section>
     </main>
     <footer>
