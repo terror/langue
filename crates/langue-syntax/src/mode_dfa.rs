@@ -52,6 +52,16 @@ impl ModeDfa {
     Some(self.kinds[pattern.as_usize()])
   }
 
+  fn kinds(&self, state: StateID) -> Vec<SyntaxKind> {
+    if !self.dfa.is_match_state(state) {
+      return Vec::new();
+    }
+
+    (0..self.dfa.match_len(state))
+      .map(|index| self.kinds[self.dfa.match_pattern(state, index).as_usize()])
+      .collect()
+  }
+
   pub(crate) fn live(&self, state: StateID) -> &[SyntaxKind] {
     self
       .reach()
@@ -220,6 +230,7 @@ impl ModeDfa {
       accepts: vec![None],
       classes: (0..=u8::MAX).map(|byte| classes.get(byte)).collect(),
       ends: vec![None],
+      matches: vec![Vec::new()],
       transitions: vec![vec![0; width]],
     };
 
@@ -260,6 +271,7 @@ impl ModeDfa {
 
       table.accepts.push(self.kind(state));
       table.ends.push(self.kind(end));
+      table.matches.push(self.kinds(end));
       table.transitions.push(row);
     }
 

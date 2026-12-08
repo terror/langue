@@ -2176,6 +2176,12 @@ mod tests {
           })
           .collect(),
         ends: vec![None, None, bar, None],
+        matches: vec![
+          Vec::new(),
+          Vec::new(),
+          bar.into_iter().collect(),
+          Vec::new()
+        ],
         transitions: vec![
           vec![0, 0, 0],
           vec![0, 2, 0],
