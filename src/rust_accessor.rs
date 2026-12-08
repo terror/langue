@@ -1,26 +1,26 @@
 use super::*;
 
 #[derive(Debug, PartialEq)]
-pub(crate) struct Accessor<'src> {
-  pub(crate) child: Child<'src>,
+pub(crate) struct RustAccessor<'src> {
+  pub(crate) child: RustChild<'src>,
   pub(crate) index: usize,
   pub(crate) many: bool,
   pub(crate) name: String,
 }
 
-impl Accessor<'_> {
+impl RustAccessor<'_> {
   pub(crate) fn merge(self, other: &Self) -> Option<Self> {
     if self.index != other.index || self.many != other.many {
       return None;
     }
 
     let child = match (self.child, &other.child) {
-      (Child::Node(a), Child::Node(b)) if a == *b => Child::Node(a),
-      (Child::Tokens(mut a), Child::Tokens(b)) => {
+      (RustChild::Node(a), RustChild::Node(b)) if a == *b => RustChild::Node(a),
+      (RustChild::Tokens(mut a), RustChild::Tokens(b)) => {
         a.extend(b);
         a.sort_unstable();
         a.dedup();
-        Child::Tokens(a)
+        RustChild::Tokens(a)
       }
       _ => return None,
     };
@@ -53,7 +53,7 @@ impl Accessor<'_> {
   }
 }
 
-impl Display for Accessor<'_> {
+impl Display for RustAccessor<'_> {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
     const KEYWORDS: &[&str] = &[
       "abstract", "as", "async", "await", "become", "box", "break", "const",
@@ -73,8 +73,8 @@ impl Display for Accessor<'_> {
     };
 
     let item = match &self.child {
-      Child::Node(node) => (*node).to_string(),
-      Child::Tokens(_) => "::langue::SyntaxToken".into(),
+      RustChild::Node(node) => (*node).to_string(),
+      RustChild::Tokens(_) => "::langue::SyntaxToken".into(),
     };
 
     writeln!(f)?;
@@ -90,7 +90,7 @@ impl Display for Accessor<'_> {
     }
 
     match &self.child {
-      Child::Node(node) => {
+      RustChild::Node(node) => {
         write!(f, "    self.0.children()")?;
         self.select(
           f,
@@ -100,7 +100,7 @@ impl Display for Accessor<'_> {
           "",
         )?;
       }
-      Child::Tokens(kinds) => {
+      RustChild::Tokens(kinds) => {
         writeln!(f, "    self")?;
         writeln!(f, "      .0")?;
         writeln!(f, "      .children_with_tokens()")?;
@@ -108,7 +108,7 @@ impl Display for Accessor<'_> {
 
         let predicate = format!(
           "|token| matches!(token.kind(), ::langue::SyntaxKind({}))",
-          KindPattern(kinds),
+          RustKindPattern(kinds),
         );
 
         write!(f, "      ")?;

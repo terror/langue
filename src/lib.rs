@@ -2,8 +2,6 @@
 
 use {
   self::{
-    accessor::Accessor,
-    accessors::Accessors,
     action::Action,
     alternative::Alternative,
     analyzer::Analyzer,
@@ -14,10 +12,8 @@ use {
     branch::Branch,
     builder::Builder,
     checkpoint::Checkpoint,
-    child::Child,
     compiler::Compiler,
     context::Context,
-    declaration::Declaration,
     definition::Definition,
     directive::Directive,
     emit::Emit,
@@ -25,7 +21,6 @@ use {
     fixity::Fixity,
     gap::Gap,
     gbnf_grammar::GbnfGrammar,
-    generator::Generator,
     grammar::Grammar,
     header::Header,
     highlights::Highlights,
@@ -38,7 +33,6 @@ use {
     kind::Kind,
     kind_declaration::KindDeclaration,
     kind_map::KindMap,
-    kind_pattern::KindPattern,
     language_configuration::LanguageConfiguration,
     lark_expression::LarkExpression,
     lark_grammar::LarkGrammar,
@@ -52,7 +46,6 @@ use {
     parser::Parser,
     pattern::Pattern,
     portable_regex::PortableRegex,
-    position::Position,
     prefixes::Prefixes,
     printer::Printer,
     production::Production,
@@ -61,6 +54,13 @@ use {
     reference::Reference,
     repetition::Repetition,
     rule::Rule,
+    rust_accessor::RustAccessor,
+    rust_accessors::RustAccessors,
+    rust_child::RustChild,
+    rust_declaration::RustDeclaration,
+    rust_kind_pattern::RustKindPattern,
+    rust_position::RustPosition,
+    rust_syntax::RustSyntax,
     scanner::Scanner,
     scope::Scope,
     section::Section,
@@ -192,8 +192,6 @@ pub use self::{
   tag::Tag,
 };
 
-mod accessor;
-mod accessors;
 mod action;
 mod alternative;
 mod analysis;
@@ -214,12 +212,10 @@ mod check_context;
 mod checker;
 mod checkpoint;
 mod checks;
-mod child;
 mod compiler;
 mod context;
 #[cfg(feature = "server")]
 mod cursor;
-mod declaration;
 mod definition;
 mod diagnostic;
 mod directive;
@@ -242,7 +238,6 @@ mod fixity;
 mod fixture;
 mod gap;
 mod gbnf_grammar;
-mod generator;
 mod grammar;
 mod header;
 mod highlight;
@@ -257,7 +252,6 @@ mod keyword;
 mod kind;
 mod kind_declaration;
 mod kind_map;
-mod kind_pattern;
 mod label;
 mod language;
 mod language_configuration;
@@ -283,7 +277,6 @@ mod phase;
 #[cfg(feature = "server")]
 mod pool;
 mod portable_regex;
-mod position;
 mod prefixes;
 mod printer;
 mod production;
@@ -294,6 +287,13 @@ mod repetition;
 #[cfg(feature = "server")]
 mod rope_ext;
 mod rule;
+mod rust_accessor;
+mod rust_accessors;
+mod rust_child;
+mod rust_declaration;
+mod rust_kind_pattern;
+mod rust_position;
+mod rust_syntax;
 mod sampler;
 mod scanner;
 mod scope;

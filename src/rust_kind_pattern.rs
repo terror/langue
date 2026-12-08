@@ -1,8 +1,8 @@
 use super::*;
 
-pub(crate) struct KindPattern<'a>(pub(crate) &'a [SyntaxKind]);
+pub(crate) struct RustKindPattern<'a>(pub(crate) &'a [SyntaxKind]);
 
-impl Display for KindPattern<'_> {
+impl Display for RustKindPattern<'_> {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
     let mut runs = Vec::<(u16, u16)>::new();
 

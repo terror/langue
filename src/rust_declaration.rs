@@ -1,6 +1,6 @@
 use super::*;
 
-pub(crate) enum Declaration<'src> {
+pub(crate) enum RustDeclaration<'src> {
   Alias {
     name: &'src str,
     target: &'src str,
@@ -10,14 +10,14 @@ pub(crate) enum Declaration<'src> {
     variants: Vec<(&'src str, Vec<&'src str>)>,
   },
   Structure {
-    accessors: Vec<Accessor<'src>>,
+    accessors: Vec<RustAccessor<'src>>,
     kind: SyntaxKind,
     name: &'src str,
   },
   Tokens(Vec<(&'src str, SyntaxKind)>),
 }
 
-impl Declaration<'_> {
+impl RustDeclaration<'_> {
   fn ast_node(f: &mut Formatter, name: &str) -> fmt::Result {
     writeln!(f)?;
     writeln!(f, "impl ::langue::AstNode for {name} {{")?;
@@ -35,7 +35,7 @@ impl Declaration<'_> {
   }
 }
 
-impl Display for Declaration<'_> {
+impl Display for RustDeclaration<'_> {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
     match self {
       Self::Alias { name, target } => {
