@@ -1,0 +1,12 @@
+---
+source: tests/test.rs
+---
+error: `baz` does not reach an error
+   ╭─[ foo.messages:1:1 ]
+   │
+ 1 │ ╭─▶ > baz
+ 2 │ ├─▶ qux
+   │ │
+   │ ╰───────── `baz` does not reach an error
+───╯
+error: invalid messages in `foo.messages`

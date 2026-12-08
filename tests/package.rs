@@ -303,7 +303,7 @@ fn package_vscode_wasm() {
 #[track_caller]
 fn assert_package(editor: Editor, source: &str, expected: &[(&str, &str)]) {
   let grammar = Backend::TreeSitter
-    .generate(source)
+    .generate(source, None)
     .unwrap()
     .into_iter()
     .map(|artifact| Artifact {

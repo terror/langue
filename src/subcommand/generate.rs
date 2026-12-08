@@ -10,8 +10,13 @@ pub(crate) struct Generate {
 
 impl Generate {
   pub(crate) fn run(self) -> Result {
-    let artifacts =
-      grammar(&self.grammar, |source| self.backend.generate(source))?;
+    language(&self.grammar)?;
+
+    let messages = messages_file(&self.grammar)?.map(|(_, text)| text);
+
+    let artifacts = grammar(&self.grammar, |source| {
+      self.backend.generate(source, messages.as_deref())
+    })?;
 
     let Some(output) = self.output else {
       let [artifact] = artifacts.as_slice() else {

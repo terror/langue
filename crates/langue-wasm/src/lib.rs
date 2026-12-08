@@ -241,7 +241,7 @@ impl Playground {
       };
     };
 
-    match backend.generate(grammar) {
+    match backend.generate(grammar, None) {
       Ok(artifacts) => Generated {
         artifacts: artifacts
           .into_iter()

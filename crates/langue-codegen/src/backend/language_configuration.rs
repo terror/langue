@@ -185,13 +185,16 @@ mod tests {
   #[test]
   fn language_configuration() {
     let artifacts = Backend::LanguageConfiguration
-      .generate(indoc! {r#"
+      .generate(
+        indoc! {r#"
         grammar foo;
         token bar = /"[^"]*"|'[^']*'|``[^`]*``/ @highlight(string);
         trivia baz = /--[^\n]*/ @highlight(comment);
         trivia qux = /#[^\n]*/ @highlight(comment);
         Quux = '(' bar* ')' '[';
-      "#})
+      "#},
+        None,
+      )
       .unwrap();
 
     assert_eq!(

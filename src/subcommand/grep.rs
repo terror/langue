@@ -14,7 +14,7 @@ pub(crate) struct Grep {
 
 impl Grep {
   pub(crate) fn run(self) -> Result {
-    let language = grammar(&self.grammar, str::parse::<Language>)?;
+    let language = language(&self.grammar)?;
 
     let search = search(&language, &self.pattern)?;
 

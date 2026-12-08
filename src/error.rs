@@ -146,16 +146,6 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     pattern: String,
   },
-  #[snafu(display(
-    "`{}` has no message for {missing} error {}",
-    path.display(),
-    if *missing == 1 { "state" } else { "states" },
-  ))]
-  Unmessaged {
-    backtrace: Option<Backtrace>,
-    missing: usize,
-    path: PathBuf,
-  },
   #[snafu(display("`{}` needs a {bump} version bump", path.display()))]
   Version {
     backtrace: Option<Backtrace>,

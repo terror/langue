@@ -8,7 +8,7 @@ static GENERATORS: LazyLock<Vec<(&Example, generators::LarkGenerator)>> =
       .map(|example| {
         let generator = generators::from_lark(
           &langue::Backend::Lark
-            .generate(example.grammar())
+            .generate(example.grammar(), None)
             .unwrap()
             .pop()
             .unwrap()

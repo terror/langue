@@ -1,0 +1,17 @@
+---
+source: tests/test.rs
+---
+warning[missing_message]: error state in `Baz` reached by empty input has no message
+   ╭─[ foo.messages:2:17 ]
+   │
+ 2 │ expected a name
+   │                 │
+   │                 ╰─ error state in `Baz` reached by empty input has no message
+───╯
+warning[missing_message]: error state in `Baz` reached by `let a` has no message
+   ╭─[ foo.messages:2:17 ]
+   │
+ 2 │ expected a name
+   │                 │
+   │                 ╰─ error state in `Baz` reached by `let a` has no message
+───╯

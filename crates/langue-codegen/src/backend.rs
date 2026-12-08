@@ -102,8 +102,9 @@ impl Backend {
   pub fn generate(
     self,
     source: &str,
+    messages: Option<&str>,
   ) -> Result<Vec<Artifact>, Vec<Diagnostic>> {
-    Compilation::run(source, |compilation| match self {
+    Compilation::run(source, messages, |compilation| match self {
       Self::Gbnf => GbnfGrammar::artifacts(compilation),
       Self::LanguageConfiguration => {
         Ok(LanguageConfiguration::artifacts(compilation))
@@ -144,7 +145,7 @@ mod tests {
         assert_eq!(check(&grammar), Vec::new());
 
         for backend in [Backend::Lark, Backend::Rust, Backend::TreeSitter] {
-          assert_eq!(backend.generate(&grammar).err(), None);
+          assert_eq!(backend.generate(&grammar, None).err(), None);
         }
       })
       .unwrap()
@@ -162,7 +163,7 @@ mod tests {
       range: Range<usize>,
     ) {
       assert_eq!(
-        backend.generate(source),
+        backend.generate(source, None),
         Err(vec![Diagnostic::new(message, range).code("export")]),
       );
     }

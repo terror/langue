@@ -189,6 +189,7 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
         compilation.context,
         compilation.language,
         compilation.source,
+        compilation.messages,
       )?,
     )])
   }
@@ -293,6 +294,7 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
     context: &'a Context<'a, 'src>,
     language: &'a Language,
     source: &'src str,
+    messages: Option<&'src str>,
   ) -> Result<String, Vec<Diagnostic>> {
     let grammar = context.grammar();
 
@@ -306,7 +308,10 @@ impl<'a, 'src> RustSyntax<'a, 'src> {
           .map(|token| (token.name.text, syntax.kind(token.name.text)))
           .collect(),
       ),
-      RustDeclaration::Language(source),
+      RustDeclaration::Language {
+        grammar: source,
+        messages,
+      },
     ];
 
     let mut errors = Vec::new();

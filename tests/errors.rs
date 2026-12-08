@@ -32,7 +32,7 @@ fn errors_messages() {
       "grammar foo; token bar = /[a-z]+/; trivia space = / +/; Baz = 'let' bar ';';",
     )
     .write("foo.messages", "> let\nexpected a name\n")
-    .args(["errors", "foo.langue", "--messages", "foo.messages"])
+    .args(["errors", "foo.langue"])
     .stdout(indoc! {"
       # Baz
       >
@@ -42,8 +42,7 @@ fn errors_messages() {
       > let a
       expected `';'`, found end of file
     "})
-    .stderr("error: `foo.messages` has no message for 2 error states\n")
-    .failure();
+    .success();
 }
 
 #[test]
@@ -54,7 +53,7 @@ fn errors_invalid_messages() {
       "grammar foo; token bar = /[a-z]+/; trivia space = / +/; Baz = 'let' bar ';';",
     )
     .write("foo.messages", "> let bar;\nbaz\n")
-    .args(["errors", "foo.langue", "--messages", "foo.messages"])
+    .args(["errors", "foo.langue"])
     .stderr_snapshot()
     .failure();
 }

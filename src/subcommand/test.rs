@@ -82,7 +82,9 @@ impl Test {
   }
 
   pub(crate) fn run(self) -> Result {
-    let (source, language) = Self::source(&self.grammar)?;
+    let (source, mut language) = Self::source(&self.grammar)?;
+
+    messages(&self.grammar, &mut language)?;
 
     let mut cases = 0_usize;
 

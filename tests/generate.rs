@@ -19,6 +19,16 @@ fn generate_invalid_grammar() {
 }
 
 #[test]
+fn generate_messages() {
+  Test::new()
+    .write("foo.langue", "grammar foo; token bar = /b/; Baz = bar;")
+    .write("foo.messages", "> qux\nquux\n")
+    .args(["generate", "rust", "foo.langue"])
+    .stdout_snapshot()
+    .success();
+}
+
+#[test]
 fn generate_multiple() {
   Test::new()
     .write("foo.langue", "grammar foo; Bar = 'baz';")

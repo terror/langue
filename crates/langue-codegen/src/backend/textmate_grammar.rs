@@ -248,7 +248,8 @@ mod tests {
   #[test]
   fn modes() {
     let artifacts = Backend::Textmate
-      .generate(indoc! {r#"
+      .generate(
+        indoc! {r#"
         grammar foo;
         mode bar;
         token baz = /"/ @push(bar);
@@ -258,7 +259,9 @@ mod tests {
         token grault = /\}/ @pop;
         token garply = /(?s)y/;
         Waldo = baz;
-      "#})
+      "#},
+        None,
+      )
       .unwrap();
 
     assert_eq!(
