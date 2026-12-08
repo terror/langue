@@ -23,7 +23,7 @@ use {
     fs,
     io::Write,
     iter,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     str,
     sync::LazyLock,
@@ -37,6 +37,7 @@ mod accessors;
 mod backends;
 mod bless;
 mod check;
+mod differential;
 mod docs;
 mod errors;
 mod evals;
