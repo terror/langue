@@ -97,7 +97,7 @@ lto = true
 [dependencies]
 ariadne = { workspace = true, optional = true }
 clap = { workspace = true, optional = true }
-fastrand.workspace = true
+fastrand = { workspace = true, optional = true }
 indoc.workspace = true
 langue-codegen.workspace = true
 langue-fmt.workspace = true
@@ -112,14 +112,21 @@ schemars = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde_json.workspace = true
 similar.workspace = true
-snafu.workspace = true
+snafu = { workspace = true, optional = true }
 strum.workspace = true
 tokio = { workspace = true, optional = true }
 
 [features]
 default = ["cli", "server"]
-cli = ["dep:ariadne", "dep:clap", "langue-codegen/clap", "mcp", "server"]
-mcp = ["dep:rmcp", "dep:schemars", "dep:serde", "dep:tokio"]
+cli = [
+  "dep:ariadne",
+  "dep:clap",
+  "dep:snafu",
+  "langue-codegen/clap",
+  "mcp",
+  "server",
+]
+mcp = ["dep:fastrand", "dep:rmcp", "dep:schemars", "dep:serde", "dep:tokio"]
 server = ["dep:langue-lsp"]
 
 [dev-dependencies]

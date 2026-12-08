@@ -1,5 +1,3 @@
-#![cfg_attr(not(feature = "server"), allow(dead_code))]
-
 use {
   self::{header::Header, marker::Marker, section::Section},
   langue_semantics::{Index, Occurrence},
