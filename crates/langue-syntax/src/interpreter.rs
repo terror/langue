@@ -244,10 +244,17 @@ impl<'a, T: Trace> Interpreter<'a, T> {
   fn layout_error(&self, expected: Option<SyntaxKind>) -> Option<&'static str> {
     let found = self.peek();
 
-    if found.is_some_and(|lexeme| {
-      lexeme.kind == SyntaxKind::ERROR_TOKEN && lexeme.range.is_empty()
-    }) {
-      return Some("unindent does not match any outer indentation level");
+    if let Some(lexeme) = found
+      && lexeme.kind == SyntaxKind::ERROR_TOKEN
+      && lexeme.range.is_empty()
+    {
+      return Some(
+        if self.text[lexeme.range.start..].starts_with(char::is_whitespace) {
+          "inconsistent use of tabs and spaces in indentation"
+        } else {
+          "unindent does not match any outer indentation level"
+        },
+      );
     }
 
     if expected.and_then(|kind| self.language.layout(kind))

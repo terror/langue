@@ -1493,6 +1493,10 @@ mod tests {
       &["11..11: unindent does not match any outer indentation level"],
     );
     case("a\n  b\n", &["4..4: unexpected indent"]);
+    case(
+      "a:\n\tb\n        c\n",
+      &["5..5: inconsistent use of tabs and spaces in indentation"],
+    );
   }
 
   #[test]

@@ -4,9 +4,11 @@ const CLOSERS: [char; 3] = [')', ']', '}'];
 
 const OPENERS: [char; 3] = ['(', '[', '{'];
 
+const TAB: usize = 8;
+
 pub(crate) struct Indenter<'a> {
   brackets: usize,
-  indents: Vec<usize>,
+  indents: Vec<(usize, usize)>,
   language: &'a Language,
   lexemes: Vec<Lexeme>,
   line: Line,
@@ -16,31 +18,54 @@ pub(crate) struct Indenter<'a> {
 }
 
 impl<'a> Indenter<'a> {
-  fn column(&self, lexemes: &[Lexeme]) -> usize {
+  fn column(&self, lexemes: &[Lexeme]) -> (usize, usize) {
     let Some(lexeme) = lexemes
       .iter()
       .find(|lexeme| !self.language.trivia(lexeme.kind))
     else {
-      return 0;
+      return (0, 0);
     };
 
     let start = lexeme.range.start;
 
-    start
-      - self.text[..start]
-        .rfind('\n')
-        .map_or(0, |newline| newline + 1)
+    let line = self.text[..start]
+      .rfind('\n')
+      .map_or(0, |newline| newline + 1);
+
+    self.text[line..start].chars().fold(
+      (0, 0),
+      |(column, alternate), character| match character {
+        '\t' => (column / TAB * TAB + TAB, alternate + 1),
+        '\x0c' => (0, 0),
+        _ => (column + 1, alternate + 1),
+      },
+    )
   }
 
-  fn current(&self) -> usize {
+  fn consistent(&self, (column, alternate): (usize, usize)) -> bool {
+    let (current, outer) = self.current();
+
+    if column > current {
+      return alternate > outer;
+    }
+
+    self
+      .indents
+      .iter()
+      .find(|(indent, _)| *indent == column)
+      .is_none_or(|(_, level)| *level == alternate)
+  }
+
+  fn current(&self) -> (usize, usize) {
     self.indents.last().copied().unwrap_or_default()
   }
 
-  fn dedent(&mut self, column: usize, position: usize) {
-    while column < self.current() {
-      let outer = self.indents[self.indents.len() - 2];
+  fn dedent(&mut self, column: (usize, usize), position: usize) {
+    while column.0 < self.current().0 {
+      let outer = self.indents[self.indents.len() - 2].0;
 
-      if outer < column && self.language.layouts.contains_key(&Layout::Dedent) {
+      if outer < column.0 && self.language.layouts.contains_key(&Layout::Dedent)
+      {
         if let Some(current) = self.indents.last_mut() {
           *current = column;
         }
@@ -82,13 +107,13 @@ impl<'a> Indenter<'a> {
       self.emit(Layout::Newline, end);
     }
 
-    self.dedent(0, end);
+    self.dedent((0, 0), end);
 
     self.lexemes
   }
 
-  fn indent(&mut self, column: usize, position: usize) {
-    if column > self.current() {
+  fn indent(&mut self, column: (usize, usize), position: usize) {
+    if column.0 > self.current().0 {
       self.indents.push(column);
       self.emit(Layout::Indent, position);
     }
@@ -101,7 +126,7 @@ impl<'a> Indenter<'a> {
   ) -> Vec<Lexeme> {
     let mut indenter = Self {
       brackets: 0,
-      indents: vec![0],
+      indents: vec![(0, 0)],
       language,
       lexemes: Vec::with_capacity(lexemes.len()),
       line: Line::Start,
@@ -119,8 +144,17 @@ impl<'a> Indenter<'a> {
 
   fn lexeme(&mut self, lexeme: &Lexeme, rest: &[Lexeme]) {
     if self.ends_line(lexeme) {
+      let column = self.column(rest);
       self.emit(Layout::Newline, lexeme.range.start);
-      self.dedent(self.column(rest), lexeme.range.start);
+      self.dedent(column, lexeme.range.start);
+
+      if !self.consistent(column) {
+        self.lexemes.push(Lexeme {
+          kind: SyntaxKind::ERROR_TOKEN,
+          range: lexeme.range.start..lexeme.range.start,
+        });
+      }
+
       self.line = Line::Start;
     } else if !self.language.trivia(lexeme.kind) {
       if self.line == Line::Start {
@@ -243,6 +277,18 @@ mod tests {
         "baz@10..11",
         "newline@11..11",
         "dedent@11..11",
+      ],
+    );
+
+    case(
+      "a\n\x0c  b",
+      &[
+        "baz@0..1",
+        "newline@1..1",
+        "indent@5..5",
+        "baz@5..6",
+        "newline@6..6",
+        "dedent@6..6",
       ],
     );
 
