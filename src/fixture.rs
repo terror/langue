@@ -12,7 +12,18 @@ impl Fixture {
     let edits = self
       .cases
       .iter()
-      .flat_map(|case| case.bless(language))
+      .flat_map(|case| {
+        let (mut edits, missing) = case.bless(language);
+
+        if let Some(diagnostics) = missing {
+          edits.push((
+            case.end..case.end,
+            format!("\n--- diagnostics\n{diagnostics}"),
+          ));
+        }
+
+        edits
+      })
       .collect::<Vec<(Range<usize>, String)>>();
 
     let mut text = self.text.clone();

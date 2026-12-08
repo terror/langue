@@ -1,13 +1,21 @@
 use {
-  self::{header::Header, marker::Marker, section::Section},
-  langue_semantics::internal::{Index, Occurrence},
+  self::{
+    assertions::Assertions,
+    header::Header,
+    marker::{Assertion, Marker},
+    section::Section,
+  },
+  langue_semantics::internal::Index,
+  langue_syntax::internal::Parser,
   rowan::{NodeOrToken, TextSize},
   similar::TextDiff,
   std::{
     collections::{HashMap, HashSet},
     fmt::{self, Display, Formatter},
+    iter, mem,
     ops::Range,
     str::FromStr,
+    sync::LazyLock,
   },
   strum::{Display, EnumString},
 };
@@ -45,12 +53,19 @@ pub use langue_fmt::format;
 
 pub use langue_semantics::{Analysis, CheckContext, Checker, Checks, Hooks};
 
-pub use self::{case::Case, failure::Failure, fixture::Fixture};
+pub use self::{
+  case::Case,
+  failure::Failure,
+  fixture::Fixture,
+  markdown::{Input, Markdown},
+};
 
+mod assertions;
 mod case;
 mod failure;
 mod fixture;
 mod header;
+mod markdown;
 mod marker;
 #[cfg(feature = "mcp")]
 mod mcp_server;

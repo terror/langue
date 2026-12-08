@@ -5,8 +5,8 @@ use {
   ariadne::{Color, Config, IndexType, Label, Report, ReportKind, Source},
   clap::{Parser, ValueEnum, builder::styling},
   langue::{
-    Artifact, Backend, Checker, Diagnostic, Editor, Fixture, Language, Lint,
-    McpServer, Sampler, Server, Severity, SyntaxElement,
+    Artifact, Backend, Checker, Diagnostic, Editor, Failure, Fixture, Language,
+    Lint, Markdown, McpServer, Sampler, Server, Severity, SyntaxElement,
   },
   rowan::NodeOrToken,
   serde_json::{Value, json},
@@ -20,6 +20,7 @@ use {
     ops::Range,
     path::{Path, PathBuf},
     process::ExitCode,
+    str::FromStr,
   },
   strum::IntoEnumIterator,
 };

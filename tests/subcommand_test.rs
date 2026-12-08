@@ -59,3 +59,50 @@ fn test_invalid_fixture() {
     .stderr_snapshot()
     .failure();
 }
+
+#[test]
+fn test_markdown() {
+  Test::new()
+    .write(
+      "foo.langue",
+      r"grammar foo; token bar = /[a-z]+/; trivia baz = /\s+/; Qux = bar;",
+    )
+    .write(
+      "baz/qux.langue",
+      r"grammar qux; token bar = /[a-z]+/; trivia baz = /\s+/; Quux = bar*;",
+    )
+    .write(
+      "baz/corge.md",
+      "---\ngrammar: qux.langue\n---\n# grault\n\n```qux\nA\n```\n",
+    )
+    .args(["test", "foo.langue", "baz/corge.md"])
+    .stderr(indoc! {"
+      error: case `grault` in `baz/corge.md`: diagnostics do not match
+      --- expected
+      +++ actual
+      @@ -0,0 +1 @@
+      +1:1: error: expected one of `bar`, end of file, found `A`
+
+      error: 1 of 1 test cases failed
+    "})
+    .failure()
+    .args(["test", "--bless", "foo.langue", "baz/corge.md"])
+    .expect_file(
+      "baz/corge.md",
+      indoc! {"
+        ---
+        grammar: qux.langue
+        ---
+        # grault
+
+        ```qux
+        A
+        ```
+
+        ```diagnostics
+        1:1: error: expected one of `bar`, end of file, found `A`
+        ```
+      "},
+    )
+    .success();
+}
