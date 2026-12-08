@@ -124,8 +124,23 @@ use {
   },
 };
 
+#[cfg(feature = "mcp")]
+use {
+  rmcp::{
+    ServerHandler, ServiceExt,
+    handler::server::{router::tool::ToolRouter, wrapper::Parameters},
+    model::{Implementation, ServerCapabilities, ServerConfig},
+    tool, tool_handler, tool_router,
+  },
+  schemars::JsonSchema,
+  serde::Deserialize,
+};
+
 #[cfg(test)]
 use self::{analyzer_test::AnalyzerTest, tree::Tree};
+
+#[cfg(feature = "mcp")]
+pub use self::mcp_server::McpServer;
 
 #[cfg(feature = "server")]
 pub use self::server::Server;
@@ -235,6 +250,8 @@ mod lexer;
 mod lint;
 mod lookahead;
 mod marker;
+#[cfg(feature = "mcp")]
+mod mcp_server;
 mod modes;
 mod occurrence;
 mod operator;
