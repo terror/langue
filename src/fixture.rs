@@ -267,7 +267,7 @@ mod tests {
     impl Hooks for Foo {
       fn validate(
         &self,
-        _root: &SyntaxNode,
+        _semantics: &Semantics,
         diagnostics: &mut Vec<Diagnostic>,
       ) {
         diagnostics.push(Diagnostic::warning("bar", 0..1));

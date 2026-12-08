@@ -1,7 +1,6 @@
 use {
   super::*,
   langue_semantics::Checker,
-  langue_syntax::SyntaxNode,
   pretty_assertions::assert_eq,
   serde_json::{Value, json},
 };
@@ -430,7 +429,11 @@ fn code_action() {
   struct Foo;
 
   impl Hooks for Foo {
-    fn validate(&self, _root: &SyntaxNode, diagnostics: &mut Vec<Diagnostic>) {
+    fn validate(
+      &self,
+      _semantics: &Semantics,
+      diagnostics: &mut Vec<Diagnostic>,
+    ) {
       diagnostics.push(Diagnostic::new("bar", 4..5).fix(
         "baz",
         vec![Edit {
@@ -1556,8 +1559,12 @@ fn hooks() {
       Some(token.text().into())
     }
 
-    fn validate(&self, root: &SyntaxNode, diagnostics: &mut Vec<Diagnostic>) {
-      diagnostics.push(Diagnostic::warning(root.to_string(), 0..1));
+    fn validate(
+      &self,
+      semantics: &Semantics,
+      diagnostics: &mut Vec<Diagnostic>,
+    ) {
+      diagnostics.push(Diagnostic::warning(semantics.root().to_string(), 0..1));
     }
   }
 

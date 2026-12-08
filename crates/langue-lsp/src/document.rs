@@ -186,7 +186,9 @@ impl Document {
       }))
       .collect::<Vec<Diagnostic>>();
 
-    hooks.validate(&self.parse.syntax(), &mut diagnostics);
+    let semantics = Semantics::from_index(language, &self.parse, &self.index);
+
+    hooks.validate(&semantics, &mut diagnostics);
 
     diagnostics
   }

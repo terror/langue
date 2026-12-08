@@ -20,7 +20,7 @@ use {
   crossbeam_channel::{Receiver, Sender},
   langue_fmt::format,
   langue_semantics::{
-    Hooks,
+    Hooks, Semantics,
     internal::{DefinitionData, Index, Indexer, Lookup, Reference},
   },
   langue_syntax::{

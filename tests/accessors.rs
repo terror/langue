@@ -123,6 +123,8 @@ fn checks() {
     .parse::<Language>()
     .unwrap();
 
+  let parse = language.parse("[1]");
+
   let mut diagnostics = Vec::new();
 
   Checks::new()
@@ -132,7 +134,7 @@ fn checks() {
     .on::<json::Value>(|value, context| {
       context.push(Diagnostic::new("bar", value.syntax().text_range().into()));
     })
-    .validate(&language.parse("[1]").syntax(), &mut diagnostics);
+    .validate(&Semantics::new(&language, &parse), &mut diagnostics);
 
   assert_eq!(
     diagnostics,
@@ -140,6 +142,62 @@ fn checks() {
       Diagnostic::new("foo", 0..3),
       Diagnostic::new("bar", 0..3),
       Diagnostic::new("bar", 1..2),
+    ],
+  );
+}
+
+#[test]
+fn checks_semantics() {
+  let language = include_str!("../examples/modules.langue")
+    .parse::<Language>()
+    .unwrap();
+
+  let parse = language.parse("fn foo(bar) = bar; let baz = foo(1, 2);");
+
+  let mut diagnostics = Vec::new();
+
+  Checks::new()
+    .on::<modules::Call>(|call, context| {
+      let Some(modules::Expr::Name(callee)) = call.callee() else {
+        return;
+      };
+
+      let Some(name) = callee.name() else {
+        return;
+      };
+
+      let Some(Resolution::Definition(definition)) =
+        context.semantics().resolve(&name)
+      else {
+        return;
+      };
+
+      let Some(function) = modules::Function::cast(definition.node()) else {
+        return;
+      };
+
+      let expected =
+        function.params().map_or(0, |params| params.names().count());
+
+      let actual = call.args().map_or(0, |args| args.exprs().count());
+
+      if expected != actual {
+        context.push(
+          Diagnostic::new(
+            format!("expected {expected} arguments, found {actual}"),
+            call.syntax().text_range().into(),
+          )
+          .label("defined here", definition.range()),
+        );
+      }
+    })
+    .validate(&Semantics::new(&language, &parse), &mut diagnostics);
+
+  assert_eq!(
+    diagnostics,
+    vec![
+      Diagnostic::new("expected 1 arguments, found 2", 29..38)
+        .label("defined here", 3..6),
     ],
   );
 }

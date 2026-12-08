@@ -15,7 +15,10 @@ impl Case {
   fn analyze(language: &Language, hooks: &impl Hooks, text: &str) -> Analysis {
     let mut analysis = Analysis::new(language, text);
 
-    hooks.validate(&analysis.parse.syntax(), &mut analysis.diagnostics);
+    hooks.validate(
+      &Semantics::new(language, &analysis.parse),
+      &mut analysis.diagnostics,
+    );
 
     analysis
   }
@@ -772,7 +775,7 @@ mod tests {
     impl Hooks for Foo {
       fn validate(
         &self,
-        _root: &SyntaxNode,
+        _semantics: &Semantics,
         diagnostics: &mut Vec<Diagnostic>,
       ) {
         diagnostics.push(Diagnostic::warning("bar", 0..1));
