@@ -1,5 +1,6 @@
 use {
-  langue::{Backend, Language, SyntaxNode},
+  langue_codegen::Backend,
+  langue_syntax::{Language, SyntaxNode},
   rowan::WalkEvent,
   serde::Serialize,
   std::ops::Range,
@@ -73,13 +74,13 @@ pub enum Severity {
 struct Offsets(Vec<u32>);
 
 impl Diagnostic {
-  fn new(diagnostic: langue::Diagnostic, offsets: &Offsets) -> Self {
+  fn new(diagnostic: langue_syntax::Diagnostic, offsets: &Offsets) -> Self {
     Self {
       from: offsets.get(diagnostic.range.start),
       message: diagnostic.message,
       severity: match diagnostic.severity {
-        langue::Severity::Error => Severity::Error,
-        langue::Severity::Warning => Severity::Warning,
+        langue_syntax::Severity::Error => Severity::Error,
+        langue_syntax::Severity::Warning => Severity::Warning,
       },
       to: offsets.get(diagnostic.range.end),
     }
@@ -159,7 +160,7 @@ impl Playground {
 
     let offsets = Offsets::new(text);
 
-    let analysis = langue::Analysis::new(language, text);
+    let analysis = langue_semantics::Analysis::new(language, text);
 
     Some(Analysis {
       diagnostics: analysis
@@ -187,7 +188,7 @@ impl Playground {
   pub fn diagnostics(&mut self, grammar: &str) -> Vec<Diagnostic> {
     let offsets = Offsets::new(grammar);
 
-    let (diagnostics, language) = langue::check_and_compile(grammar);
+    let (diagnostics, language) = langue_syntax::check_and_compile(grammar);
 
     if language.is_some() {
       self.language = language;
@@ -255,7 +256,7 @@ impl Playground {
 
   #[must_use]
   pub fn format(&self, text: &str) -> Option<String> {
-    langue::format(self.language.as_ref()?, text).ok()
+    langue_fmt::format(self.language.as_ref()?, text).ok()
   }
 
   /// # Errors

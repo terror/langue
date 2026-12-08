@@ -151,6 +151,7 @@ version = "0.0.0"
 dependencies = [
  "fastrand",
  "indoc",
+ "langue-codegen",
  "langue-fmt",
  "langue-semantics",
  "langue-syntax",
@@ -160,6 +161,19 @@ dependencies = [
  "serde_json",
  "similar",
  "snafu",
+ "strum",
+]
+
+[[package]]
+name = "langue-codegen"
+version = "0.0.0"
+dependencies = [
+ "indoc",
+ "langue-syntax",
+ "regex",
+ "regex-syntax",
+ "rowan",
+ "serde_json",
  "strum",
 ]
 

@@ -11,7 +11,10 @@ crate-type = ["cdylib", "rlib"]
 workspace = true
 
 [dependencies]
-langue = { version = "0.0.0", path = "../..", default-features = false }
+langue-codegen.workspace = true
+langue-fmt.workspace = true
+langue-semantics.workspace = true
+langue-syntax.workspace = true
 rowan.workspace = true
 serde.workspace = true
 serde-wasm-bindgen.workspace = true

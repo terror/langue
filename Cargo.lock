@@ -933,6 +933,7 @@ dependencies = [
  "hegeltest",
  "ignore",
  "indoc",
+ "langue-codegen",
  "langue-fmt",
  "langue-semantics",
  "langue-syntax",
@@ -959,6 +960,22 @@ name = "langue-changelog"
 version = "0.0.0"
 dependencies = [
  "regex",
+]
+
+[[package]]
+name = "langue-codegen"
+version = "0.0.0"
+dependencies = [
+ "clap",
+ "indoc",
+ "langue-syntax",
+ "pretty_assertions",
+ "regex",
+ "regex-syntax",
+ "rowan",
+ "serde_json",
+ "strum",
+ "tempfile",
 ]
 
 [[package]]
@@ -1001,7 +1018,10 @@ dependencies = [
 name = "langue-wasm"
 version = "0.0.0"
 dependencies = [
- "langue",
+ "langue-codegen",
+ "langue-fmt",
+ "langue-semantics",
+ "langue-syntax",
  "pretty_assertions",
  "rowan",
  "serde",
