@@ -72,10 +72,11 @@ const EXACT: &str = indoc! {r"
     }
   }
 
-  static int32_t run(const Scanner *scanner, const Dfa *dfa, TSLexer *lexer, bool trivia, Text *result) {
+  static int32_t run(const Scanner *scanner, const Dfa *dfa, TSLexer *lexer, bool trivia, Text *result, bool *marked) {
     uint32_t state = 1;
     int32_t token = -1;
     bool advanced = false;
+    bool moved = false;
     Text text = {scanner->column, scanner->alternate, true, false, -1, -1};
 
     while (!lexer->eof(lexer)) {
@@ -88,7 +89,9 @@ const EXACT: &str = indoc! {r"
       if (advanced && dfa->accepts[state] >= 0) {
         token = dfa->accepts[state];
         *result = text;
-        if (!trivia || TRIVIA[token]) lexer->mark_end(lexer);
+        *marked = !trivia;
+        moved = false;
+        if (!trivia) lexer->mark_end(lexer);
       }
 
       for (unsigned i = 1; i < length && state != 0; i++) {
@@ -100,12 +103,18 @@ const EXACT: &str = indoc! {r"
       lexer->advance(lexer, false);
       measure(&text, character);
       advanced = true;
+      moved = true;
     }
 
     if (advanced && state != 0 && lexer->eof(lexer) && dfa->ends[state] >= 0) {
       token = dfa->ends[state];
       *result = text;
-      if (!trivia || TRIVIA[token]) lexer->mark_end(lexer);
+      moved = false;
+    }
+
+    if (token >= 0 && !moved && (!trivia || TRIVIA[token])) {
+      lexer->mark_end(lexer);
+      *marked = true;
     }
 
     return token;
@@ -197,7 +206,7 @@ const EXACT_STATE: &str = indoc! {r"
 
   static unsigned serialize(const Scanner *scanner, char *buffer) {
     unsigned size = 0;
-    buffer[size++] = (char)(scanner->trivia | scanner->content << 1 | scanner->mismatch << 2);
+    buffer[size++] = (char)(scanner->trivia | scanner->content << 1 | scanner->mismatch << 2 | scanner->pending << 3);
     buffer[size++] = (char)scanner->phase;
     memcpy(buffer + size, &scanner->brackets, sizeof(uint16_t));
     size += sizeof(uint16_t);
@@ -226,6 +235,7 @@ const EXACT_STATE: &str = indoc! {r"
     scanner->trivia = flags & 1;
     scanner->content = flags & 2;
     scanner->mismatch = flags & 4;
+    scanner->pending = flags & 8;
     scanner->phase = (uint8_t)buffer[size++];
     memcpy(&scanner->brackets, buffer + size, sizeof(uint16_t));
     size += sizeof(uint16_t);
@@ -249,6 +259,7 @@ const EXACT_TYPES: &str = indoc! {r"
     bool trivia;
     bool content;
     bool mismatch;
+    bool pending;
     uint8_t phase;
     uint16_t brackets;
     uint16_t column;
@@ -329,13 +340,23 @@ const SCAN: &str = indoc! {r"
     const Dfa *dfa = &DFAS[scanner->depth == 0 ? 0 : scanner->modes[scanner->depth - 1]];
     Text text = {0, 0, true, false, -1, -1};
 
-    if (!recovering && !scanner->content) {
+    bool pending = scanner->pending;
+    scanner->pending = false;
+
+    if (!recovering && !pending && !scanner->content) {
       Scanner next = *scanner;
 
       if (step(&next) >= 0) {
-        int32_t token = run(scanner, dfa, lexer, true, &text);
+        bool marked = false;
+        int32_t token = run(scanner, dfa, lexer, true, &text, &marked);
 
-        if (token >= 0 && TRIVIA[token]) return finish(scanner, lexer, valid_symbols, token, &text);
+        if (token >= 0 && TRIVIA[token] && marked) return finish(scanner, lexer, valid_symbols, token, &text);
+
+        if (token >= 0 && TRIVIA[token]) {
+          scanner->pending = true;
+          lexer->result_symbol = (TSSymbol)token;
+          return true;
+        }
 
         int32_t layout = step(scanner);
         scanner->trivia = layout == DEDENT;
@@ -344,7 +365,8 @@ const SCAN: &str = indoc! {r"
       }
     }
 
-    int32_t token = run(scanner, dfa, lexer, false, &text);
+    bool marked = false;
+    int32_t token = run(scanner, dfa, lexer, false, &text, &marked);
 
     if (token < 0) return false;
 
@@ -1249,6 +1271,7 @@ mod tests {
           bool trivia;
           bool content;
           bool mismatch;
+          bool pending;
           uint8_t phase;
           uint16_t brackets;
           uint16_t column;
@@ -1376,7 +1399,7 @@ mod tests {
 
         static unsigned serialize(const Scanner *scanner, char *buffer) {
           unsigned size = 0;
-          buffer[size++] = (char)(scanner->trivia | scanner->content << 1 | scanner->mismatch << 2);
+          buffer[size++] = (char)(scanner->trivia | scanner->content << 1 | scanner->mismatch << 2 | scanner->pending << 3);
           buffer[size++] = (char)scanner->phase;
           memcpy(buffer + size, &scanner->brackets, sizeof(uint16_t));
           size += sizeof(uint16_t);
@@ -1405,6 +1428,7 @@ mod tests {
           scanner->trivia = flags & 1;
           scanner->content = flags & 2;
           scanner->mismatch = flags & 4;
+          scanner->pending = flags & 8;
           scanner->phase = (uint8_t)buffer[size++];
           memcpy(&scanner->brackets, buffer + size, sizeof(uint16_t));
           size += sizeof(uint16_t);
@@ -1494,10 +1518,11 @@ mod tests {
           }
         }
 
-        static int32_t run(const Scanner *scanner, const Dfa *dfa, TSLexer *lexer, bool trivia, Text *result) {
+        static int32_t run(const Scanner *scanner, const Dfa *dfa, TSLexer *lexer, bool trivia, Text *result, bool *marked) {
           uint32_t state = 1;
           int32_t token = -1;
           bool advanced = false;
+          bool moved = false;
           Text text = {scanner->column, scanner->alternate, true, false, -1, -1};
 
           while (!lexer->eof(lexer)) {
@@ -1510,7 +1535,9 @@ mod tests {
             if (advanced && dfa->accepts[state] >= 0) {
               token = dfa->accepts[state];
               *result = text;
-              if (!trivia || TRIVIA[token]) lexer->mark_end(lexer);
+              *marked = !trivia;
+              moved = false;
+              if (!trivia) lexer->mark_end(lexer);
             }
 
             for (unsigned i = 1; i < length && state != 0; i++) {
@@ -1522,12 +1549,18 @@ mod tests {
             lexer->advance(lexer, false);
             measure(&text, character);
             advanced = true;
+            moved = true;
           }
 
           if (advanced && state != 0 && lexer->eof(lexer) && dfa->ends[state] >= 0) {
             token = dfa->ends[state];
             *result = text;
-            if (!trivia || TRIVIA[token]) lexer->mark_end(lexer);
+            moved = false;
+          }
+
+          if (token >= 0 && !moved && (!trivia || TRIVIA[token])) {
+            lexer->mark_end(lexer);
+            *marked = true;
           }
 
           return token;
@@ -1695,13 +1728,23 @@ mod tests {
           const Dfa *dfa = &DFAS[scanner->depth == 0 ? 0 : scanner->modes[scanner->depth - 1]];
           Text text = {0, 0, true, false, -1, -1};
 
-          if (!recovering && !scanner->content) {
+          bool pending = scanner->pending;
+          scanner->pending = false;
+
+          if (!recovering && !pending && !scanner->content) {
             Scanner next = *scanner;
 
             if (step(&next) >= 0) {
-              int32_t token = run(scanner, dfa, lexer, true, &text);
+              bool marked = false;
+              int32_t token = run(scanner, dfa, lexer, true, &text, &marked);
 
-              if (token >= 0 && TRIVIA[token]) return finish(scanner, lexer, valid_symbols, token, &text);
+              if (token >= 0 && TRIVIA[token] && marked) return finish(scanner, lexer, valid_symbols, token, &text);
+
+              if (token >= 0 && TRIVIA[token]) {
+                scanner->pending = true;
+                lexer->result_symbol = (TSSymbol)token;
+                return true;
+              }
 
               int32_t layout = step(scanner);
               scanner->trivia = layout == DEDENT;
@@ -1710,7 +1753,8 @@ mod tests {
             }
           }
 
-          int32_t token = run(scanner, dfa, lexer, false, &text);
+          bool marked = false;
+          int32_t token = run(scanner, dfa, lexer, false, &text, &marked);
 
           if (token < 0) return false;
 
