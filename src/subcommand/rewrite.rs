@@ -32,7 +32,13 @@ impl Rewrite {
     let path = self.input.unwrap_or_else(|| PathBuf::from("<stdin>"));
 
     match search.rewrite(&text, &self.replacement) {
-      Ok(output) => print(output),
+      Ok(rewrite) => match hygiene(&language, &text, rewrite) {
+        Ok(rewrite) => print(rewrite.output),
+        Err(diagnostics) => {
+          report(&path, &text, &diagnostics)?;
+          error::Capture { path }.fail()
+        }
+      },
       Err(RewriteError::Replacement(diagnostics)) => {
         report(Path::new("<replacement>"), &self.replacement, &diagnostics)?;
         error::Replacement {

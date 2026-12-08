@@ -72,7 +72,7 @@ use {
   },
 };
 
-use self::capture::Capture;
+use self::{capture::Capture, substitution::Substitution};
 
 #[cfg(test)]
 use self::{
@@ -97,14 +97,17 @@ pub use self::{
   language::Language,
   lexeme::Lexeme,
   lint::Lint,
+  origin::Origin,
   parse::Parse,
   placement::Placement,
   position::Position,
   reducer::Reducer,
+  rewrite::Rewrite,
   rewrite_error::RewriteError,
   rule_summary::RuleSummary,
   sampler::Sampler,
   search::{Match, Search},
+  segment::Segment,
   severity::Severity,
   summary::Summary,
   syntax::{Syntax, SyntaxElement, SyntaxNode, SyntaxToken},
@@ -193,6 +196,7 @@ mod lookahead;
 mod mode_dfa;
 mod modes;
 mod operator;
+mod origin;
 mod parse;
 mod parser;
 mod pattern;
@@ -203,15 +207,18 @@ mod production;
 mod quote;
 mod reducer;
 mod repetition;
+mod rewrite;
 mod rewrite_error;
 mod rule;
 mod rule_summary;
 mod sampler;
 mod scanner;
 mod search;
+mod segment;
 mod sequence;
 mod severity;
 mod standard_highlight;
+mod substitution;
 mod summary;
 mod syntax;
 mod syntax_kind;

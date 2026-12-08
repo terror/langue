@@ -9,6 +9,11 @@ pub(crate) enum Error {
     path: PathBuf,
     source: io::Error,
   },
+  #[snafu(display("rewriting `{}` captures names", path.display()))]
+  Capture {
+    backtrace: Option<Backtrace>,
+    path: PathBuf,
+  },
   #[snafu(display("failed to run `{}`", program.to_string_lossy()))]
   Command {
     backtrace: Option<Backtrace>,

@@ -84,6 +84,10 @@ langue rewrite <grammar> <pattern> <replacement> [input]
 
 Replaces each match of a pattern, written as for `grep`, with a replacement, and prints the result. Metavariables in the replacement are replaced with the text they matched, so in a Lua grammar `langue rewrite lua.langue 'assert($x)' 'check($x)'` renames calls. Every metavariable in the replacement must appear in the pattern.
 
+Where the grammar has a bracketed form of an expression rule, like `'(' Expr ')'`, a replacement or a metavariable's text is wrapped in brackets when it would otherwise parse differently in its new place, so in a Lua grammar rewriting `$a:add($b)` to `$a + $b` turns `x * y:add(z)` into `x * (y + z)`. Brackets are added only where they are needed.
+
+Names that the replacement declares are renamed when they would capture a name in a metavariable's text. With the grammar's `@def` and `@ref` annotations, `langue rewrite lua.langue 'print($x)' 'do local t = $x; print(t) end'` turns `print(t)` into `do local t1 = t; print(t1) end`. If a capture can't be fixed by renaming a name from the replacement, the captured references are reported and nothing is printed.
+
 If the input parses without errors and the result doesn't, the errors are reported and nothing is printed.
 ## sample
 

@@ -7,6 +7,7 @@ pub struct Match {
 }
 
 pub struct Search<'a> {
+  brackets: Vec<(String, String)>,
   language: &'a Language,
   names: BTreeSet<String>,
   patterns: Vec<SyntaxElement>,
@@ -47,6 +48,81 @@ impl<'a> Search<'a> {
     captures.insert(name.into(), capture);
 
     true
+  }
+
+  fn bracket(
+    &self,
+    rewrite: &mut Rewrite,
+    range: Range<usize>,
+    input: &Range<usize>,
+  ) -> usize {
+    let before = &rewrite.output[..range.start];
+
+    let inner = &rewrite.output[range.clone()];
+
+    let after = &rewrite.output[range.end..];
+
+    if Self::node(&self.language.parse(&rewrite.output), range.clone()) {
+      return 0;
+    }
+
+    let Some((open, close)) = self.brackets.iter().find(|(open, close)| {
+      Self::node(
+        &self
+          .language
+          .parse(&format!("{before}{open}{inner}{close}{after}")),
+        range.start..range.end + open.len() + close.len(),
+      )
+    }) else {
+      return 0;
+    };
+
+    rewrite.insert(range.end, close, input.clone());
+    rewrite.insert(range.start, open, input.clone());
+
+    open.len() + close.len()
+  }
+
+  fn brackets(language: &Language) -> Vec<(String, String)> {
+    let literal = |kind: SyntaxKind| {
+      language
+        .patterns
+        .iter()
+        .find_map(|(other, pattern)| match pattern {
+          Pattern::Literal(text) if *other == kind => Some(text.clone()),
+          _ => None,
+        })
+    };
+
+    let mut brackets = Vec::new();
+
+    for (index, production) in language.productions.iter().enumerate() {
+      if production.operators.is_empty() {
+        continue;
+      }
+
+      for (_, branch) in &production.branches {
+        let Term::Sequence(terms) = &branch.term else {
+          continue;
+        };
+
+        let [Term::Token(open), Term::Rule(rule), Term::Token(close)] =
+          terms.as_slice()
+        else {
+          continue;
+        };
+
+        if *rule != index {
+          continue;
+        }
+
+        if let (Some(open), Some(close)) = (literal(*open), literal(*close)) {
+          brackets.push((open, close));
+        }
+      }
+    }
+
+    brackets
   }
 
   fn children(&self, node: &SyntaxNode) -> Vec<SyntaxElement> {
@@ -193,17 +269,65 @@ impl<'a> Search<'a> {
       .collect();
 
     Ok(Self {
+      brackets: Self::brackets(language),
       language,
       names,
       patterns,
     })
   }
 
+  fn node(parse: &Parse, range: Range<usize>) -> bool {
+    if !parse.errors.is_empty() {
+      return false;
+    }
+
+    let (Ok(start), Ok(end)) =
+      (u32::try_from(range.start), u32::try_from(range.end))
+    else {
+      return false;
+    };
+
+    let range = TextRange::new(start.into(), end.into());
+
+    parse.syntax().covering_element(range).text_range() == range
+  }
+
+  fn parenthesize(
+    &self,
+    rewrite: &mut Rewrite,
+    substitutions: Vec<Substitution>,
+  ) {
+    let parse = self.language.parse(&rewrite.output);
+
+    for Substitution {
+      captures,
+      input,
+      replacement,
+    } in substitutions.into_iter().rev()
+    {
+      let mut added = 0;
+
+      for capture in captures.into_iter().rev() {
+        if !Self::node(&parse, capture.clone()) {
+          added += self.bracket(rewrite, capture, &input);
+        }
+      }
+
+      if !Self::node(&parse, replacement.clone()) {
+        self.bracket(
+          rewrite,
+          replacement.start..replacement.end + added,
+          &input,
+        );
+      }
+    }
+  }
+
   pub fn rewrite(
     &self,
     text: &str,
     replacement: &str,
-  ) -> Result<String, RewriteError> {
+  ) -> Result<Rewrite, RewriteError> {
     let holes = Self::holes(self.language, replacement);
 
     let unknown = holes
@@ -227,32 +351,78 @@ impl<'a> Search<'a> {
 
     let parse = self.language.parse(text);
 
-    let mut output = text.to_owned();
+    let mut rewrite = Rewrite::default();
 
-    for found in self.find(&parse.syntax()).into_iter().rev() {
-      let mut substituted = String::new();
+    let mut position = 0;
 
-      let mut position = 0;
+    let mut substitutions = Vec::new();
+
+    for found in self.find(&parse.syntax()) {
+      rewrite.push(
+        &text[position..found.range.start],
+        position..found.range.start,
+        Origin::Text,
+      );
+
+      let start = rewrite.output.len();
+
+      let mut captures = Vec::new();
+
+      let mut offset = 0;
 
       for range in &holes {
-        let binding = &found.bindings[Self::name(&replacement[range.clone()])];
-        substituted.push_str(&replacement[position..range.start]);
-        substituted.push_str(&text[binding.clone()]);
-        position = range.end;
+        let hole = &replacement[range.clone()];
+
+        let binding = found.bindings[Self::name(hole)].clone();
+
+        rewrite.push(
+          &replacement[offset..range.start],
+          found.range.clone(),
+          Origin::Template,
+        );
+
+        let output = rewrite.output.len()..rewrite.output.len() + binding.len();
+
+        rewrite.push(&text[binding.clone()], binding, Origin::Capture);
+
+        if !hole.starts_with("$$$") && !output.is_empty() {
+          captures.push(output);
+        }
+
+        offset = range.end;
       }
 
-      substituted.push_str(&replacement[position..]);
+      rewrite.push(
+        &replacement[offset..],
+        found.range.clone(),
+        Origin::Template,
+      );
 
-      output.replace_range(found.range, &substituted);
+      position = found.range.end;
+
+      substitutions.push(Substitution {
+        captures,
+        input: found.range,
+        replacement: start..rewrite.output.len(),
+      });
     }
 
-    let errors = self.language.parse(&output).errors;
+    rewrite.push(&text[position..], position..text.len(), Origin::Text);
+
+    if parse.errors.is_empty() && !substitutions.is_empty() {
+      self.parenthesize(&mut rewrite, substitutions);
+    }
+
+    let errors = self.language.parse(&rewrite.output).errors;
 
     if parse.errors.is_empty() && !errors.is_empty() {
-      return Err(RewriteError::Syntax { errors, output });
+      return Err(RewriteError::Syntax {
+        errors,
+        output: rewrite.output,
+      });
     }
 
-    Ok(output)
+    Ok(rewrite)
   }
 
   fn sequence(
@@ -441,7 +611,8 @@ mod tests {
       assert_eq!(
         Search::new(&language, pattern)
           .unwrap()
-          .rewrite(text, replacement),
+          .rewrite(text, replacement)
+          .map(|rewrite| rewrite.output),
         expected.map(str::to_owned),
       );
     }
@@ -451,6 +622,12 @@ mod tests {
       "$b + $a",
       "let a = b + (c + d); let e = f;",
       Ok("let a = (c + d) + b; let e = f;"),
+    );
+    case(
+      "($a)",
+      "$a",
+      "let a = (b) + (c + d);",
+      Ok("let a = b + (c + d);"),
     );
     case(
       "$a + $_",
