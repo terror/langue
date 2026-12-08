@@ -82,6 +82,19 @@ impl Index {
     diagnostics
   }
 
+  pub(crate) fn duplicated(&self, definition: usize) -> bool {
+    let data = &self.definitions[definition];
+
+    self.scopes[data.scope]
+      .definitions
+      .get(&data.name)
+      .is_some_and(|definitions| {
+        definitions.iter().any(|other| {
+          *other != definition && self.definitions[*other].kind == data.kind
+        })
+      })
+  }
+
   pub fn exports(
     &self,
     language: &Language,

@@ -298,6 +298,17 @@ impl Workspace {
         .push(lsp_types::TextEdit::new(location.range, name.into()));
     }
 
+    for (uri, edits) in &changes {
+      let Some(source) = self.documents.get(uri) else {
+        continue;
+      };
+
+      if let Some(message) = source.document().rename_conflict(language, edits)
+      {
+        return Err(message);
+      }
+    }
+
     Ok(Some(lsp_types::WorkspaceEdit::new(changes)))
   }
 

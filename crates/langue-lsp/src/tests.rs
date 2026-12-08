@@ -2093,7 +2093,7 @@ fn rename() {
 
   Test::new(NAMES)
     .initialize()
-    .open("def a use a")
+    .open("def a use a def c")
     .diagnostics(Some(1), Vec::new())
     .request::<request::Rename>(
       params("b"),
@@ -2111,6 +2111,14 @@ fn rename() {
         code: lsp_server::ErrorCode::InvalidParams as i32,
         data: None,
         message: "`use` is not a valid `name`".into(),
+      }),
+    )
+    .respond::<request::Rename>(
+      params("c"),
+      Err(lsp_server::ResponseError {
+        code: lsp_server::ErrorCode::InvalidParams as i32,
+        data: None,
+        message: "`c` would be defined twice".into(),
       }),
     )
     .run();

@@ -12,6 +12,76 @@ pub struct Semantics<'a> {
 
 impl<'a> Semantics<'a> {
   #[must_use]
+  pub fn conflicts(&self, edits: &[Edit]) -> Vec<Diagnostic> {
+    let mut text = self.root.to_string();
+
+    for edit in edits.iter().rev() {
+      edit.apply(&mut text);
+    }
+
+    let parse = self.language.parse(&text);
+
+    let after = Index::new(self.language, &parse);
+
+    let duplicates = self
+      .index
+      .definitions
+      .iter()
+      .enumerate()
+      .filter(|(id, _)| !self.index.duplicated(*id))
+      .filter_map(|(_, definition)| {
+        let start = Self::shift(edits, definition.range.start)?;
+
+        let id = after
+          .definitions
+          .binary_search_by_key(&start, |definition| definition.range.start)
+          .ok()?;
+
+        after.duplicated(id).then(|| {
+          Diagnostic::new(
+            format!("`{}` would be defined twice", after.definitions[id].name),
+            definition.range.clone(),
+          )
+        })
+      });
+
+    let changed = self.index.references.iter().filter_map(|reference| {
+      let start = Self::shift(edits, reference.range.start)?;
+
+      let id = after.reference_starting_at(start)?;
+
+      let expected = match reference.resolved {
+        Some(definition) => Some(Self::shift(
+          edits,
+          self.index.definitions[definition].range.start,
+        )?),
+        None => None,
+      };
+
+      let actual = after.references[id]
+        .resolved
+        .map(|definition| after.definitions[definition].range.start);
+
+      (expected != actual).then(|| {
+        Diagnostic::new(
+          format!(
+            "`{}` would refer to a different definition",
+            after.references[id].name,
+          ),
+          reference.range.clone(),
+        )
+      })
+    });
+
+    let mut diagnostics =
+      duplicates.chain(changed).collect::<Vec<Diagnostic>>();
+
+    diagnostics.sort_by_key(|diagnostic| diagnostic.range.start);
+
+    diagnostics
+  }
+
+  #[must_use]
   pub fn definition(&self, token: &SyntaxToken) -> Option<Definition<'_>> {
     let id = self
       .index
@@ -118,6 +188,32 @@ impl<'a> Semantics<'a> {
     self.root.clone()
   }
 
+  fn shift(edits: &[Edit], offset: usize) -> Option<usize> {
+    let mut added = 0;
+
+    let mut removed = 0;
+
+    for edit in edits {
+      if edit.range.start == offset && !edit.range.is_empty() {
+        break;
+      }
+
+      if edit.range.start > offset {
+        break;
+      }
+
+      if edit.range.end > offset {
+        return None;
+      }
+
+      added += edit.text.len();
+
+      removed += edit.range.len();
+    }
+
+    Some(offset + added - removed)
+  }
+
   fn start(token: &SyntaxToken) -> usize {
     token.text_range().start().into()
   }
@@ -184,6 +280,38 @@ mod tests {
       .token_at_offset(offset.into())
       .right_biased()
       .unwrap()
+  }
+
+  #[test]
+  fn conflicts() {
+    #[track_caller]
+    fn case(edits: &[(Range<usize>, &str)], expected: &[Diagnostic]) {
+      let language = GRAMMAR.parse::<Language>().unwrap();
+
+      let parse = language.parse(TEXT);
+
+      let edits = edits
+        .iter()
+        .map(|(range, text)| Edit {
+          range: range.clone(),
+          text: (*text).into(),
+        })
+        .collect::<Vec<Edit>>();
+
+      assert_eq!(
+        Semantics::new(&language, &parse).conflicts(&edits),
+        expected
+      );
+    }
+
+    case(&[(11..12, "d"), (22..23, "d"), (51..52, "d")], &[]);
+    case(
+      &[(3..4, "c"), (20..21, "c"), (47..48, "c")],
+      &[Diagnostic::new(
+        "`c` would refer to a different definition",
+        29..30,
+      )],
+    );
   }
 
   #[test]
