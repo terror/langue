@@ -10,6 +10,7 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
         .grammar()
         .modes
         .iter()
+        .map(|mode| &mode.name)
         .filter(|mode| mode.text == DEFAULT_MODE),
     )
     .map(|symbol| {

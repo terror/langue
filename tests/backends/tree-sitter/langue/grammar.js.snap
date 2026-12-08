@@ -61,7 +61,7 @@ module.exports = grammar({
 
     Layout: $ => seq('layout', field('name', $.name), ':', field('layout', choice('indent', 'dedent', 'newline')), ';'),
 
-    Mode: $ => seq('mode', field('name', $.name), ';'),
+    Mode: $ => seq('mode', field('name', $.name), field('annotations', repeat($.Annotation)), ';'),
 
     Token: $ => seq(choice('token', 'trivia'), field('name', $.name), '=', field('regex', $.regex), field('annotations', repeat($.Annotation)), ';'),
 

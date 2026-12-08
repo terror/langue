@@ -81,12 +81,7 @@ impl Tree for Grammar<'_> {
     items.extend(self.layouts.iter().map(|layout| {
       format!("(layout {} {})", layout.name.text, layout.layout)
     }));
-    items.extend(
-      self
-        .modes
-        .iter()
-        .map(|mode| format!("(mode {})", mode.text)),
-    );
+    items.extend(self.modes.iter().map(Tree::tree));
     items.extend(self.indent.map(|width| format!("(indent {})", width.text)));
     items.extend(self.tokens.iter().map(Tree::tree));
     items.extend(self.rules.iter().map(Tree::tree));
@@ -102,6 +97,16 @@ impl Tree for KindDeclaration<'_> {
       self.name.text.to_owned(),
       self.visibility.to_string(),
     ];
+
+    items.extend(self.annotations.iter().map(Tree::tree));
+
+    format!("({})", items.join(" "))
+  }
+}
+
+impl Tree for ModeDeclaration<'_> {
+  fn tree(&self) -> String {
+    let mut items = vec!["mode".to_owned(), self.name.text.to_owned()];
 
     items.extend(self.annotations.iter().map(Tree::tree));
 

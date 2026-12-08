@@ -255,6 +255,32 @@ impl<'a, 'src> Compiler<'a, 'src> {
       .any(|(_, annotation)| annotation.kind() == Some(AnnotationKind::Import))
   }
 
+  fn injections(&self) -> Injections {
+    let modes = self
+      .grammar
+      .modes
+      .iter()
+      .enumerate()
+      .filter_map(|(index, mode)| {
+        Some((index + 1, mode.annotations.injection()?.text.to_owned()))
+      })
+      .collect();
+
+    let tokens = self
+      .grammar
+      .tokens
+      .iter()
+      .filter_map(|token| {
+        Some((
+          self.kinds[token.name.text],
+          token.annotations.injection()?.text.to_owned(),
+        ))
+      })
+      .collect();
+
+    Injections { modes, tokens }
+  }
+
   fn kind(&mut self, name: &'src str) -> SyntaxKind {
     *self.kinds.entry(name).or_insert_with(|| {
       let kind =
@@ -325,6 +351,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
       indent: grammar
         .indent
         .map_or(2, |width| width.text.parse::<usize>().unwrap()),
+      injections: self.injections(),
       kinds: self.kinds(),
       layouts: grammar
         .layouts
@@ -377,7 +404,7 @@ impl<'a, 'src> Compiler<'a, 'src> {
 
   fn modes(&self) -> Modes {
     let indices = iter::once(DEFAULT_MODE)
-      .chain(self.grammar.modes.iter().map(|mode| mode.text))
+      .chain(self.grammar.modes.iter().map(|mode| mode.name.text))
       .enumerate()
       .map(|(index, mode)| (mode, index))
       .collect::<HashMap<&str, usize>>();

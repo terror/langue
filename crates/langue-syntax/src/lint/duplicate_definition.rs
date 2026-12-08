@@ -32,7 +32,14 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
       .map(|kind| kind.name)
       .collect::<Vec<Token>>(),
   );
-  diagnostics.extend(duplicates(&context.grammar().modes));
+  diagnostics.extend(duplicates(
+    &context
+      .grammar()
+      .modes
+      .iter()
+      .map(|mode| mode.name)
+      .collect::<Vec<Token>>(),
+  ));
   diagnostics.extend(duplicates(&symbols(context)));
   diagnostics
 }

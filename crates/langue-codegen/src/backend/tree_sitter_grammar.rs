@@ -67,6 +67,16 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
       )
     });
 
+    let injections = TreeSitterInjections {
+      grammar: context.grammar(),
+    };
+
+    let injections = if injections.injections().next().is_some() {
+      Some(Artifact::new("queries/injections.scm", injections))
+    } else {
+      None
+    };
+
     Ok(
       vec![
         Artifact::new(
@@ -96,6 +106,7 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
         ),
       ]
       .into_iter()
+      .chain(injections)
       .chain(artifact)
       .collect(),
     )
@@ -356,7 +367,7 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
       return language.tables().map(Some).ok_or_else(|| {
         vec![Backend::TreeSitter.unsupported(
           "lexer modes whose tokens do not compile to a DFA",
-          mode.range(),
+          mode.name.range(),
         )]
       });
     }
@@ -686,6 +697,62 @@ impl Display for TreeSitterGrammar<'_, '_> {
 #[cfg(test)]
 mod tests {
   use {super::*, indoc::indoc, pretty_assertions::assert_eq};
+
+  #[test]
+  fn injections() {
+    let artifacts = Backend::TreeSitter
+      .generate(
+        "grammar foo; token bar = /baz/ @inject(qux); Quux = bar;",
+        None,
+      )
+      .unwrap();
+
+    assert_eq!(
+      artifacts
+        .iter()
+        .map(|artifact| artifact.path.to_str().unwrap())
+        .collect::<Vec<&str>>(),
+      [
+        "grammar.js",
+        "queries/highlights.scm",
+        "queries/locals.scm",
+        "queries/folds.scm",
+        "queries/tags.scm",
+        "tree-sitter.json",
+        "queries/injections.scm",
+      ],
+    );
+
+    assert_eq!(
+      serde_json::from_str::<Value>(&artifacts[5].contents).unwrap(),
+      json!({
+        "$schema": "https://tree-sitter.github.io/tree-sitter/assets/schemas/config.schema.json",
+        "grammars": [
+          {
+            "name": "foo",
+            "scope": "source.foo",
+            "file-types": ["foo"],
+            "injection-regex": "^foo$",
+            "highlights": "queries/highlights.scm",
+            "locals": "queries/locals.scm",
+            "tags": "queries/tags.scm",
+            "injections": "queries/injections.scm",
+          },
+        ],
+        "metadata": {
+          "version": "0.1.0",
+        },
+      }),
+    );
+
+    assert_eq!(
+      artifacts[6].contents,
+      indoc! {r#"
+        ((bar) @injection.content
+          (#set! injection.language "qux"))
+      "#},
+    );
+  }
 
   #[test]
   fn regex() {

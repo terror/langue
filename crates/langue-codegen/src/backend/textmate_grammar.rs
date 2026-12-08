@@ -58,7 +58,9 @@ impl TextmateGrammar<'_, '_> {
   }
 
   fn emitted(&self, kind: SyntaxKind) -> bool {
-    self.highlight(kind).is_some() || self.language.modes.action(kind).is_some()
+    self.highlight(kind).is_some()
+      || self.language.modes.action(kind).is_some()
+      || self.language.injection(kind).is_some()
   }
 
   fn end(&self, mode: usize) -> (String, Map<String, Value>) {
@@ -115,7 +117,7 @@ impl TextmateGrammar<'_, '_> {
 
   fn include(&self, mode: usize) -> String {
     match mode.checked_sub(1) {
-      Some(index) => format!("#{}", self.grammar.modes[index].text),
+      Some(index) => format!("#{}", self.grammar.modes[index].name.text),
       None => "$self".into(),
     }
   }
@@ -128,7 +130,7 @@ impl TextmateGrammar<'_, '_> {
       .enumerate()
       .map(|(index, mode)| {
         (
-          mode.text.to_owned(),
+          mode.name.text.to_owned(),
           json!({ "patterns": self.mode(index + 1) }),
         )
       })
@@ -196,19 +198,39 @@ impl TextmateGrammar<'_, '_> {
       if let Some(Action::Push(target)) = self.language.modes.action(kind) {
         let (end, end_captures) = self.end(target);
 
+        let includes = iter::once(self.include(target))
+          .chain(self.language.mode_injection(target).map(Self::source))
+          .map(|include| json!({ "include": include }))
+          .collect::<Vec<Value>>();
+
         patterns.push(json!({
           "begin": regex,
           "beginCaptures": self.captures(0, kind),
           "end": end,
           "endCaptures": end_captures,
-          "patterns": [{ "include": self.include(target) }],
+          "patterns": includes,
         }));
 
         continue;
       }
 
+      let mut pattern = Map::new();
+
+      pattern.insert("match".into(), regex.into());
+
       if let Some(scope) = self.highlight(kind) {
-        patterns.push(json!({ "match": regex, "name": scope }));
+        pattern.insert("name".into(), scope.into());
+      }
+
+      if let Some(language) = self.language.injection(kind) {
+        pattern.insert(
+          "captures".into(),
+          json!({ "0": { "patterns": [{ "include": Self::source(language) }] } }),
+        );
+      }
+
+      if pattern.len() > 1 {
+        patterns.push(pattern.into());
       }
     }
 
@@ -233,6 +255,10 @@ impl TextmateGrammar<'_, '_> {
     format!("{}.{}", Self::standard_scope(highlight), self.name)
   }
 
+  fn source(language: &str) -> String {
+    format!("source.{language}")
+  }
+
   fn standard_scope(highlight: &str) -> &str {
     match highlight.parse::<StandardHighlight>() {
       Ok(standard) => standard.textmate_scope(),
@@ -244,6 +270,52 @@ impl TextmateGrammar<'_, '_> {
 #[cfg(test)]
 mod tests {
   use {super::*, indoc::indoc, pretty_assertions::assert_eq};
+
+  #[test]
+  fn injections() {
+    let artifacts = Backend::Textmate
+      .generate(
+        indoc! {r#"
+        grammar foo;
+        mode bar @inject(baz);
+        token qux = /"/ @push(bar);
+        token quux = /"/ @mode(bar) @pop;
+        token corge = /x/ @inject(grault);
+        Garply = qux quux corge;
+      "#},
+        None,
+      )
+      .unwrap();
+
+    assert_eq!(
+      serde_json::from_str::<Value>(&artifacts[0].contents).unwrap(),
+      json!({
+        "name": "foo",
+        "patterns": [
+          {
+            "begin": "\"",
+            "beginCaptures": {},
+            "end": "(\")",
+            "endCaptures": {},
+            "patterns": [
+              { "include": "#bar" },
+              { "include": "source.baz" },
+            ],
+          },
+          {
+            "captures": {
+              "0": { "patterns": [{ "include": "source.grault" }] },
+            },
+            "match": "x",
+          },
+        ],
+        "repository": {
+          "bar": { "patterns": [] },
+        },
+        "scopeName": "source.foo",
+      }),
+    );
+  }
 
   #[test]
   fn modes() {

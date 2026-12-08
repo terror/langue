@@ -8,7 +8,7 @@ r-Item ::= r-Indent | r-Kind | r-Layout | r-Mode | r-Token | r-Rule
 r-Indent ::= "indent" sep t-number ws ";" ws
 r-Kind ::= "kind" sep t-name ws ":" ws ("hoisted" ws | "sequential" ws) ((r-Annotation)+ ";" ws | ";" ws)
 r-Layout ::= "layout" sep t-name ws ":" ws ("indent" ws | "dedent" ws | "newline" ws) ";" ws
-r-Mode ::= "mode" sep t-name ws ";" ws
+r-Mode ::= "mode" sep t-name ws ((r-Annotation)+ ";" ws | ";" ws)
 r-Token ::= ("token" sep | "trivia" sep) t-name ws "=" ws t-regex ws ((r-Annotation)+ ";" ws | ";" ws)
 r-Rule ::= t-name ws ((r-Annotation)+ "=" ws ("|" ws r-Alternative (("|" ws r-Alternative)+ ";" ws | ";" ws) | r-Alternative (("|" ws r-Alternative)+ ";" ws | ";" ws)) | "=" ws ("|" ws r-Alternative (("|" ws r-Alternative)+ ";" ws | ";" ws) | r-Alternative (("|" ws r-Alternative)+ ";" ws | ";" ws)))
 r-Alternative ::= (r-Element (s40-1-14)? | r0-4-Element s4-1-14 | r0-2-Element s2-1-14)

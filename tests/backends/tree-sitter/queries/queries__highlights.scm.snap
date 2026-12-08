@@ -1,0 +1,10 @@
+---
+source: tests/backends.rs
+---
+(Query name: (name) @query)
+"query" @keyword
+"=" @operator
+";" @operator
+(open) @string
+(close) @string
+(comment) @comment

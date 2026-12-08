@@ -4,7 +4,7 @@ pub(super) fn run(context: &Context) -> Vec<Diagnostic> {
   let grammar = context.grammar();
 
   let modes = iter::once(DEFAULT_MODE)
-    .chain(grammar.modes.iter().map(|mode| mode.text))
+    .chain(grammar.modes.iter().map(|mode| mode.name.text))
     .collect::<HashSet<&str>>();
 
   grammar

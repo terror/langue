@@ -5,7 +5,7 @@ pub struct Grammar<'src> {
   pub indent: Option<Token<'src>>,
   pub(crate) kinds: Vec<KindDeclaration<'src>>,
   pub layouts: Vec<LayoutDeclaration<'src>>,
-  pub modes: Vec<Token<'src>>,
+  pub modes: Vec<ModeDeclaration<'src>>,
   pub name: Token<'src>,
   pub rules: Vec<Rule<'src>>,
   pub tokens: Vec<TokenDeclaration<'src>>,
@@ -32,6 +32,15 @@ impl<'src> Grammar<'src> {
           .annotations
           .iter()
           .map(|annotation| (AnnotationTarget::Kind, annotation)),
+      );
+    }
+
+    for mode in &self.modes {
+      annotations.extend(
+        mode
+          .annotations
+          .iter()
+          .map(|annotation| (AnnotationTarget::Mode, annotation)),
       );
     }
 

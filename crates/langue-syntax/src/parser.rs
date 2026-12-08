@@ -10,7 +10,7 @@ pub struct Parser<'src> {
   indent: Option<Token<'src>>,
   kinds: Vec<KindDeclaration<'src>>,
   layouts: Vec<LayoutDeclaration<'src>>,
-  modes: Vec<Token<'src>>,
+  modes: Vec<ModeDeclaration<'src>>,
   name: Option<Token<'src>>,
   position: usize,
   rules: Vec<Rule<'src>>,
@@ -409,9 +409,12 @@ impl<'src> Parser<'src> {
     self.position += 1;
 
     let name = self.expect(TokenKind::Ident)?;
+
+    let annotations = self.annotations()?;
+
     self.expect(TokenKind::Semicolon)?;
 
-    self.modes.push(name);
+    self.modes.push(ModeDeclaration { annotations, name });
 
     Some(())
   }
@@ -652,7 +655,7 @@ mod tests {
     let modes = grammar
       .modes
       .iter()
-      .map(|mode| (mode.offset, format!("mode {}", mode.text)));
+      .map(|mode| (mode.name.offset, format!("mode {}", mode.name.text)));
 
     let tokens = grammar
       .tokens
@@ -825,8 +828,8 @@ mod tests {
 
   test! {
     name: mode,
-    text: "grammar foo; mode bar;",
-    tree: "(grammar (mode bar))",
+    text: "grammar foo; mode bar; mode baz @inject(qux);",
+    tree: "(grammar (mode bar) (mode baz @inject(qux)))",
   }
 
   test! {

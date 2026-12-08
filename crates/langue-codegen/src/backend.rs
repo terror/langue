@@ -10,6 +10,7 @@ use {
     rust_parameter::RustParameter, rust_position::RustPosition,
     rust_syntax::RustSyntax, tree_sitter_captures::TreeSitterCaptures,
     tree_sitter_config::TreeSitterConfig,
+    tree_sitter_injections::TreeSitterInjections,
     tree_sitter_occurrence::TreeSitterOccurrence,
     tree_sitter_pattern::TreeSitterPattern,
     tree_sitter_scanner::TreeSitterScanner, tree_sitter_tags::TreeSitterTags,
@@ -51,6 +52,7 @@ mod tree_sitter_config;
 mod tree_sitter_folds;
 mod tree_sitter_grammar;
 mod tree_sitter_highlights;
+mod tree_sitter_injections;
 mod tree_sitter_locals;
 mod tree_sitter_occurrence;
 mod tree_sitter_pattern;
@@ -97,7 +99,7 @@ impl Backend {
     };
 
     Err(vec![
-      self.unsupported("grammars with lexer modes", mode.range()),
+      self.unsupported("grammars with lexer modes", mode.name.range()),
     ])
   }
 
