@@ -86,6 +86,16 @@ pub(crate) enum Error {
     path: PathBuf,
     source: io::Error,
   },
+  #[snafu(display("invalid replacement `{replacement}`"))]
+  Replacement {
+    backtrace: Option<Backtrace>,
+    replacement: String,
+  },
+  #[snafu(display("rewriting `{}` produces syntax errors", path.display()))]
+  Rewrite {
+    backtrace: Option<Backtrace>,
+    path: PathBuf,
+  },
   #[snafu(display("failed to start async runtime"))]
   Runtime {
     backtrace: Option<Backtrace>,

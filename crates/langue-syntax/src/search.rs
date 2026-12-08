@@ -8,6 +8,7 @@ pub struct Match {
 
 pub struct Search<'a> {
   language: &'a Language,
+  names: BTreeSet<String>,
   patterns: Vec<SyntaxElement>,
 }
 
@@ -58,6 +59,15 @@ impl<'a> Search<'a> {
       NodeOrToken::Node(node) => NodeOrToken::Node(node.green().to_owned()),
       NodeOrToken::Token(token) => NodeOrToken::Token(token.green().to_owned()),
     }
+  }
+
+  fn holes(language: &Language, text: &str) -> Vec<Range<usize>> {
+    language
+      .holes(text)
+      .into_iter()
+      .filter(|lexeme| lexeme.kind == SyntaxKind::HOLE)
+      .map(|lexeme| lexeme.range)
+      .collect()
   }
 
   fn matches(
@@ -138,7 +148,69 @@ impl<'a> Search<'a> {
       }));
     }
 
-    Ok(Self { language, patterns })
+    let names = Self::holes(language, pattern)
+      .into_iter()
+      .map(|range| pattern[range.start + 1..range.end].to_owned())
+      .filter(|name| name != "_")
+      .collect();
+
+    Ok(Self {
+      language,
+      names,
+      patterns,
+    })
+  }
+
+  pub fn rewrite(
+    &self,
+    text: &str,
+    replacement: &str,
+  ) -> Result<String, Vec<Diagnostic>> {
+    let holes = Self::holes(self.language, replacement);
+
+    let unknown = holes
+      .iter()
+      .filter(|range| {
+        !self
+          .names
+          .contains(&replacement[range.start + 1..range.end])
+      })
+      .map(|range| {
+        Diagnostic::new(
+          format!("unknown metavariable `{}`", &replacement[range.clone()]),
+          range.clone(),
+        )
+      })
+      .collect::<Vec<Diagnostic>>();
+
+    if !unknown.is_empty() {
+      return Err(unknown);
+    }
+
+    let mut output = text.to_owned();
+
+    for found in self
+      .find(&self.language.parse(text).syntax())
+      .into_iter()
+      .rev()
+    {
+      let mut substituted = String::new();
+
+      let mut position = 0;
+
+      for range in &holes {
+        let binding = &found.bindings[&replacement[range.start + 1..range.end]];
+        substituted.push_str(&replacement[position..range.start]);
+        substituted.push_str(&text[binding.clone()]);
+        position = range.end;
+      }
+
+      substituted.push_str(&replacement[position..]);
+
+      output.replace_range(found.range, &substituted);
+    }
+
+    Ok(output)
   }
 
   fn strip(language: &Language, root: SyntaxNode) -> Option<SyntaxElement> {
@@ -248,6 +320,48 @@ mod tests {
     );
     case("let $_ = $a;", "let a = b;", &[(0..10, &[("a", 8..9)])]);
     case("b", "let a = b + b;", &[(8..9, &[]), (12..13, &[])]);
+  }
+
+  #[test]
+  fn rewrite() {
+    #[track_caller]
+    fn case(
+      pattern: &str,
+      replacement: &str,
+      text: &str,
+      expected: Result<&str, Vec<Diagnostic>>,
+    ) {
+      let language = r"
+        grammar foo;
+        token bar = /[a-z]+/;
+        trivia space = / +/;
+        Baz = Qux*;
+        Qux = 'let' bar '=' Quux ';';
+        Quux = Corge: Quux '+' Quux @prec(1, left) | Grault: '(' Quux ')' | Garply: bar;
+      "
+      .parse::<Language>()
+      .unwrap();
+
+      assert_eq!(
+        Search::new(&language, pattern)
+          .unwrap()
+          .rewrite(text, replacement),
+        expected.map(str::to_owned),
+      );
+    }
+
+    case(
+      "$a + $b",
+      "$b + $a",
+      "let a = b + (c + d); let e = f;",
+      Ok("let a = (c + d) + b; let e = f;"),
+    );
+    case(
+      "$a + $_",
+      "$a + $b",
+      "let a = b;",
+      Err(vec![Diagnostic::new("unknown metavariable `$b`", 5..7)]),
+    );
   }
 
   #[test]

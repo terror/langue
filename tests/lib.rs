@@ -51,6 +51,7 @@ mod package;
 mod parse;
 mod properties;
 mod reduce;
+mod rewrite;
 mod sample;
 mod serve;
 mod skills;
