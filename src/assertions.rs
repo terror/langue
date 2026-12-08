@@ -37,11 +37,12 @@ impl Expectation<'_> {
 
 #[derive(Debug, Default)]
 pub(crate) struct Assertions<'a> {
-  definitions: HashMap<&'a str, Range<usize>>,
+  definitions: HashMap<&'a str, Target>,
   expectations: Vec<Expectation<'a>>,
   failures: Vec<Failure>,
+  file: usize,
   labels: Vec<(Label, String)>,
-  targets: Vec<(&'a str, Option<Range<usize>>, String)>,
+  targets: Vec<(&'a str, Option<Target>, String)>,
 }
 
 impl<'a> Assertions<'a> {
@@ -118,11 +119,21 @@ impl<'a> Assertions<'a> {
     if let Some(label) = label
       && self
         .definitions
-        .insert(label, definition.range.clone())
+        .insert(
+          label,
+          Target {
+            file: self.file,
+            range: definition.range.clone(),
+          },
+        )
         .is_some()
     {
       self.fail(format!("duplicate label `{label}`"));
     }
+  }
+
+  pub(crate) fn definitions(&self) -> &HashMap<&'a str, Target> {
+    &self.definitions
   }
 
   pub(crate) fn diagnostic(
@@ -156,8 +167,18 @@ impl<'a> Assertions<'a> {
   }
 
   pub(crate) fn finish(
+    self,
+    diagnostics: &[Diagnostic],
+  ) -> (Vec<Failure>, Vec<Diagnostic>) {
+    let definitions = self.definitions.clone();
+
+    self.finish_with(diagnostics, &definitions)
+  }
+
+  pub(crate) fn finish_with(
     mut self,
     diagnostics: &[Diagnostic],
+    definitions: &HashMap<&str, Target>,
   ) -> (Vec<Failure>, Vec<Diagnostic>) {
     if let Some((_, position)) = self.labels.first() {
       let message =
@@ -166,7 +187,7 @@ impl<'a> Assertions<'a> {
     }
 
     for (label, actual, message) in mem::take(&mut self.targets) {
-      let Some(definition) = self.definitions.get(label) else {
+      let Some(definition) = definitions.get(label) else {
         self.fail(format!("undefined label `{label}`"));
         continue;
       };
@@ -199,7 +220,7 @@ impl<'a> Assertions<'a> {
   pub(crate) fn goto(
     &mut self,
     label: &'a str,
-    actual: Option<Range<usize>>,
+    actual: Option<Target>,
     position: Position,
   ) {
     self.targets.push((
@@ -242,12 +263,20 @@ impl<'a> Assertions<'a> {
     self.labels.push((label, position));
   }
 
+  pub(crate) fn new(file: usize) -> Self {
+    Self {
+      file,
+      ..Self::default()
+    }
+  }
+
   pub(crate) fn reference(
     &mut self,
     index: &Index,
     range: &Range<usize>,
     position: Position,
     label: Option<&'a str>,
+    external: &dyn Fn(&Reference) -> Option<Target>,
   ) {
     let Some(reference) = index
       .references
@@ -259,9 +288,13 @@ impl<'a> Assertions<'a> {
     };
 
     if let Some(label) = label {
-      let resolved = reference
-        .resolved
-        .map(|definition| index.definitions[definition].range.clone());
+      let resolved = match reference.resolved {
+        Some(definition) => Some(Target {
+          file: self.file,
+          range: index.definitions[definition].range.clone(),
+        }),
+        None => external(reference),
+      };
 
       self.targets.push((
         label,
@@ -276,6 +309,7 @@ impl<'a> Assertions<'a> {
     index: &Index,
     range: &Range<usize>,
     position: Position,
+    external: &dyn Fn(&Reference) -> Option<Target>,
   ) {
     let Some(reference) = index
       .references
@@ -286,7 +320,10 @@ impl<'a> Assertions<'a> {
       return;
     };
 
-    if reference.resolved.is_some() || reference.builtin.is_some() {
+    if reference.resolved.is_some()
+      || reference.builtin.is_some()
+      || external(reference).is_some()
+    {
       self.fail(format!("expected reference at {position} to be unresolved"));
     }
   }
