@@ -196,6 +196,20 @@ impl Document {
     })
   }
 
+  fn hook_hover(
+    &self,
+    hooks: &dyn Hooks,
+    offset: usize,
+  ) -> Option<(Range<usize>, String)> {
+    let offset = TextSize::try_from(offset).ok()?;
+
+    let token = self.parse.syntax().token_at_offset(offset).right_biased()?;
+
+    let hover = hooks.hover(&token)?;
+
+    Some((token.text_range().into(), hover))
+  }
+
   pub(crate) fn hover(
     &self,
     language: &Language,
@@ -206,23 +220,8 @@ impl Document {
   ) -> Option<lsp_types::Hover> {
     let offset = self.rope.lsp_position_to_byte(position);
 
-    let token = TextSize::try_from(offset).ok().and_then(|offset| {
-      self.parse.syntax().token_at_offset(offset).right_biased()
-    });
-
-    let hook = token.and_then(|token| {
-      Some((
-        Range::<usize>::from(token.text_range()),
-        hooks.hover(&token)?,
-      ))
-    });
-
-    let external = self.index.reference_at(offset).and_then(|reference| {
-      Some((reference, exports.resolve(uri, reference)?))
-    });
-
-    let (range, value) = if let Some(hook) = hook {
-      hook
+    let (range, value) = if let Some(hover) = self.hook_hover(hooks, offset) {
+      hover
     } else if let Some((range, definition)) = self.index.occurrence_at(offset) {
       let definition = &self.index.definitions[definition];
 
@@ -231,7 +230,9 @@ impl Document {
         format!("{} {}", definition.kind(language).name, definition.name),
       )
     } else {
-      let (reference, export) = external?;
+      let reference = self.index.reference_at(offset)?;
+
+      let export = exports.resolve(uri, reference)?;
 
       (
         reference.range.clone(),
