@@ -712,6 +712,98 @@ fn code_action_inline() {
 }
 
 #[test]
+fn code_action_move() {
+  let uri =
+    |name: &str| format!("file:///{name}").parse::<lsp_types::Url>().unwrap();
+
+  let edit = |start, end, text: &str| {
+    lsp_types::TextEdit::new(Test::range(start, end), text.into())
+  };
+
+  let action = |target: &str, edit| {
+    lsp_types::CodeActionOrCommand::CodeAction(lsp_types::CodeAction {
+      edit: Some(edit),
+      kind: Some(lsp_types::CodeActionKind::new("refactor.move")),
+      title: format!("Move `c` to `{target}`"),
+      ..lsp_types::CodeAction::default()
+    })
+  };
+
+  let change = |name: &str, edits: Vec<lsp_types::TextEdit>| {
+    lsp_types::DocumentChangeOperation::Edit(lsp_types::TextDocumentEdit {
+      edits: edits.into_iter().map(lsp_types::OneOf::Left).collect(),
+      text_document: lsp_types::OptionalVersionedTextDocumentIdentifier {
+        uri: uri(name),
+        version: None,
+      },
+    })
+  };
+
+  Test::new(PATHS)
+    .initialize_with(lsp_types::InitializeParams {
+      capabilities: lsp_types::ClientCapabilities {
+        workspace: Some(lsp_types::WorkspaceClientCapabilities {
+          workspace_edit: Some(lsp_types::WorkspaceEditClientCapabilities {
+            resource_operations: Some(vec![
+              lsp_types::ResourceOperationKind::Create,
+            ]),
+            ..lsp_types::WorkspaceEditClientCapabilities::default()
+          }),
+          ..lsp_types::WorkspaceClientCapabilities::default()
+        }),
+        ..lsp_types::ClientCapabilities::default()
+      },
+      ..lsp_types::InitializeParams::default()
+    })
+    .open_at(uri("a.foo"), "def c def d")
+    .diagnostics_at(uri("a.foo"), Some(1), Vec::new())
+    .open_at(uri("b.foo"), "import \"a.foo\" use c")
+    .diagnostics_at(uri("b.foo"), Some(1), Vec::new())
+    .request::<request::CodeActionRequest>(
+      lsp_types::CodeActionParams {
+        context: lsp_types::CodeActionContext::default(),
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        range: Test::range(4, 4),
+        text_document: lsp_types::TextDocumentIdentifier::new(uri("a.foo")),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Some(vec![
+        action(
+          "b.foo",
+          lsp_types::WorkspaceEdit::new(HashMap::from([
+            (uri("a.foo"), vec![edit(0, 6, "")]),
+            (uri("b.foo"), vec![edit(0, 15, ""), edit(20, 20, "\ndef c")]),
+          ])),
+        ),
+        action(
+          "c.foo",
+          lsp_types::WorkspaceEdit {
+            document_changes: Some(lsp_types::DocumentChanges::Operations(
+              vec![
+                lsp_types::DocumentChangeOperation::Op(
+                  lsp_types::ResourceOp::Create(lsp_types::CreateFile {
+                    annotation_id: None,
+                    options: None,
+                    uri: uri("c.foo"),
+                  }),
+                ),
+                change("a.foo", vec![edit(0, 6, "")]),
+                change(
+                  "b.foo",
+                  vec![edit(0, 0, "import \"c.foo\"\n"), edit(0, 15, "")],
+                ),
+                change("c.foo", vec![edit(0, 0, "def c\n")]),
+              ],
+            )),
+            ..lsp_types::WorkspaceEdit::default()
+          },
+        ),
+      ]),
+    )
+    .run();
+}
+
+#[test]
 fn code_action_repair() {
   let diagnostic = lsp_types::Diagnostic {
     message: "expected `name`, found end of file".into(),

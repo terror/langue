@@ -26,6 +26,7 @@ use {
   langue_semantics::{
     Hooks, Semantics,
     internal::{DefinitionData, Import, Index, Indexer, Project, Reference},
+    relocate,
   },
   langue_syntax::{
     Binding, Diagnostic, Edit, FileId, Fix, Highlight, Kind, Label, Language,
