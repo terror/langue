@@ -83,18 +83,7 @@ impl Test {
   }
 
   fn hooks(grammar: &str, hooks: impl Hooks) -> Self {
-    let language = grammar.parse::<Language>().unwrap();
-
-    let capabilities = Server::capabilities(&language);
-
-    let (sender, client) = crossbeam_channel::unbounded();
-
-    Self {
-      capabilities,
-      client,
-      server: Server::new(sender, language, hooks),
-      steps: Vec::new(),
-    }
+    Self::language(grammar.parse::<Language>().unwrap(), hooks)
   }
 
   fn initialize(self) -> Self {
@@ -120,6 +109,19 @@ impl Test {
     self.notification::<notification::Initialized>(
       lsp_types::InitializedParams {},
     )
+  }
+
+  fn language(language: Language, hooks: impl Hooks) -> Self {
+    let capabilities = Server::capabilities(&language);
+
+    let (sender, client) = crossbeam_channel::unbounded();
+
+    Self {
+      capabilities,
+      client,
+      server: Server::new(sender, language, hooks),
+      steps: Vec::new(),
+    }
   }
 
   fn new(grammar: &str) -> Self {
@@ -2323,6 +2325,59 @@ fn semantic_tokens() {
             token(1, 0, 1, 2),
             token(0, 2, 3, 0),
           ],
+          result_id: Some("1".into()),
+        },
+      )),
+    )
+    .run();
+}
+
+#[test]
+fn semantic_tokens_injection() {
+  let mut language = r"
+    grammar foo;
+    token bar = /<[^>]*>/ @inject(baz);
+    token qux = /[0-9]+/ @highlight(number);
+    trivia space = / /;
+    Corge = (bar | qux)*;
+  "
+  .parse::<Language>()
+  .unwrap();
+
+  language.embed(
+    "baz",
+    r"
+      grammar baz;
+      token quux = /[a-z]+/ @highlight(variable);
+      token garply = /[<>]/;
+      Waldo = garply quux garply;
+    "
+    .parse::<Language>()
+    .unwrap(),
+  );
+
+  let token =
+    |delta_line, delta_start, length, token_type| lsp_types::SemanticToken {
+      delta_line,
+      delta_start,
+      length,
+      token_modifiers_bitset: 0,
+      token_type,
+    };
+
+  Test::language(language, ())
+    .initialize()
+    .open("1 <a> 2")
+    .diagnostics(Some(1), Vec::new())
+    .request::<request::SemanticTokensFullRequest>(
+      lsp_types::SemanticTokensParams {
+        partial_result_params: lsp_types::PartialResultParams::default(),
+        text_document: lsp_types::TextDocumentIdentifier::new(Test::uri()),
+        work_done_progress_params: lsp_types::WorkDoneProgressParams::default(),
+      },
+      Some(lsp_types::SemanticTokensResult::Tokens(
+        lsp_types::SemanticTokens {
+          data: vec![token(0, 0, 1, 0), token(0, 3, 1, 1), token(0, 3, 1, 0)],
           result_id: Some("1".into()),
         },
       )),

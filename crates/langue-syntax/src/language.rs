@@ -293,6 +293,25 @@ impl Language {
   }
 
   #[must_use]
+  pub fn legend(&self) -> Vec<&str> {
+    let mut legend = Vec::new();
+
+    for name in self
+      .highlights
+      .legend()
+      .iter()
+      .map(String::as_str)
+      .chain(self.embedded.values().flat_map(Self::legend))
+    {
+      if !legend.contains(&name) {
+        legend.push(name);
+      }
+    }
+
+    legend
+  }
+
+  #[must_use]
   pub fn lex(&self, text: &str) -> Vec<Lexeme> {
     self.lex_lookahead(text).0
   }
