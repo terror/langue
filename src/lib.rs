@@ -142,6 +142,7 @@ pub use self::{
   severity::Severity,
   syntax::{Syntax, SyntaxElement, SyntaxNode, SyntaxToken},
   syntax_kind::SyntaxKind,
+  tag::Tag,
 };
 
 mod accessor;
@@ -239,6 +240,7 @@ mod source;
 mod symbol;
 mod syntax;
 mod syntax_kind;
+mod tag;
 mod target;
 mod term;
 mod terminal;

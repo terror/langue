@@ -98,7 +98,7 @@ impl Document {
       .errors
       .iter()
       .cloned()
-      .chain(self.index.diagnostics(language, |reference| {
+      .chain(self.index.diagnostics(language, &self.parse, |reference| {
         exports.resolve(uri, reference).is_some()
       }))
       .collect::<Vec<Diagnostic>>();

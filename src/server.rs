@@ -2558,4 +2558,24 @@ mod tests {
       .run()
       .await;
   }
+
+  #[tokio::test]
+  async fn unused() {
+    Test::new(&NAMES.replace("hoisted", "hoisted @unused"))
+      .initialize()
+      .open("def a")
+      .diagnostics(
+        Some(1),
+        vec![lsp_types::Diagnostic {
+          message: "unused bar `a`".into(),
+          range: Test::range(4, 5),
+          severity: Some(lsp_types::DiagnosticSeverity::WARNING),
+          source: Some("langue".into()),
+          tags: Some(vec![lsp_types::DiagnosticTag::UNNECESSARY]),
+          ..lsp_types::Diagnostic::default()
+        }],
+      )
+      .run()
+      .await;
+  }
 }

@@ -66,6 +66,7 @@ impl<'src> Annotation<'src> {
         kinds: names(kinds)?,
       }),
       (AnnotationKind::Scope, []) => Some(Directive::Scope),
+      (AnnotationKind::Unused, []) => Some(Directive::Unused),
       _ => None,
     }
   }

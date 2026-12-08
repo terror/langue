@@ -18,12 +18,13 @@ pub(crate) enum AnnotationKind {
   Push,
   Ref,
   Scope,
+  Unused,
 }
 
 impl AnnotationKind {
   pub(crate) fn target(self) -> Target {
     match self {
-      Self::Builtin | Self::Export => Target::Kind,
+      Self::Builtin | Self::Export | Self::Unused => Target::Kind,
       Self::Def | Self::Import | Self::Ref => Target::Item,
       Self::Entry | Self::Inline | Self::Scope => Target::Rule,
       Self::Greedy => Target::Repetition,
@@ -55,6 +56,7 @@ impl AnnotationKind {
       Self::Push => "`@push` expects a mode",
       Self::Ref => "`@ref` expects kinds separated by `|`",
       Self::Scope => "`@scope` takes no arguments",
+      Self::Unused => "`@unused` takes no arguments",
     }
   }
 }
