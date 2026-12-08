@@ -12,6 +12,159 @@ pub struct Case {
 }
 
 impl Case {
+  fn assertions(
+    &self,
+    language: &Language,
+    parse: &Parse,
+    index: &Index,
+    context: &Context,
+  ) -> Assertions<'_> {
+    let lines = lines(&self.source);
+
+    let root = parse.syntax();
+
+    let markers = self.find_markers(language, &root, &lines);
+
+    let annotated = markers
+      .iter()
+      .filter(|(_, trailing, _)| !trailing)
+      .map(|(line, _, _)| *line)
+      .collect::<HashSet<usize>>();
+
+    let inspector =
+      LazyCell::new(|| Inspector::new(language, context.sources, context.file));
+
+    let mut assertions = Assertions::new(context.file);
+
+    for (line, trailing, marker) in &markers {
+      let marker = match marker {
+        Ok(marker) => marker,
+        Err(message) => {
+          assertions.fail(message.clone());
+          continue;
+        }
+      };
+
+      let position = format!("{}:{}", line + 1, marker.column + 1);
+
+      let target = if *trailing {
+        Some(&lines[*line])
+      } else {
+        (0..*line)
+          .rev()
+          .find(|line| !annotated.contains(line))
+          .map(|target| &lines[target])
+      };
+
+      let span = target.and_then(|target| self.span(target, marker));
+
+      if marker.carets > 0 && span.is_none() {
+        assertions.fail(format!(
+          "marker at {position} does not point at the line above it"
+        ));
+        continue;
+      }
+
+      match marker.assertion {
+        Assertion::Completion(_)
+        | Assertion::Goto(_)
+        | Assertion::Highlight(_)
+        | Assertion::Hover(_) => {
+          let Some(span) = span else {
+            continue;
+          };
+
+          let inspector = match &*inspector {
+            Ok(inspector) => inspector,
+            Err(message) => {
+              assertions.fail(message.clone());
+              continue;
+            }
+          };
+
+          let offset = span.start;
+
+          let at = Position::new(&self.source, offset);
+
+          match marker.assertion {
+            Assertion::Completion(expected) => assertions.completion(
+              expected,
+              &inspector.completion(language, offset),
+              at,
+            ),
+            Assertion::Goto(label) => {
+              assertions.goto(label, inspector.definition(offset), at);
+            }
+            Assertion::Highlight(expected) => assertions.highlight(
+              expected,
+              inspector.highlight(language, offset).as_deref(),
+              at,
+            ),
+            Assertion::Hover(expected) => assertions.hover(
+              expected,
+              inspector.hover(language, offset).as_deref(),
+              at,
+            ),
+            _ => {}
+          }
+        }
+        Assertion::Definition(_)
+        | Assertion::Reference(_)
+        | Assertion::Unresolved => {
+          let Some(range) =
+            span.and_then(|span| Self::token(language, &root, &span))
+          else {
+            assertions
+              .fail(format!("marker at {position} does not point at a token"));
+            continue;
+          };
+
+          let at = Position::new(&self.source, range.start);
+
+          match marker.assertion {
+            Assertion::Definition(label) => {
+              assertions.definition(index, &range, at, label);
+            }
+            Assertion::Reference(label) => {
+              assertions.reference(index, &range, at, label, context.external);
+            }
+            _ => assertions.unresolved(index, &range, at, context.external),
+          }
+        }
+        Assertion::Diagnostic {
+          code,
+          message,
+          severity,
+        } => {
+          let Some(line) = target else {
+            assertions
+              .fail(format!("marker at {position} has no line above it"));
+            continue;
+          };
+
+          assertions.diagnostic(
+            severity,
+            code,
+            message,
+            line.clone(),
+            span,
+            position,
+          );
+        }
+        Assertion::Help(help) => assertions.help(help, &position),
+        Assertion::Label(message) => assertions.label(
+          Label {
+            message: message.into(),
+            range: span.unwrap_or_default(),
+          },
+          position,
+        ),
+      }
+    }
+
+    assertions
+  }
+
   pub(crate) fn bless(
     &self,
     language: &Language,
@@ -22,29 +175,7 @@ impl Case {
     let (_, unclaimed) =
       self.markers(language, &analysis.parse, &analysis.diagnostics);
 
-    let diagnostics = render(&self.source, &unclaimed);
-
-    let edits = self
-      .spans
-      .iter()
-      .map(|(section, range)| {
-        let actual = match section {
-          Section::Diagnostics => diagnostics.clone(),
-          Section::Format => match format(language, &self.source) {
-            Ok(formatted) => formatted,
-            Err(errors) => render(&self.source, &errors),
-          },
-          Section::Tree => language.tree(&analysis.parse).to_string(),
-        };
-
-        (range.clone(), actual)
-      })
-      .collect::<Vec<(Range<usize>, String)>>();
-
-    let missing = (self.diagnostics.is_none() && !diagnostics.is_empty())
-      .then_some(diagnostics);
-
-    (edits, missing)
+    self.blessed(language, &analysis.parse, &unclaimed)
   }
 
   pub(crate) fn bless_check(
@@ -62,6 +193,37 @@ impl Case {
       .iter()
       .map(|(_, range)| (range.clone(), diagnostics.clone()))
       .collect();
+
+    let missing = (self.diagnostics.is_none() && !diagnostics.is_empty())
+      .then_some(diagnostics);
+
+    (edits, missing)
+  }
+
+  pub(crate) fn blessed(
+    &self,
+    language: &Language,
+    parse: &Parse,
+    unclaimed: &[Diagnostic],
+  ) -> (Vec<(Range<usize>, String)>, Option<String>) {
+    let diagnostics = render(&self.source, unclaimed);
+
+    let edits = self
+      .spans
+      .iter()
+      .map(|(section, range)| {
+        let actual = match section {
+          Section::Diagnostics => diagnostics.clone(),
+          Section::Format => match format(language, &self.source) {
+            Ok(formatted) => formatted,
+            Err(errors) => render(&self.source, &errors),
+          },
+          Section::Tree => language.tree(parse).to_string(),
+        };
+
+        (range.clone(), actual)
+      })
+      .collect::<Vec<(Range<usize>, String)>>();
 
     let missing = (self.diagnostics.is_none() && !diagnostics.is_empty())
       .then_some(diagnostics);
@@ -90,6 +252,152 @@ impl Case {
     let expected = self.diagnostics.clone().unwrap_or_default();
 
     (actual != expected).then_some(Failure::Diagnostics { actual, expected })
+  }
+
+  fn failures(
+    &self,
+    language: &Language,
+    parse: &Parse,
+    markers: Vec<Failure>,
+    unclaimed: &[Diagnostic],
+  ) -> Vec<Failure> {
+    let mut failures = Vec::new();
+
+    failures.extend(self.lossless(parse));
+    failures.extend(self.tree(language, parse));
+    failures.extend(self.diagnostics(unclaimed));
+    failures.extend(self.format(language, parse));
+    failures.extend(markers);
+
+    failures
+  }
+
+  pub(crate) fn files(
+    language: &Language,
+    hooks: &impl Hooks,
+    cases: &[(&str, &Self)],
+  ) -> Vec<Outcome> {
+    let mut project = Project::new(language, |base: &String, path| {
+      let mut components = base.split('/').collect::<Vec<&str>>();
+
+      components.pop();
+
+      if path.starts_with('/') {
+        components.clear();
+      }
+
+      for component in path.split('/') {
+        match component {
+          "" | "." => {}
+          ".." => {
+            components.pop()?;
+          }
+          component => components.push(component),
+        }
+      }
+
+      Some(components.join("/"))
+    });
+
+    let ids = cases
+      .iter()
+      .map(|(name, case)| {
+        let parse = language.parse(&case.source);
+
+        let index = Index::new(language, &parse);
+
+        project
+          .insert(language, (*name).into(), Unit { index, parse })
+          .0
+      })
+      .collect::<Vec<FileId>>();
+
+    let sources = cases
+      .iter()
+      .map(|(name, case)| (*name, case.source.as_str()))
+      .collect::<Vec<(&str, &str)>>();
+
+    let mut analyzed = Vec::new();
+
+    for (file, ((_, case), id)) in cases.iter().zip(&ids).enumerate() {
+      let unit = project.get(*id).unwrap();
+
+      let external = |reference: &Reference| {
+        let (target, definition) = project.resolve(*id, reference)?;
+
+        Some(Target {
+          file: ids.iter().position(|other| *other == target)?,
+          range: project.get(target)?.index.definitions[definition]
+            .range
+            .clone(),
+        })
+      };
+
+      let mut diagnostics = unit
+        .parse
+        .errors
+        .iter()
+        .cloned()
+        .chain(unit.index.diagnostics(language, &unit.parse, |reference| {
+          project.resolve(*id, reference).is_some()
+        }))
+        .collect::<Vec<Diagnostic>>();
+
+      hooks.validate(
+        &Semantics::from_index(language, &unit.parse, &unit.index),
+        &mut diagnostics,
+      );
+
+      let context = Context {
+        external: &external,
+        file,
+        sources: &sources,
+      };
+
+      let assertions =
+        case.assertions(language, &unit.parse, &unit.index, &context);
+
+      analyzed.push((assertions, diagnostics, unit.parse.clone()));
+    }
+
+    let mut definitions = HashMap::new();
+
+    let mut duplicates = vec![Vec::new(); cases.len()];
+
+    for (file, (assertions, _, _)) in analyzed.iter().enumerate() {
+      let mut labels = assertions
+        .definitions()
+        .iter()
+        .collect::<Vec<(&&str, &Target)>>();
+
+      labels.sort_by_key(|(label, _)| **label);
+
+      for (label, target) in labels {
+        if definitions.insert(*label, target.clone()).is_some() {
+          duplicates[file].push(Failure::Marker {
+            message: format!("duplicate label `{label}`"),
+          });
+        }
+      }
+    }
+
+    analyzed
+      .into_iter()
+      .zip(duplicates)
+      .map(|((assertions, diagnostics, parse), duplicates)| {
+        let (mut markers, unclaimed) =
+          assertions.finish_with(&diagnostics, &definitions);
+
+        markers.extend(duplicates);
+
+        Outcome {
+          diagnostics,
+          markers,
+          parse,
+          unclaimed,
+        }
+      })
+      .collect()
   }
 
   fn find_markers(
@@ -188,156 +496,43 @@ impl Case {
     parse: &Parse,
     diagnostics: &[Diagnostic],
   ) -> (Vec<Failure>, Vec<Diagnostic>) {
-    let lines = lines(&self.source);
-
-    let root = parse.syntax();
-
-    let markers = self.find_markers(language, &root, &lines);
-
-    let annotated = markers
-      .iter()
-      .filter(|(_, trailing, _)| !trailing)
-      .map(|(line, _, _)| *line)
-      .collect::<HashSet<usize>>();
-
     let index = Index::new(language, parse);
 
-    let inspector = LazyCell::new(|| Inspector::new(language, &self.source));
+    let sources = [("probe", self.source.as_str())];
 
-    let mut assertions = Assertions::default();
+    let context = Context {
+      external: &|_| None,
+      file: 0,
+      sources: &sources,
+    };
 
-    for (line, trailing, marker) in &markers {
-      let marker = match marker {
-        Ok(marker) => marker,
-        Err(message) => {
-          assertions.fail(message.clone());
-          continue;
-        }
-      };
-
-      let position = format!("{}:{}", line + 1, marker.column + 1);
-
-      let target = if *trailing {
-        Some(&lines[*line])
-      } else {
-        (0..*line)
-          .rev()
-          .find(|line| !annotated.contains(line))
-          .map(|target| &lines[target])
-      };
-
-      let span = target.and_then(|target| self.span(target, marker));
-
-      if marker.carets > 0 && span.is_none() {
-        assertions.fail(format!(
-          "marker at {position} does not point at the line above it"
-        ));
-        continue;
-      }
-
-      match marker.assertion {
-        Assertion::Completion(_)
-        | Assertion::Goto(_)
-        | Assertion::Highlight(_)
-        | Assertion::Hover(_) => {
-          let Some(span) = span else {
-            continue;
-          };
-
-          let inspector = match &*inspector {
-            Ok(inspector) => inspector,
-            Err(message) => {
-              assertions.fail(message.clone());
-              continue;
-            }
-          };
-
-          let offset = span.start;
-
-          let at = Position::new(&self.source, offset);
-
-          match marker.assertion {
-            Assertion::Completion(expected) => assertions.completion(
-              expected,
-              &inspector.completion(language, offset),
-              at,
-            ),
-            Assertion::Goto(label) => {
-              assertions.goto(label, inspector.definition(offset), at);
-            }
-            Assertion::Highlight(expected) => assertions.highlight(
-              expected,
-              inspector.highlight(language, offset).as_deref(),
-              at,
-            ),
-            Assertion::Hover(expected) => assertions.hover(
-              expected,
-              inspector.hover(language, offset).as_deref(),
-              at,
-            ),
-            _ => {}
-          }
-        }
-        Assertion::Definition(_)
-        | Assertion::Reference(_)
-        | Assertion::Unresolved => {
-          let Some(range) =
-            span.and_then(|span| Self::token(language, &root, &span))
-          else {
-            assertions
-              .fail(format!("marker at {position} does not point at a token"));
-            continue;
-          };
-
-          let at = Position::new(&self.source, range.start);
-
-          match marker.assertion {
-            Assertion::Definition(label) => {
-              assertions.definition(&index, &range, at, label);
-            }
-            Assertion::Reference(label) => {
-              assertions.reference(&index, &range, at, label);
-            }
-            _ => assertions.unresolved(&index, &range, at),
-          }
-        }
-        Assertion::Diagnostic {
-          code,
-          message,
-          severity,
-        } => {
-          let Some(line) = target else {
-            assertions
-              .fail(format!("marker at {position} has no line above it"));
-            continue;
-          };
-
-          assertions.diagnostic(
-            severity,
-            code,
-            message,
-            line.clone(),
-            span,
-            position,
-          );
-        }
-        Assertion::Help(help) => assertions.help(help, &position),
-        Assertion::Label(message) => assertions.label(
-          Label {
-            message: message.into(),
-            range: span.unwrap_or_default(),
-          },
-          position,
-        ),
-      }
-    }
-
-    assertions.finish(diagnostics)
+    self
+      .assertions(language, parse, &index, &context)
+      .finish(diagnostics)
   }
 
   #[must_use]
   pub fn run(&self, language: &Language) -> Vec<Failure> {
     self.run_with(language, &())
+  }
+
+  pub(crate) fn run_files(
+    language: &Language,
+    hooks: &impl Hooks,
+    cases: &[(&str, &Self)],
+  ) -> Vec<Vec<Failure>> {
+    cases
+      .iter()
+      .zip(Self::files(language, hooks, cases))
+      .map(|((_, case), outcome)| {
+        case.failures(
+          language,
+          &outcome.parse,
+          outcome.markers,
+          &outcome.unclaimed,
+        )
+      })
+      .collect()
   }
 
   #[must_use]
@@ -351,15 +546,7 @@ impl Case {
     let (markers, unclaimed) =
       self.markers(language, &analysis.parse, &analysis.diagnostics);
 
-    let mut failures = Vec::new();
-
-    failures.extend(self.lossless(&analysis.parse));
-    failures.extend(self.tree(language, &analysis.parse));
-    failures.extend(self.diagnostics(&unclaimed));
-    failures.extend(self.format(language, &analysis.parse));
-    failures.extend(markers);
-
-    failures
+    self.failures(language, &analysis.parse, markers, &unclaimed)
   }
 
   pub(crate) fn section(&mut self, section: Section) -> &mut Option<String> {
@@ -378,6 +565,23 @@ impl Case {
       language.tree(&analysis.parse),
       render(&self.source, &analysis.diagnostics),
     )
+  }
+
+  pub(crate) fn snapshot_files(
+    language: &Language,
+    cases: &[(&str, &Self)],
+  ) -> Vec<String> {
+    cases
+      .iter()
+      .zip(Self::files(language, &(), cases))
+      .map(|((_, case), outcome)| {
+        format!(
+          "{}{}",
+          language.tree(&outcome.parse),
+          render(&case.source, &outcome.diagnostics),
+        )
+      })
+      .collect()
   }
 
   fn span(&self, line: &Range<usize>, marker: &Marker) -> Option<Range<usize>> {

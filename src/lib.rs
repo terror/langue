@@ -1,12 +1,16 @@
 use {
   self::{
     assertions::Assertions,
+    context::Context,
     header::Header,
     inspector::Inspector,
     marker::{Assertion, Marker},
+    outcome::Outcome,
     section::Section,
+    target::Target,
+    unit::Unit,
   },
-  langue_semantics::internal::Index,
+  langue_semantics::internal::{FileId, Index, Project, Reference},
   langue_syntax::internal::Parser,
   rowan::{NodeOrToken, TextSize},
   similar::TextDiff,
@@ -79,6 +83,7 @@ pub use self::{
 
 mod assertions;
 mod case;
+mod context;
 mod failure;
 mod fixture;
 mod header;
@@ -89,4 +94,7 @@ mod markdown;
 mod marker;
 #[cfg(feature = "mcp")]
 mod mcp_server;
+mod outcome;
 mod section;
+mod target;
+mod unit;

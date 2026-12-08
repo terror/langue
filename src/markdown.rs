@@ -9,6 +9,7 @@ static LANGUE: LazyLock<Language> = LazyLock::new(|| {
 struct Block<'a> {
   content: Range<usize>,
   end: usize,
+  file: Option<&'a str>,
   formatted: bool,
   info: &'a str,
   line: usize,
@@ -56,7 +57,9 @@ impl Compiled {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Input {
   pub case: Case,
+  pub file: Option<String>,
   pub grammar: Option<usize>,
+  pub(crate) section: usize,
   pub snapshot: bool,
   pub tag: String,
 }
@@ -65,6 +68,11 @@ pub struct Input {
 enum Owner {
   Grammar(usize),
   Input(usize),
+}
+
+struct Group<'a, 'b> {
+  inputs: Vec<&'a Input>,
+  language: &'b Language,
 }
 
 struct Heading {
@@ -78,6 +86,7 @@ struct Heading {
 enum State<'a> {
   Fence {
     fence: &'a str,
+    file: Option<&'a str>,
     formatted: bool,
     info: &'a str,
     line: usize,
@@ -116,11 +125,25 @@ impl Markdown {
       blessed.push((case, case.bless_check(&LANGUE, &grammar.diagnostics)));
     }
 
-    for input in &self.inputs {
-      if let Ok(Some(language)) =
-        Self::language(input, &compiled, default.as_ref())
+    let (groups, _) = self.groups(&compiled, default.as_ref());
+
+    for Group { inputs, language } in groups {
+      if inputs[0].file.is_none() {
+        for input in inputs {
+          blessed.push((&input.case, input.case.bless(language, hooks)));
+        }
+        continue;
+      }
+
+      let cases = Self::cases(&inputs);
+
+      for ((_, case), outcome) in
+        cases.iter().zip(Case::files(language, hooks, &cases))
       {
-        blessed.push((&input.case, input.case.bless(language, hooks)));
+        blessed.push((
+          case,
+          case.blessed(language, &outcome.parse, &outcome.unclaimed),
+        ));
       }
     }
 
@@ -153,6 +176,13 @@ impl Markdown {
     text
   }
 
+  fn cases<'a>(inputs: &[&'a Input]) -> Vec<(&'a str, &'a Case)> {
+    inputs
+      .iter()
+      .map(|input| (input.file.as_deref().unwrap_or_default(), &input.case))
+      .collect()
+  }
+
   fn closes(line: &str, fence: &str) -> bool {
     let trimmed = line.trim();
 
@@ -183,7 +213,7 @@ impl Markdown {
       .collect()
   }
 
-  fn fence(line: &str) -> Option<(&str, &str, bool)> {
+  fn fence(line: &str) -> Option<(&str, &str, Option<&str>, bool)> {
     let trimmed = line.trim_start_matches(' ');
 
     if line.len() - trimmed.len() > 3 {
@@ -205,9 +235,12 @@ impl Markdown {
 
     let info = words.next().unwrap_or_default();
 
-    let formatted = words.next() == Some("formatted");
+    let (file, formatted) = match words.next() {
+      Some("formatted") => (None, true),
+      file => (file, false),
+    };
 
-    Some((fence, info, formatted))
+    Some((fence, info, file, formatted))
   }
 
   fn front_matter(
@@ -250,6 +283,45 @@ impl Markdown {
     }
 
     (grammar, end + 9)
+  }
+
+  fn groups<'a, 'b>(
+    &'a self,
+    compiled: &'b [Compiled],
+    default: Option<&'b Compiled>,
+  ) -> (Vec<Group<'a, 'b>>, Vec<(&'a Case, Failure)>) {
+    let mut groups = Vec::<Group>::new();
+
+    let mut sections = HashMap::<usize, usize>::new();
+
+    let mut failures = Vec::new();
+
+    for input in &self.inputs {
+      let language = match Self::language(input, compiled, default) {
+        Ok(Some(language)) => language,
+        Ok(None) => continue,
+        Err(failure) => {
+          failures.push((&input.case, failure));
+          continue;
+        }
+      };
+
+      if input.file.is_some() {
+        if let Some(group) = sections.get(&input.section) {
+          groups[*group].inputs.push(input);
+          continue;
+        }
+
+        sections.insert(input.section, groups.len());
+      }
+
+      groups.push(Group {
+        inputs: vec![input],
+        language,
+      });
+    }
+
+    (groups, failures)
   }
 
   fn heading(line: &str) -> Option<(usize, &str)> {
@@ -337,15 +409,34 @@ impl Markdown {
       results.push((case, case.check(&LANGUE, &grammar.diagnostics)));
     }
 
-    for input in &self.inputs {
-      match Self::language(input, &compiled, default.as_ref()) {
-        Ok(Some(language)) => {
-          results.push((&input.case, input.case.run_with(language, hooks)));
+    let (groups, failures) = self.groups(&compiled, default.as_ref());
+
+    let mut inputs = failures
+      .into_iter()
+      .map(|(case, failure)| (case, vec![failure]))
+      .collect::<Vec<(&Case, Vec<Failure>)>>();
+
+    for group in groups {
+      if group.inputs[0].file.is_none() {
+        for input in group.inputs {
+          inputs
+            .push((&input.case, input.case.run_with(group.language, hooks)));
         }
-        Ok(None) => {}
-        Err(failure) => results.push((&input.case, vec![failure])),
+        continue;
       }
+
+      let cases = Self::cases(&group.inputs);
+
+      inputs.extend(cases.iter().map(|(_, case)| *case).zip(Case::run_files(
+        group.language,
+        hooks,
+        &cases,
+      )));
     }
+
+    inputs.sort_by_key(|(case, _)| case.end);
+
+    results.extend(inputs);
 
     results
   }
@@ -383,6 +474,7 @@ impl Markdown {
       match state {
         State::Fence {
           fence,
+          file,
           formatted,
           info,
           line: open,
@@ -392,6 +484,7 @@ impl Markdown {
             blocks.push(Block {
               content: opening.end..range.start,
               end: range.end,
+              file,
               formatted,
               info,
               line: open,
@@ -402,9 +495,10 @@ impl Markdown {
           }
         }
         State::Prose => {
-          if let Some((fence, info, formatted)) = Self::fence(line) {
+          if let Some((fence, info, file, formatted)) = Self::fence(line) {
             state = State::Fence {
               fence,
+              file,
               formatted,
               info,
               line: number,
@@ -455,17 +549,34 @@ impl Markdown {
 
     let default = default.map(Compiled::new);
 
-    self
-      .inputs
-      .iter()
-      .filter(|input| input.snapshot)
-      .filter_map(|input| {
-        let language =
-          Self::language(input, &compiled, default.as_ref()).ok()??;
+    let (groups, _) = self.groups(&compiled, default.as_ref());
 
-        Some((&input.case, input.case.snapshot(language)))
-      })
-      .collect()
+    let mut snapshots = Vec::new();
+
+    for Group { inputs, language } in groups {
+      if !inputs.iter().any(|input| input.snapshot) {
+        continue;
+      }
+
+      let actual = if inputs[0].file.is_none() {
+        inputs
+          .iter()
+          .map(|input| input.case.snapshot(language))
+          .collect()
+      } else {
+        Case::snapshot_files(language, &Self::cases(&inputs))
+      };
+
+      snapshots.extend(
+        inputs
+          .into_iter()
+          .zip(actual)
+          .filter(|(input, _)| input.snapshot)
+          .map(|(input, snapshot)| (&input.case, snapshot)),
+      );
+    }
+
+    snapshots
   }
 }
 
@@ -493,7 +604,19 @@ impl FromStr for Markdown {
 
     let mut last = None;
 
+    let mut files = HashSet::new();
+
     for block in &blocks {
+      if block.file.is_some()
+        && (block.info == "langue" || block.expectation().is_some())
+      {
+        diagnostics.push(Diagnostic::new(
+          format!("`{}` block cannot have a file name", block.info),
+          block.content.clone(),
+        ));
+        continue;
+      }
+
       let name =
         match (headings[block.section].name.as_str(), counts[block.section]) {
           ("", _) => format!("line {}", block.line),
@@ -571,14 +694,26 @@ impl FromStr for Markdown {
           grammars.push(case);
         }
         tag => {
+          if let Some(file) = block.file
+            && !files.insert((block.section, file))
+          {
+            diagnostics.push(Diagnostic::new(
+              format!("duplicate file `{file}`"),
+              block.content.clone(),
+            ));
+            continue;
+          }
+
           last = Some((Owner::Input(inputs.len()), block.section));
 
           inputs.push(Input {
             case,
+            file: block.file.map(str::to_owned),
             grammar: iter::successors(Some(block.section), |section| {
               headings[*section].parent
             })
             .find_map(|section| headings[section].grammar),
+            section: block.section,
             snapshot: headings[block.section].snapshot,
             tag: tag.into(),
           });
@@ -602,6 +737,8 @@ impl FromStr for Markdown {
 #[cfg(test)]
 mod tests {
   use {super::*, indoc::indoc, pretty_assertions::assert_eq};
+
+  const EXPORTS: &str = r"grammar foo; kind bar: hoisted @export; token name = /[a-z]+/; trivia space = /\s+/; Items = (Def | Use)*; Def = 'def' name @def(bar); Use = 'use' name @ref(bar);";
 
   const GRAMMAR: &str = r"grammar foo; token bar = /[a-z]+/; trivia baz = /\s+/; trivia qux = /#[^\n]*/; Quux = bar*;";
 
@@ -664,6 +801,21 @@ mod tests {
         ```
       "#},
     );
+  }
+
+  #[test]
+  fn bless_files() {
+    let text = indoc! {"
+      ```foo a
+      def b
+      ```
+
+      ```foo c
+      use b
+      ```
+    "};
+
+    assert_eq!(text.parse::<Markdown>().unwrap().bless(Some(EXPORTS)), text);
   }
 
   #[test]
@@ -762,6 +914,23 @@ mod tests {
       "```foo\n```\n```foo formatted\n```\n```foo formatted\n```\n",
       &[Diagnostic::new("duplicate `foo formatted` block", 49..49)],
     );
+    case(
+      "```langue bar
+```
+",
+      &[Diagnostic::new(
+        "`langue` block cannot have a file name",
+        14..14,
+      )],
+    );
+    case(
+      "```foo bar
+```
+```foo bar
+```
+",
+      &[Diagnostic::new("duplicate file `bar`", 26..26)],
+    );
   }
 
   #[test]
@@ -822,25 +991,33 @@ mod tests {
               spans: vec![(Section::Diagnostics, 96..100)],
               ..case("bar", "baz\n", 104)
             },
+            file: None,
             grammar: Some(0),
+            section: 1,
             snapshot: false,
             tag: "foo".into(),
           },
           Input {
             case: case("bar - quux (line 22)", "corge\n", 149),
+            file: None,
             grammar: Some(0),
+            section: 2,
             snapshot: true,
             tag: "sh".into(),
           },
           Input {
             case: case("bar - quux (line 26)", "grault\n", 168),
+            file: None,
             grammar: Some(0),
+            section: 2,
             snapshot: true,
             tag: "foo".into(),
           },
           Input {
             case: case("garply (line 36)", "fred\n", 227),
+            file: None,
             grammar: Some(1),
+            section: 3,
             snapshot: false,
             tag: "waldo".into(),
           },
@@ -1049,6 +1226,53 @@ mod tests {
         .map(|(case, failures)| (case.name.as_str(), failures))
         .collect::<Vec<(&str, Vec<Failure>)>>(),
       vec![("line 1", Vec::new())],
+    );
+  }
+
+  #[test]
+  fn snapshot_files() {
+    let text = indoc! {"
+      # foo
+
+      <!-- snapshot -->
+
+      ```foo a
+      def b
+      ```
+
+      ```foo c
+      use b
+      ```
+    "};
+
+    let markdown = text.parse::<Markdown>().unwrap();
+
+    assert_eq!(
+      markdown
+        .snapshots(Some(EXPORTS))
+        .into_iter()
+        .map(|(_, snapshot)| snapshot)
+        .collect::<Vec<String>>(),
+      [
+        indoc! {r#"
+          ROOT@0..6
+            Items@0..5
+              Def@0..5
+                'def'@0..3 "def"
+                space@3..4 " "
+                name@4..5 "b" [def bar]
+            space@5..6 "\n"
+        "#},
+        indoc! {r#"
+          ROOT@0..6
+            Items@0..5
+              Use@0..5
+                'use'@0..3 "use"
+                space@3..4 " "
+                name@4..5 "b" [ref bar]
+            space@5..6 "\n"
+        "#},
+      ],
     );
   }
 

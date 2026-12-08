@@ -1,53 +1,70 @@
 use super::*;
 
 pub struct Probe {
-  rope: Rope,
-  uri: lsp_types::Url,
+  files: Vec<(lsp_types::Url, Rope)>,
   workspace: Workspace,
 }
 
 impl Probe {
   #[must_use]
-  pub fn completion(&self, language: &Language, offset: usize) -> Vec<String> {
+  pub fn completion(
+    &self,
+    language: &Language,
+    file: usize,
+    offset: usize,
+  ) -> Vec<String> {
     self
-      .document()
-      .completions(language, self.position(offset))
+      .document(file)
+      .completions(language, self.position(file, offset))
       .into_iter()
       .map(|item| item.label)
       .collect()
   }
 
   #[must_use]
-  pub fn definition(&self, offset: usize) -> Option<Range<usize>> {
-    let symbol = self.document().symbol(
-      self.position(offset),
-      &self.uri,
+  pub fn definition(
+    &self,
+    file: usize,
+    offset: usize,
+  ) -> Option<(usize, Range<usize>)> {
+    let symbol = self.document(file).symbol(
+      self.position(file, offset),
+      &self.files[file].0,
       self.workspace.exports(),
     )?;
 
+    let target = self
+      .files
+      .iter()
+      .position(|(uri, _)| *uri == symbol.location.uri)?;
+
+    let rope = &self.files[target].1;
+
     let range = symbol.location.range;
 
-    Some(
-      self.rope.lsp_position_to_byte(range.start)
-        ..self.rope.lsp_position_to_byte(range.end),
-    )
+    Some((
+      target,
+      rope.lsp_position_to_byte(range.start)
+        ..rope.lsp_position_to_byte(range.end),
+    ))
   }
 
-  fn document(&self) -> &Document {
-    self.workspace.entry(&self.uri).unwrap().document
+  fn document(&self, file: usize) -> &Document {
+    self.workspace.entry(&self.files[file].0).unwrap().document
   }
 
   #[must_use]
   pub fn highlight(
     &self,
     language: &Language,
+    file: usize,
     offset: usize,
   ) -> Option<String> {
-    let position = self.position(offset);
+    let position = self.position(file, offset);
 
-    let tokens = self.document().semantic_tokens(
+    let tokens = self.document(file).semantic_tokens(
       language,
-      &self.uri,
+      &self.files[file].0,
       self.workspace.exports(),
       None,
     );
@@ -78,12 +95,17 @@ impl Probe {
   }
 
   #[must_use]
-  pub fn hover(&self, language: &Language, offset: usize) -> Option<String> {
-    let hover = self.document().hover(
+  pub fn hover(
+    &self,
+    language: &Language,
+    file: usize,
+    offset: usize,
+  ) -> Option<String> {
+    let hover = self.document(file).hover(
       language,
       &(),
-      self.position(offset),
-      &self.uri,
+      self.position(file, offset),
+      &self.files[file].0,
       self.workspace.exports(),
     )?;
 
@@ -94,27 +116,34 @@ impl Probe {
     Some(content.value)
   }
 
-  #[must_use]
-  pub fn new(language: &Language, text: &str) -> Self {
-    let uri = Self::uri();
-
+  pub fn new(
+    language: &Language,
+    files: &[(&str, &str)],
+  ) -> Result<Self, String> {
     let mut workspace = Workspace::new(language);
 
-    workspace.open(language, &(), &uri, text, 0);
+    let mut opened = Vec::new();
 
-    Self {
-      rope: Rope::from_str(text),
-      uri,
-      workspace,
+    for (name, text) in files {
+      let uri = format!("file:///{name}")
+        .parse::<lsp_types::Url>()
+        .map_err(|error| format!("invalid file name `{name}`: {error}"))?;
+
+      let uri = Workspace::normalize(&uri);
+
+      workspace.open(language, &(), &uri, text, 0);
+
+      opened.push((uri, Rope::from_str(text)));
     }
+
+    Ok(Self {
+      files: opened,
+      workspace,
+    })
   }
 
-  fn position(&self, offset: usize) -> lsp_types::Position {
-    self.rope.byte_to_lsp_position(offset)
-  }
-
-  fn uri() -> lsp_types::Url {
-    "file:///probe".parse().unwrap()
+  fn position(&self, file: usize, offset: usize) -> lsp_types::Position {
+    self.files[file].1.byte_to_lsp_position(offset)
   }
 }
 
@@ -137,14 +166,14 @@ mod tests {
     .parse::<Language>()
     .unwrap();
 
-    let probe = Probe::new(&language, "baz a; qux a;");
+    let probe = Probe::new(&language, &[("foo", "baz a; qux a;")]).unwrap();
 
-    assert_eq!(probe.completion(&language, 11), ["a"]);
-    assert_eq!(probe.definition(11), Some(4..5));
-    assert_eq!(probe.definition(0), None);
-    assert_eq!(probe.highlight(&language, 0), Some("keyword".into()));
-    assert_eq!(probe.highlight(&language, 3), None);
-    assert_eq!(probe.hover(&language, 11), Some("bar a".into()));
-    assert_eq!(probe.hover(&language, 0), None);
+    assert_eq!(probe.completion(&language, 0, 11), ["a"]);
+    assert_eq!(probe.definition(0, 11), Some((0, 4..5)));
+    assert_eq!(probe.definition(0, 0), None);
+    assert_eq!(probe.highlight(&language, 0, 0), Some("keyword".into()));
+    assert_eq!(probe.highlight(&language, 0, 3), None);
+    assert_eq!(probe.hover(&language, 0, 11), Some("bar a".into()));
+    assert_eq!(probe.hover(&language, 0, 0), None);
   }
 }
