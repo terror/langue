@@ -181,7 +181,11 @@ impl<'src> Parser<'src> {
   }
 
   fn element(&mut self) -> Option<Expression<'src>> {
-    let name = self.accept_field(Self::at_field);
+    let mut names = Vec::new();
+
+    while let Some(name) = self.accept_field(Self::at_field) {
+      names.push(name);
+    }
 
     let expression = self.atom()?;
 
@@ -203,13 +207,16 @@ impl<'src> Parser<'src> {
       }
     };
 
-    Some(match name {
-      Some(name) => Expression::Field {
+    let mut expression = expression;
+
+    for name in names.into_iter().rev() {
+      expression = Expression::Field {
         expression: Box::new(expression),
         name,
-      },
-      None => expression,
-    })
+      };
+    }
+
+    Some(expression)
   }
 
   fn error(&mut self, expected: impl Display) {
@@ -653,6 +660,12 @@ mod tests {
     name: fields,
     text: "grammar foo; Bar = baz:qux @quux(corge) grault:(garply | 'waldo')* @fred;",
     tree: "(grammar (rule Bar (baz:(@quux(corge) qux) grault:(@fred (* (| garply 'waldo'))))))",
+  }
+
+  test! {
+    name: field_chain,
+    text: "grammar foo; Bar = baz:qux:quux;",
+    tree: "(grammar (rule Bar baz:qux:quux))",
   }
 
   test! {
