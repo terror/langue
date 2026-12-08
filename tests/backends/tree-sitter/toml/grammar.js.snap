@@ -53,7 +53,7 @@ module.exports = grammar({
 
     Key: $ => seq($._Simple, repeat(seq('.', $._Simple))),
 
-    _Simple: $ => choice($.bare, $.string, $.literal, $.integer),
+    _Simple: $ => choice(choice($.bare, prec(-1, alias('true', $.bare)), prec(-1, alias('false', $.bare))), $.string, $.literal, $.integer),
 
     _Value: $ => choice($.String, $.Integer, $.Float, $.DateTime, $.True, $.False, $.Array, $.InlineTable),
 

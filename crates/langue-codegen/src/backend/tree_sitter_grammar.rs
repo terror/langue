@@ -217,7 +217,24 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
       {
         format!("optional($.{})", self.reference(token.text))
       }
-      Expression::Name(token) => format!("$.{}", self.reference(token.text)),
+      Expression::Name(token) => {
+        let reference = format!("$.{}", self.reference(token.text));
+
+        let keywords = self.keywords(token.text);
+
+        if keywords.is_empty() {
+          return reference;
+        }
+
+        Self::call(
+          "choice",
+          iter::once(reference.clone())
+            .chain(keywords.iter().map(|keyword| {
+              format!("prec(-1, alias({}, {reference}))", quote(keyword, '\''))
+            }))
+            .collect(),
+        )
+      }
       Expression::Choice(expressions) => Self::call(
         "choice",
         expressions
@@ -294,6 +311,26 @@ impl<'src> TreeSitterGrammar<'_, 'src> {
     let regex = Self::regex(declaration.regex.contents())?;
 
     Some(format!("alias(token.immediate({regex}), $.{})", token.text))
+  }
+
+  fn keywords(&self, name: &str) -> Vec<&str> {
+    let Some(kind) = self.language.kind(name) else {
+      return Vec::new();
+    };
+
+    self
+      .language
+      .patterns
+      .iter()
+      .filter_map(|(literal, pattern)| match pattern {
+        Pattern::Literal(text)
+          if self.language.contextual(*literal) == Some(kind) =>
+        {
+          Some(text.as_str())
+        }
+        _ => None,
+      })
+      .collect()
   }
 
   fn layouts(grammar: &Grammar) -> Vec<Layout> {
@@ -872,6 +909,38 @@ mod tests {
     case(
       "grammar foo; token bar = /[0-9]+/; token baz = /[0-9a-z]+/; Qux = bar baz;",
       true,
+    );
+  }
+
+  #[test]
+  fn contextual() {
+    let artifacts = Backend::TreeSitter
+      .generate(
+        "grammar foo; token bar = /[a-z]+/ @contextual; Baz = 'qux' | bar;",
+        None,
+      )
+      .unwrap();
+
+    assert_eq!(
+      artifacts[0].contents,
+      indoc! {"
+        module.exports = grammar({
+          name: 'foo',
+
+          extras: $ => [
+          ],
+
+          word: $ => $.bar,
+
+          rules: {
+            source_file: $ => $.Baz,
+
+            Baz: $ => choice('qux', choice($.bar, prec(-1, alias('qux', $.bar)))),
+
+            bar: $ => /[a-z]+/,
+          },
+        });
+      "},
     );
   }
 

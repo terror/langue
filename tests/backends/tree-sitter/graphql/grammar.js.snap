@@ -18,41 +18,41 @@ module.exports = grammar({
 
     _Definition: $ => choice($.Schema, $.Scalar, $.Object, $.Interface, $.Union, $.Enum, $.Input),
 
-    OperationType: $ => seq(field('operation', $.name), ':', field('type', $.name)),
+    OperationType: $ => seq(field('operation', choice($.name, prec(-1, alias('schema', $.name)), prec(-1, alias('scalar', $.name)), prec(-1, alias('type', $.name)), prec(-1, alias('interface', $.name)), prec(-1, alias('union', $.name)), prec(-1, alias('enum', $.name)), prec(-1, alias('input', $.name)), prec(-1, alias('implements', $.name)), prec(-1, alias('true', $.name)), prec(-1, alias('false', $.name)), prec(-1, alias('null', $.name)))), ':', field('type', choice($.name, prec(-1, alias('schema', $.name)), prec(-1, alias('scalar', $.name)), prec(-1, alias('type', $.name)), prec(-1, alias('interface', $.name)), prec(-1, alias('union', $.name)), prec(-1, alias('enum', $.name)), prec(-1, alias('input', $.name)), prec(-1, alias('implements', $.name)), prec(-1, alias('true', $.name)), prec(-1, alias('false', $.name)), prec(-1, alias('null', $.name))))),
 
-    Implements: $ => seq('implements', optional('&'), $.name, repeat(seq('&', $.name))),
+    Implements: $ => seq('implements', optional('&'), choice($.name, prec(-1, alias('schema', $.name)), prec(-1, alias('scalar', $.name)), prec(-1, alias('type', $.name)), prec(-1, alias('interface', $.name)), prec(-1, alias('union', $.name)), prec(-1, alias('enum', $.name)), prec(-1, alias('input', $.name)), prec(-1, alias('implements', $.name)), prec(-1, alias('true', $.name)), prec(-1, alias('false', $.name)), prec(-1, alias('null', $.name))), repeat(seq('&', choice($.name, prec(-1, alias('schema', $.name)), prec(-1, alias('scalar', $.name)), prec(-1, alias('type', $.name)), prec(-1, alias('interface', $.name)), prec(-1, alias('union', $.name)), prec(-1, alias('enum', $.name)), prec(-1, alias('input', $.name)), prec(-1, alias('implements', $.name)), prec(-1, alias('true', $.name)), prec(-1, alias('false', $.name)), prec(-1, alias('null', $.name)))))),
 
-    UnionMembers: $ => seq($.name, repeat(seq('|', $.name))),
+    UnionMembers: $ => seq(choice($.name, prec(-1, alias('schema', $.name)), prec(-1, alias('scalar', $.name)), prec(-1, alias('type', $.name)), prec(-1, alias('interface', $.name)), prec(-1, alias('union', $.name)), prec(-1, alias('enum', $.name)), prec(-1, alias('input', $.name)), prec(-1, alias('implements', $.name)), prec(-1, alias('true', $.name)), prec(-1, alias('false', $.name)), prec(-1, alias('null', $.name))), repeat(seq('|', choice($.name, prec(-1, alias('schema', $.name)), prec(-1, alias('scalar', $.name)), prec(-1, alias('type', $.name)), prec(-1, alias('interface', $.name)), prec(-1, alias('union', $.name)), prec(-1, alias('enum', $.name)), prec(-1, alias('input', $.name)), prec(-1, alias('implements', $.name)), prec(-1, alias('true', $.name)), prec(-1, alias('false', $.name)), prec(-1, alias('null', $.name)))))),
 
-    FieldDefinition: $ => seq(field('name', $.name), field('arguments', optional($.Arguments)), ':', field('type', $._Type)),
+    FieldDefinition: $ => seq(field('name', choice($.name, prec(-1, alias('schema', $.name)), prec(-1, alias('scalar', $.name)), prec(-1, alias('type', $.name)), prec(-1, alias('interface', $.name)), prec(-1, alias('union', $.name)), prec(-1, alias('enum', $.name)), prec(-1, alias('input', $.name)), prec(-1, alias('implements', $.name)), prec(-1, alias('true', $.name)), prec(-1, alias('false', $.name)), prec(-1, alias('null', $.name)))), field('arguments', optional($.Arguments)), ':', field('type', $._Type)),
 
     Arguments: $ => seq('(', repeat($.InputValue), ')'),
 
-    InputValue: $ => seq(field('name', $.name), ':', field('type', $._Type), optional(seq('=', field('default', $._Value)))),
+    InputValue: $ => seq(field('name', choice($.name, prec(-1, alias('schema', $.name)), prec(-1, alias('scalar', $.name)), prec(-1, alias('type', $.name)), prec(-1, alias('interface', $.name)), prec(-1, alias('union', $.name)), prec(-1, alias('enum', $.name)), prec(-1, alias('input', $.name)), prec(-1, alias('implements', $.name)), prec(-1, alias('true', $.name)), prec(-1, alias('false', $.name)), prec(-1, alias('null', $.name)))), ':', field('type', $._Type), optional(seq('=', field('default', $._Value)))),
 
     _Type: $ => choice($.ListType, $.NamedType),
 
     _Value: $ => choice($.String, $.Number, $.True, $.False, $.Null, $.EnumValue, $.List, $.ObjectValue),
 
-    ObjectField: $ => seq(field('name', $.name), ':', field('value', $._Value)),
+    ObjectField: $ => seq(field('name', choice($.name, prec(-1, alias('schema', $.name)), prec(-1, alias('scalar', $.name)), prec(-1, alias('type', $.name)), prec(-1, alias('interface', $.name)), prec(-1, alias('union', $.name)), prec(-1, alias('enum', $.name)), prec(-1, alias('input', $.name)), prec(-1, alias('implements', $.name)), prec(-1, alias('true', $.name)), prec(-1, alias('false', $.name)), prec(-1, alias('null', $.name)))), ':', field('value', $._Value)),
 
     Schema: $ => seq('schema', '{', field('operations', repeat($.OperationType)), '}'),
 
-    Scalar: $ => seq('scalar', field('name', $.name)),
+    Scalar: $ => seq('scalar', field('name', choice($.name, prec(-1, alias('schema', $.name)), prec(-1, alias('scalar', $.name)), prec(-1, alias('type', $.name)), prec(-1, alias('interface', $.name)), prec(-1, alias('union', $.name)), prec(-1, alias('enum', $.name)), prec(-1, alias('input', $.name)), prec(-1, alias('implements', $.name)), prec(-1, alias('true', $.name)), prec(-1, alias('false', $.name)), prec(-1, alias('null', $.name))))),
 
-    Object: $ => seq('type', field('name', $.name), field('interfaces', optional($.Implements)), '{', field('fields', repeat($.FieldDefinition)), '}'),
+    Object: $ => seq('type', field('name', choice($.name, prec(-1, alias('schema', $.name)), prec(-1, alias('scalar', $.name)), prec(-1, alias('type', $.name)), prec(-1, alias('interface', $.name)), prec(-1, alias('union', $.name)), prec(-1, alias('enum', $.name)), prec(-1, alias('input', $.name)), prec(-1, alias('implements', $.name)), prec(-1, alias('true', $.name)), prec(-1, alias('false', $.name)), prec(-1, alias('null', $.name)))), field('interfaces', optional($.Implements)), '{', field('fields', repeat($.FieldDefinition)), '}'),
 
-    Interface: $ => seq('interface', field('name', $.name), field('interfaces', optional($.Implements)), '{', field('fields', repeat($.FieldDefinition)), '}'),
+    Interface: $ => seq('interface', field('name', choice($.name, prec(-1, alias('schema', $.name)), prec(-1, alias('scalar', $.name)), prec(-1, alias('type', $.name)), prec(-1, alias('interface', $.name)), prec(-1, alias('union', $.name)), prec(-1, alias('enum', $.name)), prec(-1, alias('input', $.name)), prec(-1, alias('implements', $.name)), prec(-1, alias('true', $.name)), prec(-1, alias('false', $.name)), prec(-1, alias('null', $.name)))), field('interfaces', optional($.Implements)), '{', field('fields', repeat($.FieldDefinition)), '}'),
 
-    Union: $ => seq('union', field('name', $.name), '=', optional('|'), field('members', $.UnionMembers)),
+    Union: $ => seq('union', field('name', choice($.name, prec(-1, alias('schema', $.name)), prec(-1, alias('scalar', $.name)), prec(-1, alias('type', $.name)), prec(-1, alias('interface', $.name)), prec(-1, alias('union', $.name)), prec(-1, alias('enum', $.name)), prec(-1, alias('input', $.name)), prec(-1, alias('implements', $.name)), prec(-1, alias('true', $.name)), prec(-1, alias('false', $.name)), prec(-1, alias('null', $.name)))), '=', optional('|'), field('members', $.UnionMembers)),
 
-    Enum: $ => seq('enum', field('name', $.name), '{', field('values', repeat($.name)), '}'),
+    Enum: $ => seq('enum', field('name', choice($.name, prec(-1, alias('schema', $.name)), prec(-1, alias('scalar', $.name)), prec(-1, alias('type', $.name)), prec(-1, alias('interface', $.name)), prec(-1, alias('union', $.name)), prec(-1, alias('enum', $.name)), prec(-1, alias('input', $.name)), prec(-1, alias('implements', $.name)), prec(-1, alias('true', $.name)), prec(-1, alias('false', $.name)), prec(-1, alias('null', $.name)))), '{', field('values', repeat(choice($.name, prec(-1, alias('schema', $.name)), prec(-1, alias('scalar', $.name)), prec(-1, alias('type', $.name)), prec(-1, alias('interface', $.name)), prec(-1, alias('union', $.name)), prec(-1, alias('enum', $.name)), prec(-1, alias('input', $.name)), prec(-1, alias('implements', $.name)), prec(-1, alias('true', $.name)), prec(-1, alias('false', $.name)), prec(-1, alias('null', $.name))))), '}'),
 
-    Input: $ => seq('input', field('name', $.name), '{', field('fields', repeat($.InputValue)), '}'),
+    Input: $ => seq('input', field('name', choice($.name, prec(-1, alias('schema', $.name)), prec(-1, alias('scalar', $.name)), prec(-1, alias('type', $.name)), prec(-1, alias('interface', $.name)), prec(-1, alias('union', $.name)), prec(-1, alias('enum', $.name)), prec(-1, alias('input', $.name)), prec(-1, alias('implements', $.name)), prec(-1, alias('true', $.name)), prec(-1, alias('false', $.name)), prec(-1, alias('null', $.name)))), '{', field('fields', repeat($.InputValue)), '}'),
 
     ListType: $ => seq('[', field('item', $._Type), ']', optional('!')),
 
-    NamedType: $ => seq($.name, optional('!')),
+    NamedType: $ => seq(choice($.name, prec(-1, alias('schema', $.name)), prec(-1, alias('scalar', $.name)), prec(-1, alias('type', $.name)), prec(-1, alias('interface', $.name)), prec(-1, alias('union', $.name)), prec(-1, alias('enum', $.name)), prec(-1, alias('input', $.name)), prec(-1, alias('implements', $.name)), prec(-1, alias('true', $.name)), prec(-1, alias('false', $.name)), prec(-1, alias('null', $.name))), optional('!')),
 
     String: $ => $.string,
 
@@ -64,7 +64,7 @@ module.exports = grammar({
 
     Null: $ => prec(0, 'null'),
 
-    EnumValue: $ => $.name,
+    EnumValue: $ => choice($.name, prec(-1, alias('schema', $.name)), prec(-1, alias('scalar', $.name)), prec(-1, alias('type', $.name)), prec(-1, alias('interface', $.name)), prec(-1, alias('union', $.name)), prec(-1, alias('enum', $.name)), prec(-1, alias('input', $.name)), prec(-1, alias('implements', $.name)), prec(-1, alias('true', $.name)), prec(-1, alias('false', $.name)), prec(-1, alias('null', $.name))),
 
     List: $ => seq('[', repeat($._Value), ']'),
 
