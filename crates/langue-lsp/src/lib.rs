@@ -1,5 +1,11 @@
 use {
-  self::rope_ext::RopeExt,
+  self::{
+    cursor::Cursor, diagnostic_ext::DiagnosticExt, document::Document,
+    entry::Entry, event::Event, exports::Exports, outline::Outline,
+    phase::Phase, pool::Pool, rope_ext::RopeExt, snapshot::Snapshot,
+    source::Source, symbol::Symbol, workspace::Workspace,
+  },
+  crossbeam_channel::{Receiver, Sender},
   langue_fmt::format,
   langue_semantics::{
     Hooks,
@@ -9,17 +15,41 @@ use {
     Binding, Diagnostic, Edit, Fix, Kind, Language, Parse, Severity,
     SyntaxKind, SyntaxToken, Tag,
   },
+  lsp_types::{
+    notification::{self, Notification},
+    request::{self, Request},
+  },
   ropey::Rope,
   rowan::{NodeOrToken, TextSize},
   std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs, io, iter,
+    num::NonZero,
     ops::Range,
+    panic::{self, AssertUnwindSafe},
     path::{Path, PathBuf},
+    sync::Arc,
+    thread,
   },
 };
 
 pub use self::server::Server;
 
+mod cursor;
+mod diagnostic_ext;
+mod document;
+mod entry;
+mod event;
+mod exports;
+mod outline;
+mod phase;
+mod pool;
 mod rope_ext;
 mod server;
+mod snapshot;
+mod source;
+mod symbol;
+mod workspace;
+
+#[cfg(test)]
+mod tests;

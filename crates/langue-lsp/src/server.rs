@@ -1,47 +1,14 @@
-use {
-  self::{
-    cursor::Cursor, diagnostic_ext::DiagnosticExt, document::Document,
-    entry::Entry, event::Event, exports::Exports, outline::Outline,
-    phase::Phase, pool::Pool, snapshot::Snapshot, source::Source,
-    symbol::Symbol, workspace::Workspace,
-  },
-  super::*,
-  crossbeam_channel::{Receiver, Sender},
-  lsp_types::{
-    notification::{self, Notification},
-    request::{self, Request},
-  },
-  std::{
-    num::NonZero,
-    panic::{self, AssertUnwindSafe},
-    sync::Arc,
-    thread,
-  },
-};
-
-mod cursor;
-mod diagnostic_ext;
-mod document;
-mod entry;
-mod event;
-mod exports;
-mod outline;
-mod phase;
-mod pool;
-mod snapshot;
-mod source;
-mod symbol;
-mod workspace;
+use super::*;
 
 pub struct Server {
   hooks: Arc<dyn Hooks>,
   language: Arc<Language>,
-  phase: Phase,
-  pool: Pool,
-  requests: lsp_server::ReqQueue<(), ()>,
+  pub(crate) phase: Phase,
+  pub(crate) pool: Pool,
+  pub(crate) requests: lsp_server::ReqQueue<(), ()>,
   sender: Sender<lsp_server::Message>,
   watching: bool,
-  workspace: Arc<Workspace>,
+  pub(crate) workspace: Arc<Workspace>,
 }
 
 impl Server {
@@ -56,7 +23,9 @@ impl Server {
     }
   }
 
-  fn capabilities(language: &Language) -> lsp_types::ServerCapabilities {
+  pub(crate) fn capabilities(
+    language: &Language,
+  ) -> lsp_types::ServerCapabilities {
     lsp_types::ServerCapabilities {
       code_action_provider: Some(
         lsp_types::CodeActionProviderCapability::Simple(true),
@@ -228,7 +197,7 @@ impl Server {
     }
   }
 
-  fn handle(&mut self, event: Event) {
+  pub(crate) fn handle(&mut self, event: Event) {
     match event {
       Event::Notification(notification) => {
         self.handle_notification(notification);
@@ -381,7 +350,7 @@ impl Server {
     self.send(request);
   }
 
-  fn new(
+  pub(crate) fn new(
     sender: Sender<lsp_server::Message>,
     language: Language,
     hooks: impl Hooks,
@@ -509,7 +478,7 @@ impl Server {
     self.sender.send(message.into()).ok();
   }
 
-  fn serve(mut self, receiver: &Receiver<lsp_server::Message>) {
+  pub(crate) fn serve(mut self, receiver: &Receiver<lsp_server::Message>) {
     while self.phase != Phase::Exited {
       let Some(event) = self.next(receiver) else {
         return;
@@ -574,6 +543,3 @@ impl Server {
     }
   }
 }
-
-#[cfg(test)]
-mod tests;
