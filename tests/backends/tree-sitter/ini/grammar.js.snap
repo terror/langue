@@ -10,6 +10,18 @@ module.exports = grammar({
     $.comment,
   ],
 
+  externals: $ => [
+    '[',
+    ']',
+    $.name,
+    $.equals,
+    $.text,
+    $.end,
+    $.whitespace,
+    $.blank,
+    $.comment,
+  ],
+
   rules: {
     source_file: $ => optional($.File),
 
@@ -20,19 +32,5 @@ module.exports = grammar({
     Section: $ => seq('[', field('name', $.name), ']'),
 
     Property: $ => seq(field('key', $.name), $.equals, field('value', optional($.text)), optional($.end)),
-
-    name: $ => /[^\p{White_Space}=\[\];#]+/,
-
-    equals: $ => /=/,
-
-    text: $ => /[^ \t\n][^\n]*/,
-
-    end: $ => /\n/,
-
-    whitespace: $ => /\p{White_Space}+/,
-
-    blank: $ => /[ \t]+/,
-
-    comment: $ => /[;#][^\n]*/,
   },
 });

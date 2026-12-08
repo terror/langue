@@ -8,7 +8,8 @@ use {
     rust_syntax::RustSyntax, tree_sitter_captures::TreeSitterCaptures,
     tree_sitter_config::TreeSitterConfig,
     tree_sitter_occurrence::TreeSitterOccurrence,
-    tree_sitter_pattern::TreeSitterPattern, tree_sitter_tags::TreeSitterTags,
+    tree_sitter_pattern::TreeSitterPattern,
+    tree_sitter_scanner::TreeSitterScanner, tree_sitter_tags::TreeSitterTags,
   },
   super::*,
 };
@@ -42,6 +43,7 @@ mod tree_sitter_highlights;
 mod tree_sitter_locals;
 mod tree_sitter_occurrence;
 mod tree_sitter_pattern;
+mod tree_sitter_scanner;
 mod tree_sitter_tags;
 
 #[derive(Clone, Copy, Debug, Display, EnumIter, EnumString, PartialEq)]
@@ -212,6 +214,13 @@ mod tests {
       "grammar foo; token bar = /(?s)baz/; Qux = bar;",
       "cannot export inline regex flags or `(?P<name>...)` groups to Tree-sitter",
       25..34,
+    );
+
+    case(
+      Backend::TreeSitter,
+      r"grammar foo; mode bar; token baz = /\bqux/; Quux = baz;",
+      "cannot export lexer modes whose tokens do not compile to a DFA to Tree-sitter",
+      18..21,
     );
 
     case(

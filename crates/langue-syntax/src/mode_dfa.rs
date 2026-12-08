@@ -10,12 +10,8 @@ pub(crate) struct ModeDfa {
 impl ModeDfa {
   const SIZE_LIMIT: usize = 1 << 22;
 
-  fn longest(
-    &self,
-    state: StateID,
-    length: usize,
-  ) -> Option<(SyntaxKind, usize)> {
-    if length == 0 || !self.dfa.is_match_state(state) {
+  fn kind(&self, state: StateID) -> Option<SyntaxKind> {
+    if !self.dfa.is_match_state(state) {
       return None;
     }
 
@@ -23,7 +19,19 @@ impl ModeDfa {
       .map(|index| self.dfa.match_pattern(state, index))
       .min()?;
 
-    Some((self.kinds[pattern.as_usize()], length))
+    Some(self.kinds[pattern.as_usize()])
+  }
+
+  fn longest(
+    &self,
+    state: StateID,
+    length: usize,
+  ) -> Option<(SyntaxKind, usize)> {
+    if length == 0 {
+      return None;
+    }
+
+    Some((self.kind(state)?, length))
   }
 
   pub(crate) fn new(patterns: &[(SyntaxKind, String)]) -> Option<Self> {
@@ -80,5 +88,60 @@ impl ModeDfa {
     state = self.dfa.next_eoi_state(state);
 
     Ok(self.longest(state, text.len()).or(longest))
+  }
+
+  pub(crate) fn table(&self) -> Option<DfaTable> {
+    let classes = self.dfa.byte_classes();
+
+    let width = classes.alphabet_len() - 1;
+
+    let mut table = DfaTable {
+      accepts: vec![None],
+      classes: (0..=u8::MAX).map(|byte| classes.get(byte)).collect(),
+      ends: vec![None],
+      transitions: vec![vec![0; width]],
+    };
+
+    let mut ids = HashMap::from([(self.start, 1)]);
+
+    let mut states = vec![self.start];
+
+    let mut index = 0;
+
+    while let Some(&state) = states.get(index) {
+      index += 1;
+
+      let mut row = vec![0; width];
+
+      for byte in 0..=u8::MAX {
+        let next = self.dfa.next_state(state, byte);
+
+        if self.dfa.is_quit_state(next) {
+          return None;
+        }
+
+        if self.dfa.is_dead_state(next) {
+          continue;
+        }
+
+        row[usize::from(classes.get(byte))] =
+          *ids.entry(next).or_insert_with(|| {
+            states.push(next);
+            states.len()
+          });
+      }
+
+      let end = self.dfa.next_eoi_state(state);
+
+      if self.dfa.is_quit_state(end) {
+        return None;
+      }
+
+      table.accepts.push(self.kind(state));
+      table.ends.push(self.kind(end));
+      table.transitions.push(row);
+    }
+
+    Some(table)
   }
 }
